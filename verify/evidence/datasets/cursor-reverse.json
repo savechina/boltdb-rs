@@ -1,0 +1,59 @@
+{
+  "schema_version": "1",
+  "id": "cursor-reverse",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "create_bucket",
+        "bucket": "colors"
+      },
+      {
+        "sequence": 1,
+        "kind": "put",
+        "bucket": "colors",
+        "key": "black",
+        "value": "000"
+      },
+      {
+        "sequence": 2,
+        "kind": "put",
+        "bucket": "colors",
+        "key": "blue",
+        "value": "00f"
+      },
+      {
+        "sequence": 3,
+        "kind": "put",
+        "bucket": "colors",
+        "key": "green",
+        "value": "0f0"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "key": "green"
+      },
+      {
+        "key": "blue"
+      },
+      {
+        "key": "black"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "cursor last/prev order is the reverse byte order"
+  ],
+  "sha256": "sha256:28591ba889ff2f8d435bde84e2c9f2c67569ea9156b330a81a979ccd41a5c731"
+}

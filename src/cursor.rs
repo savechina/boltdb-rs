@@ -1,527 +1,634 @@
-// Cursor represents an iterator that can traverse over all key/value pairs in a bucket
-// in lexicographical order.
-// Cursors see nested buckets with value == nil.
-// Cursors can be obtained from a transaction and are valid as long as the transaction is open.
-//
-// Keys and values returned from the cursor are only valid for the life of the transaction.
-//
-// Changing data while traversing with a cursor may cause it to be invalidated
-// and return unexpected keys and/or values. You must reposition your cursor
-// after mutating data.
+//! Cursor layer: positioned traversal over arena-backed B+tree pages/nodes.
+//! `Entry` exposes a key and an optional value (`None` for nested buckets).
 
-use std::cell::RefCell;
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::bucket::BucketApi;
-use crate::bucket::BucketCell;
-use crate::bucket::RawBucket;
-use crate::bucket::RawBucketApi;
-use crate::common::page;
-use crate::common::page::OwnedPage;
-use crate::common::page::Page;
-use crate::common::types::Bytes;
+use crate::bucket::Bucket;
 use crate::common::PgId;
-use crate::errors::Error;
-use crate::node::Node;
-use crate::Bucket;
+use crate::common::page::MappedPage;
+use crate::node::{NodeArena, NodeId};
+use crate::tx::RawTx;
 
-pub trait CursorApi<'tx> {
-    /// Bucket returns the bucket that this cursor was created from.
-    fn bucket(&self) -> Bucket<'tx>;
-
-    /// First moves the cursor to the first item in the bucket and returns its key and value.
-    /// If the bucket is empty then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn first(&mut self) -> Option<Entry<'tx>>;
-
-    /// Last moves the cursor to the last item in the bucket and returns its key and value.
-    /// If the bucket is empty then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn last(&mut self) -> Option<Entry<'tx>>;
-
-    /// Next moves the cursor to the next item in the bucket and returns its key and value.
-    /// If the cursor is at the end of the bucket then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn next(&mut self) -> Option<Entry<'tx>>;
-
-    /// Prev moves the cursor to the previous item in the bucket and returns its key and value.
-    /// If the cursor is at the beginning of the bucket then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn prev(&mut self) -> Option<Entry<'tx>>;
-
-    /// Seek moves the cursor to a given key using a b-tree search and returns it.
-    /// If the key does not exist then the next key is used. If no keys
-    /// follow, a nil key is returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn seek(&mut self, seek: &Bytes) -> Option<Entry<'tx>>;
-
-    /// Delete removes the current key/value under the cursor from the bucket.
-    /// Delete fails if current key/value is a bucket or if the transaction is not writable.
-    fn delete(&mut self) -> crate::Result<()>; // Return Result for error handling
+/// A key/value entry returned by a cursor.
+pub struct Entry<'tx> {
+    key: &'tx [u8],
+    value: Option<&'tx [u8]>,
 }
 
+impl<'tx> Entry<'tx> {
+    /// The entry key, bounded by the transaction lifetime (api-contract §6).
+    pub fn key(&self) -> &'tx [u8] {
+        self.key
+    }
+    /// The record value, or `None` for a nested-bucket entry.
+    pub fn value(&self) -> Option<&'tx [u8]> {
+        self.value
+    }
+}
+
+/// A positioned cursor over one bucket. Movement borrows the transaction arena.
 pub struct Cursor<'tx> {
-    pub raw: RefCell<RawCursor<'tx>>,
+    state: Arc<RawCursor<'tx>>,
+    _lt: PhantomData<&'tx ()>,
 }
 
-impl<'tx> CursorApi<'tx> for Cursor<'tx> {
-    /// Bucket returns the bucket that this cursor was created from.
-    fn bucket(&self) -> Bucket<'tx> {
-        let raw_bucket = self.raw.borrow().bucket;
-
-        Bucket(Arc::new(BucketCell {
-            raw: RefCell::new(raw_bucket.clone()),
-        }))
-    }
-
-    /// First moves the cursor to the first item in the bucket and returns its key and value.
-    /// If the bucket is empty then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn first(&mut self) -> Option<Entry<'tx>> {
-        let raw_entry = self.raw.borrow().raw_first();
-
-        match raw_entry {
-            Some(entry) => {
-                if (entry.flags & page::BUCKET_LEAF_FLAG) != 0 {
-                    return Some(Entry {
-                        key: entry.key,
-                        value: None,
-                    });
-                }
-                return Some(Entry {
-                    key: entry.key,
-                    value: Some(entry.value),
-                });
-            }
-            None => None,
+impl<'tx> Clone for Cursor<'tx> {
+    fn clone(&self) -> Self {
+        Self {
+            state: Arc::new(RawCursor {
+                state: self.state.state.clone(),
+                path: self.state.path.clone(),
+                stack: parking_lot::Mutex::new(self.state.stack.lock().clone()),
+                scratch: parking_lot::Mutex::new(self.state.scratch.lock().clone()),
+                deleted: AtomicBool::new(self.state.deleted.load(Ordering::Acquire)),
+            }),
+            _lt: PhantomData,
         }
-    }
-
-    /// Last moves the cursor to the last item in the bucket and returns its key and value.
-    /// If the bucket is empty then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn last(&mut self) -> Option<Entry<'tx>> {
-        let raw_entry = self.raw.borrow().raw_last();
-
-        match raw_entry {
-            Some(entry) => {
-                if (entry.flags & page::BUCKET_LEAF_FLAG) != 0 {
-                    return Some(Entry {
-                        key: entry.key,
-                        value: None,
-                    });
-                }
-                return Some(Entry {
-                    key: entry.key,
-                    value: Some(entry.value),
-                });
-            }
-            None => None,
-        }
-    }
-
-    /// Next moves the cursor to the next item in the bucket and returns its key and value.
-    /// If the cursor is at the end of the bucket then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn next(&mut self) -> Option<Entry<'tx>> {
-        let raw_entry = self.raw.borrow().raw_next();
-
-        match raw_entry {
-            Some(entry) => {
-                if (entry.flags & page::BUCKET_LEAF_FLAG) != 0 {
-                    return Some(Entry {
-                        key: entry.key,
-                        value: None,
-                    });
-                }
-                return Some(Entry {
-                    key: entry.key,
-                    value: Some(entry.value),
-                });
-            }
-            None => None,
-        }
-        // match (entry.flags & page::BUCKET_LEAF_FLAG) != 0 {
-        //     true => return Some((key, Some(value))),
-        //     false => return Some((key, None)),
-        // }
-    }
-
-    /// Prev moves the cursor to the previous item in the bucket and returns its key and value.
-    /// If the cursor is at the beginning of the bucket then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn prev(&mut self) -> Option<Entry<'tx>> {
-        let raw_entry = self.raw.borrow().raw_prev();
-
-        match raw_entry {
-            Some(entry) => {
-                if (entry.flags & page::BUCKET_LEAF_FLAG) != 0 {
-                    return Some(Entry {
-                        key: entry.key,
-                        value: None,
-                    });
-                }
-                return Some(Entry {
-                    key: entry.key,
-                    value: Some(entry.value),
-                });
-            }
-            None => None,
-        }
-    }
-
-    /// Seek moves the cursor to a given key using a b-tree search and returns it.
-    /// If the key does not exist then the next key is used. If no keys
-    /// follow, a nil key is returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn seek(&mut self, k: &[u8]) -> Option<Entry<'tx>> {
-        let raw_entry = self.raw.borrow_mut().raw_seek(k);
-
-        match raw_entry {
-            Some(entry) => {
-                if (entry.flags & page::BUCKET_LEAF_FLAG) != 0 {
-                    return Some(Entry {
-                        key: entry.key,
-                        value: None,
-                    });
-                }
-                return Some(Entry {
-                    key: entry.key,
-                    value: Some(entry.value),
-                });
-            }
-            None => None,
-        }
-    }
-
-    /// Delete removes the current key/value under the cursor from the bucket.
-    /// Delete fails if current key/value is a bucket or if the transaction is not writable.
-    fn delete(&mut self) -> crate::Result<()> {
-        return self.raw.borrow_mut().raw_delete();
     }
 }
 
-pub(crate) trait RawCursorApi<'tx> {
-    /// Bucket returns the bucket that this cursor was created from.
-    fn bucket(&self) -> &'tx RawBucket;
-
-    /// First moves the cursor to the first item in the bucket and returns its key and value.
-    /// If the bucket is empty then a nil key and value are returned.
-    /// The returned key and value are only valid for the life of the transaction.
-    fn raw_first(&self) -> Option<RawEntry<'tx>>;
-
-    /// next moves to the next leaf element and returns the key and value.
-    /// If the cursor is at the last leaf element then it stays there and returns nil.
-    fn raw_next(&self) -> Option<RawEntry<'tx>>;
-
-    /// prev moves the cursor to the previous item in the bucket and returns its key and value.
-    /// If the cursor is at the beginning of the bucket then a nil key and value are returned.
-    fn raw_prev(&self) -> Option<RawEntry<'tx>>;
-
-    /// last moves the cursor to the last leaf element under the last page in the stack.
-    fn raw_last(&self) -> Option<RawEntry<'tx>>;
-
-    /// seek moves the cursor to a given key and returns it.
-    /// If the key does not exist then the next key is used.
-    fn raw_seek(&mut self, k: &[u8]) -> Option<RawEntry<'tx>>;
-
-    /// first moves the cursor to the first leaf element under the last page in the stack.
-    fn go_to_first_element_on_the_stack(&self) -> ();
-
-    /// search recursively performs a binary search against a given page/node until it finds a given key.
-    fn search(&mut self, seek: &[u8], pgId: PgId) -> ();
-
-    /// nsearch searches the leaf node on the top of the stack for a key.
-    fn nsearch(&mut self, key: &[u8]);
-
-    /// search recursively performs a binary search against a given node until it finds a given key.
-    fn search_node(&mut self, key: &[u8], node: &Node<'tx>);
-
-    /// search recursively performs a binary search against a given page until it finds a given key.
-    fn search_page(&mut self, key: &[u8], page: &Page);
-
-    /// keyValue returns the key and value of the current leaf element.
-    fn key_value(&self) -> Option<RawEntry<'tx>>;
-
-    // Delete removes the current key/value under the cursor from the bucket.
-    // Delete fails if current key/value is a bucket or if the transaction is not writable.
-    fn raw_delete(&mut self) -> crate::Result<()>;
-
-    /// node returns the node that the cursor is currently positioned on.
-    fn node(&mut self) -> RefCell<Node<'tx>>;
-}
-
+/// Crate-private storage-backed cursor state behind [`Cursor`].
 pub(crate) struct RawCursor<'tx> {
-    pub(crate) bucket: &'tx RawBucket<'tx>,
-    pub(crate) stack: RefCell<Vec<ElemRef<'tx>>>,
+    pub(crate) state: Arc<RawTx<'tx>>,
+    pub(crate) path: Vec<Vec<u8>>,
+    pub(crate) stack: parking_lot::Mutex<Option<Vec<ElemRef<'tx>>>>,
+    scratch: parking_lot::Mutex<Vec<ElemRef<'tx>>>,
+    deleted: AtomicBool,
 }
 
-impl<'tx> RawCursorApi<'tx> for RawCursor<'tx> {
-    // Bucket returns the bucket that this cursor was created from.
-    fn bucket(&self) -> &'tx RawBucket {
-        self.bucket
-    }
-
-    fn raw_first(&self) -> Option<RawEntry<'tx>> {
-        // Clear the stack
-        self.stack.borrow_mut().clear();
-
-        // Get the root page and node
-
-        let (p, n) = &self.bucket.page_node(self.bucket.root_page());
-        self.stack.borrow_mut().push(ElemRef {
-            page: Some(p),
-            node: Some(n),
-            index: 0,
-        });
-
-        // Go to the first element on the stack
-        self.go_to_first_element_on_the_stack();
-
-        // If we land on an empty page then move to the next value.
-        // https://github.com/boltdb/bolt/issues/450
-        if let Some(elem) = self.stack.borrow().last() {
-            if elem.count() == 0 {
-                self.raw_next();
-            }
+impl<'tx> Clone for RawCursor<'tx> {
+    fn clone(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            path: self.path.clone(),
+            stack: parking_lot::Mutex::new(self.stack.lock().clone()),
+            scratch: parking_lot::Mutex::new(self.scratch.lock().clone()),
+            deleted: AtomicBool::new(self.deleted.load(Ordering::Acquire)),
         }
+    }
+}
 
-        return self.key_value();
+/// One live-node or mapped-page frame in the cursor's descent stack.
+#[derive(Clone, Debug)]
+pub(crate) enum ElemRef<'tx> {
+    Node { node: NodeId, index: usize },
+    Mapped { page: MappedPage<'tx>, index: usize },
+}
+
+impl<'tx> Cursor<'tx> {
+    pub(crate) fn new(state: Arc<RawTx<'tx>>, path: Vec<Vec<u8>>) -> Self {
+        Self {
+            state: Arc::new(RawCursor::new(state, path)),
+            _lt: PhantomData,
+        }
     }
 
-    /// next moves to the next leaf element and returns the key and value.
-    /// If the cursor is at the last leaf element then it stays there and returns nil.
-    fn raw_next(&self) -> Option<RawEntry<'tx>> {
+    /// The bucket this cursor traverses (api-contract §6).
+    pub fn bucket(&self) -> Bucket<'tx> {
+        self.state.bucket()
+    }
+
+    /// Move to the first entry in byte order.
+    pub fn first(&self) -> Option<Entry<'tx>> {
+        self.state.first()
+    }
+
+    /// Move to the last entry in byte order.
+    pub fn last(&self) -> Option<Entry<'tx>> {
+        self.state.last()
+    }
+
+    /// Move to the next entry, or return `None` at the end.
+    pub fn next(&self) -> Option<Entry<'tx>> {
+        self.state.next()
+    }
+
+    /// Move to the previous entry, or return `None` before the start.
+    pub fn prev(&self) -> Option<Entry<'tx>> {
+        self.state.prev()
+    }
+
+    /// Seek to the nearest key greater than or equal to `key`.
+    pub fn seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+        self.state.seek(key)
+    }
+
+    /// Delete the positioned record. Nested-bucket entries and read-only transactions are rejected.
+    pub fn delete(&self) -> crate::Result<()> {
+        self.state.delete()
+    }
+}
+
+impl<'tx> RawCursor<'tx> {
+    pub(crate) fn new(state: Arc<RawTx<'tx>>, path: Vec<Vec<u8>>) -> Self {
+        state.inc_cursor_count();
+        Self {
+            state,
+            path,
+            stack: parking_lot::Mutex::new(None),
+            scratch: parking_lot::Mutex::new(Vec::with_capacity(8)),
+            deleted: AtomicBool::new(false),
+        }
+    }
+
+    pub(crate) fn bucket(&self) -> Bucket<'tx> {
+        Bucket::new(self.state.clone(), self.path.clone())
+    }
+
+    /// Resolve the bucket's live root, materializing pages on first touch.
+    fn with_root<T>(
+        &self,
+        f: impl FnOnce(
+            &mut NodeArena,
+            &mut std::collections::HashMap<PgId, NodeId>,
+            NodeId,
+        ) -> Option<T>,
+    ) -> Option<T> {
+        let mut trees = self.state.trees.lock();
+        let mut arena = self.state.node_arena.lock();
+        let root = self
+            .state
+            .ensure_tree(&mut arena, &mut trees, &self.path)
+            .ok()?;
+        let tree = trees.get_mut(&self.path)?;
+        f(&mut arena, &mut tree.nodes, root)
+    }
+
+    fn materialize_child(
+        arena: &mut NodeArena,
+        cache: &mut HashMap<PgId, NodeId>,
+        state: &RawTx<'tx>,
+        parent: NodeId,
+        pgid: PgId,
+    ) -> Option<NodeId> {
+        state.materialize(arena, cache, pgid, Some(parent)).ok()
+    }
+
+    /// Follow the leftmost (or rightmost) child chain from `current`.
+    fn descend_edge(
+        arena: &mut NodeArena,
+        cache: &mut HashMap<PgId, NodeId>,
+        state: &RawTx<'tx>,
+        stack: &mut Vec<ElemRef<'tx>>,
+        current: NodeId,
+        last: bool,
+    ) -> Option<()> {
+        let mut current = current;
         loop {
-            // Attempt to move over one element until we're successful.
-            // Move up the stack as we hit the end of each page in our stack.
-            let mut new_stack_depth = 0;
-            let mut stack_exhausted = true;
+            let (is_leaf, count, child_pgid) = {
+                let node = arena.node(current)?;
+                (
+                    node.is_leaf,
+                    node.inodes.len(),
+                    node.inodes.first().map(|i| i.pgid()),
+                )
+            };
+            let index = if count == 0 {
+                0
+            } else if last {
+                count - 1
+            } else {
+                0
+            };
+            stack.push(ElemRef::Node {
+                node: current,
+                index,
+            });
+            if is_leaf {
+                return if count == 0 { None } else { Some(()) };
+            }
+            let pgid = if last {
+                arena.node(current)?.inodes.last()?.pgid()
+            } else {
+                child_pgid?
+            };
+            current = Self::materialize_child(arena, cache, state, current, pgid)?;
+        }
+    }
 
-            let mut stack = self.stack.borrow_mut();
+    fn inode_at(&self, stack: &[ElemRef<'tx>]) -> Option<Entry<'tx>> {
+        let top = stack.last()?;
+        let arena = self.state.node_arena.lock();
+        let ElemRef::Node { node, index } = top else {
+            return None;
+        };
+        let node = arena.node(*node)?;
+        let inode = node.inodes.get(*index)?;
+        let key = self.state.alloc_bytes(inode.key());
+        let bucket = inode.flags() & crate::common::page::BUCKET_LEAF_FLAG != 0;
+        let value = if bucket {
+            None
+        } else {
+            Some(self.state.alloc_bytes(inode.value()))
+        };
+        Some(Entry { key, value })
+    }
 
-            for (depth, elem) in stack.iter_mut().enumerate().rev() {
-                new_stack_depth = depth + 1;
+    pub(crate) fn first(&self) -> Option<Entry<'tx>> {
+        self.state.check_open().ok()?;
+        self.deleted.store(false, Ordering::Release);
+        if !self.state.is_writable() {
+            return self.mapped_first();
+        }
+        let stack = self.with_root(|arena, cache, root| {
+            let mut stack = Vec::new();
+            Self::descend_edge(arena, cache, &self.state, &mut stack, root, false)?;
+            Some(stack)
+        })?;
+        let entry = self.inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
 
-                if elem.index < elem.count() - 1 {
-                    elem.index += 1;
-                    stack_exhausted = false;
+    pub(crate) fn last(&self) -> Option<Entry<'tx>> {
+        self.state.check_open().ok()?;
+        self.deleted.store(false, Ordering::Release);
+        if !self.state.is_writable() {
+            return self.mapped_last();
+        }
+        let stack = self.with_root(|arena, cache, root| {
+            let mut stack = Vec::new();
+            Self::descend_edge(arena, cache, &self.state, &mut stack, root, true)?;
+            Some(stack)
+        })?;
+        let entry = self.inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
+
+    pub(crate) fn next(&self) -> Option<Entry<'tx>> {
+        self.state.check_open().ok()?;
+        let deleted = self.deleted.swap(false, Ordering::AcqRel);
+        if !self.state.is_writable() {
+            return self.mapped_next(deleted);
+        }
+        if self.stack.lock().is_none() {
+            return self.first();
+        }
+        if deleted {
+            // After deletion the stack slot now names the successor. The first
+            // `next` returns that successor; a later `next` advances normally.
+            let stack = self.stack.lock().clone()?;
+            let entry = self.inode_at(&stack);
+            *self.stack.lock() = Some(stack);
+            return entry;
+        }
+        let stack = self.with_root(|arena, cache, _root| {
+            let mut stack = self.stack.lock().clone()?;
+            loop {
+                let top = stack.last_mut()?;
+                let ElemRef::Node { node, index } = top else {
+                    return None;
+                };
+                let count = arena.node(*node)?.inodes.len();
+                if *index + 1 < count {
+                    *index += 1;
+                    if arena.node(*node)?.is_leaf {
+                        return Some(stack);
+                    }
+                    let pgid = arena.node(*node)?.inodes[*index].pgid();
+                    let parent = *node;
+                    let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
+                    return Self::descend_edge(arena, cache, &self.state, &mut stack, child, false)
+                        .map(|_| stack);
+                }
+                stack.pop();
+            }
+        })?;
+        let entry = self.inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
+
+    pub(crate) fn prev(&self) -> Option<Entry<'tx>> {
+        self.state.check_open().ok()?;
+        self.deleted.store(false, Ordering::Release);
+        if !self.state.is_writable() {
+            return self.mapped_prev();
+        }
+        if self.stack.lock().is_none() {
+            return self.last();
+        }
+        let stack = self.with_root(|arena, cache, _root| {
+            let mut stack = self.stack.lock().clone()?;
+            loop {
+                let top = stack.last_mut()?;
+                let ElemRef::Node { node, index } = top else {
+                    return None;
+                };
+                if *index > 0 {
+                    *index -= 1;
+                    if arena.node(*node)?.is_leaf {
+                        return Some(stack);
+                    }
+                    let pgid = arena.node(*node)?.inodes[*index].pgid();
+                    let parent = *node;
+                    let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
+                    return Self::descend_edge(arena, cache, &self.state, &mut stack, child, true)
+                        .map(|_| stack);
+                }
+                stack.pop();
+            }
+        })?;
+        let entry = self.inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
+
+    pub(crate) fn seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+        self.state.check_open().ok()?;
+        self.deleted.store(false, Ordering::Release);
+        if !self.state.is_writable() {
+            return self.mapped_seek(key);
+        }
+        let stack = self.with_root(|arena, cache, root| {
+            let mut stack = Vec::new();
+            let mut current = root;
+            loop {
+                let node = arena.node(current)?;
+                let mut index = node
+                    .inodes
+                    .partition_point(|inode| inode.key().as_slice() < key);
+                if !node.is_leaf {
+                    let exact =
+                        index < node.inodes.len() && node.inodes[index].key().as_slice() == key;
+                    if !exact {
+                        index = index.saturating_sub(1);
+                    }
+                    index = index.min(node.inodes.len().saturating_sub(1));
+                    let pgid = node.inodes[index].pgid();
+                    stack.push(ElemRef::Node {
+                        node: current,
+                        index,
+                    });
+                    current = Self::materialize_child(arena, cache, &self.state, current, pgid)?;
+                } else {
+                    index = index.min(node.inodes.len());
+                    stack.push(ElemRef::Node {
+                        node: current,
+                        index,
+                    });
+                    return if index == node.inodes.len() {
+                        None
+                    } else {
+                        Some(stack)
+                    };
+                }
+            }
+        })?;
+        let entry = self.inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
+    /// Delete the positioned record. Rejects a positioned nested bucket and
+    /// read-only transactions, and keeps the stack positioned at the deleted
+    /// slot so traversal resumes at the reference's next/previous entry.
+    pub(crate) fn delete(&self) -> crate::Result<()> {
+        self.state.check_open()?;
+        if !self.state.is_writable() {
+            return Err(crate::errors::Error::TxNotWritable);
+        }
+        let stack = self
+            .stack
+            .lock()
+            .clone()
+            .ok_or(crate::errors::Error::IncompatibleValue)?;
+        let top = stack
+            .last()
+            .ok_or(crate::errors::Error::IncompatibleValue)?;
+        let (key, is_bucket) = {
+            let arena = self.state.node_arena.lock();
+            let ElemRef::Node { node, index } = top else {
+                return Err(crate::errors::Error::TxNotWritable);
+            };
+            let node = arena
+                .node(*node)
+                .ok_or(crate::errors::Error::IncompatibleValue)?;
+            let inode = node
+                .inodes
+                .get(*index)
+                .ok_or(crate::errors::Error::IncompatibleValue)?;
+            (
+                inode.key().clone(),
+                inode.flags() & crate::common::page::BUCKET_LEAF_FLAG != 0,
+            )
+        };
+        if is_bucket {
+            return Err(crate::errors::Error::IncompatibleValue);
+        }
+        let result = self.state.delete(&self.path, &key);
+        self.deleted.store(result.is_ok(), Ordering::Release);
+        result
+    }
+
+    /// Resolve this bucket's mapped read root without touching the record path.
+    /// Inline roots reuse the transaction-owned payload already staged at begin;
+    /// durable roots decode directly from the transaction's mapping snapshot.
+    fn mapped_root(&self) -> Option<MappedPage<'tx>> {
+        if self.state.is_writable() {
+            return None;
+        }
+        let mut trees = self.state.trees.lock();
+        let mut arena = self.state.node_arena.lock();
+        let root = self
+            .state
+            .ensure_tree(&mut arena, &mut trees, &self.path)
+            .ok()?;
+        let tree = trees.get(&self.path)?;
+        if tree.root == 0 {
+            let inline_page = tree.inline_page.as_ref()?;
+            let bytes = self.state.alloc_bytes(
+                &inline_page[std::mem::size_of::<crate::common::bucket::InBucket>()..],
+            );
+            MappedPage::from_node_bytes(bytes, 0).ok()
+        } else {
+            let _ = root;
+            self.state.mapped_page(tree.root).ok()
+        }
+    }
+
+    fn mapped_key<'page>(page: &MappedPage<'page>, index: usize) -> Option<&'page [u8]> {
+        if page.header().is_leaf_page() {
+            page.leaf_element(index).ok()?.key().ok()
+        } else {
+            page.branch_element(index).ok()?.key().ok()
+        }
+    }
+
+    fn mapped_child(page: &MappedPage<'tx>, index: usize) -> Option<PgId> {
+        page.branch_element(index)
+            .ok()
+            .map(|element| element.pgid())
+    }
+
+    fn mapped_descend_edge(
+        &self,
+        mut current: MappedPage<'tx>,
+        last: bool,
+        stack: &mut Vec<ElemRef<'tx>>,
+    ) -> Option<()> {
+        loop {
+            let count = current.header().count() as usize;
+            let index = if count == 0 {
+                0
+            } else if last {
+                count - 1
+            } else {
+                0
+            };
+            stack.push(ElemRef::Mapped {
+                page: current,
+                index,
+            });
+            if current.header().is_leaf_page() {
+                return if count == 0 { None } else { Some(()) };
+            }
+            let pgid = Self::mapped_child(&current, index)?;
+            current = self.state.mapped_page(pgid).ok()?;
+        }
+    }
+
+    fn mapped_first(&self) -> Option<Entry<'tx>> {
+        let root = self.mapped_root()?;
+        let mut stack = Vec::new();
+        self.mapped_descend_edge(root, false, &mut stack)?;
+        let entry = self.mapped_inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
+
+    fn mapped_last(&self) -> Option<Entry<'tx>> {
+        let root = self.mapped_root()?;
+        let mut stack = Vec::new();
+        self.mapped_descend_edge(root, true, &mut stack)?;
+        let entry = self.mapped_inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
+
+    fn mapped_advance(&self, last: bool) -> Option<Entry<'tx>> {
+        let mut guard = self.stack.lock();
+        let stack = guard.as_mut()?;
+        let mut scratch = self.scratch.lock();
+        scratch.clear();
+        scratch.extend_from_slice(stack);
+        loop {
+            let Some(top) = stack.last_mut() else {
+                // bbolt keeps the cursor positioned at the last/first entry
+                // when Next/Prev is called again at an exhausted boundary, so
+                // the opposite direction can resume immediately (upstream
+                // TestCursor_RepeatOperations). Rebuild the edge in place to
+                // avoid a per-step stack allocation on the zero-copy path.
+                stack.clear();
+                stack.extend_from_slice(&scratch);
+                return None;
+            };
+            let ElemRef::Mapped { page, index } = top else {
+                return None;
+            };
+            let count = page.header().count() as usize;
+            if !last && *index + 1 < count {
+                *index += 1;
+                if page.header().is_leaf_page() {
                     break;
                 }
-            }
-
-            // If we've hit the root page then stop and return. This will leave the
-            // cursor on the last element of the last page.
-            if stack_exhausted {
-                return None;
-            }
-
-            stack.truncate(new_stack_depth);
-
-            self.go_to_first_element_on_the_stack();
-
-            // If this is an empty page then restart and move back up the stack.
-            // https://github.com/boltdb/bolt/issues/450
-            if let Some(elem) = stack.last() {
-                if elem.count() == 0 {
-                    continue;
-                }
-            }
-
-            return self.key_value();
-        }
-    }
-
-    // prev moves the cursor to the previous item in the bucket and returns its key and value.
-    // If the cursor is at the beginning of the bucket then a nil key and value are returned.
-    fn raw_prev(&self) -> Option<RawEntry<'tx>> {
-        todo!()
-    }
-
-    /// last moves the cursor to the last leaf element under the last page in the stack.
-    fn raw_last(&self) -> Option<RawEntry<'tx>> {
-        todo!()
-    }
-
-    /// seek moves the cursor to a given key and returns it.
-    /// If the key does not exist then the next key is used.
-    fn raw_seek(&mut self, seek: &[u8]) -> Option<RawEntry<'tx>> {
-        // Start from root page/node and traverse to correct page.
-        // self.stack.borrow_mut().clear();
-        self.stack.borrow_mut().truncate(0);
-
-        self.search(seek, self.bucket.root());
-
-        // If this is a bucket then return a nil value.
-        return self.key_value();
-    }
-
-    // first moves the cursor to the first leaf element under the last page in the stack.
-    fn go_to_first_element_on_the_stack(&self) -> () {
-        loop {
-            let stack = self.stack.borrow_mut();
-
-            let r = stack.last().unwrap();
-
-            if r.is_leaf() {
+                let pgid = Self::mapped_child(page, *index)?;
+                let child = self.state.mapped_page(pgid).ok()?;
+                self.mapped_descend_edge(child, false, stack)?;
                 break;
             }
-
-            let pgid: PgId = {
-                if let Some(node) = &r.node {
-                    let inode = node.0.inodes.borrow();
-                    let elem = inode.get(r.index as usize);
-                    elem.pgid()
-                } else if let Some(page) = &r.page {
-                    page.branch_page_element(r.index as usize).pgid()
-                } else {
-                    panic!("ElemRef not page or node")
+            if last && *index > 0 {
+                *index -= 1;
+                if page.header().is_leaf_page() {
+                    break;
                 }
-            };
-
-            let page_node = self.bucket.page_node(pgid);
-
-            self.stack.borrow_mut().push(ElemRef {
-                page: Some(page_node.0),
-                node: Some(page_node.1),
-                index: 0,
-            });
-        }
-    }
-
-    /// search recursively performs a binary search against a given page/node until it finds a given key.
-    fn search(&mut self, seek: &[u8], pgId: PgId) -> () {
-        todo!()
-    }
-
-    fn nsearch(&mut self, key: &[u8]) {
-        todo!()
-    }
-
-    fn search_node(&mut self, key: &[u8], node: &Node<'tx>) {
-        todo!()
-    }
-
-    fn search_page(&mut self, key: &[u8], page: &Page) {
-        todo!()
-    }
-
-    fn key_value(&self) -> Option<RawEntry<'tx>> {
-        todo!()
-    }
-
-    fn raw_delete(&mut self) -> crate::Result<()> {
-        if let Some(raw_entry) = self.key_value() {
-            if raw_entry.flags & page::BUCKET_LEAF_FLAG != 0 {
-                return Err(Error::IncompatibleValue);
+                let pgid = Self::mapped_child(page, *index)?;
+                let child = self.state.mapped_page(pgid).ok()?;
+                self.mapped_descend_edge(child, true, stack)?;
+                break;
             }
-            self.node().borrow_mut().del(raw_entry.key);
+            stack.pop();
         }
-        Ok(())
+        let entry = self.mapped_inode_at(stack);
+        drop(guard);
+        entry
     }
 
-    /// node returns the node that the cursor is currently positioned on.
-    fn node(&mut self) -> RefCell<Node<'tx>> {
-        todo!()
-    }
-}
-
-pub struct Entry<'tx> {
-    key: &'tx Bytes,
-    value: Option<&'tx Bytes>,
-}
-
-struct RawEntry<'tx> {
-    pub(crate) key: &'tx Bytes,
-    pub(crate) value: &'tx Bytes,
-    pub(crate) flags: u32,
-}
-
-enum PageNode<'tx> {
-    Page(OwnedPage),
-    Node(Node<'tx>),
-}
-
-/// elemRef represents a reference to an element on a given page/node.
-/// This is used to track the current position of the cursor during iteration.
-#[derive(Debug, Clone)]
-pub(crate) struct ElemRef<'tx> {
-    page: Option<&'tx Page>,      // Option for handling potential nil pages
-    node: Option<&'tx Node<'tx>>, // Option for handling potential nil nodes
-    index: u32,
-}
-
-impl<'tx> ElemRef<'tx> {
-    /// isLeaf returns whether the ref is pointing at a leaf page/node.
-    fn is_leaf(&self) -> bool {
-        // if self.node.is_some() {
-        //     let is_leaf = self.node.map_or(false, |n| n.is_leaf());
-        //     return is_leaf;
-        // }
-
-        // //assert is page
-        // if self.page.is_none() {
-        //     panic!("ElemRef not page")
-        // }
-
-        // self.page.unwrap().is_leaf_page();
-
-        if let Some(node) = self.node {
-            return node.is_leaf();
+    fn mapped_next(&self, deleted: bool) -> Option<Entry<'tx>> {
+        if self.stack.lock().is_none() {
+            return self.mapped_first();
         }
-
-        // assert is page
-        if let Some(page) = self.page {
-            return page.is_leaf_page();
+        if deleted {
+            let stack = self.stack.lock().clone()?;
+            let entry = self.mapped_inode_at(&stack);
+            *self.stack.lock() = Some(stack);
+            return entry;
         }
-
-        panic!("ElemRef not page or node");
+        self.mapped_advance(false)
     }
 
-    /// count returns the number of inodes or page elements.
-    fn count(&self) -> u32 {
-        // if self.node.is_some() {
-        //     let count = self.node.map_or(0, |n| n.0.inodes.borrow().len()); // Use map_or for optional counting
-        //     return count as u32;
-        // }
-        // //assert is page
-        // if self.page.is_none() {
-        //     panic!("ElemRef not page")
-        // }
-
-        // return self.page.unwrap().count() as u32;
-
-        if let Some(node) = self.node {
-            let len = node.0.inodes.borrow().len();
-            return len as u32;
+    fn mapped_prev(&self) -> Option<Entry<'tx>> {
+        if self.stack.lock().is_none() {
+            return self.mapped_last();
         }
-
-        if let Some(page) = self.page {
-            return page.count() as u32;
-        }
-
-        panic!("ElemRef not page or node");
+        self.mapped_advance(true)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use crate::common::{page::PageFlags, PgId};
+    fn mapped_seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+        let mut current = self.mapped_root()?;
+        let mut stack = Vec::new();
+        loop {
+            let count = current.header().count() as usize;
+            let mut index = (0..count)
+                .take_while(|index| {
+                    Self::mapped_key(&current, *index).is_some_and(|entry_key| entry_key < key)
+                })
+                .count();
+            if current.header().is_branch_page() {
+                let exact = index < count
+                    && Self::mapped_key(&current, index).is_some_and(|entry_key| entry_key == key);
+                if !exact {
+                    index = index.saturating_sub(1);
+                }
+                index = index.min(count.saturating_sub(1));
+                let pgid = Self::mapped_child(&current, index)?;
+                stack.push(ElemRef::Mapped {
+                    page: current,
+                    index,
+                });
+                current = self.state.mapped_page(pgid).ok()?;
+            } else {
+                index = index.min(count);
+                stack.push(ElemRef::Mapped {
+                    page: current,
+                    index,
+                });
+                if index == count {
+                    *self.stack.lock() = Some(stack);
+                    return None;
+                }
+                break;
+            }
+        }
+        let entry = self.mapped_inode_at(&stack);
+        *self.stack.lock() = Some(stack);
+        entry
+    }
 
-    use super::*;
-    #[test]
-    fn test_elem_ref() {
-        // Create a new page with branch page flags
-        let branch_page = Page::new(0, PageFlags::BRANCH_PAGE, 0, 0);
-
-        // Create a new element reference with the branch page
-        let mut elem = ElemRef {
-            page: Some(&branch_page),
-            node: None,
-            index: 0,
+    fn mapped_inode_at(&self, stack: &[ElemRef<'tx>]) -> Option<Entry<'tx>> {
+        let ElemRef::Mapped { page, index } = stack.last()? else {
+            return None;
         };
-
-        dbg!(&elem);
+        let element = page.leaf_element(*index).ok()?;
+        let key = element.key().ok()?;
+        let value = if element.is_bucket() {
+            None
+        } else {
+            Some(element.value().ok()?)
+        };
+        Some(Entry { key, value })
     }
 }

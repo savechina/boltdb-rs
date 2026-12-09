@@ -1,0 +1,38 @@
+{
+  "schema_version": "1",
+  "id": "cross-process-lock",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "open_with_lock"
+      },
+      {
+        "sequence": 1,
+        "kind": "second_open",
+        "timeout_ms": 50
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [],
+    "errors": [
+      {
+        "status": "ERROR",
+        "error_kind": "Timeout"
+      }
+    ]
+  },
+  "invariants": [
+    "cross-process writers cannot overlap",
+    "zero timeout waits indefinitely"
+  ],
+  "sha256": "sha256:56740fdbfcd0f33da4ca1dad29a4cbcd5a2e4bebf44811d4fb21f1642679dd87"
+}

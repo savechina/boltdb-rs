@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-217",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestSimulate_1op_1p",
+        "ledger_row": "bbolt-test-217",
+        "source_path": "simulation_test.go"
+      }
+    ],
+    "reference": {
+      "path": "simulation_test.go",
+      "entry": "TestSimulate_1op_1p",
+      "parity_row": 217,
+      "ledger_row": "bbolt-test-217"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-217",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-217",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestSimulate_1op_1p must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:b9f837f0044fc546e0b6fa2fb1b0e32eba388d7c33a87f26a3ff26ef566bc0a9"
+}

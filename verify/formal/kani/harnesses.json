@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "harnesses": [
+    {
+      "feature": "page_format",
+      "path": "verify/formal/kani/page_format.rs",
+      "module": "kani_page_format",
+      "proofs": [
+        "page_header_round_trips_every_bounded_value",
+        "truncated_page_header_is_rejected_without_out_of_bounds_access",
+        "leaf_element_spans_are_bounded",
+        "branch_element_spans_are_bounded"
+      ],
+      "requirements": [
+        "FR-002",
+        "FR-005",
+        "FR-048",
+        "FR-062"
+      ],
+      "bounds": "16-byte page header; one leaf/branch element with arbitrary pos/key/value sizes in a 128-byte page",
+      "owner": "format"
+    },
+    {
+      "feature": "meta_format",
+      "path": "verify/formal/kani/meta_format.rs",
+      "module": "kani_meta_format",
+      "proofs": [
+        "meta_body_decode_bounds",
+        "meta_short_body_rejected",
+        "meta_new_init_validates",
+        "meta_checksum_mismatch_rejected",
+        "meta_select_rejects_short_buffer",
+        "meta_select_highest_valid_slot",
+        "meta_write_then_decode_concrete"
+      ],
+      "requirements": [
+        "FR-003",
+        "FR-048",
+        "FR-062"
+      ],
+      "bounds": "80-byte meta body; arbitrary root/sequence/freelist/pgid/txid; real FNV-1a checksum self-consistency and mismatch; short body/select; dual-slot highest-valid selection; concrete encode/decode/validate round-trip",
+      "owner": "format"
+    },
+    {
+      "feature": "inode_format",
+      "path": "verify/formal/kani/inode_format.rs",
+      "module": "kani_inode_format",
+      "proofs": [
+        "leaf_node_data_encode_one",
+        "leaf_node_data_decode_one",
+        "branch_node_data_encode_one",
+        "branch_node_data_decode_one",
+        "branch_node_data_decode_rejects_zero_pgid",
+        "leaf_node_data_decode_rejects_truncated",
+        "branch_node_data_decode_rejects_truncated"
+      ],
+      "requirements": [
+        "FR-011",
+        "FR-048",
+        "FR-062"
+      ],
+      "bounds": "1 fixed leaf/branch element; symbolic 1-byte key/value; 64-byte buffers",
+      "owner": "format"
+    },
+    {
+      "feature": "bucket_header",
+      "path": "verify/formal/kani/bucket_header.rs",
+      "module": "kani_bucket_header",
+      "proofs": [
+        "bucket_header_roundtrip",
+        "short_bucket_header_rejected"
+      ],
+      "requirements": [
+        "FR-011",
+        "FR-062"
+      ],
+      "bounds": "arbitrary root/sequence; buffer length 0..15",
+      "owner": "format"
+    },
+    {
+      "feature": "freelist_format",
+      "path": "verify/formal/kani/freelist_format.rs",
+      "module": "kani_freelist_format",
+      "proofs": [
+        "array_freelist_page_roundtrip",
+        "freelist_decode_is_panic_free",
+        "freelist_overflow_marker_boundary"
+      ],
+      "requirements": [
+        "FR-004",
+        "FR-048",
+        "FR-062"
+      ],
+      "bounds": "<= 4 free ids; 128-byte pages; u16::MAX sentinel boundary; short/truncated decode rejection",
+      "owner": "format"
+    },
+    {
+      "feature": "node_arena",
+      "path": "verify/formal/kani/node_arena.rs",
+      "module": "kani_node_arena",
+      "proofs": [
+        "split_index_is_bounded",
+        "stale_handle_is_rejected_after_release",
+        "out_of_bounds_handle_is_rejected",
+        "live_handle_adopt_releases_child"
+      ],
+      "requirements": [
+        "FR-031",
+        "FR-047",
+        "FR-062"
+      ],
+      "bounds": "<= 4 inodes; threshold <= 128; stale generation and out-of-range node handles rejected; live target+child adopt releases child",
+      "owner": "node"
+    },
+    {
+      "feature": "tx_state",
+      "path": "verify/formal/kani/tx_state.rs",
+      "module": "kani_tx_state",
+      "proofs": [
+        "mapped_page_span_is_checked",
+        "tx_stats_difference_is_signed"
+      ],
+      "requirements": [
+        "FR-038",
+        "FR-048",
+        "FR-062"
+      ],
+      "bounds": "page size 1..4096; arbitrary pgid/overflow; i16 stat inputs",
+      "owner": "tx"
+    }
+  ]
+}

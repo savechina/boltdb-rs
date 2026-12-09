@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-169",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFreelist_write",
+        "ledger_row": "bbolt-test-169",
+        "source_path": "internal/freelist/freelist_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/freelist_test.go",
+      "entry": "TestFreelist_write",
+      "parity_row": 169,
+      "ledger_row": "bbolt-test-169"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-169",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-169",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFreelist_write must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:a05e29cd17588e9706b7910510788f786adba62d25acb5afd32d51ccab514500"
+}

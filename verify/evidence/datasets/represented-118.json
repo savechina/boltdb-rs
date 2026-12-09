@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-118",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestDB_Begin_ErrDatabaseNotOpen",
+        "ledger_row": "bbolt-test-118",
+        "source_path": "db_test.go"
+      }
+    ],
+    "reference": {
+      "path": "db_test.go",
+      "entry": "TestDB_Begin_ErrDatabaseNotOpen",
+      "parity_row": 118,
+      "ledger_row": "bbolt-test-118"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-118",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-118",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestDB_Begin_ErrDatabaseNotOpen must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:90a69f4f60ba0b2453c4284ed4cc0e2ad27a79d7475e659db0995c212c3f1c9d"
+}

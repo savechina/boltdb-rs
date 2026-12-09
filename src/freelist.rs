@@ -1,116 +1,681 @@
-use crate::common::PgId;
-use crate::common::PgIds;
-use crate::common::TxId;
-use crate::common::{self};
-use std::collections::HashMap; // Assuming common.Pgid has Eq and Hash traits
-use std::sync::{Arc, Mutex}; // Assuming common.Pgid has Eq and Hash traits
+//! Freelist: free/pending page accounting (T013). Array and hashmap backends
+//! share pending/alloc/cache state and the on-disk page encoding, matching
+//! etcd-io/bbolt `internal/freelist` (array.go / hashmap.go / shared.go).
 
-// type Pgids = Vec<PgId>;
+use std::collections::{HashMap, HashSet};
 
-// Represents a pending transaction with associated Pgids and allocation Txids
-#[derive(Debug)]
-struct TxPending {
-    ids: Vec<PgId>,
-    alloctx: Vec<TxId>,
-    last_release_begin: TxId,
+use crate::common::page::{PAGE_HEADER_SIZE, PGID_SIZE, encode_freelist_page};
+use crate::common::{PgId, TxId};
+use crate::db::FreelistType;
+use crate::errors::Result;
+
+/// Pages freed by a transaction, awaiting release once no reader needs them.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TxPending {
+    pub ids: Vec<PgId>,
+    pub alloctx: Vec<TxId>,
+    pub last_release_begin: TxId,
 }
 
-// Represents a set of Pgids with the same span size
-type PidSet = HashMap<PgId, ()>; // Use an empty struct value for the set
-
-// impl PidSet {
-//     fn new() -> Self {
-//         HashMap::new()
-//     }
-
-//     fn insert(&mut self, pid: common::page::PgId) {
-//         self.insert(pid, ());
-//     }
-
-//     fn contains(&self, pid: &common::page::PgId) -> bool {
-//         self.contains_key(pid)
-//     }
-// }
-
-impl TxPending {
-    // ... other methods for TxPending (if needed)
+/// Pre-commit freelist state used to recover from a failed commit (T071).
+#[derive(Clone)]
+pub(crate) struct FreelistSnapshot {
+    free_ids: Vec<PgId>,
+    pending: HashMap<TxId, TxPending>,
+    allocs: HashMap<PgId, TxId>,
 }
 
-// txPending represents pending pages for a transaction.
-// ReadWriter trait, similar to Go's interface
-trait ReadWriter {
-    // Read calls Init with the page ids stored in the given page.
-    fn read(&mut self, page: &common::Page);
-
-    // Write writes the freelist into the given page.
-    fn write(&mut self, page: &mut common::Page);
-
-    // EstimatedWritePageSize returns the size in bytes of the freelist after serialization in Write.
-    // This should never underestimate the size.
-    fn estimated_write_page_size(&self) -> usize;
+enum Backend {
+    Array {
+        ids: Vec<PgId>,
+    },
+    HashMap {
+        free_pages_count: u64,
+        freemaps: HashMap<u64, HashSet<PgId>>,
+        forward: HashMap<PgId, u64>,
+        backward: HashMap<PgId, u64>,
+    },
 }
 
-// Interface trait, extending ReadWriter
-trait Interface: ReadWriter {
-    // Init initializes this freelist with the given list of pages.
-    fn init(&mut self, ids: PgIds);
-
-    // Allocate tries to allocate the given number of contiguous pages
-    // from the free list pages. It returns the starting page ID if
-    // available; otherwise, it returns 0.
-    fn allocate(&mut self, txid: common::TxId, num_pages: usize) -> PgId;
-
-    // Count returns the number of free and pending pages.
-    fn count(&self) -> usize;
-
-    // FreeCount returns the number of free pages.
-    fn free_count(&self) -> usize;
-
-    // PendingCount returns the number of pending pages.
-    fn pending_count(&self) -> usize;
-    // AddReadonlyTXID adds a given read-only transaction id for pending page tracking.
-    fn add_readonly_txid(&mut self, txid: common::TxId);
-
-    // RemoveReadonlyTXID removes a given read-only transaction id for pending page tracking.
-    fn remove_readonly_txid(&mut self, txid: common::TxId);
-
-    // ReleasePendingPages releases any pages associated with closed read-only transactions.
-    fn release_pending_pages(&mut self);
-
-    // Free releases a page and its overflow for a given transaction id.
-    // If the page is already free or is one of the meta pages, then a panic will occur.
-    fn free(&mut self, txid: common::TxId, page: &common::Page);
-
-    // Freed returns whether a given page is in the free list.
-    fn freed(&self, pgid: common::PgId) -> bool;
-
-    // Rollback removes the pages from a given pending tx.
-    fn rollback(&mut self, txid: common::TxId);
-
-    // Copyall copies a list of all free ids and all pending ids in one sorted list.
-    // f.count returns the minimum length required for dst.
-    fn copy_all(&self, dst: &mut Vec<common::PgId>);
-
-    // Reload reads the freelist from a page and filters out pending items.
-    fn reload(&mut self, page: &common::Page);
-
-    // NoSyncReload reads the freelist from Pgids and filters out pending items.
-    fn no_sync_reload(&mut self, pgids: PgIds);
-
-    // freePageIds returns the IDs of all free pages. Returns an empty slice if no free pages are available.
-    fn free_page_ids(&self) -> PgIds;
-
-    // pendingPageIds returns all pending pages by transaction id.
-    fn pending_page_ids(&self) -> HashMap<common::TxId, TxPending>;
-
-    // release moves all page ids for a transaction id (or older) to the freelist.
-    fn release(&mut self, txid: common::TxId);
-
-    // releaseRange moves pending pages allocated within an extent [begin,end] to the free list.
-    fn release_range(&mut self, begin: common::TxId, end: common::TxId);
-
-    // mergeSpans is merging the given pages into the freelist
-    fn merge_spans(&mut self, ids: PgIds);
+/// A freelist with a selectable backend and shared pending/alloc/cache state.
+pub(crate) struct Freelist {
+    backend: Backend,
+    pending: HashMap<TxId, TxPending>,
+    allocs: HashMap<PgId, TxId>,
+    cache: HashSet<PgId>,
+    /// Open read-transaction ids pinning pending pages (bbolt shared.readonlyTXIDs).
+    readonly_txids: Vec<TxId>,
 }
 
-pub(crate) struct Freelist;
+fn add_span(
+    free_pages_count: &mut u64,
+    freemaps: &mut HashMap<u64, HashSet<PgId>>,
+    forward: &mut HashMap<PgId, u64>,
+    backward: &mut HashMap<PgId, u64>,
+    start: PgId,
+    size: u64,
+) {
+    forward.insert(start, size);
+    backward.insert(start + size - 1, size);
+    freemaps.entry(size).or_default().insert(start);
+    *free_pages_count += size;
+}
+
+fn del_span(
+    free_pages_count: &mut u64,
+    freemaps: &mut HashMap<u64, HashSet<PgId>>,
+    forward: &mut HashMap<PgId, u64>,
+    backward: &mut HashMap<PgId, u64>,
+    start: PgId,
+    size: u64,
+) {
+    forward.remove(&start);
+    backward.remove(&(start + size - 1));
+    if let Some(set) = freemaps.get_mut(&size) {
+        set.remove(&start);
+        if set.is_empty() {
+            freemaps.remove(&size);
+        }
+    }
+    *free_pages_count -= size;
+}
+
+fn allocate_array(ids: &mut Vec<PgId>, n: usize) -> PgId {
+    if ids.is_empty() {
+        return 0;
+    }
+    let mut initial: PgId = 0;
+    let mut previd: PgId = 0;
+    for i in 0..ids.len() {
+        let id = ids[i];
+        assert!(id > 1, "invalid page allocation: {id}");
+        if previd == 0 || id - previd != 1 {
+            initial = id;
+        }
+        if (id - initial) + 1 == n as PgId {
+            ids.drain(i + 1 - n..=i);
+            return initial;
+        }
+        previd = id;
+    }
+    0
+}
+
+fn allocate_hashmap(
+    free_pages_count: &mut u64,
+    freemaps: &mut HashMap<u64, HashSet<PgId>>,
+    forward: &mut HashMap<PgId, u64>,
+    backward: &mut HashMap<PgId, u64>,
+    n: usize,
+) -> PgId {
+    let n = n as u64;
+    // exact-size match
+    if let Some(set) = freemaps.get(&n) {
+        if let Some(&pid) = set.iter().next() {
+            del_span(free_pages_count, freemaps, forward, backward, pid, n);
+            return pid;
+        }
+    }
+    // larger span: split
+    let candidate = freemaps
+        .iter()
+        .filter(|(size, _)| **size >= n)
+        .flat_map(|(size, set)| set.iter().next().map(|&pid| (pid, *size)))
+        .next();
+    if let Some((pid, size)) = candidate {
+        del_span(free_pages_count, freemaps, forward, backward, pid, size);
+        add_span(
+            free_pages_count,
+            freemaps,
+            forward,
+            backward,
+            pid + n,
+            size - n,
+        );
+        return pid;
+    }
+    0
+}
+
+impl Freelist {
+    pub fn new(kind: FreelistType) -> Self {
+        match kind {
+            FreelistType::Array => Self::new_array(),
+            FreelistType::HashMap => Self::new_hashmap(),
+        }
+    }
+
+    pub fn new_array() -> Self {
+        Self {
+            backend: Backend::Array { ids: Vec::new() },
+            pending: HashMap::new(),
+            allocs: HashMap::new(),
+            cache: HashSet::new(),
+            readonly_txids: Vec::new(),
+        }
+    }
+
+    pub fn new_hashmap() -> Self {
+        Self {
+            backend: Backend::HashMap {
+                free_pages_count: 0,
+                freemaps: HashMap::new(),
+                forward: HashMap::new(),
+                backward: HashMap::new(),
+            },
+            pending: HashMap::new(),
+            allocs: HashMap::new(),
+            cache: HashSet::new(),
+            readonly_txids: Vec::new(),
+        }
+    }
+
+    /// Initialize with a sorted list of free page ids.
+    pub fn init(&mut self, mut ids: Vec<PgId>) {
+        ids.sort_unstable();
+        match &mut self.backend {
+            Backend::Array { ids: store } => *store = ids,
+            Backend::HashMap {
+                free_pages_count,
+                freemaps,
+                forward,
+                backward,
+            } => {
+                *free_pages_count = 0;
+                freemaps.clear();
+                forward.clear();
+                backward.clear();
+                if ids.is_empty() {
+                    return;
+                }
+                let mut size: u64 = 1;
+                let mut start = ids[0];
+                for i in 1..ids.len() {
+                    if ids[i] == ids[i - 1] + 1 {
+                        size += 1;
+                    } else {
+                        add_span(free_pages_count, freemaps, forward, backward, start, size);
+                        size = 1;
+                        start = ids[i];
+                    }
+                }
+                add_span(free_pages_count, freemaps, forward, backward, start, size);
+            }
+        }
+        self.reindex();
+    }
+
+    pub fn free_count(&self) -> usize {
+        match &self.backend {
+            Backend::Array { ids } => ids.len(),
+            Backend::HashMap {
+                free_pages_count, ..
+            } => *free_pages_count as usize,
+        }
+    }
+
+    pub fn pending_count(&self) -> usize {
+        self.pending.values().map(|p| p.ids.len()).sum()
+    }
+
+    pub fn count(&self) -> usize {
+        self.free_count() + self.pending_count()
+    }
+
+    #[allow(dead_code)] // exercised by freelist pinning/restore tests
+    pub fn freed(&self, pgid: PgId) -> bool {
+        self.cache.contains(&pgid)
+    }
+
+    /// Free a page and its overflow pages for `txid` (moves them to pending).
+    pub fn free(&mut self, txid: TxId, pgid: PgId, overflow: u32) {
+        assert!(pgid > 1, "cannot free page 0 or 1: {pgid}");
+        let alloc_txid = self.allocs.remove(&pgid).unwrap_or(0);
+        let txp = self.pending.entry(txid).or_default();
+        for id in pgid..=pgid + overflow as PgId {
+            assert!(!self.cache.contains(&id), "page {id} already freed");
+            txp.ids.push(id);
+            txp.alloctx.push(alloc_txid);
+            self.cache.insert(id);
+        }
+    }
+
+    /// Discard a transaction's pending frees, restoring prior alloc ownership.
+    pub fn rollback(&mut self, txid: TxId) {
+        let Some(txp) = self.pending.remove(&txid) else {
+            return;
+        };
+        for (i, pgid) in txp.ids.iter().enumerate() {
+            self.cache.remove(pgid);
+            let tx = txp.alloctx[i];
+            if tx == 0 {
+                continue;
+            }
+            assert!(
+                tx != txid,
+                "rollback: freed page ({pgid}) allocated by same tx ({txid})"
+            );
+            self.allocs.insert(*pgid, tx);
+        }
+        self.allocs.retain(|_, tid| *tid != txid);
+    }
+
+    /// Move pending pages for transactions <= txid onto the free list.
+    pub fn release(&mut self, txid: TxId) {
+        let mut m = Vec::new();
+        self.pending.retain(|tid, txp| {
+            if *tid <= txid {
+                m.extend_from_slice(&txp.ids);
+                false
+            } else {
+                true
+            }
+        });
+        self.merge_spans(m);
+    }
+
+    /// Move pending pages allocated within [begin, end] onto the free list.
+    pub fn release_range(&mut self, begin: TxId, end: TxId) {
+        if begin > end {
+            return;
+        }
+        let mut m = Vec::new();
+        let mut empty = Vec::new();
+        for (tid, txp) in self.pending.iter_mut() {
+            if *tid < begin || *tid > end || txp.last_release_begin == begin {
+                continue;
+            }
+            let mut i = 0;
+            while i < txp.ids.len() {
+                let atx = txp.alloctx[i];
+                if atx < begin || atx > end {
+                    i += 1;
+                    continue;
+                }
+                m.push(txp.ids[i]);
+                txp.ids.swap_remove(i);
+                txp.alloctx.swap_remove(i);
+            }
+            txp.last_release_begin = begin;
+            if txp.ids.is_empty() {
+                empty.push(*tid);
+            }
+        }
+        for tid in empty {
+            self.pending.remove(&tid);
+        }
+        self.merge_spans(m);
+    }
+
+    /// Register an open read transaction's id (pins its snapshot's pages).
+    pub fn add_readonly_txid(&mut self, tid: TxId) {
+        self.readonly_txids.push(tid);
+    }
+
+    /// Remove a closed read transaction's id.
+    pub fn remove_readonly_txid(&mut self, tid: TxId) {
+        if let Some(i) = self.readonly_txids.iter().position(|t| *t == tid) {
+            self.readonly_txids.swap_remove(i);
+        }
+    }
+
+    /// Release pending pages no open reader can still reference (bbolt
+    /// `shared.ReleasePendingPages`): everything older than the earliest open
+    /// reader, plus allocation extents between/after reader ids.
+    pub fn release_pending_pages(&mut self) {
+        let mut ids = self.readonly_txids.clone();
+        ids.sort_unstable();
+        let mut minid = TxId::MAX;
+        if let Some(first) = ids.first() {
+            minid = *first;
+        }
+        if minid > 0 {
+            self.release(minid - 1);
+        }
+        for tid in &ids {
+            self.release_range(minid, tid.saturating_sub(1));
+            minid = tid + 1;
+        }
+        self.release_range(minid, TxId::MAX);
+    }
+
+    /// Capture the full reusable state (free ids, pending frees, alloc
+    /// ownership) before a commit attempt. Reader pins are not included.
+    pub fn snapshot(&self) -> FreelistSnapshot {
+        FreelistSnapshot {
+            free_ids: self.free_page_ids(),
+            pending: self.pending.clone(),
+            allocs: self.allocs.clone(),
+        }
+    }
+
+    /// Restore a pre-commit snapshot after a failed commit (bbolt physical
+    /// rollback: Rollback + Reload). Reader pins are preserved.
+    pub fn restore(&mut self, snap: FreelistSnapshot) {
+        self.pending = snap.pending;
+        self.allocs = snap.allocs;
+        self.init(snap.free_ids);
+    }
+
+    /// Allocate a contiguous run of `n` free pages; returns 0 if unavailable.
+    pub fn allocate(&mut self, txid: TxId, n: usize) -> PgId {
+        if n == 0 {
+            return 0;
+        }
+        let pid = match &mut self.backend {
+            Backend::Array { ids } => allocate_array(ids, n),
+            Backend::HashMap {
+                free_pages_count,
+                freemaps,
+                forward,
+                backward,
+            } => allocate_hashmap(free_pages_count, freemaps, forward, backward, n),
+        };
+        if pid != 0 {
+            self.allocs.insert(pid, txid);
+            for i in 0..n as PgId {
+                self.cache.remove(&(pid + i));
+            }
+        }
+        pid
+    }
+
+    /// All free page ids (sorted).
+    pub fn free_page_ids(&self) -> Vec<PgId> {
+        match &self.backend {
+            Backend::Array { ids } => ids.clone(),
+            Backend::HashMap { forward, .. } => {
+                let mut starts: Vec<PgId> = forward.keys().copied().collect();
+                starts.sort_unstable();
+                let mut out = Vec::new();
+                for s in starts {
+                    let size = forward[&s];
+                    for id in s..s + size {
+                        out.push(id);
+                    }
+                }
+                out
+            }
+        }
+    }
+
+    fn merge_spans(&mut self, mut ids: Vec<PgId>) {
+        if ids.is_empty() {
+            return;
+        }
+        match &mut self.backend {
+            Backend::Array { ids: store } => {
+                store.extend(ids);
+                store.sort_unstable();
+                store.dedup();
+            }
+            Backend::HashMap { .. } => {
+                let mut all = self.free_page_ids();
+                all.append(&mut ids);
+                all.sort_unstable();
+                all.dedup();
+                self.init(all);
+            }
+        }
+    }
+
+    /// All free + pending ids in one sorted list.
+    pub fn copy_all(&self) -> Vec<PgId> {
+        let mut out = self.free_page_ids();
+        for txp in self.pending.values() {
+            out.extend_from_slice(&txp.ids);
+        }
+        out.sort_unstable();
+        out
+    }
+
+    fn reindex(&mut self) {
+        self.cache.clear();
+        for id in self.free_page_ids() {
+            self.cache.insert(id);
+        }
+        for txp in self.pending.values() {
+            for id in &txp.ids {
+                self.cache.insert(*id);
+            }
+        }
+    }
+
+    /// Install free ids decoded by the checked page codec.
+    pub(crate) fn read_ids(&mut self, ids: Vec<PgId>) {
+        let mut ids = ids;
+        ids.sort_unstable();
+        self.init(ids);
+    }
+
+    /// Estimated serialized size (never underestimates).
+    pub fn estimated_write_page_size(&self) -> usize {
+        let mut n = self.count();
+        if n >= 0xFFFF {
+            n += 1;
+        }
+        PAGE_HEADER_SIZE + PGID_SIZE * n
+    }
+
+    /// Write free + pending ids into a complete page image without pointer casts.
+    pub fn write_to_buffer(
+        &self,
+        buffer: &mut [u8],
+        page_id: PgId,
+        page_size: usize,
+    ) -> Result<()> {
+        let pages = buffer.len().checked_div(page_size).unwrap_or(0);
+        let overflow = pages.saturating_sub(1) as u32;
+        let all = self.copy_all();
+        encode_freelist_page(buffer, page_id, overflow, &all)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn array_allocate_contiguous() {
+        let mut f = Freelist::new_array();
+        f.init(vec![5, 6, 7, 10, 11, 20]);
+        assert_eq!(f.free_count(), 6);
+        assert_eq!(f.allocate(1, 3), 5); // takes 5,6,7
+        assert_eq!(f.free_count(), 3);
+        assert_eq!(f.allocate(1, 2), 10); // takes 10,11
+        assert_eq!(f.allocate(1, 1), 20);
+        assert_eq!(f.allocate(1, 1), 0); // exhausted
+    }
+
+    #[test]
+    fn array_allocate_no_contiguous() {
+        let mut f = Freelist::new_array();
+        f.init(vec![5, 7, 9]);
+        assert_eq!(f.allocate(1, 2), 0); // no adjacent pair
+        assert_eq!(f.allocate(1, 1), 5);
+    }
+
+    #[test]
+    fn hashmap_allocate_exact_and_split() {
+        let mut f = Freelist::new_hashmap();
+        f.init(vec![5, 6, 7, 10, 11]);
+        assert_eq!(f.free_count(), 5);
+        assert_eq!(f.allocate(1, 2), 10); // exact span 10,11
+        assert_eq!(f.free_count(), 3);
+        let p = f.allocate(1, 2); // split span 5,6,7 -> take 5,6 remain 7
+        assert_eq!(p, 5);
+        assert_eq!(f.free_count(), 1);
+        assert_eq!(f.free_page_ids(), vec![7]);
+    }
+
+    #[test]
+    fn free_release_roundtrip() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10]);
+        f.free(2, 20, 1); // frees 20,21
+        assert_eq!(f.pending_count(), 2);
+        assert_eq!(f.free_count(), 1);
+        assert!(f.freed(20) && f.freed(21));
+        f.release(2);
+        assert_eq!(f.pending_count(), 0);
+        assert_eq!(f.free_page_ids(), vec![10, 20, 21]);
+    }
+
+    #[test]
+    fn rollback_restores() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10]);
+        f.allocate(3, 1); // alloc 10 by tx3
+        f.free(4, 10, 0); // tx4 frees page 10 (allocated by tx3)
+        assert!(f.freed(10));
+        f.rollback(4);
+        assert!(!f.freed(10));
+        assert_eq!(f.pending_count(), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot free page 0 or 1")]
+    fn free_meta_page_panics() {
+        let mut f = Freelist::new_array();
+        f.free(1, 1, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "already freed")]
+    fn free_double_free_panics() {
+        let mut f = Freelist::new_array();
+        f.free(1, 10, 0);
+        f.free(2, 10, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "allocated by same tx")]
+    fn rollback_panics_when_page_allocated_by_same_tx() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10]);
+        assert_eq!(f.allocate(7, 1), 10);
+        f.free(7, 10, 0);
+        f.rollback(7);
+    }
+
+    #[test]
+    fn merge_spans_sorts_dedups_and_coalesces() {
+        for kind in [FreelistType::Array, FreelistType::HashMap] {
+            let mut f = Freelist::new(kind);
+            f.init(vec![10]);
+            f.merge_spans(vec![20, 21, 3, 3, 10]);
+            assert_eq!(f.free_page_ids(), vec![3, 10, 20, 21]);
+            assert_eq!(f.free_count(), 4);
+            assert_eq!(f.allocate(2, 2), 20);
+            assert_eq!(f.free_page_ids(), vec![3, 10]);
+        }
+    }
+
+    #[test]
+    fn merge_spans_quick_matches_sorted_dedup() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        for kind in [FreelistType::Array, FreelistType::HashMap] {
+            let mut f = Freelist::new(kind);
+            for _ in 0..200 {
+                let mut incoming = Vec::new();
+                for _ in 0..8 {
+                    seed = seed
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    incoming.push(2 + (seed % 80));
+                }
+                let mut expected = f.free_page_ids();
+                expected.extend_from_slice(&incoming);
+                expected.sort_unstable();
+                expected.dedup();
+                f.merge_spans(incoming);
+                assert_eq!(f.free_page_ids(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn reader_pin_blocks_release() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10, 11]);
+        // commit txid 5 frees page 20; a reader pinned at txid 4 keeps it pending.
+        f.free(5, 20, 0);
+        f.add_readonly_txid(4);
+        f.release_pending_pages();
+        assert_eq!(f.pending_count(), 1);
+        assert_eq!(f.free_count(), 2);
+        // reader closes -> next release reclaims it.
+        f.remove_readonly_txid(4);
+        f.release_pending_pages();
+        assert_eq!(f.pending_count(), 0);
+        assert_eq!(f.free_count(), 3);
+        assert!(f.freed(20));
+    }
+
+    #[test]
+    fn release_pending_pages_extent_between_readers() {
+        let mut f = Freelist::new_array();
+        // page 30 allocated by tx 3, freed by tx 6; readers at 2 and 8.
+        f.allocate(3, 1); // no free ids -> 0; seed alloc ownership directly
+        f.init(vec![30]);
+        f.allocate(3, 1); // takes 30, allocs[30]=3
+        f.free(6, 30, 0);
+        f.add_readonly_txid(2);
+        f.add_readonly_txid(8);
+        f.release_pending_pages();
+        // extent [3,7] between readers 2 and 8 covers alloctx 3 -> released.
+        assert_eq!(f.pending_count(), 0);
+        assert_eq!(f.free_count(), 1);
+    }
+
+    #[test]
+    fn restore_recovers_pre_commit_state() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10, 11, 12]);
+        assert_eq!(f.allocate(3, 1), 10); // page 10 now owned by tx 3
+        f.free(4, 10, 0);
+        let snapshot = f.snapshot();
+        // failed commit tx 5: allocates and frees more pages
+        let pid = f.allocate(5, 1);
+        assert_ne!(pid, 0);
+        f.free(5, 40, 1);
+        f.restore(snapshot);
+        assert_eq!(f.free_count(), 2);
+        assert_eq!(f.pending_count(), 1);
+        assert!(f.freed(10));
+        assert!(!f.freed(40));
+        assert!(!f.freed(41));
+    }
+
+    #[test]
+    fn page_write_read_roundtrip_normal() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10, 20, 30]);
+        let size = f.estimated_write_page_size();
+        let mut buf = vec![0u8; size.max(4096)];
+        f.write_to_buffer(&mut buf, 9, 4096).unwrap();
+        let page_id = 9;
+        let ids = crate::common::page::decode_freelist_page(&buf, page_id).unwrap();
+        let mut g = Freelist::new_array();
+        g.read_ids(ids);
+        assert_eq!(g.free_page_ids(), vec![10, 20, 30]);
+    }
+
+    #[test]
+    fn page_write_read_roundtrip_overflow() {
+        let mut f = Freelist::new_array();
+        let ids: Vec<PgId> = (2..2 + 0xFFFF + 5).collect(); // > 0xFFFF ids
+        f.init(ids.clone());
+        let pages = f.estimated_write_page_size().div_ceil(4096);
+        let mut buf = vec![0u8; pages * 4096];
+        f.write_to_buffer(&mut buf, 11, 4096).unwrap();
+        let page_id = 11;
+        let header = crate::common::page::PageHeader::from_bytes(&buf).unwrap();
+        assert_eq!(header.count(), 0xFFFF);
+        assert_eq!(header.overflow(), (pages - 1) as u32);
+        let decoded = crate::common::page::decode_freelist_page(&buf, page_id).unwrap();
+        let mut g = Freelist::new_array();
+        g.read_ids(decoded);
+        assert_eq!(g.free_page_ids(), ids);
+    }
+}

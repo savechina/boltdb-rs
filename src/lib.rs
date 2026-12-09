@@ -1,49 +1,90 @@
-//! package bbolt implements a low-level key/value store in pure Go. It supports
-//! fully serializable transactions, ACID semantics, and lock-free MVCC with
-//! multiple readers and a single writer. Bolt can be used for projects that
-//! want a simple data store without the need to add large dependencies such as
-//! Postgres or MySQL.
+//! A pure-Rust port of [etcd-io/bbolt](https://github.com/etcd-io/bbolt) (BoltDB):
+//! an embedded, single-file key/value store with ACID transactions, nested
+//! buckets, and ordered cursors. Files are byte-compatible with Go bbolt v1.4.0.
 //!
-//! Bolt is a single-level, zero-copy, B+tree data store. This means that Bolt is
-//! optimized for fast read access and does not require recovery in the event of a
-//! system crash. Transactions which have not finished committing will simply be
-//! rolled back in the event of a crash.
+//! The Cargo package is `boltdb-rs`; this library target is intentionally named
+//! `boltdb`, so imports use [`DB`], [`Options`], and the other public exports
+//! without Rust underscore normalization.
 //!
-//! The design of Bolt is based on Howard Chu's LMDB database project.
+//! # Model
 //!
-//! Bolt currently works on Windows, Mac OS X, and Linux.
+//! A [`DB`] is a single file holding named [`Bucket`]s. Each bucket is an ordered
+//! map of byte keys to byte values, and may contain nested buckets. Access is
+//! through transactions ([`Tx`]): many concurrent readers, one serialized writer.
+//! Reads are zero-copy views bounded by the transaction lifetime; writes are
+//! copy-on-write and become durable atomically on commit.
 //!
-//! # Basics
+//! # Example
 //!
-//! There are only a few types in Bolt: DB, Bucket, Tx, and Cursor. The DB is
-//! a collection of buckets and is represented by a single file on disk. A bucket is
-//! a collection of unique keys that are associated with values.
+//! ```
+//! use boltdb::{DB, Options};
 //!
-//! Transactions provide either read-only or read-write access to the database.
-//! Read-only transactions can retrieve key/value pairs and can use Cursors to
-//! iterate over the dataset sequentially. Read-write transactions can create and
-//! delete buckets and can insert and remove keys. Only one read-write transaction
-//! is allowed at a time.
+//! let dir = tempfile::tempdir().unwrap();
+//! let db = DB::open_with(dir.path().join("example.db"), Options::default()).unwrap();
+//!
+//! db.update(|tx| {
+//!     let b = tx.create_bucket(b"greetings")?;
+//!     b.put(b"hello", b"world")?;
+//!     Ok(())
+//! }).unwrap();
+//!
+//! db.view(|tx| {
+//!     let b = tx.bucket(b"greetings").unwrap();
+//!     assert_eq!(b.get(b"hello"), Some(b"world".as_slice()));
+//!     Ok(())
+//! }).unwrap();
+//! ```
 //!
 //! # Caveats
 //!
-//! The database uses a read-only, memory-mapped data file to ensure that
-//! applications cannot corrupt the database, however, this means that keys and
-//! values returned from Bolt cannot be changed. Writing to a read-only byte slice
-//! will cause Go to panic.
+//! Keys and values returned by `get`/cursors borrow the transaction and must not
+//! outlive it. Expected failures return [`Error`]; absent lookups return `None`.
 //!
-//! Keys and values retrieved from the database are only valid for the life of
-//! the transaction. When used outside the transaction, these byte slices can
-//! point to different data or can point to invalid memory which will cause a panic.
+//! # Concurrency & lock ordering
+//!
+//! `DB`/`Tx`/`Bucket`/`Cursor` are `Send + Sync`. Writers are serialized by a
+//! writer lock; the internal lock order is
+//! **writer → trees → node_arena → meta → {freelist, dataref, file, stats}**.
+//! Leaf locks are held briefly. Each read transaction owns an immutable
+//! mapping snapshot; the database mapping lock is used only for clone/swap
+//! and the short coherent replacement-publication boundary.
+
+// #![allow(dead_code)] // TEMP: audit wiring
+#![allow(
+    clippy::mut_from_ref,
+    clippy::needless_borrow,
+    clippy::wrong_self_convention,
+    clippy::to_string_trait_impl
+)] // legacy internal codec conventions
 
 extern crate bitflags;
-extern crate fnv;
 extern crate page_size;
 
 mod bucket;
 mod common;
 mod errors;
 mod freelist;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/bucket_header.rs"]
+mod kani_bucket_header;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/freelist_format.rs"]
+mod kani_freelist_format;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/inode_format.rs"]
+mod kani_inode_format;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/meta_format.rs"]
+mod kani_meta_format;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/node_arena.rs"]
+mod kani_node_arena;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/page_format.rs"]
+mod kani_page_format;
+#[cfg(kani)]
+#[path = "../verify/formal/kani/tx_state.rs"]
+mod kani_tx_state;
 mod node;
 mod os;
 
@@ -55,14 +96,18 @@ mod tx;
 #[cfg(test)]
 mod testing;
 
-pub use bucket::Bucket;
-pub use db::DB;
+#[cfg(test)]
+mod formal_pin;
+
+pub use bucket::{Bucket, BucketStats, MAX_KEY_SIZE, MAX_VALUE_SIZE};
+pub use cursor::{Cursor, Entry};
+pub use db::{DB, FreelistType, Options, Stats};
 pub use errors::{Error, Result};
-pub use tx::Tx;
+pub use tx::{Tx, TxStats};
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+
     use crate::testing::temp_file;
 
     #[test]

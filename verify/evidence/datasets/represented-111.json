@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-111",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestOpen_MetaInitWriteError",
+        "ledger_row": "bbolt-test-111",
+        "source_path": "db_test.go"
+      }
+    ],
+    "reference": {
+      "path": "db_test.go",
+      "entry": "TestOpen_MetaInitWriteError",
+      "parity_row": 111,
+      "ledger_row": "bbolt-test-111"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "error-kind",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-111",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-111",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestOpen_MetaInitWriteError must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:11505364dd804f1fec7eae6a5ac737b5b24becb8e4ce672dd61dac20eb48e21e"
+}

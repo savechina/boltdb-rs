@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-085",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestCursor_Seek_Large",
+        "ledger_row": "bbolt-test-085",
+        "source_path": "cursor_test.go"
+      }
+    ],
+    "reference": {
+      "path": "cursor_test.go",
+      "entry": "TestCursor_Seek_Large",
+      "parity_row": 85,
+      "ledger_row": "bbolt-test-085"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-085",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-085",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestCursor_Seek_Large must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:80678344979159b459aea466a00d571b6b826f8342bbbf38ebb7c5a62ee15015"
+}

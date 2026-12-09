@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comparator.schema.json",
+  "title": "Comparator rule",
+  "type": "object",
+  "required": ["id", "mode", "schema", "normalization_version"],
+  "properties": {
+    "id": {"type": "string"},
+    "mode": {"enum": ["semantic-event", "file-bytes", "error-kind"]},
+    "schema": {"type": "string"},
+    "normalization_version": {"const": "1"},
+    "rules": {"type": "array", "items": {"type": "string"}}
+  }
+}

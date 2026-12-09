@@ -1,150 +1,135 @@
-//! Package errors defines the error variables that may be returned
-//!  during bbolt operations.
+//! Public error and result types for the Bolt foundation (api-contract.md §8).
+//!
+//! Expected operational failures return `Err(Error)`; absent lookups return
+//! `Option::None`. I/O errors preserve their source via `std::io::Error`.
 
 use std::io;
 use thiserror::Error;
 
-#[derive(Debug, Error, PartialEq)]
+/// The error type for Bolt operations. Maps the pinned bbolt v1.4.0 error
+/// variables to idiomatic Rust variants. Not `PartialEq` because the `Io`
+/// payload (`std::io::Error`) is not comparable; use `matches!` in tests.
+#[derive(Debug, Error)]
 pub enum Error {
-    /// ErrConfig
-    #[error("invalid Configuration: {0}")]
-    Config(String),
+    /// I/O failure; preserves the underlying source.
+    #[error(transparent)]
+    Io(#[from] io::Error),
 
-    /// Returned when io be opened failed.
-    #[error("io error: {0}")]
-    Io(String),
-    /// Returned when file be resized failed.
+    /// Returned when the database file cannot be resized.
     #[error("resize failed")]
     ResizeFail,
-    #[error("tx managed")]
-    TxManaged,
-    #[error("stack empty")]
-    StackEmpty,
-    /// Returned when check sync failed.
-    #[error("check failed, {0}")]
-    CheckFailed(String),
 
-    /// ErrUnexpected is returned when  Unexpected operation
-    #[error("{0}")]
-    Unexpected(&'static str),
-
-    ///////////////////////////////////////////////////////////////////////////
-    // These errors can be returned when opening or calling methods on a DB.
-    ///////////////////////////////////////////////////////////////////////////
-    /// ErrDatabaseNotOpen is returned when a DB instance is accessed before it
-    /// is opened or after it is closed.
+    /// Returned when a DB is accessed before it is opened or after it is closed.
     #[error("database not open")]
     DatabaseNotOpen,
 
-    /// ErrInvalid is returned when both meta pages on a database are invalid.
-    /// This typically occurs when a file is not a bolt database.
+    /// Returned when both meta pages are invalid (typically not a Bolt file).
     #[error("invalid database")]
     Invalid,
 
-    /// ErrInvalidMapping is returned when the database file fails to get mapped.
+    /// Returned when the database file fails to be mapped.
     #[error("database isn't correctly mapped")]
     InvalidMapping,
 
-    /// ErrVersionMismatch is returned when the data file was created with a
-    /// different version of Bolt.
+    /// Returned when the data file was created with a different Bolt version.
     #[error("version mismatch")]
     VersionMismatch,
 
-    /// ErrChecksum is returned when either meta page checksum does not match.
+    /// Returned when a meta page checksum does not match.
     #[error("checksum error")]
     Checksum,
 
-    /// ErrTimeout is returned when a database cannot obtain an exclusive lock
-    // on the data file after the timeout passed to Open().
+    /// Returned when a file lock cannot be obtained within the timeout.
     #[error("timeout")]
     Timeout,
 
-    ///////////////////////////////////////////////////////////////////////////
-    // These errors can occur when beginning or committing a Tx.
-    ///////////////////////////////////////////////////////////////////////////
-    /// ErrTxNotWritable is returned when performing a write operation on a
-    /// read-only transaction.
+    /// Returned when performing a write operation on a read-only transaction.
     #[error("tx not writable")]
     TxNotWritable,
 
-    /// ErrTxClosed is returned when committing or rolling back a transaction
-    /// that has already been committed or rolled back.
+    /// Returned when committing or rolling back an already-closed transaction.
     #[error("tx closed")]
     TxClosed,
 
-    /// ErrDatabaseReadOnly is returned when a mutating transaction is started on a
-    /// read-only database.
+    /// Returned when a mutating transaction is started on a read-only database.
     #[error("database is in read-only mode")]
     DatabaseReadOnly,
 
-    /// ErrFreePagesNotLoaded is returned when a readonly transaction without
-    /// preloading the free pages is trying to access the free pages.
+    /// Returned when a read-only transaction accesses free pages without preload.
     #[error("free pages are not pre-loaded")]
     FreePagesNotLoaded,
 
-    ///////////////////////////////////////////////////////////////////////////
-    // These errors can occur when putting or deleting a value or a bucket.
-    ///////////////////////////////////////////////////////////////////////////
-    /// ErrBucketNotFound is returned when trying to access a bucket that has
-    /// not been created yet.
+    /// Returned when accessing a bucket that has not been created.
     #[error("bucket not found")]
     BucketNotFound,
 
-    /// ErrBucketExists is returned when creating a bucket that already exists.
+    /// Returned when creating a bucket that already exists.
     #[error("bucket already exists")]
     BucketExists,
 
-    /// ErrBucketNameRequired is returned when creating a bucket with a blank name.
+    /// Returned when creating a bucket with a blank name.
     #[error("bucket name required")]
     BucketNameRequired,
 
-    /// ErrKeyRequired is returned when inserting a zero-length key.
+    /// Returned when inserting a zero-length key.
     #[error("key required")]
     KeyRequired,
 
-    /// ErrKeyTooLarge is returned when inserting a key that is larger than MaxKeySize.
+    /// Returned when inserting a key larger than `MAX_KEY_SIZE`.
     #[error("key too large")]
     KeyTooLarge,
 
-    /// ErrValueTooLarge is returned when inserting a value that is larger than MaxValueSize.
+    /// Returned when inserting a value larger than `MAX_VALUE_SIZE`.
     #[error("value too large")]
     ValueTooLarge,
 
-    /// ErrIncompatibleValue is returned when trying to create or delete a bucket
-    /// on an existing non-bucket key or when trying to create or delete a
-    /// non-bucket key on an existing bucket key.
+    /// Returned on a bucket/non-bucket kind mismatch for create/delete.
     #[error("incompatible value")]
     IncompatibleValue,
 
-    /// ErrSameBuckets is returned when trying to move a sub-bucket between
-    /// source and target buckets, while source and target buckets are the same.
+    /// Returned when moving a bucket whose source and target are the same.
     #[error("the source and target are the same bucket")]
     SameBuckets,
 
-    /// ErrDifferentDB is returned when trying to move a sub-bucket between
-    /// source and target buckets, while source and target buckets are in different database files.
+    /// Returned when moving a bucket across different database files.
     #[error("the source and target buckets are in different database files")]
     DifferentDB,
+
+    /// Returned for an option unsupported on the current platform (e.g. mlock).
+    #[error("unsupported platform option")]
+    UnsupportedPlatform,
 }
 
-impl From<io::Error> for Error {
-    #[inline]
-    fn from(e: io::Error) -> Self {
-        Self::Io(e.kind().to_string())
+impl Error {
+    /// Duplicate an error for multi-caller batch fan-out (FR-037). All
+    /// variants except `Io` are unit variants; `Io` preserves kind + message.
+    pub(crate) fn duplicate(&self) -> Error {
+        match self {
+            Error::Io(e) => Error::Io(io::Error::new(e.kind(), e.to_string())),
+            Error::ResizeFail => Error::ResizeFail,
+            Error::DatabaseNotOpen => Error::DatabaseNotOpen,
+            Error::Invalid => Error::Invalid,
+            Error::InvalidMapping => Error::InvalidMapping,
+            Error::VersionMismatch => Error::VersionMismatch,
+            Error::Checksum => Error::Checksum,
+            Error::Timeout => Error::Timeout,
+            Error::TxNotWritable => Error::TxNotWritable,
+            Error::TxClosed => Error::TxClosed,
+            Error::DatabaseReadOnly => Error::DatabaseReadOnly,
+            Error::FreePagesNotLoaded => Error::FreePagesNotLoaded,
+            Error::BucketNotFound => Error::BucketNotFound,
+            Error::BucketExists => Error::BucketExists,
+            Error::BucketNameRequired => Error::BucketNameRequired,
+            Error::KeyRequired => Error::KeyRequired,
+            Error::KeyTooLarge => Error::KeyTooLarge,
+            Error::ValueTooLarge => Error::ValueTooLarge,
+            Error::IncompatibleValue => Error::IncompatibleValue,
+            Error::SameBuckets => Error::SameBuckets,
+            Error::DifferentDB => Error::DifferentDB,
+            Error::UnsupportedPlatform => Error::UnsupportedPlatform,
+        }
     }
 }
 
-impl From<&'static str> for Error {
-    #[inline]
-    fn from(s: &'static str) -> Self {
-        Self::Unexpected(s)
-    }
-}
-
-impl Eq for Error {}
-
+/// Convenience result alias for Bolt operations.
 pub type Result<T> = std::result::Result<T, Error>;
-
-// pub(crate) fn is_valid_error(err: &std::io::Error) -> bool {
-//     err.kind() == Uncategorized && err.to_string() == "Success (os error 0)"
-// }

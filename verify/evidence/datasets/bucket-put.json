@@ -1,0 +1,48 @@
+{
+  "schema_version": "1",
+  "id": "bucket-put",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "create_bucket",
+        "bucket": "users"
+      },
+      {
+        "sequence": 1,
+        "kind": "put",
+        "bucket": "users",
+        "key": "alice",
+        "value": "1"
+      },
+      {
+        "sequence": 2,
+        "kind": "put",
+        "bucket": "users",
+        "key": "alice",
+        "value": "one"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "bucket": "users",
+        "key": "alice",
+        "value": "one"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "replacement replaces prior value"
+  ],
+  "sha256": "sha256:485378b0d3596e9583a5e5ae330a4dd53101c12de82e1352906fda3d6e7650d4"
+}

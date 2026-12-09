@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-173",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFreelist_E2E_RollbackPanics",
+        "ledger_row": "bbolt-test-173",
+        "source_path": "internal/freelist/freelist_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/freelist_test.go",
+      "entry": "TestFreelist_E2E_RollbackPanics",
+      "parity_row": 173,
+      "ledger_row": "bbolt-test-173"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-173",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-173",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFreelist_E2E_RollbackPanics must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:404f113fc8abff9512b3919467b6f23ac8fcc49d4f692148f2c411d047e46525"
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-157",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFreelist_free_overflow",
+        "ledger_row": "bbolt-test-157",
+        "source_path": "internal/freelist/freelist_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/freelist_test.go",
+      "entry": "TestFreelist_free_overflow",
+      "parity_row": 157,
+      "ledger_row": "bbolt-test-157"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-157",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-157",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFreelist_free_overflow must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:f5358a940b67f51f00a6ef4784227edbe93216481b45522a64a973cc391f84b8"
+}

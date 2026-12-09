@@ -1,37 +1,186 @@
 # boltdb-rs
 
-
-boltdb-rs is port of Go boltdb( [etcd-io/bbolt](https://github.com/etcd-io/bbolt)) database in Rust. It is a pure Rust implementation of the BoltDB key-value store. 
-
-
+A pure-Rust port of [etcd-io/bbolt](https://github.com/etcd-io/bbolt) (BoltDB) — an
+embedded, single-file key/value store with ACID transactions, nested buckets, and
+ordered cursors. Files are **byte-compatible with Go bbolt v1.4.0**: databases
+written by Go open in Rust and vice versa (verified by a cross-implementation
+fixture corpus and bidirectional interop tests).
 
 ## Features
 
-- Pure Rust implementation
-- Supports all BoltDB features
-
+- Pure Rust, memory-mapped reads, copy-on-write commits.
+- Managed (`update`/`view`) and manual (`begin`/`begin_writable`) transactions.
+- Nested buckets, sequences, ordered cursors, `for_each`.
+- Serialized writers + concurrent readers; cross-process file locking with timeout.
+- `batch` coalescing, snapshot `write_to`/`copy_file`, statistics.
+- `Send + Sync` handles; mapping-snapshot reads bounded by the transaction
+  lifetime, with checked little-endian page decoding.
 
 ## Installation
 
-To install boltdb-rs, you can use Cargo:
+The registry/package name is `boltdb-rs`; the import path is intentionally
+`boltdb`, so dependency resolution and API spelling remain separate concerns.
 
-    cargo add boltdb-rs
-    
+```toml
+[dependencies]
+boltdb-rs = "0.0.1"
+```
+
 ## Usage
 
-Here's a simple example of how to use boltdb-rs:
+```rust
+use boltdb::{DB, Options};
 
-    use boltdb_rs::{self, DB};
-    fn main() -> Result<(), Box<dyn std::error::Error>> {
-        // Open the database in read-write mode
-        let db = DB::open("mydb.db", self::Options::default())?;
-        // Insert a key-value pair
-        db.put(b"key1", b"value1")?;
-        // Retrieve the value associated with the key
-        let value = db.get(b"key1")?;
-        println!("Value: {:?}", value);
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("mydb.db", Options::default())?;
+
+    // Write inside a managed transaction (commits on Ok, rolls back on Err).
+    db.update(|tx| {
+        let users = tx.create_bucket(b"users")?;
+        users.put(b"alice", b"1")?;
+        users.put(b"bob", b"2")?;
         Ok(())
-    }
+    })?;
 
+    // Read inside a managed read-only transaction.
+    db.view(|tx| {
+        let users = tx.bucket(b"users").expect("users bucket");
+        assert_eq!(users.get(b"alice"), Some(b"1".as_slice()));
 
-Note: This is a placeholder for the actual content of boltdb-rs/README.md. You should replace it with the actual content of the file. 
+        // Ordered cursor traversal.
+        let c = users.cursor();
+        let mut e = c.first();
+        while let Some(entry) = e {
+            println!("{:?} = {:?}", entry.key(), entry.value());
+            e = c.next();
+        }
+        Ok(())
+    })?;
+
+    Ok(())
+}
+```
+
+### Nested buckets and sequences
+
+```rust
+# use boltdb::{DB, Options};
+# fn main() -> boltdb::Result<()> {
+let db = DB::open_with("mydb.db", Options::default())?;
+db.update(|tx| {
+    let root = tx.create_bucket(b"root")?;
+    let child = root.create_bucket(b"child")?;
+    child.put(b"k", b"v")?;
+    let id = root.next_sequence()?; // auto-incrementing, persisted
+    assert_eq!(id, 1);
+    Ok(())
+})?;
+# Ok(())
+# }
+```
+
+### Manual transactions
+
+```rust
+# use boltdb::{DB, Options};
+# fn main() -> boltdb::Result<()> {
+let db = DB::open_with("mydb.db", Options::default())?;
+let tx = db.begin_writable()?;
+tx.create_bucket(b"counts")?.put(b"n", b"1")?;
+tx.commit()?; // or tx.rollback()
+# Ok(())
+# }
+```
+
+## Compatibility
+
+Pinned reference: etcd-io/bbolt **v1.4.0**, commit
+`0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`. See
+`tests/fixtures/bbolt/v1.4.0/` for the Go-generated fixture corpus and
+`tests/go/interop/` for the bidirectional Go↔Rust harness.
+
+The tracked source layout is documented in
+[`docs/project-layout.md`](docs/project-layout.md). Tests cover API contracts,
+file format, recovery, B+tree model equivalence, zero-copy snapshot lifetime,
+Go compatibility, and deterministic transaction schedules.
+
+## Runnable usage examples
+
+Every in-scope bbolt v1.4.0 example has a direct Rust sample under `examples/`:
+
+| bbolt example | Rust command |
+|---|---|
+| `ExampleBucket_Put` | `cargo run --example bucket_put` |
+| `ExampleBucket_Delete` | `cargo run --example bucket_delete` |
+| `ExampleBucket_ForEach` | `cargo run --example bucket_for_each` |
+| `ExampleCursor` | `cargo run --example cursor` |
+| `ExampleCursor_reverse` | `cargo run --example cursor_reverse` |
+| `ExampleDB_Update` | `cargo run --example db_update` |
+| `ExampleDB_View` | `cargo run --example db_view` |
+| `ExampleDB_Begin` | `cargo run --example db_begin` |
+| `ExampleTx_Rollback` | `cargo run --example tx_rollback` |
+| `ExampleTx_CopyFile` | `cargo run --example tx_copy_file` |
+
+Related examples are also grouped into complete workflows:
+`grouped_bucket_workflow`, `grouped_cursor_workflow`,
+`grouped_db_transaction_workflow`, and
+`grouped_tx_durability_workflow`. Run every sample with
+`scripts/run-examples.sh`.
+
+## Verification ladder
+
+```sh
+scripts/run-integrated-verification.sh  # formal + wide property/DST + fuzz + contract (one gate)
+scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
+scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
+scripts/verify.sh kani                  # optional Kani bounded page-format proof
+scripts/run-fuzz.sh                     # 8 structured public-API fuzz targets
+scripts/run-fuzz.sh cov kv_model           # coverage after run-fuzz seeds fuzz/corpus/
+cargo bench --bench foundation -- --quick   # bounded Criterion smoke
+```
+
+`scripts/verify.sh verus` resolves the pinned Verus release under `~/.verus`
+(override with `VERUS_HOME`) and rejects a version that differs from
+`verify/formal/verus.json`.
+
+The `verify/formal/` crate proves, for all inputs, that the little-endian
+page-header and bucket-header codecs round-trip and reject short/malformed
+images; the in-crate `formal_pin` tests mount the same mirrors and pin them
+byte-for-byte to the production codecs. `verify/formal/kani/` holds optional
+Kani harnesses and `verify/specs/` defines a TLA+ model of the commit protocol;
+the whole layout is validated from the `tests/` integration crate. The inline
+`cargo test` gate also includes a 512-schedule Shuttle smoke and a
+10,000-operation B+tree model comparison; `scripts/run-integrated-verification.sh`
+widens those same `tests/` targets in place to 1,024 property cases and 4,096
+Shuttle schedules. `scripts/run-fuzz.sh` uses `cargo fuzz` with the address
+sanitizer when nightly is installed, and on stable uses `cargo fuzz run
+--sanitizer none`, which still builds the coverage-instrumented harness. It
+falls back to a direct binary replay only when cargo-fuzz is unavailable.
+
+## External equivalence evidence
+
+`verify/evidence/` contains deterministic Go/Rust datasets, JSON result schemas,
+the conversion-equivalence ledger, artifact provenance, and the latest
+machine-readable report. A pinned bbolt checkout can be verified without
+reading implementation source:
+
+```sh
+scripts/run-verification.sh \
+  --bbolt-dir /absolute/path/to/bbolt-v1.4.0 \
+  --output-dir target/verification \
+  --profile smoke
+```
+
+File outputs are compared byte-for-byte only where declared. Workflow outcomes
+are compared as ordered semantic events or pinned public error kinds. Generated
+or LLM-assisted artifacts carry the same test/proof evidence and provenance as
+human-written code. See `verify/evidence/README.md`.
+
+## License
+
+MIT
+
+Read transactions capture an immutable mapping snapshot for their lifetime.
+Writer remapping installs a replacement snapshot without waiting for old
+readers; a failed remap aborts before metadata publication. There is no
+optional zero-copy cargo feature and no file-read fallback.

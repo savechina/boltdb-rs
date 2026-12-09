@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-195",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestBucket_MoveBucket_DiffDB",
+        "ledger_row": "bbolt-test-195",
+        "source_path": "movebucket_test.go"
+      }
+    ],
+    "reference": {
+      "path": "movebucket_test.go",
+      "entry": "TestBucket_MoveBucket_DiffDB",
+      "parity_row": 195,
+      "ledger_row": "bbolt-test-195"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-195",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-195",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestBucket_MoveBucket_DiffDB must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:9f005d68751f4521983afee0c835ab1ac87b46754adb4a9cfd81f4ca82e3b52a"
+}

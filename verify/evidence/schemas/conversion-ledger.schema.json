@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conversion-ledger.schema.json",
+  "title": "bbolt-to-boltdb-rs conversion ledger",
+  "type": "object",
+  "required": ["schema_version", "reference", "rows"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "reference": {
+      "type": "object",
+      "required": ["repository", "version", "revision"],
+      "properties": {
+        "repository": {"const": "etcd-io/bbolt"},
+        "version": {"const": "v1.4.0"},
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+      }
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 282,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "reference", "contracts", "coverage", "rust_artifacts", "comparator", "verification", "provenance"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["test", "example", "benchmark", "workflow", "module-boundary"]},
+          "reference": {
+            "type": "object",
+            "required": ["path", "entry"],
+            "properties": {"path": {"type": "string"}, "entry": {"type": "string"}}
+          },
+          "contracts": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+          "inputs": {"type": "object"},
+          "coverage": {"enum": ["direct", "represented", "benchmark-derived", "excluded"]},
+          "exclusion": {"type": "object", "properties": {"requirement": {"const": "FR-010"}, "reason": {"type": "string"}}},
+          "rust_artifacts": {"type": "array", "items": {"type": "string"}},
+          "rust_targets": {"type": "array", "items": {"type": "string"}},
+          "comparator": {
+            "type": "object",
+            "required": ["mode", "schema"],
+            "properties": {"mode": {"enum": ["semantic-event", "file-bytes", "error-kind"]}, "schema": {"type": "string"}}
+          },
+          "verification": {
+            "type": "object",
+            "required": ["latest"],
+            "properties": {
+              "dynamic": {"type": ["string", "null"]},
+              "formal": {"type": ["string", "null"]},
+              "dst": {"type": ["string", "null"]},
+              "property": {"type": ["string", "null"]},
+              "latest": {"enum": ["pending", "pass", "failed", "excluded"]},
+              "command": {"type": "string"},
+              "evidence": {"type": "string"}
+            },
+            "allOf": [
+              {"if": {"properties": {"latest": {"const": "pass"}}}, "then": {"required": ["command", "evidence"]}}
+            ]
+          },
+          "provenance": {"$ref": "provenance.schema.json"}
+        },
+        "allOf": [
+          {"if": {"properties": {"coverage": {"const": "excluded"}}}, "then": {"required": ["exclusion"]}},
+          {"if": {"not": {"properties": {"coverage": {"const": "excluded"}}}}, "then": {"required": ["inputs"]}}
+        ]
+      }
+    }
+  }
+}

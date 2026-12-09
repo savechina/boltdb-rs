@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-251",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestTx_Commit_ErrTxNotWritable",
+        "ledger_row": "bbolt-test-251",
+        "source_path": "tx_test.go"
+      }
+    ],
+    "reference": {
+      "path": "tx_test.go",
+      "entry": "TestTx_Commit_ErrTxNotWritable",
+      "parity_row": 251,
+      "ledger_row": "bbolt-test-251"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-251",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-251",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestTx_Commit_ErrTxNotWritable must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:361a579c4353542bd8b8e3a3f8d49e9cbb5927110ccbddaa69b553b451624947"
+}

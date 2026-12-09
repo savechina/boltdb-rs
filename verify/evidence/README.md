@@ -1,0 +1,88 @@
+# External bbolt equivalence bundle
+
+This directory is the consumer-runnable evidence bundle for the pinned Go
+reference and this Rust port. It does not replace the repository's normal
+correctness tests; it packages their traceability, inputs, commands, and
+machine-readable results.
+
+## Pinned reference
+
+- Product: etcd-io/bbolt
+- Version: v1.4.0
+- Revision: `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`
+
+The Rust dependency remains `boltdb-rs`; its public library/import path is
+`boltdb`. The manifest records the Cargo revision and tool versions.
+
+## Files
+
+| Path | Purpose |
+|---|---|
+| `manifest.json` | Pinned revisions, tool versions, dataset inventory, comparator profiles, commands, and report location. |
+| `conversion-ledger.json` | Authoritative mapping from Go tests, examples, benchmarks, workflows, and module boundaries to Rust artifacts and evidence. |
+| `datasets/*.json` | Deterministic operation sequences, seeds, options, expected outcomes/errors, invariants, and SHA-256 hashes. |
+| `schemas/*.json` | Versioned dataset, result, error, comparator, manifest, ledger, provenance, and report contracts. |
+| `verification-report.json` | Latest machine-readable release report; copied from `target/verification` by the runner. |
+
+## Run the bundle
+
+Use a clean checkout of bbolt at the exact revision above:
+
+```sh
+./scripts/make-verification-datasets.py
+./scripts/validate-verification.py
+scripts/run-verification.sh \
+  --bbolt-dir /absolute/path/to/bbolt-v1.4.0 \
+  --output-dir target/verification \
+  --profile smoke
+```
+
+The runner validates Cargo identity, runs all direct/grouped examples, executes
+the pinned bbolt root/internal suite, builds a report, updates latest evidence
+in the ledger, re-runs verification contract tests, and performs a strict
+artifact audit. Use `--profile release` for the full Rust `cargo nextest run`.
+
+## Comparator rules
+
+Comparators are explicit, never inferred:
+
+- `file-bytes` requires exact file bytes (or a canonical durable inventory when
+  declared by the dataset) for compatibility fixtures and copies.
+- `semantic-event` compares ordered workflow events and final visible state.
+- `error-kind` compares the pinned public Rust error variant with the declared
+  Go observable failure class.
+
+Benchmark wall-clock values are not transferred between Go and Rust. They are
+workload/data-shape inputs here; performance acceptance remains the separate
+same-host Criterion baseline governed by FR-044.
+
+## Ledger and provenance
+
+A ledger row records the source entry/anchor, extracted contracts, dataset or
+fixture, executable Rust artifact(s), named test targets, coverage class,
+comparator, latest status, and provenance. `direct`, `represented`, and
+`benchmark-derived` rows must have executable evidence; `excluded` rows must
+cite FR-010. Broad Rust artifacts may cover related Go cases, but every covered
+contract is listed. The report builder executes the named targets (and public
+examples) and rejects rows whose evidence is only a global pass flag.
+
+Rebuilding the ledger from the parity matrix preserves each row's prior
+`latest` status, so a matrix regeneration never resets a real run to `pending`.
+To reconcile statuses against an already-published report without a pinned
+checkout, run:
+
+```sh
+python3 scripts/build-verification-report.py \
+  --sync-ledger-from verify/evidence/verification-report.json
+```
+
+Any materially LLM-assisted artifact records model/tool/version, task or prompt
+digest, human reviewer/date, and evidence links. Generation alone is never
+accepted as correctness, format compatibility, memory safety, or Go equivalence.
+
+## Failure policy
+
+A missing pinned revision, invalid dataset hash, schema violation, unnamed
+comparator, stale/pending release row, incomplete provenance, or failed command
+blocks release. Failure rows retain expected/actual evidence, logs, hashes, and
+a reproduction command.

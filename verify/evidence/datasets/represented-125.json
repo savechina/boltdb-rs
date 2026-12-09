@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-125",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestDB_Update_Closed",
+        "ledger_row": "bbolt-test-125",
+        "source_path": "db_test.go"
+      }
+    ],
+    "reference": {
+      "path": "db_test.go",
+      "entry": "TestDB_Update_Closed",
+      "parity_row": 125,
+      "ledger_row": "bbolt-test-125"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "error-kind",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-125",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-125",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestDB_Update_Closed must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:6074545d62fd6bfa3cbb6f8be4bb9a65332cc8c17aec92faa3fbda53174993ae"
+}

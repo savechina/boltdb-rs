@@ -54,7 +54,7 @@ cargo doc --open        # view API docs
 
 ## Testing Guidelines
 
-- Go tests in `tests/main.go` are the behavioral reference; Rust tests must match their behavior exactly.
+- Go tests in `tests/go/main.go` are the behavioral reference; Rust tests must match their behavior exactly.
 - Unit tests live in source modules via `#[cfg(test)]`; integration tests live in `tests/`; use `src/testing.rs` and `tests/common/mod.rs` for shared setup.
 - Write tests first based on Go behavior, then implement to match.
 - Preserve transaction boundaries, page allocation correctness, cursor lifecycles, and file-locking semantics.

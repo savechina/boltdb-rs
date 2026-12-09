@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-175",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFreelist_E2E_SerDe_HappyPath",
+        "ledger_row": "bbolt-test-175",
+        "source_path": "internal/freelist/freelist_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/freelist_test.go",
+      "entry": "TestFreelist_E2E_SerDe_HappyPath",
+      "parity_row": 175,
+      "ledger_row": "bbolt-test-175"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-175",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-175",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFreelist_E2E_SerDe_HappyPath must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:a2af224be4131847be93b2adb4aab3795e4ce912d8ffd16495cf0dca2204bafb"
+}

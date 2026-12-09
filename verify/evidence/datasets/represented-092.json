@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-092",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestCursor_Last_EmptyPages",
+        "ledger_row": "bbolt-test-092",
+        "source_path": "cursor_test.go"
+      }
+    ],
+    "reference": {
+      "path": "cursor_test.go",
+      "entry": "TestCursor_Last_EmptyPages",
+      "parity_row": 92,
+      "ledger_row": "bbolt-test-092"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-092",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-092",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestCursor_Last_EmptyPages must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:a9ddeed1922af4da8de8687311e5951453d79a562fe687c3626da7dbd344bb28"
+}

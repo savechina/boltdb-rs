@@ -1,0 +1,45 @@
+{
+  "schema_version": "1",
+  "id": "ordered-model-10k",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "parameterized-random",
+        "seed": "ordered-model-v1",
+        "count": 10000,
+        "domains": [
+          "put",
+          "get",
+          "delete",
+          "cursor"
+        ],
+        "model": "std::collections::BTreeMap",
+        "checkpoint_after": 1000,
+        "check_invariants_after_every_operation": true
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "model": "std::collections::BTreeMap",
+        "compare": "content+order"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "at least 10000 operations",
+    "checkpoint and final order match",
+    "reopen is loss-free"
+  ],
+  "sha256": "sha256:0bd0f105e24966dbb9cfac9f000f55d19195e17c1baeac30cdb572718c5a16d2"
+}

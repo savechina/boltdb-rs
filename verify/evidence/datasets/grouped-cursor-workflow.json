@@ -1,0 +1,70 @@
+{
+  "schema_version": "1",
+  "id": "grouped-cursor-workflow",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "create_bucket",
+        "bucket": "rivers"
+      },
+      {
+        "sequence": 1,
+        "kind": "put",
+        "bucket": "rivers",
+        "key": "amazon",
+        "value": "south"
+      },
+      {
+        "sequence": 2,
+        "kind": "put",
+        "bucket": "rivers",
+        "key": "nile",
+        "value": "africa"
+      },
+      {
+        "sequence": 3,
+        "kind": "put",
+        "bucket": "rivers",
+        "key": "yangtze",
+        "value": "asia"
+      },
+      {
+        "sequence": 4,
+        "kind": "cursor_first_next"
+      },
+      {
+        "sequence": 5,
+        "kind": "cursor_last_prev"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "forward": [
+          "amazon",
+          "nile",
+          "yangtze"
+        ],
+        "reverse": [
+          "yangtze",
+          "nile",
+          "amazon"
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "forward and reverse traversals are exact inverses"
+  ],
+  "sha256": "sha256:fdafd983850294722e5a20060a8d51851353b502e8373fa028c39070ba549407"
+}

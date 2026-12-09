@@ -1,0 +1,354 @@
+{
+  "schema_version": "1",
+  "tool_versions": {
+    "verus": "0.2026.10.18.7d82994",
+    "vstd": "=0.0.0-2026-10-18-0147",
+    "verus_rustup_toolchain": "1.99.1",
+    "kani": "0.68.0",
+    "cbmc": "6.11.0",
+    "kani_rust_toolchain": "1.95.0",
+    "rustc": "1.95.0",
+    "tla_tlc": "scripts/verify.sh tla"
+  },
+  "tool_version_sources": {
+    "verus": "verify/formal/verus.json",
+    "kani": "verify/formal/kani/kani.json",
+    "rustc": "rustc --version"
+  },
+  "verus_modules": {
+    "crate": "boltdb-formal",
+    "manifest": "verify/formal/Cargo.toml",
+    "source_dir": "verify/formal/src",
+    "modules": [
+      "page_verify",
+      "page_element_verify",
+      "page_index_verify",
+      "bucket_verify",
+      "node_order_verify",
+      "tx_state_verify",
+      "freelist_verify",
+      "node_arena_verify",
+      "unsafe_boundary_verify",
+      "trusted"
+    ],
+    "proof_count": 92,
+    "verify_command": "cargo verus verify --manifest-path verify/formal/Cargo.toml",
+    "dispatcher": "scripts/verify.sh verus"
+  },
+  "kani_harnesses": {
+    "manifest": "verify/formal/kani/harnesses.json",
+    "harness_count": 29,
+    "features": [
+      "page_format",
+      "meta_format",
+      "inode_format",
+      "bucket_header",
+      "freelist_format",
+      "node_arena",
+      "tx_state"
+    ]
+  },
+  "tla_model": {
+    "path": "verify/specs/Bolt.tla",
+    "config": "verify/specs/Bolt.cfg",
+    "dispatcher": "scripts/verify.sh tla"
+  },
+  "congruence_pins": {
+    "module": "src/formal_pin.rs",
+    "test_count": 24,
+    "run_command": "cargo test --lib formal_pin"
+  },
+  "fr045_unsafe_categories": [
+    {
+      "id": "FR-045-cat1",
+      "name": "initial writable-file mapping construction",
+      "source_boundary": "src/db.rs: map_opts.map (writable Mmap construction at open)",
+      "contract_model": "verify/formal/src/unsafe_boundary_verify.rs: initial_mapping_wf, lemma_initial_access_within_file, lemma_page_start_aligned",
+      "exec_mirror": "verify/formal/src/unsafe_boundary_verify.rs: access_within_exec",
+      "congruence_pin": "src/formal_pin.rs: unsafe_boundary_access_within_mirror_matches_bounds_check",
+      "dynamic_tests": [
+        "tests/platform_parity.rs: open_mapping_construction_failure_is_actionable_io",
+        "src/db.rs: failed_commit_mapping_preserves_last_committed_state"
+      ],
+      "allowlist_audit": "scripts/check-allowlist.sh",
+      "kani_harness": null,
+      "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
+      "proof_status": "contract_model",
+      "notes": "Verus models the preconditions (file_locked, mapped_len <= file_len) and proves access-within-file and page-alignment; the mmap syscall itself is an external contract."
+    },
+    {
+      "id": "FR-045-cat2",
+      "name": "commit replacement mapping construction",
+      "source_boundary": "src/db.rs: Mmap::map (replacement mapping at commit)",
+      "contract_model": "verify/formal/src/unsafe_boundary_verify.rs: replacement_mapping_wf, lemma_replacement_covers_need, publish_order, lemma_publish_requires_built",
+      "exec_mirror": "verify/formal/src/unsafe_boundary_verify.rs: publish_order_exec",
+      "congruence_pin": "src/formal_pin.rs: unsafe_boundary_publish_order_mirror_requires_mapping_before_metadata",
+      "dynamic_tests": [
+        "src/db.rs: failed_commit_mapping_preserves_last_committed_state",
+        "tests/platform_parity.rs: open_mapping_construction_failure_is_actionable_io"
+      ],
+      "allowlist_audit": "scripts/check-allowlist.sh",
+      "kani_harness": null,
+      "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
+      "proof_status": "contract_model",
+      "notes": "Verus proves the publish-order invariant (mapping built before metadata publication) and size coverage; the mmap syscall is an external contract."
+    },
+    {
+      "id": "FR-045-cat3",
+      "name": "committed-snapshot lifetime branding",
+      "source_boundary": "src/db.rs: MappingSnapshot::slice_tx (Arc-owned immutable branding)",
+      "contract_model": "verify/formal/src/unsafe_boundary_verify.rs: snapshot_branding_wf, lemma_snapshot_branding_safe, lemma_snapshot_branded_bounds",
+      "exec_mirror": "verify/formal/src/unsafe_boundary_verify.rs: snapshot_branding_check",
+      "congruence_pin": "src/formal_pin.rs: unsafe_boundary_snapshot_branding_mirror_checks_all_preconditions",
+      "dynamic_tests": [
+        "tests/zero_copy_read.rs: mapped_cursor_makes_no_per_record_allocation_after_setup",
+        "tests/concurrency.rs: mixed_bucket_lifecycle_and_record_writes_do_not_deadlock"
+      ],
+      "allowlist_audit": "scripts/check-allowlist.sh",
+      "kani_harness": null,
+      "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
+      "proof_status": "contract_model",
+      "notes": "Verus models the four preconditions (Arc alive, span checked, immutable, no mutable alias) and proves they imply the safety obligations; Rust lifetime enforcement is an external contract."
+    },
+    {
+      "id": "FR-045-cat4",
+      "name": "writable-transaction arena lifetime branding",
+      "source_boundary": "src/tx.rs: byte_alloc (append-only arena branding for 'tx)",
+      "contract_model": "verify/formal/src/unsafe_boundary_verify.rs: arena_branding_wf, lemma_arena_branding_safe",
+      "exec_mirror": "verify/formal/src/unsafe_boundary_verify.rs: arena_branding_check",
+      "congruence_pin": "src/formal_pin.rs: unsafe_boundary_arena_branding_mirror_checks_all_preconditions",
+      "dynamic_tests": [
+        "tests/transaction.rs: writable transactions stage and commit",
+        "tests/concurrency.rs: reader/writer snapshot suites"
+      ],
+      "allowlist_audit": "scripts/check-allowlist.sh",
+      "kani_harness": null,
+      "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
+      "proof_status": "contract_model",
+      "notes": "Verus models the four preconditions (arena owned for tx, append-only, not freed, no mutable alias); bumpalo allocation and Rust lifetime are external contracts."
+    }
+  ],
+  "foundational_formal_invariants": [
+    {
+      "id": "inv-meta-selection",
+      "name": "meta-page selection and publication",
+      "artifacts": [
+        "verify/formal/kani/meta_format.rs: meta_select_highest_valid_slot",
+        "verify/specs/Bolt.tla: meta publication"
+      ],
+      "evidence_kind": "kani_bounded + tla_model",
+      "proof_status": "bounded_proven"
+    },
+    {
+      "id": "inv-tx-lifecycle",
+      "name": "transaction lifecycle transitions",
+      "artifacts": [
+        "verify/formal/src/tx_state_verify.rs: 9 proofs (begin/commit/rollback/drop, read-only rejection, txid publication)",
+        "src/formal_pin.rs: tx_state_mirror_matches_production_lifecycle"
+      ],
+      "evidence_kind": "verus_proven + congruence_pin",
+      "proof_status": "proven"
+    },
+    {
+      "id": "inv-freelist",
+      "name": "freelist accounting (no overlap, no reuse while pinned, rollback restoration)",
+      "artifacts": [
+        "verify/formal/src/freelist_verify.rs: 8 proofs (init no-overlap, alloc no-overlap/takes-free, release, rollback restoration, reader pin, pinned-page no-reuse, no-reader release)",
+        "src/formal_pin.rs: freelist_reader_pin_mirror_matches_release_threshold, freelist_no_overlap_mirror_detects_disjoint_categories",
+        "src/freelist.rs: free/release/rollback/restore unit tests"
+      ],
+      "evidence_kind": "verus_proven + congruence_pin",
+      "proof_status": "proven"
+    },
+    {
+      "id": "inv-node-arena",
+      "name": "node-arena generation and ownership",
+      "artifacts": [
+        "verify/formal/src/node_arena_verify.rs: 5 proofs (alloc valid, release invalidates, generation invalidation, no aliasing, out-of-range rejected)",
+        "src/formal_pin.rs: node_arena_slot_valid_mirror_matches_production_contains, node_arena_generation_advance_matches_wrapping_add",
+        "verify/formal/kani/node_arena.rs: stale_handle_is_rejected_after_release, out_of_bounds_handle_is_rejected"
+      ],
+      "evidence_kind": "verus_proven + congruence_pin + kani_bounded",
+      "proof_status": "proven"
+    },
+    {
+      "id": "inv-page-bounds",
+      "name": "page header and element span bounds",
+      "artifacts": [
+        "verify/formal/src/page_verify.rs: lemma_header_roundtrip",
+        "verify/formal/src/page_element_verify.rs: 4 proofs (key/value span soundness and rejection)",
+        "verify/formal/src/page_index_verify.rs: 4 proofs (element header span, OOB index, short page, leaf/branch agreement)",
+        "verify/formal/kani/page_format.rs: 4 bounded proofs",
+        "src/formal_pin.rs: page_header_mirror_is_congruent_with_production, page_element_key_and_value_spans_match_production"
+      ],
+      "evidence_kind": "verus_proven + kani_bounded + congruence_pin",
+      "proof_status": "proven"
+    },
+    {
+      "id": "inv-btree-ordering",
+      "name": "B+tree key ordering, split/merge partition, parent-separator removal",
+      "artifacts": [
+        "verify/formal/src/node_order_verify.rs: 15+ proofs (bytes_le totality, partition flatten/order, split index bound, split/merge/collapse wf+ordered+partition, parent removal)",
+        "src/formal_pin.rs: btree_split_mirror_matches_production_leaf_partition, btree_merge_mirror_matches_production_rebalance, btree_merge_parent_separator_matches_production_rebalance, btree_split_mirror_matches_production_branch_partition"
+      ],
+      "evidence_kind": "verus_proven + congruence_pin",
+      "proof_status": "proven"
+    },
+    {
+      "id": "inv-mapping-snapshot",
+      "name": "mapping snapshot immutability and non-blocking remap",
+      "artifacts": [
+        "verify/formal/src/unsafe_boundary_verify.rs: snapshot_branding_wf, lemma_snapshot_branding_safe",
+        "verify/specs/Bolt.tla: mapping snapshot",
+        "tests/zero_copy_read.rs: mapped_cursor_makes_no_per_record_allocation_after_setup",
+        "tests/concurrency.rs: reader/writer snapshot suites"
+      ],
+      "evidence_kind": "contract_model + tla_model + dynamic_test",
+      "proof_status": "contract_model"
+    },
+    {
+      "id": "inv-stale-handles",
+      "name": "stale handle rejection",
+      "artifacts": [
+        "verify/formal/src/node_arena_verify.rs: lemma_release_invalidates, lemma_release_then_alloc_new_generation",
+        "verify/formal/kani/node_arena.rs: stale_handle_is_rejected_after_release",
+        "src/formal_pin.rs: node_arena_slot_valid_mirror_matches_production_contains"
+      ],
+      "evidence_kind": "verus_proven + kani_bounded + congruence_pin",
+      "proof_status": "proven"
+    },
+    {
+      "id": "inv-lock-order",
+      "name": "fixed lock order prevents deadlock",
+      "artifacts": [
+        "verify/specs/Bolt.tla: lock order",
+        "tests/concurrency.rs: mixed_bucket_lifecycle_and_record_writes_do_not_deadlock",
+        "docs/arch.md: lock acquisition order"
+      ],
+      "evidence_kind": "tla_model + dynamic_test",
+      "proof_status": "modeled"
+    }
+  ],
+  "proof_holes": [
+    {
+      "id": "hole-mmap-syscall",
+      "description": "The mmap/munmap/msync syscalls are external OS contracts; Verus models only the preconditions and postconditions of the mapping boundary.",
+      "affected_categories": [
+        "FR-045-cat1",
+        "FR-045-cat2"
+      ],
+      "mitigation": "memmap2 supply-chain maturity (FR-045), allowlist audit, dynamic mapping-failure tests"
+    },
+    {
+      "id": "hole-rust-lifetimes",
+      "description": "Verus does not model Rust lifetime branding directly; the snapshot and arena branding contracts model the preconditions that make the unsafe lifetime extension sound.",
+      "affected_categories": [
+        "FR-045-cat3",
+        "FR-045-cat4"
+      ],
+      "mitigation": "contract model + dynamic ownership tests + allowlist audit"
+    },
+    {
+      "id": "hole-bumpalo-allocator",
+      "description": "The bumpalo arena allocator is an external dependency; its append-only and no-free-during-tx guarantees are assumed.",
+      "affected_categories": [
+        "FR-045-cat4"
+      ],
+      "mitigation": "pinned bumpalo version, dynamic arena tests"
+    }
+  ],
+  "external_contract_assumptions": [
+    {
+      "id": "ext-memmap2",
+      "name": "memmap2 Mmap",
+      "assumption": "Mmap::map produces a valid mapping of the file; Mmap lifetime matches the Rust ownership contract",
+      "used_by": [
+        "FR-045-cat1",
+        "FR-045-cat2",
+        "FR-045-cat3"
+      ]
+    },
+    {
+      "id": "ext-bumpalo",
+      "name": "bumpalo arena",
+      "assumption": "Allocations are append-only and stable for the arena lifetime; no deallocation during use",
+      "used_by": [
+        "FR-045-cat4"
+      ]
+    },
+    {
+      "id": "ext-parking-lot",
+      "name": "parking_lot Mutex/RwLock",
+      "assumption": "Mutual exclusion and fairness match the documented lock order",
+      "used_by": [
+        "inv-lock-order"
+      ]
+    },
+    {
+      "id": "ext-fs4",
+      "name": "fs4 file locking",
+      "assumption": "Cross-process shared/exclusive locks with timeout behave as documented",
+      "used_by": [
+        "FR-045-cat1"
+      ]
+    }
+  ],
+  "bounded_frontiers": [
+    {
+      "id": "frontier-kani-page",
+      "description": "Kani page_format harness bounds: 128-byte page, one element with symbolic sizes",
+      "artifact": "verify/formal/kani/page_format.rs",
+      "limit": "bounded page size and element count"
+    },
+    {
+      "id": "frontier-kani-meta",
+      "description": "Kani meta_format harness: 80-byte meta body, symbolic field values",
+      "artifact": "verify/formal/kani/meta_format.rs",
+      "limit": "bounded meta body size"
+    },
+    {
+      "id": "frontier-kani-inode",
+      "description": "Kani inode_format harness: 1 element, 1-byte key/value, 64-byte buffers",
+      "artifact": "verify/formal/kani/inode_format.rs",
+      "limit": "bounded element count and buffer size"
+    },
+    {
+      "id": "frontier-kani-freelist",
+      "description": "Kani freelist_format harness: <= 4 free ids, 128-byte pages",
+      "artifact": "verify/formal/kani/freelist_format.rs",
+      "limit": "bounded free-id count and page size"
+    },
+    {
+      "id": "frontier-kani-node-arena",
+      "description": "Kani node_arena harness: <= 4 inodes, threshold <= 128",
+      "artifact": "verify/formal/kani/node_arena.rs",
+      "limit": "bounded inode count and threshold"
+    },
+    {
+      "id": "frontier-kani-tx-state",
+      "description": "Kani tx_state harness: page size 1..4096, i16 stat inputs",
+      "artifact": "verify/formal/kani/tx_state.rs",
+      "limit": "bounded page size and stat range"
+    },
+    {
+      "id": "frontier-t208-meta-checksum",
+      "description": "T208: Kani meta checksum and dual-slot selection are bounded by the 80-byte meta body and concrete FNV-1a self-consistency; full dual-slot interleaved failure recovery is not Kani-covered",
+      "artifact": "verify/formal/kani/meta_format.rs",
+      "limit": "bounded to single-meta encode/decode and concrete checksum mismatch; dual-slot failure interleaving is TLA+/DST territory",
+      "task_ref": "T208"
+    },
+    {
+      "id": "frontier-t210-node-arena",
+      "description": "T210: Kani node-arena stale-handle and leaf-groups are bounded to <= 4 inodes and threshold <= 128; full spill/rebalance across arbitrary tree depths is not Kani-covered",
+      "artifact": "verify/formal/kani/node_arena.rs",
+      "limit": "bounded inode count; full spill/rebalance is Verus node_order + DST territory",
+      "task_ref": "T210"
+    },
+    {
+      "id": "frontier-u32-wrap",
+      "description": "NodeArena generation uses u32::wrapping_add(1); the Verus model uses unbounded int. The u32 wrap-around after 2^32 releases is a bounded frontier, not a proven property.",
+      "artifact": "verify/formal/src/node_arena_verify.rs",
+      "limit": "unbounded int model; u32 wrap is documented and tested by advance_generation congruence pin"
+    }
+  ]
+}

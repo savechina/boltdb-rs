@@ -1,0 +1,28 @@
+# Compatibility fixture manifest — pinned reference etcd-io/bbolt v1.4.0
+# commit 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
+revision = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb"
+version = "v1.4.0"
+generator = "tests/go/interop (go.etcd.io/bbolt)"
+
+[[fixture]]
+file = "flat.db"
+page_size = 16384
+buckets = ["users", "nums"]
+records = 3
+nested = false
+
+[[fixture]]
+file = "nested.db"
+page_size = 16384
+buckets = ["root", "root/child"]
+records = 1
+nested = true
+root_sequence = 7
+
+[[fixture]]
+file = "large.db"
+page_size = 16384
+buckets = ["big"]
+records = 1000
+nested = false
+multipage = true

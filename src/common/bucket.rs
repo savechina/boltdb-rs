@@ -2,9 +2,6 @@
 //!
 //!
 
-use std::fmt;
-
-use crate::common::page::Page;
 use crate::common::types::PgId;
 
 // 使用 std::mem::size_of 函数获取 InBucket 结构体的字节大小
@@ -33,41 +30,44 @@ impl InBucket {
         self.root
     }
 
-    pub(crate) fn set_root_page(&mut self, id: PgId) {
-        self.root = id;
-    }
-
     /// in_sequence returns the sequence. The reason why not naming it `Sequence`
     /// is to avoid duplicated name as `(*Bucket) Sequence()`
     pub(crate) fn in_sequence(&self) -> u64 {
         self.sequence
     }
 
-    /// set_in_sequence will to set new sequence
-    pub(crate) fn set_in_sequence(&mut self, sequence: u64) {
-        self.sequence = sequence;
-    }
-    ///inc_sequence return next sequence
-    pub(crate) fn inc_sequence(&mut self) {
-        self.sequence += 1;
+    /// Serialize the 16-byte bucket header (root pgid + sequence, little-endian)
+    /// without allocating. Hot checksum/page-write paths use this form.
+    pub(crate) fn to_array(&self) -> [u8; BUCKET_HEADER_SIZE] {
+        let mut bytes = [0_u8; BUCKET_HEADER_SIZE];
+        bytes[0..8].copy_from_slice(&self.root.to_le_bytes());
+        bytes[8..16].copy_from_slice(&self.sequence.to_le_bytes());
+        bytes
     }
 
-    // 使用 unsafe 代码进行指针转换
-    pub(crate) unsafe fn inline_page(&self, v: &[u8]) -> &Page {
-        &*(v.as_ptr().add(BUCKET_HEADER_SIZE) as *const Page)
+    /// Serialize the 16-byte bucket header (root pgid + sequence, little-endian).
+    #[allow(clippy::wrong_self_convention)]
+    pub(crate) fn to_value(&self) -> Vec<u8> {
+        self.to_array().to_vec()
+    }
+
+    /// Parse a 16-byte bucket header value.
+    pub(crate) fn from_value(v: &[u8]) -> crate::Result<Self> {
+        if v.len() < BUCKET_HEADER_SIZE {
+            return Err(crate::Error::Invalid);
+        }
+        let root = u64::from_le_bytes(v[0..8].try_into().unwrap());
+        let sequence = u64::from_le_bytes(v[8..16].try_into().unwrap());
+        Ok(Self { root, sequence })
     }
 }
 
-// 实现 InBucket 的格式化输出
-impl fmt::Display for InBucket {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "<pgid={},seq={}>", self.root, self.sequence)
-    }
-}
-
-/// 实现 From<InBucket> for String
-impl From<InBucket> for String {
-    fn from(bucket: InBucket) -> String {
-        format!("<pgid={},seq={}>", bucket.root, bucket.sequence)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bucket_header_is_16_bytes() {
+        assert_eq!(std::mem::size_of::<InBucket>(), 16);
+        assert_eq!(BUCKET_HEADER_SIZE, 16);
     }
 }

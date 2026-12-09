@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-107",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestOpen_ReadPageSize_FromMeta1_Given",
+        "ledger_row": "bbolt-test-107",
+        "source_path": "db_test.go"
+      }
+    ],
+    "reference": {
+      "path": "db_test.go",
+      "entry": "TestOpen_ReadPageSize_FromMeta1_Given",
+      "parity_row": 107,
+      "ledger_row": "bbolt-test-107"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-107",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-107",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestOpen_ReadPageSize_FromMeta1_Given must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:a00f44ffce639225a5ad82b82da6811df48173614b8d983ed1c2b00110e1db2f"
+}

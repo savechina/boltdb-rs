@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-187",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "Benchmark_freelist_hashmapGetFreePageIDs",
+        "ledger_row": "bbolt-benchmark-187",
+        "source_path": "internal/freelist/hashmap_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/hashmap_test.go",
+      "entry": "Benchmark_freelist_hashmapGetFreePageIDs",
+      "parity_row": 187,
+      "ledger_row": "bbolt-benchmark-187"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-benchmark-187",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-benchmark-187",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for Benchmark_freelist_hashmapGetFreePageIDs must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:de175f99ca3dbdecc19838b0fa32883a6d713ae659970f7f8ac21a84cab42927"
+}

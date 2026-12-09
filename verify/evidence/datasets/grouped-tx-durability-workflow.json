@@ -1,0 +1,63 @@
+{
+  "schema_version": "1",
+  "id": "grouped-tx-durability-workflow",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "begin_writable"
+      },
+      {
+        "sequence": 1,
+        "kind": "create_bucket",
+        "bucket": "rejected"
+      },
+      {
+        "sequence": 2,
+        "kind": "rollback"
+      },
+      {
+        "sequence": 3,
+        "kind": "managed_update",
+        "bucket": "durable",
+        "key": "committed",
+        "value": "true"
+      },
+      {
+        "sequence": 4,
+        "kind": "begin_read"
+      },
+      {
+        "sequence": 5,
+        "kind": "copy_file",
+        "destination": "grouped_tx_durability.backup.db"
+      },
+      {
+        "sequence": 6,
+        "kind": "open_copy"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "database": "grouped_tx_durability.backup.db",
+        "bucket": "durable",
+        "key": "committed",
+        "value": "true"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "rollback omission and copy inclusion are preserved in the same workflow"
+  ],
+  "sha256": "sha256:48f5ac09828544bba882a175769bfc2edcb2a512d66645b3b2686412ee9e2110"
+}

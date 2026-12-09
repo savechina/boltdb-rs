@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "error-kind.schema.json",
+  "title": "Normalized error result",
+  "type": "object",
+  "required": ["sequence", "op", "status", "error_kind"],
+  "properties": {
+    "sequence": {"type": "integer", "minimum": 0},
+    "op": {"type": "string"},
+    "status": {"const": "ERROR"},
+    "error_kind": {
+      "enum": ["Invalid", "VersionMismatch", "Checksum", "Timeout", "TxNotWritable", "TxClosed", "DatabaseReadOnly", "FreePagesNotLoaded", "BucketNotFound", "BucketExists", "BucketNameRequired", "KeyRequired", "KeyTooLarge", "ValueTooLarge", "IncompatibleValue", "SameBuckets", "DifferentDB", "UnsupportedPlatform", "Io", "ResizeFail", "DatabaseNotOpen", "InvalidMapping"]
+    }
+  }
+}

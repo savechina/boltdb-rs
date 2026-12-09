@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dataset.schema.json",
+  "title": "Deterministic verification dataset",
+  "type": "object",
+  "required": ["schema_version", "id", "bbolt_revision", "generator", "inputs", "expected", "sha256"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "id": {"type": "string", "minLength": 1},
+    "bbolt_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "generator": {"type": "string"},
+    "options": {"type": "object"},
+    "inputs": {
+      "type": "object",
+      "required": ["operations"],
+      "properties": {"operations": {"type": "array", "minItems": 1}}
+    },
+    "expected": {
+      "type": "object",
+      "required": ["result_schema", "comparator_mode"],
+      "properties": {
+        "result_schema": {"type": "string"},
+        "comparator_mode": {"enum": ["semantic-event", "file-bytes", "error-kind"]},
+        "final_state": {"type": "array"},
+        "errors": {"type": "array"}
+      }
+    },
+    "invariants": {"type": "array", "items": {"type": "string"}},
+    "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  }
+}

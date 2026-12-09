@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "verification-report.schema.json",
+  "title": "Go/Rust equivalence report",
+  "type": "object",
+  "required": ["schema_version", "verdict", "reference", "package", "inputs", "rows"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "verdict": {"enum": ["PASS", "FAIL"]},
+    "reference": {"type": "object", "required": ["version", "revision"]},
+    "package": {"type": "object", "required": ["name", "library", "revision"]},
+    "tools": {"type": "object"},
+    "inputs": {"type": "object", "required": ["manifest_sha256", "ledger_sha256", "dataset_sha256"]},
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "scope", "status", "reproduction"],
+        "properties": {
+          "id": {"type": "string"},
+          "scope": {"enum": ["release", "diagnostic"]},
+          "status": {"enum": ["PASS", "FAIL", "EXCLUDED"]},
+          "comparator_mode": {"enum": ["semantic-event", "file-bytes", "error-kind"]},
+          "expected": {},
+          "actual": {},
+          "logs": {"type": "array", "items": {"type": "string"}},
+          "reproduction": {"type": "string"}
+        }
+      }
+    },
+    "failures": {"type": "array", "items": {"type": "string"}}
+  }
+}

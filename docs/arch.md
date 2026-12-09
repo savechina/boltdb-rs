@@ -1,11 +1,292 @@
+# Architecture Implementation Guide (North Star)
 
-## Level 2
+**Status**: Normative internal-architecture guide for the Bolt Foundation port (zero-copy target updated 2026-12-06).
+**Reference**: etcd-io/bbolt v1.4.0, commit `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`.
 
+## Authority
 
-### Level 3
+This guide and [`contracts/file-format.md`](specs/001-bolt-foundation/contracts/file-format.md) are the **north-star implementation references**:
 
+- [`spec.md`](specs/001-bolt-foundation/spec.md) — behavior and requirements (WHAT).
+- [`api-contract.md`](specs/001-bolt-foundation/api-contract.md) — normative public API boundary.
+- [`contracts/file-format.md`](specs/001-bolt-foundation/contracts/file-format.md) — normative durable byte layout (storage north star).
+- [`data-model.md`](specs/001-bolt-foundation/data-model.md) — durable/runtime state entities and struct lifecycle.
+- **`docs/arch.md` (this file)** — internal architecture (HOW): module ownership, transaction/commit flow, allocation/recovery, concurrency, arena, crate-backed unsafe boundary.
 
-```plantuml
-a -> b 
+This guide explains how internals realize the normative inputs and **MUST NOT contradict or redefine** them. It satisfies FR-022 / SC-009 and is kept in sync through the quality gates.
+
+## 1. Module map & responsibilities
+
+| Module | Responsibility | Go source | Key types |
+|---|---|---|---|
+| `src/lib.rs` | Public exports + crate docs | `bolt.go` | re-exports |
+| `src/db.rs` | Lifecycle, mapping, locking, meta selection, batch, stats | `db.go` | `DB`, `RawDB`, `Options` |
+| `src/tx.rs` | Tx lifecycle, commit/rollback, copy/write-to | `tx.go` | `Tx`, `RawTx`, `TxStats` |
+| `src/bucket.rs` | Bucket/nested ops, records, inline, sequence, stats | `bucket.go` | `Bucket`, `BucketStats` |
+| `src/cursor.rs` | Positioned traversal + delete | `cursor.go` | `Cursor`, `Entry` |
+| `src/node.rs` | Live B+tree nodes, generational arena, spill payload | `node.go` | `NodeArena`, `NodeId`, `Node`, `Inode`, `NodeData` |
+| `src/freelist.rs` | Page accounting, array/hashmap encodings | `internal/freelist/*` | `Freelist`, `TxPending` |
+| `src/common/*` | Durable safe little-endian codec + shared types | `internal/common/*` | `PageHeader`, `Meta`, `BranchElement`, `LeafElement`, `InBucket` |
+| `src/os.rs` | Platform limits / storage support | `bolt_*.go` | `MAX_MAP_SIZE` |
+| `src/errors.rs` | Public error/result | `errors/errors.go` | `Error`, `Result` |
+
+Higher layers depend on explicit internal contracts; no component bypasses transaction boundaries to mutate pages or bucket state (constitution IV).
+
+```mermaid
+flowchart TD
+  DB[db.rs: DB/RawDB] --> TX[tx.rs: Tx/RawTx]
+  TX --> B[bucket.rs: Bucket]
+  B --> C[cursor.rs: Cursor]
+  B --> N[node.rs: NodeArena/Node/NodeData]
+  TX --> FL[freelist.rs]
+  DB --> FL
+  N --> CM[common/*: safe LE codec]
+  DB --> CM
+  TX --> CM
+  DB --> OS[os.rs / memmap2 / fs4]
+```
+
+## 2. Durable layout (summary)
+
+Normative detail: [`contracts/file-format.md`](specs/001-bolt-foundation/contracts/file-format.md). Little-endian, 64-bit only.
+
+- Page header 16B: `id u64 | flags u16 | count u16 | overflow u32`.
+- Branch element 16B: `pos u32 | ksize u32 | pgid u64`; leaf element 16B: `flags u32 | pos u32 | ksize u32 | vsize u32`.
+- Meta 64B (page offset 16): magic/version/page_size/flags u32, root bucket header, freelist/pgid/txid/checksum u64; FNV-1a 64 over bytes 0..56.
+- Bucket header 16B: `root u64 | sequence u64`; root 0 = inline.
+- Flags: branch `0x01`, leaf `0x02`, meta `0x04`, freelist `0x10`; bucket-leaf flag `0x01`. Freelist `count == 0xFFFF` → real count in first payload element.
+
+All durable structs are plain `#[repr(C)]` value types without `Pod` trait implementations. Field decode/encode uses bounds-checked safe little-endian readers/writers. Element key/value use the `pos` offset (`base[pos .. pos+ksize]`, value `base[pos+ksize .. +vsize]`).
+
+## 3. Storage & mapping
+
+- `memmap2` provides the immutable mapping (`RawDB.current_mapping: RwLock<MappingSnapshot(Arc<Mmap>)>`); `fs4` provides cross-process shared/exclusive locks with timeout behavior.
+- A committed read transaction clones the current `MappingSnapshot` under a short dataref lock at begin. `get` and mapped cursor views decode branch/leaf bytes in place as `&'tx` slices from that snapshot; no committed read clones record bytes from the mapping per record.
+- Every mapped access is bounds-checked against the owning snapshot's committed length, never a newer `datasz` and never beyond the mapping. A page ID outside the reader's snapshot returns `Invalid`, not out-of-bounds access.
+- `Options::initial_mmap_size` pre-grows the file at open (writable mode) so early commits do not remap; after data/freelist preparation, `maybe_remap` applies the bbolt allocation threshold (keep the existing reservation at/below `alloc_size`; otherwise reserve `need + alloc_size`), rounds with bbolt `mmapSize`, and constructs a new `Arc<Mmap>` **before metadata publication**. After metadata sync, the current snapshot pointer is atomically replaced under a short lock. Old readers retain their own `Arc`; writer and old-reader lifetimes are independent.
+- `mlock` pins the mapping via memmap2 `lock()` at open and after remap (Unix; `UnsupportedPlatform` elsewhere). `mmap_flags` applies MAP_POPULATE on Linux via memmap2 `populate()`; other raw flags are best-effort ignored (documented deviation).
+- Writes stage owned buffers and copy-on-write at commit via positioned file writes; the mapping sees them coherently (shared page cache).
+- Completion requires safe page/meta/freelist/node codecs and confines crate-owned `unsafe` to documented writable-file mapping and transaction-arena lifetime boundaries. `memmap2` is selected for supply-chain maturity; its writable-file constructor honestly preserves the OS ownership contract. Dependency-internal unsafe is allowed; a nominal safe wrapper with immature adoption is not — FR-033/FR-045, constitution VI.
+
+## 4. Transaction lifecycle & commit ordering
+
+States: `ActiveReadOnly`, `ActiveWritable`, `Committing`, `Committed`, `RolledBack`, `Failed`.
+
+- `begin` selects a metadata generation snapshot and **pins its txid in the freelist before loading pages** (bbolt `AddReadonlyTXID`); `begin_writable` rejects read-only databases (`DatabaseReadOnly`), acquires the serialized writer, releases reader-unreferenced pending pages (`release_pending_pages`, bbolt `beginRWTx`), and increments txid at begin (bbolt `tx.init`).
+- `TxState` rolls back on `Drop` when the last handle disappears unclosed (FR-039): unpin, merge stats, release the writer lock. `commit(self)`/`rollback(self)` consume the handle; bucket/cursor handles are Arc-shared and become stale (`TxClosed`) after the tx ends.
+
+Normal commit order (durability enabled):
+
+1. Snapshot the freelist state (failure recovery point).
+2. Free deleted-bucket subtrees, the old top-level root tree, and the old freelist page (with on-disk overflow spans) into `pending[txid]`.
+3. Re-spill dirty live nodes children-first (`root.rebalance → root.spill`), inline eligible child buckets, then free each replaced page into `pending[txid]`. Clean subtrees retain their old page identity; allocation reuses freed pages before extending the high-water mark.
+4. Allocate and write the fresh freelist page (free+pending ids, overflow-count encoding); set `meta.freelist`.
+5. Publish the new file size (`datasz`).
+6. Create the replacement mapping if the high-water mark outgrows the mapping (file work before metadata publication); a mapping failure aborts before metadata publication.
+7. Write the alternate metadata page (txid parity selects slot 0/1) and fsync.
+8. Atomically swap the already-created mapping into `current_mapping`.
+9. Close (unpin/accounting/release writer); invoke commit callbacks.
+
+Any failure before the meta write restores the pre-commit freelist snapshot (bbolt physical rollback), so the prior generation remains fully intact (FR-019). Interruption before metadata sync reopens the prior generation; after, the new generation. No-sync options skip syncs but preserve ordering and atomic meta selection.
+
+## 5. Page allocation, freelist & recovery
+
+- `Freelist` is an enum backend (`Array`/`HashMap`) tracking free + pending page IDs plus open-reader pins (`readonly_txids`), mirroring bbolt `internal/freelist/shared.go`.
+- **Release model (T069/T070/T071)**: commit frees whole old trees into `pending[txid]` but releases nothing; the *next* writable begin calls `release_pending_pages`, which releases pending extents older than the earliest open reader and allocation extents between/after reader ids. A long-lived read tx therefore pins its generation's pages (needed by `write_to`/`copy_file`, which re-read the file), while arena-served reads are already snapshot-stable.
+- Commit frees every replaced page exactly once: bucket data trees via `write_bucket` recursion, deleted-bucket subtrees via `deleted_roots` (recorded at delete, freed at commit so rollback is trivially safe), the top-level root tree, and the old freelist page. New buckets start with root 0; moved buckets keep their original root. Overflow spans come from the on-disk header, not recomputed sizes (reference files may pack differently).
+- **No-sync / preload (T077)**: with `no_freelist_sync`, commit records the sentinel `u64::MAX` freelist pgid and skips the freelist page (in-memory free/pending tracking still drives allocation). Open reconstructs the free set by scanning reachability from the root (`scan_freepages`, bbolt `freepages`): mark root/branch/leaf/overflow/nested-bucket pages, free = `[2, hwm)` minus reachable. Writable mode always preloads; read-only preloads only with `pre_load_freelist`. Opening a no-sync file with sync enabled runs an empty commit to flush a synced freelist page (bbolt Open transition).
+- Open selects the highest valid txid whose magic/version/page-identity/checksum validate and whose high-water mark fits the real file; one valid copy suffices. Both invalid → `Err(Error::Invalid)` without file mutation.
+- Live and pending pages are never allocated simultaneously; free pages are unreachable from live buckets.
+
+## 6. Ordered tree & arena ownership
+
+- Transaction tree state is arena-backed: `RawTx` owns a transaction-scoped `byte_arena` for stable byte slices, a `NodeArena` for live nodes, and per-path `RawBucket` lazy caches. Both read and writable transactions materialize only touched pages; `trees` owns namespace metadata and there is no separate staged ordered map. `NodeArena` owns generational `NodeId` handles; no raw pointers or shared mutable cells cross the public API.
+- `NodeData { is_leaf, pgid, inodes }` is the owned spill payload. Dirty nodes split recursively (leaf and branch), children spill before parents, and a root split propagates the new top-level page to the bucket header.
+- Buckets are root pages; nested buckets are independent namespaces; deletion records the old root and commit frees the whole subtree into pending safely.
+- Writable cursors navigate a stack of `ElemRef` frames over materialized live nodes. Committed read cursors use a mapped page/node stack and return `MappedElemRef` views decoded directly from the transaction's `MappingSnapshot`; neither read path copies record bytes per visited entry. Empty buckets and traversal past the ends return `None`; delete rejects positioned nested buckets (`IncompatibleValue`).
+
+## 7. Concurrency & lock ordering
+
+- `DB`: `Clone + Send + Sync`, clones share state and closed status.
+- `Tx`/`Bucket`/`Cursor`: `Arc`-shared, lifetime-tagged, `Send + Sync` inferred over `parking_lot` (poison-free); writable transactions hold an owned `ArcMutexGuard`, not a transmuted lifetime — never `&'tx Tx` stack borrows (so consuming commit compiles with live handles).
+- Lock acquisition order: **writer → trees → node_arena → meta → {freelist, dataref, file, stats}**, During remap, replacement construction happens before publication; metadata write and snapshot swap share one short dataref-write boundary. Tree navigation holds only `trees → node_arena`; recursive spill snapshots work without retaining either transaction lock across child work. Reader transactions retain their snapshot `Arc` for their lifetime. Ordering is documented and tested (FR-032).
+- Separate read transactions run concurrently; writable transactions are serialized.
+
+## 7a. Lock ordering (T059)
+
+Internal locks are acquired in a fixed order to prevent deadlock:
 
 ```
+writer (RawDB.rwlock, parking_lot)   ← held for the whole writable tx
+  → trees (RawTx.trees, parking_lot Mutex)
+    → node_arena (RawTx.node_arena, parking_lot Mutex)
+      → meta (TxState.meta, std Mutex)
+      → freelist / dataref / file / stats  ← leaf locks, brief holds
+file work → dataref snapshot swap           ← remap publication
+```
+
+Rules:
+- The writer lock is acquired by `update`/`begin_writable`/`batch` and released
+  on commit/rollback/drop; readers never take it.
+- The freelist lock is taken briefly for `free`/`allocate`/`release`/pins; it is
+  never held across `alloc_pgid` or another locking method (no nested freelist
+  locks).
+- A read transaction clones its `Arc<Mmap>` snapshot under a brief dataref read
+  lock at begin. Remap constructs the replacement before metadata publication,
+  then swaps the current snapshot under a brief write lock. Old readers retain
+  their old `Arc`; no reader references dropped storage and no reader blocks remap.
+- Shared transaction byte allocation happens under the `byte_arena` mutex; node
+  allocation happens under `node_arena`. Ownership and explicit locks let
+  `RawDB`/`RawTx` derive `Send`/`Sync` without unsafe opt-outs.
+
+## 7b. Statistics mapping (T074)
+
+- Public `TxStats`/`BucketStats`/`Stats` are plain `i64` snapshot structs
+  (api-contract §7); `difference` is signed and never saturates (FR-038).
+- `TxCounters` (internal atomics) accrue: page count/bytes at allocation, cursor
+  count at `Cursor::new`, node count/deref at page materialization during load,
+  split/spill/spill-time during commit re-spill, write/write-time per physical
+  write. Closed-tx snapshots merge into `RawDB.stats` (bbolt `removeTx`).
+- `rebalance`/`rebalance_time_ns` remain 0 because rebalance is folded into the
+  dirty-spill pass; `split`/`spill` report the real live-node work.
+- `BucketStats` reads the durable subtree once a bucket owns a root page and
+  aggregates child buckets with bbolt semantics (`key_n` counts bucket-header
+  elements; depth is the local page height plus nested-bucket depth). Buckets
+  below the inline threshold report `inline_bucket_n`/`inline_bucket_inuse`.
+- `DB::stats` gauges: `free_page_n`/`pending_page_n` from the freelist,
+  `free_alloc = (free+pending) * page_size`, `freelist_inuse` = estimated
+  serialized freelist size, `tx_n`/`open_tx_n` from tx accounting.
+
+## 8. Crate-backed unsafe boundary & port patterns
+
+Feature→crate support and struct lifecycle are authoritative in [`research.md §13–14 and §19`](specs/001-bolt-foundation/research.md) and [`data-model.md`](specs/001-bolt-foundation/data-model.md). Engine crates are always-on in v0 (FR-039): std (safe little-endian codec), `memmap2` (mature mapping boundary), `fs4` (locking), `parking_lot` (sync), `thiserror`, `fnv`, `page_size`, `bitflags`; std also covers tree/arena/cursor/stats. Completion requires an unsafe allowlist audit with only documented mapping/arena findings (FR-045). Go→Rust conversion follows the port-pattern matrix (research.md), not literal transliteration.
+
+### 8a. FR-045 mapping/arena boundary documentation
+
+Every retained FR-045 mapping/arena boundary documents the following properties:
+
+**Mapping boundaries** (`MappingSnapshot`, `MappedPage`, `slice_tx`):
+- **Lifetime**: `MappingSnapshot` is `Arc<Mmap>` + cached length; captured at begin, retained for `'tx`. `slice_tx` transmutes `&[u8]` to `&'tx [u8]` under the invariant that the `Arc` keeps the mapping alive for `'tx`.
+- **Alignment**: Mapping bytes are accessed as `&[u8]`; no alignment assumptions beyond byte-level access. Page headers and elements are decoded via safe `u*::from_le_bytes` readers, not pointer casts.
+- **Bounds**: Every mapped access is bounds-checked against the owning snapshot's cached `len`, never a newer `datasz`. A page ID outside the reader's snapshot returns `Invalid`, not out-of-bounds access.
+- **Truncation**: File truncation is not supported; the mapping is immutable for its lifetime. Growth creates a new mapping; old readers retain the old snapshot.
+- **Remap**: Replacement mapping construction occurs before metadata publication; remap failure aborts without publishing metadata. Old readers retain their snapshot; dropping the last reference releases it.
+- **Aliasing**: The mapping is immutable (`Mmap`, not `MmapMut`); no mutable aliases exist. Copy-on-write allocates new pages; old pages remain immutable until no reader references them.
+
+**Arena boundaries** (`NodeArena`, `NodeId`, `Node`):
+- **Lifetime**: `NodeArena` is transaction-scoped; owned by `RawTx::node_arena` (Mutex). Cleared on rollback; spilled on commit. `NodeId` handles are valid only while the node is in the arena.
+- **Alignment**: `Node` and `Inode` are heap-allocated `Vec` elements; no special alignment requirements beyond Rust's default.
+- **Bounds**: `NodeId` generation detects stale handles after release; out-of-bounds index rejected. Arena free-list reuse bumps generation.
+- **Truncation**: Arena is cleared as a unit on rollback; no partial truncation.
+- **Remap**: N/A (arena is heap-allocated, not memory-mapped).
+- **Aliasing**: Arena mutation is serialized by `node_arena` Mutex; no shared mutable cells. `NodeId` is `Copy`; node content is accessed via arena lookup under lock.
+
+**Verification**: `verify/formal/src/unsafe_boundary_verify.rs` (Verus), `src/formal_pin.rs` congruence pins, `tests/zero_copy_read.rs` mapped cursor tests.
+
+## 9. Public workflow contract (summary)
+
+Normative detail: [`api-contract.md`](specs/001-bolt-foundation/api-contract.md). Inherent `DB`/`Tx`/`Bucket`/`Cursor`/`Entry` + `Options`/`Error`/stats; `&self` methods with internal serialization; `Option` for absent, `Result` for failure; `&'tx [u8]` zero-copy reads; builder options; RAII drop-rollback; consuming commit. Excluded surface (inspection/repair/page/FFI/deprecated aliases) is unreachable externally.
+
+## 10. Verification gates
+
+Test-first (constitution V): interface/B+tree scenarios → minimal implementation → `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, `cargo doc --no-deps` → recovery/compatibility/concurrency/snapshot/memory-safety gates → docs/examples → release benchmarks. Cross-implementation fixtures pinned to v1.4.0; ≥10,000 randomized model-compared ops; ≥32 readers + one writer. Record release baselines after safety gates and enforce a 5% same-host regression budget (FR-044). See [`quickstart.md`](specs/001-bolt-foundation/quickstart.md).
+
+### 9a. Default mapping-snapshot boundary (FR-033/FR-043–FR-046)
+
+`RawDB.current_mapping` stores `MappingSnapshot(Arc<Mmap>)`. `RawTx` captures a
+clone at begin and owns it for `'tx`. Mapped cursors decode branch/leaf elements
+in place; no record byte is copied from the mapping per record (T145).
+Replacement
+mapping construction occurs before alternate metadata publication, so remap
+failure aborts without publishing metadata (T142). Metadata write and
+snapshot swap share the short publication boundary. Old readers retain their snapshot; dropping the last
+reference releases it. There is no optional cargo feature and no file fallback.
+
+### 10a. Formal-verification track (T131)
+
+The foundation uses a **layered bounded-invariant track**: Kani owns small,
+bounded codec/arithmetic properties; Verus and TLA+ own unbounded or hidden-state
+properties; fuzz, Shuttle DST, and integration tests own real-path and schedule
+evidence. Each critical invariant has one owning executable proof, and a change
+to that invariant must run its owner plus the full gates. The following is the
+accepted FR-033/FR-040 verification contract:
+
+| Invariant | Owning bounded proof | Gate |
+|---|---|---|
+| Checked page/arena decoding rejects malformed spans without panic | `src/node.rs:checked_page_decoder_survives_deterministic_fuzz_mutations`; codec units in `src/common/page.rs` | Targeted `node`/`page` tests + full nextest |
+| Meta identity/version/checksum selection and single-copy recovery | `src/common/meta.rs` selection units; `tests/recovery.rs` one-copy/high-water tests; `tests/platform_parity.rs:dual_meta_version_and_checksum_errors_are_reference_exact` | Targeted recovery + full nextest |
+| Freelist pending pages honor reader pins and rollback restores pre-commit state | `src/freelist.rs:reader_pin_blocks_release`; `src/freelist.rs:restore_recovers_pre_commit_state`; `src/freelist.rs:release_pending_pages_extent_between_readers` | Targeted freelist + full nextest |
+| B+tree order, split/rebalance mechanics, durability, and ≥10,000 modeled operations | `tests/btree_model.rs:random_10k_ops_match_model_and_reopen`; `tests/btree_engine.rs` split/rebalance/depth tests | Targeted model/engine + full nextest |
+| `writer → trees → node_arena → meta → {freelist, dataref, file, stats}` schedule and snapshot safety | `tests/concurrency.rs:mixed_bucket_lifecycle_and_record_writes_do_not_deadlock`; reader/writer snapshot suites in `tests/concurrency.rs` | Targeted concurrency + full nextest |
+| Default mapping-snapshot ownership, non-blocking remap, no per-record allocation, and safe page codecs | `tests/zero_copy_read.rs:mapped_cursor_makes_no_per_record_allocation_after_setup`; `src/common/page.rs` mapped codec units | Targeted snapshot/safety tests + full nextest |
+| Mapping construction failure rollback | `src/db.rs:failed_commit_mapping_preserves_last_committed_state`; `tests/platform_parity.rs:open_mapping_construction_failure_is_actionable_io` | Targeted mapping + full nextest |
+| Page-element key/value span arithmetic rejects overflow or out-of-page spans without panic | `verify/formal/src/page_element_verify.rs`; `src/formal_pin.rs` production `MappedPage` congruence pins | `scripts/verify.sh verus` + `cargo test --lib formal_pin` |
+| Lexicographic key order and split partitions preserve order/bounds | `verify/formal/src/node_order_verify.rs`; `src/formal_pin.rs` `split_node_index` congruence pin | `scripts/verify.sh verus` + `cargo test --lib formal_pin` |
+| B+tree split/merge key+child partition and parent separator order | `verify/formal/src/node_order_verify.rs` `NodeModel`/`split_model`/`merge_model`/`remove_key` proofs; `src/formal_pin.rs` `NodeArena::split`/`rebalance` pins | `scripts/verify.sh verus` + `cargo test --lib formal_pin` |
+| Transaction begin/commit/rollback/drop lifecycle outcomes | `verify/formal/src/tx_state_verify.rs`; `src/formal_pin.rs` managed/manual `DB`/`Tx` lifecycle pins | `scripts/verify.sh verus` + `cargo test --lib formal_pin` |
+| Page element index and fixed header span before payload access | `verify/formal/src/page_index_verify.rs`; `src/formal_pin.rs` `MappedPage::leaf_element`/`branch_element` pins | `scripts/verify.sh verus` + `cargo test --lib formal_pin` |
+| Kani bounded format/arithmetic properties | `verify/formal/kani/<feature>.rs`, registered in `verify/formal/kani/harnesses.json` | `scripts/verify.sh kani` with the pinned `kani.json` toolchain |
+
+Kani is intentionally scoped to bounded local properties: page/meta/inode/bucket
+codecs, split-index arithmetic, arena generation/ownership, and signed
+transaction-stat differences. Verus owns the unbounded mapped leaf/branch
+key/value span arithmetic because Kani's MIR encoding does not terminate on the
+`MappedPage` wrapper path within the pinned toolchain; Kani proves the direct
+`MappedLeafElement`/`MappedBranchElement` decoders instead. It does not model
+filesystem I/O, mmap/remap, file locking, cross-process behavior, commit I/O,
+cursor traversal, or thread interleavings; those remain with Verus, TLA+, fuzz,
+Shuttle DST, and integration tests. The Verus B+tree proof is a structural model
+of split/merge/rebalance partitions, not a proof of every mutating arena step;
+the `NodeArena` congruence pins and engine/model tests bind that model to the
+production path. The release and
+integrated gate fails closed when Kani is absent or does not match the pin. A
+local developer may skip with `BOLTDB_KANI_ALLOW_SKIP=1`, but that skip is never
+release evidence. `verify/formal/src/` is Verus-only, and there is no separate
+Kani samples tree.
+
+The continuous verification ladder is complementary: fuzzing samples real
+public-API paths and compares them with `BTreeMap`; Shuttle deterministically
+explores reader/writer interleavings; Criterion measures only after the
+correctness and safety gates. `scripts/run-fuzz.sh` owns eight structured
+targets (`kv_model`, `nested_bucket_model`, `cursor_order`,
+`transaction_export`, `freelist_churn`, `writer_serialization`,
+`malformed_file_recovery`, and `durable_reopen`). The integrated verification
+gate expands those same inline `tests/` targets to 1,024 property cases and
+4,096 Shuttle schedules, and `cargo bench --bench foundation -- --quick` runs the
+bounded benchmark smoke before a host-local baseline is recorded. Kani runs
+after the ordinary correctness gates and before the final release verdict.
+
+### 10b. Industrial equivalence and public examples (FR-057–FR-061)
+
+The crates.io package is `boltdb-rs`; the public library target is `boltdb`.
+This separation is enforced by Cargo metadata and supported-surface source
+audits. The bbolt-to-Rust oracle is a versioned conversion ledger in
+`verify/evidence/conversion-ledger.json`, seeded from the 282-row parity matrix.
+Rows map Go entry points, datasets, workflows, and module boundaries to direct
+or represented executable Rust artifacts, explicit comparators, latest evidence,
+and provenance; FR-010 exclusions are named rather than silently omitted.
+
+`scripts/run-verification.sh` generates deterministic datasets, executes Rust
+and pinned bbolt validation, applies the declared `file-bytes`,
+`semantic-event`, or `error-kind` comparison, emits
+`verify/evidence/verification-report.json`, updates ledger evidence, and fails on
+stale/pending release rows. Benchmark wall-clock data is workload evidence only;
+performance acceptance remains the host-local FR-044 Criterion gate.
+
+All ten pinned Go `Example...` functions have distinct runnable Rust examples,
+plus four grouped workflows. Tests supplement but never replace these public
+samples. Materially LLM-assisted artifacts follow the same contract extraction,
+dynamic/property/bounded/DST/formal evidence, compatibility/safety gates, human
+review, and ledger provenance as human-written artifacts.
+
+## 11. Simplified ownership architecture (2026-12-01)
+
+Per FR-034/FR-040 and research.md §16 (supersedes the bbolt-rs layered-trait pattern as over-engineering for our single-backend scope): **concrete public structs** (`DB`/`Tx`/`Bucket`/`Cursor`/`Entry`) with inherent `&self` methods and runtime read-only checks. Internals use `Arc<RawDB>`/`Arc<RawTx>` + `parking_lot` (`Send + Sync` by construction), ONE private `SpillSink` seam (commit spill boundary; future memory backend would implement the same trait), a hand-rolled generational `NodeArena`, safe little-endian field codec, and a freelist enum. Thin handles bounded by `'tx` lifetimes prevent escape (no sealing machinery). Responsibilities split by cohesive module, not trait layer; abstractions follow the Rule of Three (constitution I). `byte_arena` uses `bumpalo`; compile-time read-only type-state is deferred additive enhancements.
+
+## Maintenance
+
+This guide and `file-format.md` are living north-star documents. `arch.md` must reach FR-022/SC-009 coverage before functional slices are accepted. Any file-format change requires byte-level fixtures and explicit compatibility review (constitution III). Keep this guide consistent with spec/api-contract/data-model; resolve drift via `$speckit-analyze`.
+
+**Cross-references**:
+- [`hidden-state-inventory.md`](specs/001-bolt-foundation/hidden-state-inventory.md) — FR-047/SC-021 hidden-state and transition inventory.
+- [`data-model.md`](specs/001-bolt-foundation/data-model.md) — durable/runtime state entities and struct lifecycle.

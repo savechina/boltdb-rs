@@ -1,0 +1,43 @@
+{
+  "schema_version": "1",
+  "id": "fuzz-nested-buckets",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "parameterized-random",
+        "seed": "fuzz-nested-weekly",
+        "count": 12000,
+        "domains": [
+          "bucket",
+          "put",
+          "delete",
+          "cursor"
+        ],
+        "model": "std::collections::BTreeMap",
+        "checkpoint_after": 1200,
+        "check_invariants_after_every_operation": true
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "oracle": "nested ordered model"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "namespace isolation",
+    "bucket keys yield None"
+  ],
+  "sha256": "sha256:a64f1d5de885124d592840b8ca20992f3e220f6a20fd9ac6436df460711ce70b"
+}

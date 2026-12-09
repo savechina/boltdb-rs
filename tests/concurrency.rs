@@ -1,0 +1,383 @@
+//! US4: concurrent readers + serialized writer; snapshot consistency.
+mod common;
+
+use boltdb::{DB, Options};
+use std::sync::Arc;
+use std::thread;
+
+fn opts() -> Options {
+    Options::default().page_size(4096)
+}
+
+#[test]
+fn concurrent_readers_and_serialized_writer() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"0")?;
+        Ok(())
+    })
+    .unwrap();
+    let db = Arc::new(db);
+    let mut handles = Vec::new();
+    for _ in 0..32 {
+        let db = db.clone();
+        handles.push(thread::spawn(move || {
+            for _ in 0..40 {
+                db.view(|tx| {
+                    let b = tx.bucket(b"b").unwrap();
+                    // every snapshot has a valid value for k
+                    assert!(b.get(b"k").is_some());
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    {
+        let db = db.clone();
+        handles.push(thread::spawn(move || {
+            for i in 0..40u32 {
+                db.update(|tx| {
+                    tx.bucket(b"b")
+                        .unwrap()
+                        .put(b"k", format!("{i}").as_bytes())?;
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    db.view(|tx| {
+        assert!(tx.bucket(b"b").unwrap().get(b"k").is_some());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn writers_serialize() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"ctr")?.put(b"n", b"0")?;
+        Ok(())
+    })
+    .unwrap();
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let db = db.clone();
+        handles.push(thread::spawn(move || {
+            for _ in 0..20 {
+                db.update(|tx| {
+                    let b = tx.bucket(b"ctr").unwrap();
+                    let n: u64 = std::str::from_utf8(b.get(b"n").unwrap())
+                        .unwrap()
+                        .parse()
+                        .unwrap();
+                    b.put(b"n", format!("{}", n + 1).as_bytes())?;
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    // 8 threads * 20 increments = 160 (no lost updates => writers serialized)
+    db.view(|tx| {
+        let n: u64 = std::str::from_utf8(tx.bucket(b"ctr").unwrap().get(b"n").unwrap())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(n, 160);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn cross_process_lock_timeout() {
+    let t = common::TempDb::new();
+    let _db = DB::open_with(t.path(), opts()).unwrap(); // holds exclusive lock
+    // a second open with a short timeout must fail with Timeout
+    let r = DB::open_with(
+        t.path(),
+        opts().timeout(std::time::Duration::from_millis(50)),
+    );
+    assert!(matches!(r, Err(boltdb::Error::Timeout)));
+}
+
+#[test]
+fn close_releases_file_lock_while_clone_is_alive() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let clone = db.clone();
+    db.close().unwrap();
+    assert!(!clone.is_open());
+
+    let reopened = DB::open_with(
+        t.path(),
+        opts().timeout(std::time::Duration::from_millis(250)),
+    )
+    .unwrap();
+    reopened
+        .update(|tx| {
+            tx.create_bucket(b"post-reopen")?;
+            Ok(())
+        })
+        .unwrap();
+    clone.close().unwrap(); // Closing a stale clone remains idempotent.
+}
+
+#[test]
+fn readers_during_multipage_growth_and_remap() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts().initial_mmap_size(4 * 4096)).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"stable", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let db = db.clone();
+        handles.push(thread::spawn(move || {
+            for _ in 0..60 {
+                db.view(|tx| {
+                    assert_eq!(
+                        tx.bucket(b"b").unwrap().get(b"stable"),
+                        Some(b"v".as_slice())
+                    );
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    {
+        let db = db.clone();
+        handles.push(thread::spawn(move || {
+            let big = vec![5u8; 8 * 1024];
+            for round in 0..20u32 {
+                db.update(|tx| {
+                    let b = tx.bucket(b"b").unwrap();
+                    for i in 0..5u32 {
+                        let k = format!("r{round}-k{i}");
+                        b.put(k.as_bytes(), &big)?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+}
+
+#[test]
+fn long_lived_reader_pins_snapshot_during_churn() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let orig = vec![1u8; 8 * 1024];
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", &orig)?;
+        Ok(())
+    })
+    .unwrap();
+    let tx = db.begin().unwrap();
+    // Ten churn commits grow and rewrite the file while the reader stays open.
+    for round in 0..10u32 {
+        db.update(|tx2| {
+            let b = tx2.bucket(b"b").unwrap();
+            let mut v = vec![round as u8; 8 * 1024];
+            v[0] = round as u8;
+            b.put(b"k", &v)?;
+            b.put(format!("x{round}").as_bytes(), &v)?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    // The pinned read tx still exports its own generation byte-for-byte.
+    assert_eq!(tx.bucket(b"b").unwrap().get(b"k").unwrap(), orig.as_slice());
+    let mut buf = Vec::new();
+    tx.write_to(&mut buf).unwrap();
+    tx.rollback().unwrap();
+    let t2 = common::TempDb::new();
+    std::fs::write(t2.path(), &buf).unwrap();
+    let db2 = DB::open_with(t2.path(), opts()).unwrap();
+    db2.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k").unwrap(), orig.as_slice());
+        assert!(tx.bucket(b"b").unwrap().get(b"x0").is_none());
+        Ok(())
+    })
+    .unwrap();
+    // Once the reader closed, its pinned pages become reusable again.
+    db.update(|tx| {
+        tx.bucket(b"b").unwrap().put(b"k", b"small")?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(db.stats().free_page_n + db.stats().pending_page_n > 0);
+}
+
+#[test]
+fn mixed_bucket_lifecycle_and_record_writes_do_not_deadlock() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"data")?;
+        let parent = tx.create_bucket(b"parent")?;
+        tx.create_bucket(b"move-target")?;
+        for i in 0..40 {
+            parent.create_bucket(format!("existing-{i}").as_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    std::thread::scope(|scope| -> Result<(), boltdb::Error> {
+        let tx = db.begin_writable().unwrap();
+        let tx = Arc::new(tx);
+        let mut handles = Vec::new();
+        for thread_id in 0..4 {
+            let tx = tx.clone();
+            handles.push(scope.spawn(move || -> Result<(), boltdb::Error> {
+                for i in 0..80u32 {
+                    let key = format!("t{thread_id}-k{i}");
+                    tx.bucket(b"data")
+                        .unwrap()
+                        .put(key.as_bytes(), key.as_bytes())?;
+                    tx.bucket(b"data").unwrap().delete(key.as_bytes())?;
+                }
+                Ok(())
+            }));
+        }
+        for round in 0..40u32 {
+            let name = format!("child-{round}");
+            let child = format!("existing-{round}");
+            tx.create_bucket(name.as_bytes())
+                .unwrap_or_else(|e| panic!("create {name}: {e}"));
+            tx.delete_bucket(name.as_bytes())
+                .unwrap_or_else(|e| panic!("delete {name}: {e}"));
+            let parent = tx.bucket(b"parent").unwrap();
+            let target = tx.bucket(b"move-target").unwrap();
+            assert!(tx.bucket(b"parent").is_some());
+            assert!(tx.bucket(b"move-target").is_some());
+            tx.move_bucket(child.as_bytes(), Some(&parent), Some(&target))
+                .unwrap_or_else(|e| panic!("move {child} to target: {e}"));
+        }
+        for handle in handles {
+            let _ = handle.join().expect("record-writer thread panicked");
+        }
+        drop(tx); // Dropping the last active writable handle rolls it back.
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        assert!(tx.bucket(b"data").unwrap().get(b"seed").is_none());
+        assert!(
+            tx.bucket(b"parent")
+                .unwrap()
+                .bucket(b"existing-0")
+                .is_some()
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn shared_read_handles_allocate_without_race() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"values")?;
+        for i in 0..128u32 {
+            let key = format!("key-{i:03}");
+            b.put(key.as_bytes(), format!("value-{i}").as_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    std::thread::scope(|scope| {
+        let tx = db.begin().unwrap();
+        let tx = Arc::new(tx);
+        let mut handles = Vec::new();
+        for thread_id in 0..8 {
+            let tx = tx.clone();
+            handles.push(scope.spawn(move || {
+                let bucket = tx.bucket(b"values").unwrap();
+                for round in 0..25u32 {
+                    let key = format!("key-{:03}", (thread_id + round) % 128);
+                    assert!(bucket.get(key.as_bytes()).is_some());
+                    bucket.for_each(|k, _| {
+                        assert!(!k.is_empty());
+                        Ok(())
+                    })?;
+                }
+                Ok::<(), boltdb::Error>(())
+            }));
+        }
+        for handle in handles {
+            let _ = handle.join().expect("shared reader panicked");
+        }
+        drop(tx); // Dropping the last read handle releases its snapshot pin.
+    });
+}
+
+#[test]
+fn thirty_two_old_readers_do_not_block_remap_churn() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"root", b"stable")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let readers: Vec<_> = (0..32).map(|_| db.begin().unwrap()).collect();
+    let (done, recv) = std::sync::mpsc::channel();
+    let writer_db = db.clone();
+    let writer = std::thread::spawn(move || {
+        for round in 0..4u32 {
+            writer_db
+                .update(|tx| {
+                    let value = vec![round as u8 + 1; 96 * 1024];
+                    tx.bucket(b"b")
+                        .unwrap()
+                        .put(format!("growth-{round}").as_bytes(), value.as_slice())?;
+                    Ok(())
+                })
+                .unwrap();
+        }
+        done.send(()).unwrap();
+    });
+
+    let completed = recv.recv_timeout(Duration::from_secs(10)).is_ok();
+    writer.join().unwrap();
+    assert!(completed, "32 old readers blocked remap churn");
+
+    for (reader_id, reader) in readers.iter().enumerate() {
+        let bucket = reader.bucket(b"b").unwrap();
+        assert_eq!(bucket.get(b"root"), Some(b"stable".as_slice()));
+        for round in 0..4u32 {
+            assert!(
+                bucket.get(format!("growth-{round}").as_bytes()).is_none(),
+                "reader {reader_id} saw new generation"
+            );
+        }
+    }
+    drop(readers);
+}

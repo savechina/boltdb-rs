@@ -99,7 +99,7 @@ layout, in-memory mutation, and transaction commit sequencing.
 ### V. Test-First and Compatibility Verification (NON-NEGOTIABLE)
 
 A behavior change MUST begin with a failing unit, integration, compatibility, or regression
-test before implementation. Tests MUST derive expected behavior from `tests/main.go`, bbolt
+test before implementation. Tests MUST derive expected behavior from `tests/go/main.go`, bbolt
 fixtures, or an explicitly documented Rust-specific contract. New public API MUST have usage
 tests. Format, transaction, recovery, page allocation, cursor lifecycle, nested bucket,
 locking, concurrency, and error-path changes MUST have integration coverage in addition to

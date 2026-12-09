@@ -1,0 +1,62 @@
+{
+  "schema_version": "1",
+  "id": "grouped-db-transaction-workflow",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "managed_update",
+        "bucket": "settings",
+        "key": "mode",
+        "value": "managed"
+      },
+      {
+        "sequence": 1,
+        "kind": "managed_view",
+        "bucket": "settings",
+        "key": "mode"
+      },
+      {
+        "sequence": 2,
+        "kind": "begin_writable"
+      },
+      {
+        "sequence": 3,
+        "kind": "create_bucket_if_not_exists",
+        "bucket": "settings"
+      },
+      {
+        "sequence": 4,
+        "kind": "put",
+        "bucket": "settings",
+        "key": "mode",
+        "value": "explicit"
+      },
+      {
+        "sequence": 5,
+        "kind": "commit"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "bucket": "settings",
+        "key": "mode",
+        "value": "explicit"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "managed and explicit transaction forms agree"
+  ],
+  "sha256": "sha256:de2bfd6b22fe21e6b8041490182b8faf0a484aafc1c1830f921329e57689e8f0"
+}

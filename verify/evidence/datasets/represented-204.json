@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-204",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestSimulateNoFreeListSync_1op_1p",
+        "ledger_row": "bbolt-test-204",
+        "source_path": "simulation_no_freelist_sync_test.go"
+      }
+    ],
+    "reference": {
+      "path": "simulation_no_freelist_sync_test.go",
+      "entry": "TestSimulateNoFreeListSync_1op_1p",
+      "parity_row": 204,
+      "ledger_row": "bbolt-test-204"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-204",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-204",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestSimulateNoFreeListSync_1op_1p must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:54bac5a1191367fd09c5fad5f8d7b56412b3c27441236813d091971cc5e47c3a"
+}

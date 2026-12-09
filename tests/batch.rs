@@ -1,0 +1,307 @@
+//! FR-037: batch coalescing, per-caller results, retry-failing-alone.
+mod common;
+
+use boltdb::{DB, Options};
+use std::sync::{Arc, Barrier, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+fn opts() -> Options {
+    Options::default().page_size(4096)
+}
+
+#[test]
+fn batch_concurrent_callers_all_persist() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+    let mut handles = Vec::new();
+    for i in 0..16u32 {
+        let db = db.clone();
+        handles.push(thread::spawn(move || {
+            db.batch(move |tx| {
+                tx.bucket(b"b")
+                    .unwrap()
+                    .put(format!("k{i}").as_bytes(), b"v")?;
+                Ok(())
+            })
+            .unwrap();
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    db.view(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        for i in 0..16 {
+            assert!(b.get(format!("k{i}").as_bytes()).is_some(), "missing k{i}");
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_failing_callback_retried_alone() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+    // a good caller and a bad caller in the same batch window
+    let db_good = db.clone();
+    let good = thread::spawn(move || {
+        db_good.batch(move |tx| {
+            tx.bucket(b"b").unwrap().put(b"good", b"1")?;
+            Ok(())
+        })
+    });
+    let db_bad = db.clone();
+    let bad = thread::spawn(move || db_bad.batch(move |_tx| Err(boltdb::Error::Invalid)));
+    let good_r = good.join().unwrap();
+    let bad_r = bad.join().unwrap();
+    assert!(good_r.is_ok(), "good caller should commit");
+    assert!(bad_r.is_err(), "bad caller should get its error");
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"good"), Some(b"1".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_respects_max_batch_size() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+    db.set_max_batch_size(2).unwrap();
+    db.set_max_batch_delay(std::time::Duration::from_millis(20))
+        .unwrap();
+    let ids = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut handles = Vec::new();
+    for i in 0..8u32 {
+        let db = db.clone();
+        let ids = ids.clone();
+        handles.push(thread::spawn(move || {
+            db.batch(move |tx| {
+                ids.lock().unwrap().push(tx.id());
+                tx.bucket(b"b")
+                    .unwrap()
+                    .put(format!("k{i}").as_bytes(), b"v")?;
+                Ok(())
+            })
+            .unwrap();
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    // 8 callers with a cap of 2 must produce at least 4 committed groups.
+    let ids = ids.lock().unwrap();
+    let distinct: std::collections::HashSet<_> = ids.iter().collect();
+    assert!(distinct.len() >= 4, "groups: {distinct:?}");
+    db.view(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        for i in 0..8 {
+            assert!(b.get(format!("k{i}").as_bytes()).is_some(), "missing k{i}");
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_full_triggers_before_max_delay() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+    db.set_max_batch_size(3).unwrap();
+    db.set_max_batch_delay(Duration::from_secs(5)).unwrap();
+
+    let barrier = Arc::new(Barrier::new(3));
+    let (done_tx, done_rx) = mpsc::channel();
+    let mut handles = Vec::new();
+    for i in 0..3u32 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        let done_tx = done_tx.clone();
+        handles.push(thread::spawn(move || {
+            barrier.wait();
+            let result = db.batch(move |tx| {
+                tx.bucket(b"b")
+                    .unwrap()
+                    .put(format!("k{i}").as_bytes(), b"v")?;
+                Ok(())
+            });
+            done_tx.send(result).unwrap();
+        }));
+    }
+    drop(done_tx);
+
+    let started = Instant::now();
+    for _ in 0..3 {
+        done_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("full batch must trigger without waiting for MaxBatchDelay")
+            .unwrap();
+    }
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "full batch waited for the configured delay"
+    );
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    db.view(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        for i in 0..3u32 {
+            assert!(b.get(format!("k{i}").as_bytes()).is_some());
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_waits_for_delay_or_full_size() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+    db.set_max_batch_size(3).unwrap();
+    db.set_max_batch_delay(Duration::from_secs(3_600)).unwrap();
+
+    let barrier = Arc::new(Barrier::new(2));
+    let (done_tx, done_rx) = mpsc::channel();
+    let mut handles = Vec::new();
+    for i in 0..2u32 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        let done_tx = done_tx.clone();
+        handles.push(thread::spawn(move || {
+            barrier.wait();
+            let result = db.batch(move |tx| {
+                tx.bucket(b"b")
+                    .unwrap()
+                    .put(format!("k{i}").as_bytes(), b"v")?;
+                Ok(())
+            });
+            done_tx.send(result).unwrap();
+        }));
+    }
+    drop(done_tx);
+
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(
+        done_rx.try_recv().is_err(),
+        "batch must not trigger before MaxBatchSize or MaxBatchDelay"
+    );
+
+    let db_three = db.clone();
+    let (three_tx, three_rx) = mpsc::channel();
+    handles.push(thread::spawn(move || {
+        let result = db_three.batch(move |tx| {
+            tx.bucket(b"b").unwrap().put(b"k2", b"v")?;
+            Ok(())
+        });
+        three_tx.send(result).unwrap();
+    }));
+
+    three_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("filling the batch must trigger it")
+        .unwrap();
+    for _ in 0..2 {
+        done_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("coalesced callers must receive the group result")
+            .unwrap();
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    db.view(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        for i in 0..3u32 {
+            assert!(b.get(format!("k{i}").as_bytes()).is_some());
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_delay_triggers_without_full_size() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+    db.set_max_batch_size(1_000).unwrap();
+    db.set_max_batch_delay(Duration::from_millis(50)).unwrap();
+
+    let started = Instant::now();
+    db.batch(|tx| {
+        tx.bucket(b"b").unwrap().put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "batch did not trigger after MaxBatchDelay"
+    );
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_panic_unwinds_to_submitting_thread() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = db.batch(|_tx| panic!("batch callback panic"));
+    }));
+    assert!(result.is_err(), "batch callback panic must unwind");
+
+    db.update(|tx| {
+        tx.bucket(b"b").unwrap().put(b"after-panic", b"ok")?;
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"after-panic"),
+            Some(b"ok".as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}

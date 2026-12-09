@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "result-event.schema.json",
+  "title": "Normalized workflow result event",
+  "type": "object",
+  "required": ["sequence", "op", "status", "observable"],
+  "properties": {
+    "sequence": {"type": "integer", "minimum": 0},
+    "op": {"type": "string", "minLength": 1},
+    "status": {"enum": ["OK", "NONE", "ERROR"]},
+    "observable": {
+      "type": "object",
+      "properties": {
+        "bucket": {"type": ["string", "null"]},
+        "key": {"type": ["string", "null"]},
+        "value": {"type": ["string", "null"]},
+        "count": {"type": ["integer", "null"]},
+        "error_kind": {"type": ["string", "null"]},
+        "bytes": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+[workspace]
+# Intentionally a lone workspace, parked OUTSIDE the library's build graph so
+# no ordinary `cargo build`/`cargo test`/`cargo clippy` path ever compiles it.
+# Only `cargo verus verify --manifest-path verify/formal/Cargo.toml` processes this
+# crate (scripts/verify.sh verus).
+
+[package]
+name = "boltdb-formal"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Verus-verified contracts for the boltdb-rs format, B+tree structure, and transaction lifecycle (out-of-workspace sidecar)"
+
+# Deliberately NO dependencies beyond the pinned vstd: any path dependency would
+# drag that crate's whole compile graph through the Verus wrapper (cargo-verus
+# checks every compiled crate, requiring each lib root to import vstd). The
+# verified modules are std-only *mirrors* of the production codecs, tied to the
+# real implementation by the plain-cargo congruence pins in src/formal_pin.rs.
+[dependencies]
+vstd = { version = "=0.0.0-2026-10-18-0147" }
+
+# Verus sets `verus_only`/`verus_keep_ghost*` while it verifies; declare them so
+# any rustc that scans this crate does not trip `unexpected_cfgs`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+  'cfg(verus_only)',
+  'cfg(verus_keep_ghost)',
+  'cfg(verus_verify_core)',
+  'cfg(verus_keep_ghost_body)',
+] }
+
+[package.metadata.verus]
+verify = true

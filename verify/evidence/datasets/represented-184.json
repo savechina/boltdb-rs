@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-184",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFreelistHashmap_mergeWithExist",
+        "ledger_row": "bbolt-test-184",
+        "source_path": "internal/freelist/hashmap_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/hashmap_test.go",
+      "entry": "TestFreelistHashmap_mergeWithExist",
+      "parity_row": 184,
+      "ledger_row": "bbolt-test-184"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-184",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-184",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFreelistHashmap_mergeWithExist must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:2ca2d3a3a86151466c73d3f1f630eddb7d6e183af31f84633b1acc16a23db4f0"
+}

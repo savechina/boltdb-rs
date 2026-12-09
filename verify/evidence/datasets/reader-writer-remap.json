@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "reader-writer-remap",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "begin_read"
+      },
+      {
+        "sequence": 1,
+        "kind": "writer_growth_and_commit"
+      },
+      {
+        "sequence": 2,
+        "kind": "old_reader_verify"
+      },
+      {
+        "sequence": 3,
+        "kind": "drop_old_reader"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "old_reader": "pre-commit snapshot",
+        "writer": "not blocked"
+      }
+    ],
+    "errors": []
+  },
+  "invariants": [
+    "old mapping immutable",
+    "writer remap non-blocking",
+    "last reference releases snapshot"
+  ],
+  "sha256": "sha256:097edbb798630e7ef1c9c75b05f0ef5b0e91d60c01ab2ee5d485569bcfae42e4"
+}

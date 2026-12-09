@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "title": "External verification bundle manifest",
+  "type": "object",
+  "required": ["schema_version", "reference", "package", "datasets", "comparators", "commands", "report"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "reference": {
+      "type": "object",
+      "required": ["repository", "version", "revision"],
+      "properties": {
+        "repository": {"const": "etcd-io/bbolt"},
+        "version": {"const": "v1.4.0"},
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": ["name", "library"],
+      "properties": {"name": {"const": "boltdb-rs"}, "library": {"const": "boltdb"}}
+    },
+    "tool_versions": {"type": "object"},
+    "datasets": {"type": "array", "items": {"type": "object", "required": ["id", "path", "sha256"]}},
+    "comparators": {"type": "array", "items": {"type": "object", "required": ["id", "mode", "schema"]}},
+    "commands": {"type": "object", "required": ["generate", "go", "rust", "report"]},
+    "report": {"type": "object", "required": ["path", "schema"], "properties": {"path": {"type": "string"}, "schema": {"type": "string"}}}
+  }
+}

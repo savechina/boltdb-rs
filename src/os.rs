@@ -1,6 +1,4 @@
-//!
-//!
-//!
+//! Platform-specific limits (max mmap size, max alloc size).
 
 #[cfg(any(
     target_arch = "x86_64",
@@ -20,6 +18,3 @@ pub const MAX_MAP_SIZE: u64 = 0xFFFFFFFFFFFF; // 256TB
 ))]
 // maxMapSize represents the largest mmap size supported by Bolt.
 pub const MAX_MAP_SIZE: u64 = 0x7FFFFFFF; // 2GB
-
-// maxAllocSize is the size used when creating array pointers.
-pub const MAX_ALLOC_SIZE: u64 = 0x7FFFFFFF;

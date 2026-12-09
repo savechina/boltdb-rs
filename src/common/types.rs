@@ -2,8 +2,7 @@
 //!  Bolt default type declare
 //!
 
-use once_cell::sync::Lazy;
-use page_size;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 // 最大 mmap 步长为 1GB
@@ -21,17 +20,6 @@ pub(crate) const MAGIC: u32 = 0xED0CDAED;
 // 表示没有空闲列表的页面组 ID
 pub(crate) const PGID_NO_FREELIST: PgId = 0xFFFFFFFFFFFFFFFF;
 
-// 页面最大分配大小
-// DO NOT EDIT. Copied from the "bolt" package.
-pub(crate) const PAGE_MAX_ALLOC_SIZE: usize = 0xFFFFFFF;
-
-// 是否忽略 NoSync 字段
-// IgnoreNoSync specifies whether the NoSync field of a DB is ignored when
-// syncing changes to a file. This is required as some operating systems,
-// such as OpenBSD, do not have a unified buffer cache (UBC) and writes
-// must be synchronized using the msync(2) syscall.
-pub(crate) const IGNORE_NO_SYNC: bool = cfg!(target_os = "openbsd");
-
 // 默认值
 // Default values if not set in a DB instance.
 pub(crate) const DEFAULT_MAX_BATCH_SIZE: usize = 1000;
@@ -42,7 +30,10 @@ pub(crate) const DEFAULT_ALLOC_SIZE: usize = 16 * 1024 * 1024;
 
 // 默认页面大小
 // DefaultPageSize is the default page size for db which is set to the OS page size.
-pub(crate) static DEFAULT_PAGE_SIZE: Lazy<usize> = Lazy::new(|| page_size::get());
+pub(crate) fn default_page_size() -> usize {
+    static CELL: OnceLock<usize> = OnceLock::new();
+    *CELL.get_or_init(page_size::get)
+}
 
 //Page Id
 pub(crate) type PgId = u64;
@@ -53,8 +44,6 @@ pub(crate) type TxId = u64;
 
 //Byte 字节类型
 pub type Byte = u8;
-
-pub type Bytes = [u8];
 
 //Key 字节数组
 pub(crate) type Key = Vec<Byte>;
@@ -73,10 +62,13 @@ mod tests {
 
     #[test]
     fn test_page_size() {
-        let page_size = *DEFAULT_PAGE_SIZE;
+        let page_size = default_page_size();
 
         println!("system page size:{}", page_size);
-        assert_eq!(16384, page_size);
+        assert!(
+            page_size >= 4096 && page_size.is_power_of_two(),
+            "host page size must be a power of two >= 4096, got {page_size}"
+        );
     }
 
     #[test]

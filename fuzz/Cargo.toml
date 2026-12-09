@@ -1,0 +1,73 @@
+[package]
+name = "boltdb-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+arbitrary = { version = "1.5", features = ["derive"] }
+boltdb-rs = { path = ".." }
+libfuzzer-sys = "0.4"
+tempfile = "3.10"
+
+[[bin]]
+name = "kv_model"
+path = "fuzz_targets/kv_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nested_bucket_model"
+path = "fuzz_targets/nested_bucket_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cursor_order"
+path = "fuzz_targets/cursor_order.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "transaction_export"
+path = "fuzz_targets/transaction_export.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "freelist_churn"
+path = "fuzz_targets/freelist_churn.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "writer_serialization"
+path = "fuzz_targets/writer_serialization.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "malformed_file_recovery"
+path = "fuzz_targets/malformed_file_recovery.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "durable_reopen"
+path = "fuzz_targets/durable_reopen.rs"
+test = false
+doc = false
+bench = false

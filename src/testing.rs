@@ -5,18 +5,15 @@ use tempfile::{Builder, NamedTempFile};
 use crate::{DB, db::Options};
 
 pub(crate) fn temp_file() -> crate::Result<NamedTempFile> {
-    let temp_file = Builder::new()
-        .prefix("boltdb-rs-")
-        .suffix(".db")
-        .tempfile()?;
+    let temp_file = Builder::new().prefix("boltdb-").suffix(".db").tempfile()?;
 
     Ok(temp_file)
 }
 
 pub(crate) struct TestDb {
-    pub(crate) temp_file: Option<NamedTempFile>,
+    /// RAII guard: keeps the temp file alive for the test duration.
+    _temp_file: NamedTempFile,
     pub(crate) db: Option<DB>,
-    options: Options,
 }
 
 impl Deref for TestDb {
@@ -43,13 +40,8 @@ impl TestDb {
         let db = DB::open_with(temp_file.path(), options.clone())?;
 
         Ok(Self {
-            temp_file: Some(temp_file),
+            _temp_file: temp_file,
             db: Some(db),
-            options,
         })
-    }
-
-    pub(crate) fn clone_db(&self) -> DB {
-        self.db.as_ref().unwrap().clone()
     }
 }

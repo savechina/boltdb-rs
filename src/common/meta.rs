@@ -3,19 +3,17 @@ use crate::common::types::PgId;
 use crate::common::types::{MAGIC, TxId, VERSION};
 use crate::errors::Error;
 use crate::errors::Result;
-use fnv::FnvHasher;
-use std::hash::Hasher;
-use std::slice;
 use std::{fmt, mem};
 
-use super::page::{Page, PageFlags};
+use super::page::{PAGE_HEADER_SIZE, PageFlags, PageHeader};
 use super::types::PGID_NO_FREELIST;
 
 ///Meta Page Size
+#[allow(dead_code)] // via byte_size reference tests
 pub(crate) const META_PAGE_SIZE: usize = mem::size_of::<Meta>();
 
 // 定义 Meta 结构体
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Copy)]
 #[repr(C)] // 确保 C 兼容的内存布局
 pub(crate) struct Meta {
     /// database mime header
@@ -40,21 +38,42 @@ pub(crate) struct Meta {
     checksum: u64,
 }
 
+const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+pub(crate) fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash = FNV1A_OFFSET_BASIS;
+    let mut index = 0;
+    while index < bytes.len() {
+        hash ^= bytes[index] as u64;
+        hash = hash.wrapping_mul(FNV1A_PRIME);
+        index += 1;
+    }
+    hash
+}
+
 impl Meta {
     // Validate checks the marker bytes and version of the meta page to ensure it matches this binary.
     pub(crate) fn validate(&self) -> Result<()> {
         if self.magic != MAGIC {
             return Err(Error::Invalid);
-        } else if self.version != VERSION as u32 {
+        } else if self.version != VERSION {
             return Err(Error::VersionMismatch);
-        } else if self.checksum != 0 && self.checksum != self.sum64() {
+        } else if self.checksum != self.sum64() {
             return Err(Error::Checksum);
         }
         Ok(())
     }
 
-    // Write writes the meta onto a page.
-    pub(crate) fn write(&mut self, p: &mut Page) -> Result<()> {
+    /// Write the meta onto a complete page image without typed-pointer casts.
+    ///
+    /// `freelist_sync` is true for databases that persist a freelist page.
+    /// Those databases must never publish the no-freelist sentinel; only a
+    /// `no_freelist_sync` commit may do so.
+    pub(crate) fn write_to_buffer(&mut self, buffer: &mut [u8], freelist_sync: bool) -> Result<()> {
+        if freelist_sync && self.freelist == PGID_NO_FREELIST {
+            return Err(Error::Invalid);
+        }
         if self.root.root_page() >= self.pgid {
             panic!(
                 "root bucket pgid ({}) above high water mark ({})",
@@ -62,7 +81,6 @@ impl Meta {
                 self.pgid
             );
         } else if self.freelist >= self.pgid && self.freelist != PGID_NO_FREELIST {
-            // TODO: reject pgidNoFreeList if !NoFreelistSync
             panic!(
                 "freelist pgid ({}) above high water mark ({})",
                 self.freelist, self.pgid
@@ -70,60 +88,76 @@ impl Meta {
         }
 
         // Page id is either going to be 0 or 1 which we can determine by the transaction ID.
-        p.set_id(self.txid % 2);
-        p.set_flags(PageFlags::META_PAGE);
+        let page_id = self.txid % 2;
+        let bytes = buffer
+            .get_mut(..META_PAGE_SIZE + PAGE_HEADER_SIZE)
+            .ok_or(Error::Invalid)?;
+        bytes[0..8].copy_from_slice(&page_id.to_le_bytes());
+        bytes[8..10].copy_from_slice(&PageFlags::META_PAGE.bits().to_le_bytes());
+        bytes[10..12].copy_from_slice(&0u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&0u32.to_le_bytes());
 
         // Calculate the checksum.
         self.checksum = self.sum64();
 
-        // Copy data to page's meta section
-        self.copy(p.meta_mut());
+        bytes[PAGE_HEADER_SIZE..PAGE_HEADER_SIZE + 4].copy_from_slice(&self.magic.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 4..PAGE_HEADER_SIZE + 8]
+            .copy_from_slice(&self.version.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 8..PAGE_HEADER_SIZE + 12]
+            .copy_from_slice(&self.page_size.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 12..PAGE_HEADER_SIZE + 16]
+            .copy_from_slice(&self.flags.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 16..PAGE_HEADER_SIZE + 32].copy_from_slice(&self.root.to_array());
+        bytes[PAGE_HEADER_SIZE + 32..PAGE_HEADER_SIZE + 40]
+            .copy_from_slice(&self.freelist.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 40..PAGE_HEADER_SIZE + 48]
+            .copy_from_slice(&self.pgid.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 48..PAGE_HEADER_SIZE + 56]
+            .copy_from_slice(&self.txid.to_le_bytes());
+        bytes[PAGE_HEADER_SIZE + 56..PAGE_HEADER_SIZE + 64]
+            .copy_from_slice(&self.checksum.to_le_bytes());
 
         Ok(())
     }
 
-    // Sum64 generates the checksum for the meta.
+    // Sum64 generates the checksum for the meta with bbolt's FNV-1a 64-bit
+    // hash. Keeping the loop local (instead of a hasher object) makes the
+    // checksum total and bounded for Kani and avoids a hash-state abstraction.
     pub fn sum64(&self) -> u64 {
-        let mut h = FnvHasher::default();
-        h.write(self.as_slice_no_checksum());
-        h.finish()
-    }
-
-    //as slice bytes
-    #[inline]
-    pub(crate) fn as_slice(&self) -> &[u8] {
-        let ptr = self as *const Meta as *const u8;
-        unsafe { slice::from_raw_parts(ptr, self.byte_size()) }
-    }
-
-    #[inline]
-    pub(crate) fn as_slice_no_checksum(&self) -> &[u8] {
-        let ptr = self as *const Meta as *const u8;
-        unsafe { slice::from_raw_parts(ptr, memoffset::offset_of!(Meta, checksum)) }
+        let mut payload = [0_u8; 56];
+        payload[0..4].copy_from_slice(&self.magic.to_le_bytes());
+        payload[4..8].copy_from_slice(&self.version.to_le_bytes());
+        payload[8..12].copy_from_slice(&self.page_size.to_le_bytes());
+        payload[12..16].copy_from_slice(&self.flags.to_le_bytes());
+        payload[16..32].copy_from_slice(&self.root.to_array());
+        payload[32..40].copy_from_slice(&self.freelist.to_le_bytes());
+        payload[40..48].copy_from_slice(&self.pgid.to_le_bytes());
+        payload[48..56].copy_from_slice(&self.txid.to_le_bytes());
+        fnv1a64(&payload)
     }
 
     ///
     ///Meta size
     ///
+    #[allow(dead_code)] // via as_slice reference tests
     pub(crate) fn byte_size(&self) -> usize {
         META_PAGE_SIZE
     }
 
-    // Getter 方法
+    // Getter 方法 (exercised by meta reference tests)
+    #[allow(dead_code)]
     pub(crate) fn magic(&self) -> u32 {
         self.magic
     }
 
+    #[allow(dead_code)]
     pub(crate) fn version(&self) -> u32 {
         self.version
     }
 
+    #[allow(dead_code)]
     pub(crate) fn page_size(&self) -> u32 {
         self.page_size
-    }
-
-    pub(crate) fn flags(&self) -> u32 {
-        self.flags
     }
 
     pub(crate) fn root_bucket(&self) -> &InBucket {
@@ -142,26 +176,12 @@ impl Meta {
         self.txid
     }
 
-    pub(crate) fn checksum(&self) -> u64 {
-        self.checksum
+    #[cfg(kani)]
+    pub(crate) fn set_checksum(&mut self, checksum: u64) {
+        self.checksum = checksum;
     }
 
     // Setter 方法
-    pub(crate) fn set_magic(&mut self, v: u32) {
-        self.magic = v;
-    }
-
-    pub(crate) fn set_version(&mut self, v: u32) {
-        self.version = v;
-    }
-
-    pub(crate) fn set_page_size(&mut self, v: u32) {
-        self.page_size = v;
-    }
-
-    pub(crate) fn set_flags(&mut self, v: u32) {
-        self.flags = v;
-    }
 
     pub(crate) fn set_root_bucket(&mut self, b: InBucket) {
         self.root = b;
@@ -183,22 +203,44 @@ impl Meta {
         self.txid += 1;
     }
 
-    pub(crate) fn dec_txid(&mut self) {
-        self.txid -= 1;
+    /// Decode the meta payload at the fixed page-body offset. bbolt validates
+    /// this payload independently of the page header so one corrupt meta slot
+    /// cannot prevent recovery from the other.
+    pub(crate) fn from_page_body(buffer: &[u8]) -> Result<Meta> {
+        let body = buffer
+            .get(PAGE_HEADER_SIZE..PAGE_HEADER_SIZE + META_PAGE_SIZE)
+            .ok_or(Error::Invalid)?;
+        Ok(Meta {
+            magic: u32::from_le_bytes(body[0..4].try_into().unwrap()),
+            version: u32::from_le_bytes(body[4..8].try_into().unwrap()),
+            page_size: u32::from_le_bytes(body[8..12].try_into().unwrap()),
+            flags: u32::from_le_bytes(body[12..16].try_into().unwrap()),
+            root: InBucket::from_value(&body[16..32])?,
+            freelist: u64::from_le_bytes(body[32..40].try_into().unwrap()),
+            pgid: u64::from_le_bytes(body[40..48].try_into().unwrap()),
+            txid: u64::from_le_bytes(body[48..56].try_into().unwrap()),
+            checksum: u64::from_le_bytes(body[56..64].try_into().unwrap()),
+        })
     }
 
-    pub(crate) fn set_checksum(&mut self, v: u64) {
-        self.checksum = v;
+    /// Decode a complete meta page without casting untrusted bytes to `&Meta`.
+    /// Retained as a header-aware codec reference helper until T138 removes
+    /// the legacy typed-page surface.
+    #[cfg(test)]
+    pub(crate) fn from_page_bytes(buffer: &[u8]) -> Result<Meta> {
+        let header = super::page::PageHeader::from_bytes(buffer)?;
+        if !header.is_meta_page() {
+            return Err(Error::Invalid);
+        }
+        Self::from_page_body(buffer)
     }
 
-    // Copy copies one meta object to another.
+    // Copy copies one meta object to another. Kept as the direct bbolt analog;
+    // current safe codec call sites assign through write_to_buffer instead.
+    #[allow(dead_code)]
     pub(crate) fn copy(&self, dest: &mut Meta) {
         //clone 可能有性能影响
-        *dest = self.clone();
-    }
-
-    pub(crate) fn is_freelist_persisted(&self) -> bool {
-        self.freelist != PGID_NO_FREELIST
+        *dest = *self;
     }
 }
 
@@ -231,19 +273,17 @@ impl fmt::Display for Meta {
 
 #[cfg(test)]
 mod tests {
-    use crate::common::types::DEFAULT_PAGE_SIZE;
+    use crate::common::types::default_page_size;
 
     use super::*;
 
     #[test]
     fn test_meta() {
         let mut buf = vec![0u8; 1024];
-        let mut page = Page::from_slice_mut(&mut buf);
-
         let mut meta = Meta {
             magic: MAGIC,
             version: VERSION,
-            page_size: *DEFAULT_PAGE_SIZE as u32,
+            page_size: default_page_size() as u32,
             flags: 0,
             root: Default::default(),
             freelist: 5,
@@ -252,11 +292,273 @@ mod tests {
             checksum: 23,
         };
 
-        let _ = meta.write(page);
+        let _ = meta.write_to_buffer(&mut buf, true);
 
         assert!(meta.validate().is_ok());
         assert_eq!(10, meta.pgid);
-        assert!(page.is_meta_page());
-        assert!(page.meta().pgid() == 10);
+        let decoded = Meta::from_page_bytes(&buf).unwrap();
+        assert_eq!(decoded.magic(), MAGIC);
+        assert!(decoded.pgid() == 10);
+    }
+}
+
+#[cfg(test)]
+mod freelist_sentinel_tests {
+    use super::*;
+    use crate::common::types::default_page_size;
+
+    #[test]
+    fn no_freelist_sentinel_requires_no_freelist_sync() {
+        let mut meta = Meta {
+            magic: MAGIC,
+            version: VERSION,
+            page_size: default_page_size() as u32,
+            flags: 0,
+            root: Default::default(),
+            freelist: PGID_NO_FREELIST,
+            pgid: 10,
+            txid: 2,
+            checksum: 0,
+        };
+        let mut buf = vec![0u8; 1024];
+        assert!(matches!(
+            meta.write_to_buffer(&mut buf, true),
+            Err(Error::Invalid)
+        ));
+        meta.write_to_buffer(&mut buf, false)
+            .expect("no-freelist-sync commit may publish the sentinel");
+    }
+}
+
+impl Meta {
+    /// Initial meta for a new database (bbolt `DB.init`): freelist page 2,
+    /// root bucket page 3, high-water 4.
+    pub(crate) fn new_init(page_size: usize, txid: TxId) -> Meta {
+        let mut m = Meta {
+            magic: MAGIC,
+            version: VERSION,
+            page_size: page_size as u32,
+            flags: 0,
+            root: InBucket::new(3, 0),
+            freelist: 2,
+            pgid: 4,
+            txid,
+            checksum: 0,
+        };
+        m.checksum = m.sum64();
+        m
+    }
+}
+
+/// Build the initial 4-page file image: meta0, meta1, empty freelist (page 2),
+/// empty root leaf (page 3). Matches bbolt `DB.init`.
+pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
+    let mut buf = vec![0u8; page_size * 4];
+    for i in 0..2usize {
+        let mut m = Meta::new_init(page_size, i as TxId);
+        m.write_to_buffer(&mut buf[i * page_size..(i + 1) * page_size], true)
+            .expect("init meta write");
+    }
+    {
+        PageHeader::write_to_buffer(
+            &mut buf[2 * page_size..3 * page_size],
+            2,
+            PageFlags::FREELIST_PAGE,
+            0,
+            0,
+        )?;
+    }
+    {
+        PageHeader::write_to_buffer(
+            &mut buf[3 * page_size..4 * page_size],
+            3,
+            PageFlags::LEAF_PAGE,
+            0,
+            0,
+        )?;
+    }
+    Ok(buf)
+}
+
+/// Select the highest-txid valid meta from a file image (bbolt `DB.meta`),
+/// checking page identity, magic, version, and checksum. Returns `Err(Invalid)`
+/// when both copies are invalid (no panic).
+pub(crate) fn select_meta(buf: &[u8], page_size: usize) -> Result<Meta> {
+    if buf.len() < page_size * 2 {
+        return Err(Error::Invalid);
+    }
+    // Decode each fixed slot independently with static slice bounds. A
+    // malformed slot must not short-circuit recovery from the other (FR-003).
+    let mut invalid_reason = Error::Invalid;
+    let lower = match decode_meta_slot(&buf[..page_size], page_size) {
+        Ok(meta) => Some(meta),
+        Err(error) => {
+            invalid_reason = retain_specific_meta_error(invalid_reason, error);
+            None
+        }
+    };
+    let upper = match decode_meta_slot(&buf[page_size..page_size * 2], page_size) {
+        Ok(meta) => Some(meta),
+        Err(error) => {
+            invalid_reason = retain_specific_meta_error(invalid_reason, error);
+            None
+        }
+    };
+    select_highest_valid_slot(lower, upper, invalid_reason)
+}
+
+fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
+    let meta = Meta::from_page_body(buffer)?;
+    if meta.page_size() != page_size as u32 {
+        return Err(Error::Invalid);
+    }
+    meta.validate()?;
+    Ok(meta)
+}
+
+/// Pure dual-slot selection step. Keeping this separate from decoding makes the
+/// recovery choice provable without symbolically hashing both metadata bodies.
+pub(crate) fn select_highest_valid_slot(
+    lower: Option<Meta>,
+    upper: Option<Meta>,
+    invalid_reason: Error,
+) -> Result<Meta> {
+    match (lower, upper) {
+        (Some(lower), Some(upper)) => {
+            if upper.txid() > lower.txid() {
+                Ok(upper)
+            } else {
+                Ok(lower)
+            }
+        }
+        (Some(lower), None) => Ok(lower),
+        (None, Some(upper)) => Ok(upper),
+        (None, None) => Err(invalid_reason),
+    }
+}
+
+/// Keep the most reference-specific validation failure when both metadata
+/// generations are rejected. Identity/decode failures remain `Invalid`.
+fn retain_specific_meta_error(current: Error, next: Error) -> Error {
+    let rank = |error: &Error| match error {
+        Error::VersionMismatch => 2,
+        Error::Checksum => 1,
+        _ => 0,
+    };
+    if rank(&next) > rank(&current) {
+        next
+    } else {
+        current
+    }
+}
+
+#[cfg(test)]
+mod init_tests {
+    use super::*;
+
+    #[test]
+    fn init_buffer_selects_higher_txid() {
+        let ps = 4096;
+        let buf = init_buffer(ps).expect("fixed init page codec");
+        let m = select_meta(&buf, ps).unwrap();
+        assert_eq!(m.txid(), 1);
+        assert_eq!(m.page_size(), ps as u32);
+        assert_eq!(m.root_bucket().root_page(), 3);
+        assert_eq!(m.freelist(), 2);
+        assert_eq!(m.pgid(), 4);
+        assert_eq!(m.magic(), MAGIC);
+        assert_eq!(m.version(), VERSION);
+    }
+
+    #[test]
+    fn select_meta_and_checksum_do_not_allocate() {
+        let ps = 4096;
+        let buf = init_buffer(ps).expect("fixed init page codec");
+        let info = allocation_counter::measure(|| {
+            let meta = select_meta(&buf, ps).expect("valid metadata selects");
+            assert_eq!(meta.txid(), 1);
+        });
+        assert_eq!(
+            info.count_total, 0,
+            "meta selection must not allocate on the open path"
+        );
+
+        let meta = Meta::new_init(ps, 1);
+        let info = allocation_counter::measure(|| {
+            let _ = meta.sum64();
+        });
+        assert_eq!(
+            info.count_total, 0,
+            "checksum must encode the bucket header without a temporary Vec"
+        );
+    }
+
+    #[test]
+    fn select_meta_recovers_from_one_corrupt_copy() {
+        let ps = 4096;
+        let mut buf = init_buffer(ps).expect("fixed init page codec");
+        // corrupt meta1 checksum (page 1, meta offset 16 + checksum offset 56)
+        buf[ps + 16 + 56] ^= 0xFF;
+        let m = select_meta(&buf, ps).unwrap();
+        assert_eq!(m.txid(), 0); // falls back to valid meta0
+    }
+
+    #[test]
+    fn select_meta_both_invalid_errors_no_panic() {
+        let ps = 4096;
+        let mut buf = init_buffer(ps).expect("fixed init page codec");
+        buf[16 + 56] ^= 0xFF; // corrupt meta0 checksum
+        buf[ps + 16 + 56] ^= 0xFF; // corrupt meta1 checksum
+        assert!(matches!(select_meta(&buf, ps), Err(Error::Checksum)));
+    }
+
+    #[test]
+    fn select_meta_does_not_require_physical_slot_parity() {
+        let ps = 4096;
+        let mut buf = init_buffer(ps).expect("fixed init page codec");
+        let mut lower = Meta::from_page_body(&buf[..ps]).expect("valid meta0");
+        let mut higher = lower;
+        higher.set_txid(1);
+        higher
+            .write_to_buffer(&mut buf[..ps], true)
+            .expect("odd meta in slot 0");
+        lower
+            .write_to_buffer(&mut buf[ps..ps * 2], true)
+            .expect("even meta in slot 1");
+        let selected = select_meta(&buf, ps).expect("highest valid meta wins");
+        assert_eq!(selected.txid(), 1);
+    }
+
+    #[test]
+    fn select_meta_rejects_truncated() {
+        assert!(matches!(select_meta(&[0u8; 10], 4096), Err(Error::Invalid)));
+    }
+
+    #[test]
+    fn zero_checksum_is_invalid_unless_sum_is_zero() {
+        let meta = Meta {
+            magic: MAGIC,
+            version: VERSION,
+            page_size: 4096,
+            flags: 0,
+            root: Default::default(),
+            freelist: 5,
+            pgid: 10,
+            txid: 2,
+            checksum: 0,
+        };
+        assert!(matches!(meta.validate(), Err(Error::Checksum)));
+    }
+
+    #[test]
+    fn select_meta_recovers_when_the_other_page_header_is_corrupt() {
+        let ps = 4096;
+        let mut buf = init_buffer(ps).expect("fixed init page codec");
+        // Corrupt both meta1's header and payload. Slot decoding is
+        // independent, so meta0 remains a valid recovery source.
+        buf[ps + 8..ps + 10].copy_from_slice(&0xffffu16.to_le_bytes());
+        buf[ps + 16 + 56] ^= 0xff;
+        let meta = select_meta(&buf, ps).unwrap();
+        assert_eq!(meta.txid(), 0);
     }
 }

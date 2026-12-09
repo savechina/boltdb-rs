@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-181",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "Test_freelist_ReadIDs_and_getFreePageIDs",
+        "ledger_row": "bbolt-test-181",
+        "source_path": "internal/freelist/freelist_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/freelist/freelist_test.go",
+      "entry": "Test_freelist_ReadIDs_and_getFreePageIDs",
+      "parity_row": 181,
+      "ledger_row": "bbolt-test-181"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-181",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-181",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for Test_freelist_ReadIDs_and_getFreePageIDs must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:542730ad94646d2eb054b4cac5dce7abb427315d90e03c8a7d2e65dfabf5dd14"
+}

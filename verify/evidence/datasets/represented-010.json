@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-010",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestBucket_Put_IncompatibleValue",
+        "ledger_row": "bbolt-test-010",
+        "source_path": "bucket_test.go"
+      }
+    ],
+    "reference": {
+      "path": "bucket_test.go",
+      "entry": "TestBucket_Put_IncompatibleValue",
+      "parity_row": 10,
+      "ledger_row": "bbolt-test-010"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-010",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-010",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestBucket_Put_IncompatibleValue must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:f2d721a883a29da5b5db2d61010fba922627798e0874c155e0cbf3809cbbe873"
+}

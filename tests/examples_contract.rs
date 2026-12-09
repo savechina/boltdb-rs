@@ -1,0 +1,228 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const DIRECT_EXAMPLES: [&str; 10] = [
+    "bucket_put",
+    "bucket_delete",
+    "bucket_for_each",
+    "cursor",
+    "cursor_reverse",
+    "db_update",
+    "db_view",
+    "db_begin",
+    "tx_rollback",
+    "tx_copy_file",
+];
+
+const GROUPED_EXAMPLES: [&str; 4] = [
+    "grouped_bucket_workflow",
+    "grouped_cursor_workflow",
+    "grouped_db_transaction_workflow",
+    "grouped_tx_durability_workflow",
+];
+
+const DIRECT_LEDGER_IDS: [&str; 10] = [
+    "bbolt-example-bucket-put",
+    "bbolt-example-bucket-delete",
+    "bbolt-example-bucket-for-each",
+    "bbolt-example-cursor",
+    "bbolt-example-cursor-reverse",
+    "bbolt-example-db-update",
+    "bbolt-example-db-view",
+    "bbolt-example-db-begin",
+    "bbolt-example-tx-rollback",
+    "bbolt-example-tx-copy-file",
+];
+
+fn project_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+}
+
+fn cargo_metadata() -> String {
+    let output = Command::new(env!("CARGO"))
+        .current_dir(project_root())
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .output()
+        .expect("cargo metadata");
+    assert!(
+        output.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("UTF-8 cargo metadata")
+}
+
+fn metadata_has_package_name(document: &str, expected: &str) -> bool {
+    document.contains(&format!("\"name\":\"{expected}\""))
+}
+
+fn metadata_has_target(document: &str, name: &str, kind: &str) -> bool {
+    let mut cursor = 0;
+    while let Some(found) = document[cursor..].find(&format!("\"name\":\"{name}\"")) {
+        let start = cursor + found;
+        let object_start = document[..start].rfind('{').unwrap_or(start);
+        let object_end = document[object_start..]
+            .find("},{")
+            .map_or(document.len(), |relative| object_start + relative + 1);
+        let object = &document[object_start..object_end];
+        if object.contains(&format!("\"kind\":[\"{kind}\"")) {
+            return true;
+        }
+        cursor = object_end.max(start + 1);
+    }
+    false
+}
+
+fn assert_example_contract(path: &Path, ledger_id: &str, reference: &str) {
+    let source =
+        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    assert!(
+        source.contains(&format!("Conversion ledger ID: {ledger_id}")),
+        "{} must identify ledger row {ledger_id}",
+        path.display()
+    );
+    assert!(
+        source.contains(reference),
+        "{} must identify reference {reference}",
+        path.display()
+    );
+    assert!(
+        source.contains("use boltdb::"),
+        "{} must use the public boltdb import surface",
+        path.display()
+    );
+    let forbidden_keyword = format!("uns{}afe", "");
+    assert!(
+        !source.contains(&forbidden_keyword),
+        "{} must not contain {forbidden_keyword}",
+        path.display()
+    );
+}
+
+fn assert_no_forbidden_import(path: &Path, forbidden: &str) {
+    let source =
+        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    assert!(
+        !source.contains(forbidden),
+        "{} contains prohibited supported-surface import {forbidden}",
+        path.display()
+    );
+}
+
+#[test]
+fn package_name_and_library_target_match_contract() {
+    let metadata = cargo_metadata();
+    assert!(
+        metadata_has_package_name(&metadata, "boltdb-rs"),
+        "Cargo package must remain boltdb-rs"
+    );
+    assert!(
+        metadata_has_target(&metadata, "boltdb", "lib"),
+        "public library target must be boltdb"
+    );
+    let forbidden_target = format!("boltdb_{}rs", "");
+    assert!(
+        !metadata_has_target(&metadata, &forbidden_target, "lib"),
+        "{forbidden_target} must not remain a supported library target"
+    );
+}
+
+#[test]
+fn cargo_declares_exact_direct_and_grouped_examples() {
+    let metadata = cargo_metadata();
+    for name in DIRECT_EXAMPLES {
+        assert!(
+            metadata_has_target(&metadata, name, "example"),
+            "missing direct example target {name}"
+        );
+    }
+    for name in GROUPED_EXAMPLES {
+        assert!(
+            metadata_has_target(&metadata, name, "example"),
+            "missing grouped example target {name}"
+        );
+    }
+}
+
+#[test]
+fn example_files_have_direct_and_grouped_traceability() {
+    let examples = project_root().join("examples");
+    let direct_references = [
+        "ExampleBucket_Put",
+        "ExampleBucket_Delete",
+        "ExampleBucket_ForEach",
+        "ExampleCursor",
+        "ExampleCursor_reverse",
+        "ExampleDB_Update",
+        "ExampleDB_View",
+        "ExampleDB_Begin",
+        "ExampleTx_Rollback",
+        "ExampleTx_CopyFile",
+    ];
+    for ((name, reference), ledger_id) in DIRECT_EXAMPLES
+        .iter()
+        .zip(direct_references)
+        .zip(DIRECT_LEDGER_IDS)
+    {
+        assert_example_contract(&examples.join(format!("{name}.rs")), ledger_id, reference);
+    }
+    assert_example_contract(
+        &examples.join("grouped_bucket_workflow.rs"),
+        "grouped-bucket-workflow",
+        "ExampleBucket_Put",
+    );
+    assert_example_contract(
+        &examples.join("grouped_cursor_workflow.rs"),
+        "grouped-cursor-workflow",
+        "ExampleCursor",
+    );
+    assert_example_contract(
+        &examples.join("grouped_db_transaction_workflow.rs"),
+        "grouped-db-transaction-workflow",
+        "ExampleDB_Update",
+    );
+    assert_example_contract(
+        &examples.join("grouped_tx_durability_workflow.rs"),
+        "grouped-tx-durability-workflow",
+        "ExampleTx_Rollback",
+    );
+}
+
+#[test]
+fn example_runner_names_every_required_target() {
+    let script = fs::read_to_string(project_root().join("scripts/run-examples.sh"))
+        .expect("scripts/run-examples.sh is required");
+    assert!(
+        script.contains("cargo run --example \"$target\""),
+        "runner must execute each listed target through cargo"
+    );
+    for name in DIRECT_EXAMPLES.iter().chain(GROUPED_EXAMPLES.iter()) {
+        assert!(script.contains(name), "runner must execute example {name}");
+    }
+}
+
+#[test]
+fn supported_surface_has_no_boltdb_import() {
+    let forbidden = format!("boltdb_{}rs", "");
+    let root = project_root();
+    let candidates = [
+        root.join("README.md"),
+        root.join("docs/getting-started.md"),
+        root.join("docs/arch.md"),
+    ];
+    for path in candidates {
+        assert_no_forbidden_import(&path, &forbidden);
+    }
+    for dir in ["tests", "examples", "benches"] {
+        let dir = root.join(dir);
+        if dir.is_dir() {
+            for entry in fs::read_dir(&dir).expect("read supported surface") {
+                let path = entry.expect("supported surface entry").path();
+                if path.extension().and_then(|extension| extension.to_str()) == Some("rs") {
+                    assert_no_forbidden_import(&path, &forbidden);
+                }
+            }
+        }
+    }
+}

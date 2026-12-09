@@ -1,0 +1,156 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  FUZZ_SEED: 20261208
+  BBOLT_REVISION: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
+
+jobs:
+  format:
+    name: format
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          components: rustfmt
+      - run: cargo fmt --check
+
+  lint:
+    name: clippy
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets -- -D warnings
+
+  test:
+    name: tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo nextest run
+      - run: cargo test --doc
+
+  examples:
+    name: examples
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/run-examples.sh
+
+  integrated-verification:
+    name: integrated-verification
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/ci-install-verification-tools.sh
+      - run: scripts/run-integrated-verification.sh
+
+  fuzz:
+    name: differential-fuzz
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly
+      - uses: taiki-e/install-action@cargo-fuzz
+      - run: |
+          FUZZ_RUNS="${{ github.event_name == 'schedule' && 200000 || 50000 }}" \
+            scripts/run-fuzz.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuzz-evidence
+          path: |
+            fuzz/artifacts
+            fuzz/corpus
+            fuzz/coverage
+          if-no-files-found: warn
+
+  release-gate:
+    name: release-gate
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    needs: [format, lint, test, examples]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/ci-install-verification-tools.sh
+      - name: checkout pinned bbolt
+        run: |
+          git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
+          git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
+      - name: external release verification
+        run: scripts/run-verification.sh --bbolt-dir "$RUNNER_TEMP/bbolt" --profile release
+      - name: integrated formal verification
+        run: scripts/run-integrated-verification.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-verification-evidence
+          path: |
+            verify/evidence/verification-report.json
+            verify/evidence/conversion-ledger.json
+            target/verification
+          if-no-files-found: error
