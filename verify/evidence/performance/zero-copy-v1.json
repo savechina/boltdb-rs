@@ -1,0 +1,44 @@
+{
+  "baseline": "zero-copy-v1",
+  "recorded_at_utc": "2026-12-10T00:26:43.096608+00:00",
+  "commit": "e8221b1e13940ea4ae8835f2804fad55624a2196",
+  "host": "Darwin 192.168.2.7 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:17:26 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6041 arm64",
+  "commands": {
+    "baseline": "scripts/run-bench.sh zero-copy-v1",
+    "comparison": "cargo bench --bench foundation -- --baseline zero-copy-v1",
+    "budget": "scripts/check-performance-budget.sh --baseline zero-copy-v1"
+  },
+  "required_cases": {
+    "point_get": {
+      "baseline_ns": 1984.4714472861372,
+      "current_ns": 1946.0743546326185,
+      "ratio": 0.9806512244325668,
+      "status": "PASS"
+    },
+    "ordered_range_scan": {
+      "baseline_ns": 12507.478299332093,
+      "current_ns": 12247.185787967697,
+      "ratio": 0.979189049532207,
+      "status": "PASS"
+    },
+    "update_commit": {
+      "baseline_ns": 3979585.3984282264,
+      "current_ns": 3997664.2731452733,
+      "ratio": 1.004542904073421,
+      "status": "PASS"
+    },
+    "remap_churn": {
+      "baseline_ns": 12006355.697050262,
+      "current_ns": 10768022.064506449,
+      "ratio": 0.8968601577539429,
+      "status": "PASS"
+    },
+    "reader_writer_churn": {
+      "baseline_ns": 17925786.074579366,
+      "current_ns": 15996842.266183862,
+      "ratio": 0.8923927910123313,
+      "status": "PASS"
+    }
+  },
+  "budget_status": "PASS"
+}

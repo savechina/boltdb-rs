@@ -120,7 +120,7 @@ Internal locks are acquired in a fixed order to prevent deadlock:
 writer (RawDB.rwlock, parking_lot)   ← held for the whole writable tx
   → trees (RawTx.trees, parking_lot Mutex)
     → node_arena (RawTx.node_arena, parking_lot Mutex)
-      → meta (TxState.meta, std Mutex)
+      → meta (RawTx.meta, parking_lot Mutex)
       → freelist / dataref / file / stats  ← leaf locks, brief holds
 file work → dataref snapshot swap           ← remap publication
 ```
@@ -159,7 +159,7 @@ Rules:
 
 ## 8. Crate-backed unsafe boundary & port patterns
 
-Feature→crate support and struct lifecycle are authoritative in [`research.md §13–14 and §19`](specs/001-bolt-foundation/research.md) and [`data-model.md`](specs/001-bolt-foundation/data-model.md). Engine crates are always-on in v0 (FR-039): std (safe little-endian codec), `memmap2` (mature mapping boundary), `fs4` (locking), `parking_lot` (sync), `thiserror`, `fnv`, `page_size`, `bitflags`; std also covers tree/arena/cursor/stats. Completion requires an unsafe allowlist audit with only documented mapping/arena findings (FR-045). Go→Rust conversion follows the port-pattern matrix (research.md), not literal transliteration.
+Feature→crate support and struct lifecycle are authoritative in [`research.md §13–14 and §19`](specs/001-bolt-foundation/research.md) and [`data-model.md`](specs/001-bolt-foundation/data-model.md). Engine crates are always-on in v0 (FR-039): std (safe little-endian codec), `memmap2` (mature mapping boundary), `fs4` (locking), `parking_lot` (sync), `thiserror`, `fnv`, `page_size`, `bitflags`; std also covers tree/arena/cursor/stats. `bytemuck`, `bytes`, and `fnv` are retained by explicit user decision (T248) for manual code/future use; they are not on the active codec path and `Pod`/`Zeroable` derives remain prohibited. Completion requires an unsafe allowlist audit with only documented mapping/arena findings (FR-045). Go→Rust conversion follows the port-pattern matrix (research.md), not literal transliteration.
 
 ### 8a. FR-045 mapping/arena boundary documentation
 
@@ -275,7 +275,8 @@ performance acceptance remains the host-local FR-044 Criterion gate.
 
 All ten pinned Go `Example...` functions have distinct runnable Rust examples,
 plus four grouped workflows. Tests supplement but never replace these public
-samples. Materially LLM-assisted artifacts follow the same contract extraction,
+samples. The synchronized user-facing catalog and usage patterns live in
+[`getting-started.md`](getting-started.md). Materially LLM-assisted artifacts follow the same contract extraction,
 dynamic/property/bounded/DST/formal evidence, compatibility/safety gates, human
 review, and ledger provenance as human-written artifacts.
 

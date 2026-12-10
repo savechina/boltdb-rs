@@ -2110,6 +2110,7 @@
         "tests/transaction.rs"
       ],
       "rust_targets": [
+        "tests/transaction.rs:bucket_stats_random_fill_reports_multipage_tree",
         "tests/transaction.rs:writable_bucket_stats_include_staged_edits"
       ],
       "comparator": {
@@ -2118,12 +2119,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -5993,6 +5994,7 @@
         "tests/options.rs"
       ],
       "rust_targets": [
+        "tests/options.rs:no_freelist_sync_reopen_reconstructs_free_pages",
         "tests/options.rs:no_freelist_sync_roundtrip_and_reuse",
         "tests/options.rs:pre_load_freelist_gauges"
       ],
@@ -6002,12 +6004,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_reopen_reconstructs_free_pages)' && cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
+        "command": "cargo nextest run -E 'test(=no_freelist_sync_reopen_reconstructs_free_pages)' && cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9816,6 +9818,7 @@
         "tests/durability_parity.rs"
       ],
       "rust_targets": [
+        "tests/durability_parity.rs:many_databases_reference_workload_remains_isolated",
         "tests/durability_parity.rs:multiple_simultaneous_databases_remain_isolated"
       ],
       "comparator": {
@@ -9824,12 +9827,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'",
+        "dynamic": "cargo nextest run -E 'test(=many_databases_reference_workload_remains_isolated)' && cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'",
+        "command": "cargo nextest run -E 'test(=many_databases_reference_workload_remains_isolated)' && cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -13656,7 +13659,8 @@
       ],
       "rust_targets": [
         "tests/interop.rs:go_reads_rust_copy_file",
-        "tests/transaction.rs:copy_file_and_same_file_rejection"
+        "tests/transaction.rs:copy_file_and_same_file_rejection",
+        "tests/transaction.rs:copy_file_rejects_final_symlink"
       ],
       "comparator": {
         "mode": "file-bytes",
@@ -13664,12 +13668,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)'",
+        "dynamic": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)' && cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)'",
+        "command": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)' && cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -13708,7 +13712,7 @@
         "tests/api_parity.rs"
       ],
       "rust_targets": [
-        "tests/api_parity.rs:copy_file_failure_preserves_source_database"
+        "tests/api_parity.rs:write_to_propagates_meta_writer_error"
       ],
       "comparator": {
         "mode": "file-bytes",
@@ -13716,12 +13720,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=copy_file_failure_preserves_source_database)'",
+        "dynamic": "cargo nextest run -E 'test(=write_to_propagates_meta_writer_error)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=copy_file_failure_preserves_source_database)'",
+        "command": "cargo nextest run -E 'test(=write_to_propagates_meta_writer_error)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -13754,10 +13758,10 @@
       },
       "coverage": "represented",
       "rust_artifacts": [
-        "tests/transaction.rs"
+        "tests/api_parity.rs"
       ],
       "rust_targets": [
-        "tests/transaction.rs:copy_file_rejects_final_symlink"
+        "tests/api_parity.rs:write_to_propagates_data_writer_error"
       ],
       "comparator": {
         "mode": "file-bytes",
@@ -13765,12 +13769,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'",
+        "dynamic": "cargo nextest run -E 'test(=write_to_propagates_data_writer_error)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'",
+        "command": "cargo nextest run -E 'test(=write_to_propagates_data_writer_error)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {

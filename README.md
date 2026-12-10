@@ -26,6 +26,12 @@ The registry/package name is `boltdb-rs`; the import path is intentionally
 boltdb-rs = "0.0.1"
 ```
 
+## Documentation
+
+- [Getting started](docs/getting-started.md) — synced quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
+- [Architecture](docs/arch.md) — storage engine, transaction lifecycle, lock ordering, and verification boundaries.
+- [Project layout](docs/project-layout.md) — source tree and generated-state rules.
+
 ## Usage
 
 ```rust
@@ -106,7 +112,9 @@ Go compatibility, and deterministic transaction schedules.
 
 ## Runnable usage examples
 
-Every in-scope bbolt v1.4.0 example has a direct Rust sample under `examples/`:
+Every in-scope bbolt v1.4.0 example has a direct Rust sample under `examples/`.
+The same catalog, with behavior notes and stable output, is maintained in
+[`docs/getting-started.md`](docs/getting-started.md).
 
 | bbolt example | Rust command |
 |---|---|
@@ -126,6 +134,10 @@ Related examples are also grouped into complete workflows:
 `grouped_db_transaction_workflow`, and
 `grouped_tx_durability_workflow`. Run every sample with
 `scripts/run-examples.sh`.
+
+`examples/foundation.rs` is an additional generic open/update/view sample
+(`cargo run --example foundation`); it is not one of the ten bbolt mappings or
+part of the conversion-ledger inventory.
 
 ## Verification ladder
 
@@ -176,11 +188,13 @@ are compared as ordered semantic events or pinned public error kinds. Generated
 or LLM-assisted artifacts carry the same test/proof evidence and provenance as
 human-written code. See `verify/evidence/README.md`.
 
-## License
-
-MIT
+## Concurrency and snapshot lifetime
 
 Read transactions capture an immutable mapping snapshot for their lifetime.
 Writer remapping installs a replacement snapshot without waiting for old
 readers; a failed remap aborts before metadata publication. There is no
 optional zero-copy cargo feature and no file-read fallback.
+
+## License
+
+MIT

@@ -941,6 +941,58 @@ fn bucket_stats_subtree() {
 }
 
 #[test]
+fn bucket_stats_random_fill_reports_multipage_tree() {
+    // The pinned Go test (TestBucket_Stats_RandomFill) uses FillPercent=0.9 and
+    // asserts exact page counts (BranchPageN/LeafPageN for 100k keys). The
+    // fill-percent knob is outside the public v0 contract, so this Rust
+    // regression asserts multi-page tree shape and alloc/inuse invariants
+    // instead of claiming exact Go page-count parity.
+    const N: usize = 5_000;
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"stats")?;
+        let value = vec![b'v'; 128];
+        // Deterministic pseudo-random insertion order, no `rand` crate:
+        // 7919 is coprime with 5000, so (i * 7919) % 5000 is a permutation.
+        for i in 0..N {
+            let j = (i * 7919) % N;
+            let key = format!("key{j:05}");
+            b.put(key.as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        let s = tx.bucket(b"stats").unwrap().stats();
+        assert_eq!(s.key_n, 5_000);
+        // 5000 keys x 128-byte values cannot fit in a single 4096-byte leaf.
+        assert!(s.leaf_page_n > 1, "leaf_page_n = {}", s.leaf_page_n);
+        assert!(s.branch_page_n >= 1, "branch_page_n = {}", s.branch_page_n);
+        assert!(s.depth >= 2, "depth = {}", s.depth);
+        assert_eq!(s.bucket_n, 1);
+        assert_eq!(s.inline_bucket_n, 0);
+        assert!(s.leaf_inuse > 0, "leaf_inuse = {}", s.leaf_inuse);
+        assert!(s.branch_inuse > 0, "branch_inuse = {}", s.branch_inuse);
+        assert!(s.leaf_alloc >= s.leaf_inuse);
+        assert!(s.branch_alloc >= s.branch_inuse);
+        assert_eq!(
+            s.leaf_alloc,
+            (s.leaf_page_n + s.leaf_overflow_n) * 4096,
+            "leaf_alloc must equal physical leaf pages x page size"
+        );
+        assert_eq!(
+            s.branch_alloc,
+            (s.branch_page_n + s.branch_overflow_n) * 4096,
+            "branch_alloc must equal physical branch pages x page size"
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn freelist_reuses_pages_across_commits() {
     let t = common::TempDb::new();
     let db = DB::open_with(t.path(), opts()).unwrap();

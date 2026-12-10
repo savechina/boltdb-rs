@@ -33,6 +33,9 @@ __pycache__/
 # Codex/OpenCode local command installation
 .opencode/
 
+# gstack local temporary state
+/.gstack/
+
 # cargo-fuzz generated state
 /fuzz/target
 /fuzz/artifacts

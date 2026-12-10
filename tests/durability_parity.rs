@@ -160,6 +160,91 @@ fn multiple_simultaneous_databases_remain_isolated() {
     }
 }
 
+// Go `TestManyDBs` (manydbs_test.go): 100 independent database files opened
+// sequentially, each receiving separate update transactions that
+// create-or-get bucket `bucket` and put one 16-byte key. The reference draws
+// random keys; this port derives keys deterministically from (db, tx) indices
+// so cross-database isolation can be asserted exactly.
+#[test]
+fn many_databases_reference_workload_remains_isolated() {
+    const DB_COUNT: usize = 100;
+    // Bounded deviation from the reference: the Go test runs 100 commits per
+    // database (10,000 total); measured on this host in debug profile that
+    // shape takes ~41s, materially over the ~30s per-test budget. This port
+    // therefore runs 10 commits per database (1,000 total). The reference
+    // 100-commit per-file commit/fsync pressure is deferred to a dedicated
+    // slow/stress gate; the sequential 100-file open/close pressure — the
+    // isolation property this test proves — is unchanged.
+    const TX_PER_DB: usize = 10;
+
+    fn key_for(db_index: usize, tx_index: usize) -> [u8; 16] {
+        let mut key = [0u8; 16];
+        key[..8].copy_from_slice(&(db_index as u64).to_be_bytes());
+        key[8..].copy_from_slice(&(tx_index as u64).to_be_bytes());
+        key
+    }
+
+    fn value_for(db_index: usize, tx_index: usize) -> [u8; 16] {
+        let mut value = [0u8; 16];
+        value[..4].copy_from_slice(b"val-");
+        value[4..8].copy_from_slice(&(db_index as u32).to_be_bytes());
+        value[8..].copy_from_slice(&(tx_index as u64).to_be_bytes());
+        value
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+
+    for db_index in 0..DB_COUNT {
+        let path = dir.path().join(format!("db-{db_index}.db"));
+        let db = DB::open_with(&path, opts(FreelistType::Array, false)).unwrap();
+        for tx_index in 0..TX_PER_DB {
+            let key = key_for(db_index, tx_index);
+            let value = value_for(db_index, tx_index);
+            db.update(|tx| {
+                let bucket = tx.create_bucket_if_not_exists(b"bucket")?;
+                bucket.put(&key, &value)?;
+                Ok(())
+            })
+            .unwrap();
+        }
+        drop(db);
+    }
+
+    for db_index in [0, DB_COUNT / 2, DB_COUNT - 1] {
+        let path = dir.path().join(format!("db-{db_index}.db"));
+        let db = DB::open_with(&path, opts(FreelistType::Array, false)).unwrap();
+        db.view(|tx| {
+            let bucket = tx.bucket(b"bucket").expect("bucket must exist");
+            for tx_index in 0..TX_PER_DB {
+                assert_eq!(
+                    bucket.get(&key_for(db_index, tx_index)),
+                    Some(&value_for(db_index, tx_index)[..]),
+                );
+            }
+            let mut count = 0;
+            bucket.for_each(|_, _| {
+                count += 1;
+                Ok(())
+            })?;
+            assert_eq!(count, TX_PER_DB);
+            for other in 0..DB_COUNT {
+                if other == db_index {
+                    continue;
+                }
+                for tx_index in 0..TX_PER_DB {
+                    assert!(
+                        bucket.get(&key_for(other, tx_index)).is_none(),
+                        "db {db_index} must not contain key of db {other} tx {tx_index}",
+                    );
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        drop(db);
+    }
+}
+
 #[test]
 fn freelist_modes_share_inline_overflow_and_multipage_file_compatibility() {
     for freelist in [FreelistType::Array, FreelistType::HashMap] {

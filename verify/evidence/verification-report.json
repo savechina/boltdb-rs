@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "3dde8ec9c8d6b6ff317774242638a41cff4034da"
+    "revision": "e8221b1e13940ea4ae8835f2804fad55624a2196"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -18,8 +18,8 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:48dc191a81882aa8558cc0675074c2977772bc2465a07c3154d55a3e49048937",
-    "ledger_sha256": "sha256:e7a442cc01fbfee80e1fd5afdea73802db71a8b60f0986c62cb7675b1d0321ef",
+    "manifest_sha256": "sha256:4e9ee5e872d56e4235174db33a000a4743449a96766a3c234cdf8882e44213ad",
+    "ledger_sha256": "sha256:f525cd94883ae625c80ffe3a1a33cf855e4df21f09250edbecc00529a8b58390",
     "dataset_sha256": "sha256:54f2264313eabdbd071ae35f2f3982e5d33dc28bbc3e2b1000b6bb349ddba824"
   },
   "rows": [
@@ -1792,6 +1792,7 @@
         "dataset": "verify/evidence/datasets/represented-041.json",
         "dataset_sha256": "sha256:8db8245178130fe350576977a6b50671ca8f6f1c6ac113f02aaff7b7db11ce52",
         "executable": [
+          "tests/transaction.rs:bucket_stats_random_fill_reports_multipage_tree",
           "tests/transaction.rs:writable_bucket_stats_include_staged_edits"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
@@ -1818,7 +1819,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'"
     },
     {
       "id": "bbolt-test-042",
@@ -4876,6 +4877,7 @@
         "dataset": "verify/evidence/datasets/represented-117.json",
         "dataset_sha256": "sha256:66f659d6a499e919340ffc75b8b18b5467e9a45c25dcd866cad2c09df320b28d",
         "executable": [
+          "tests/options.rs:no_freelist_sync_reopen_reconstructs_free_pages",
           "tests/options.rs:no_freelist_sync_roundtrip_and_reuse",
           "tests/options.rs:pre_load_freelist_gauges"
         ],
@@ -4903,7 +4905,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'"
+      "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_reopen_reconstructs_free_pages)' && cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'"
     },
     {
       "id": "bbolt-test-118",
@@ -8022,6 +8024,7 @@
         "dataset": "verify/evidence/datasets/represented-193.json",
         "dataset_sha256": "sha256:e48495e35abc7619b8428c9450fb4e213bef5690ef9822c8f65a4c27e20f6f54",
         "executable": [
+          "tests/durability_parity.rs:many_databases_reference_workload_remains_isolated",
           "tests/durability_parity.rs:multiple_simultaneous_databases_remain_isolated"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
@@ -8048,7 +8051,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'"
+      "reproduction": "cargo nextest run -E 'test(=many_databases_reference_workload_remains_isolated)' && cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'"
     },
     {
       "id": "bbolt-test-194",
@@ -11124,7 +11127,8 @@
         "dataset_sha256": "sha256:19aa8c871a9834306f4de3a99719ff92be4ea03425838b54cfee4367e7ed3d6e",
         "executable": [
           "tests/interop.rs:go_reads_rust_copy_file",
-          "tests/transaction.rs:copy_file_and_same_file_rejection"
+          "tests/transaction.rs:copy_file_and_same_file_rejection",
+          "tests/transaction.rs:copy_file_rejects_final_symlink"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -11150,7 +11154,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)'"
+      "reproduction": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)' && cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'"
     },
     {
       "id": "bbolt-test-271",
@@ -11168,7 +11172,7 @@
         "dataset": "verify/evidence/datasets/represented-271.json",
         "dataset_sha256": "sha256:274f2fb1e61633f8a68ed4a90fde78a881771ec065b65ec6cefa46fd5e039306",
         "executable": [
-          "tests/api_parity.rs:copy_file_failure_preserves_source_database"
+          "tests/api_parity.rs:write_to_propagates_meta_writer_error"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -11194,7 +11198,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=copy_file_failure_preserves_source_database)'"
+      "reproduction": "cargo nextest run -E 'test(=write_to_propagates_meta_writer_error)'"
     },
     {
       "id": "bbolt-test-272",
@@ -11209,7 +11213,7 @@
         "dataset": "verify/evidence/datasets/represented-272.json",
         "dataset_sha256": "sha256:565b32461f1d3bcb317755267676b6e0fd1fb1e600b5d3ce2b4b4c3f08c54561",
         "executable": [
-          "tests/transaction.rs:copy_file_rejects_final_symlink"
+          "tests/api_parity.rs:write_to_propagates_data_writer_error"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -11235,7 +11239,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'"
+      "reproduction": "cargo nextest run -E 'test(=write_to_propagates_data_writer_error)'"
     },
     {
       "id": "bbolt-test-273",
@@ -12411,5 +12415,5 @@
     }
   ],
   "failures": [],
-  "generated_date": "2026-12-09"
+  "generated_date": "2026-12-10"
 }

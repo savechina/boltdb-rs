@@ -186,6 +186,65 @@ fn copy_file_failure_preserves_source_database() {
     .unwrap();
 }
 
+/// Test-local writer that fails once its byte budget is exhausted (bbolt's
+/// `failWriter` behind `TestTx_CopyFile_Error_Meta` / `_Normal`).
+struct FailWriter {
+    remaining: usize,
+}
+
+impl std::io::Write for FailWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.remaining.min(buf.len());
+        self.remaining -= n;
+        if self.remaining == 0 {
+            // `Error::other` is `Error::new(ErrorKind::Other, …)`, as clippy requires.
+            Err(std::io::Error::other("injected write failure"))
+        } else {
+            Ok(n)
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn write_to_propagates_meta_writer_error() {
+    let temp = common::TempDb::new();
+    let db = open_seeded(temp.path());
+
+    let result = db.view(|tx| tx.write_to(FailWriter { remaining: 0 }));
+    assert!(
+        matches!(&result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::Other
+            && e.to_string().contains("injected write failure")),
+        "expected injected meta-page write failure, got {result:?}"
+    );
+}
+
+#[test]
+fn write_to_propagates_data_writer_error() {
+    let temp = common::TempDb::new();
+    let db = open_seeded(temp.path());
+
+    let result = db.view(|tx| {
+        // Budget covers both meta pages (2 * 4096) plus one byte, so the
+        // injected error can only fire while writing the data segment.
+        assert!(
+            tx.size() > 2 * 4096 + 1,
+            "seeded database must have a data segment beyond both meta pages"
+        );
+        tx.write_to(FailWriter {
+            remaining: 2 * 4096 + 1,
+        })
+    });
+    assert!(
+        matches!(&result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::Other
+            && e.to_string().contains("injected write failure")),
+        "expected injected data-page write failure, got {result:?}"
+    );
+}
+
 #[test]
 fn stats_difference_matches_component_wise_reference_semantics() {
     let base = Stats {

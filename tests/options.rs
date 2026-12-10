@@ -73,6 +73,55 @@ fn no_freelist_sync_roundtrip_and_reuse() {
 }
 
 #[test]
+fn no_freelist_sync_reopen_reconstructs_free_pages() {
+    let t = common::TempDb::new();
+    let big = vec![3u8; 8 * 1024];
+    {
+        let db = DB::open_with(t.path(), opts().no_freelist_sync(true)).unwrap();
+        db.update(|tx| {
+            for i in 0..100u32 {
+                let name = i.to_string();
+                let bucket = tx.create_bucket(name.as_bytes())?;
+                bucket.put(name.as_bytes(), &big)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.update(|tx| {
+            for i in 0..50u32 {
+                tx.delete_bucket(i.to_string().as_bytes())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let no_sync_free = {
+        let db = DB::open_with(t.path(), opts().no_freelist_sync(true)).unwrap();
+        let free = db.stats().free_page_n;
+        assert!(free > 0, "no free pages on NoFreelistSync reopen");
+        free
+    };
+
+    // bbolt reconstructs the free set when the synced options reopen the file
+    // and spends at most one page syncing that freelist on open.
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let stats = db.stats();
+    assert!(
+        stats.free_page_n + stats.pending_page_n >= no_sync_free - 1,
+        "closed with {no_sync_free} free pages, reopened with {} free + {} pending",
+        stats.free_page_n,
+        stats.pending_page_n
+    );
+    db.view(|tx| {
+        let bucket = tx.bucket(b"99").unwrap();
+        assert_eq!(bucket.get(b"99").unwrap().len(), big.len());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn pre_load_freelist_gauges() {
     let t = common::TempDb::new();
     let big = vec![2u8; 8 * 1024];

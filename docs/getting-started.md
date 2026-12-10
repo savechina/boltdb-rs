@@ -1,5 +1,11 @@
 # Getting Started
 
+This guide mirrors the quick start in [`README.md`](../README.md), documents the
+public API patterns used by the runnable examples, and catalogs every example
+target. The architecture and file-format details live in
+[`docs/arch.md`](arch.md); the source tree is described in
+[`docs/project-layout.md`](project-layout.md).
+
 ## Package and import identity
 
 Dependency declaration:
@@ -18,116 +24,324 @@ Cargo package identity and library identity are intentionally separate: the
 registry package is `boltdb-rs`, while supported examples, docs, and tests use
 the public `boltdb` path.
 
+## Quick start
+
+The shortest end-to-end program opens a database, writes in a managed
+transaction, then reads the committed value in a read-only transaction. This is
+the same workflow as `README.md` and `examples/foundation.rs`.
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("mydb.db", Options::default())?;
+
+    db.update(|tx| {
+        let users = tx.create_bucket(b"users")?;
+        users.put(b"alice", b"1")?;
+        users.put(b"bob", b"2")?;
+        Ok(())
+    })?;
+
+    db.view(|tx| {
+        let users = tx.bucket(b"users").expect("users bucket");
+        assert_eq!(users.get(b"alice"), Some(b"1".as_slice()));
+        Ok(())
+    })?;
+
+    Ok(())
+}
+```
+
+`update` commits when the closure returns `Ok` and rolls back on `Err`. `view`
+sees only committed state. Both managed forms close the underlying transaction
+for you.
+
 ## Open a database
 
-```rust
+```rust,no_run
 use boltdb::{DB, Options};
-let db = DB::open_with("app.db", Options::default())?;
-# Ok::<(), boltdb::Error>(())
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    db.close()
+}
 ```
 
 `DB::open(path)` uses default options; `DB::open_with(path, options)` accepts a
-builder (`page_size`, `read_only`, `timeout`, `no_sync`, `freelist_type`, …).
-A new file is created automatically; an existing bbolt file is validated and
-opened (one valid meta copy is enough to recover).
+chainable builder:
+
+- `page_size`
+- `read_only`
+- `timeout`
+- `no_sync`
+- `no_grow_sync`
+- `no_freelist_sync`
+- `pre_load_freelist`
+- `freelist_type`
+- `initial_mmap_size`
+- `mmap_flags`
+- `mlock`
+
+A new file is created automatically. An existing bbolt file is validated and
+opened; one valid meta copy is enough to recover. Writers take an exclusive
+file lock, so set `timeout` if another process may hold the database.
 
 ## Transactions
 
-- `db.update(|tx| …)` — managed writable transaction; commits on `Ok`, rolls back
-  on `Err`. Writers are serialized.
-- `db.view(|tx| …)` — managed read-only transaction; concurrent readers allowed.
+- `db.update(|tx| …)` — managed writable transaction; commits on `Ok`, rolls
+  back on `Err`. Writers are serialized.
+- `db.view(|tx| …)` — managed read-only transaction; concurrent readers are
+  allowed.
 - `db.begin_writable()` / `db.begin()` — manual transactions; finish with
   `tx.commit()` or `tx.rollback()` (dropping rolls back).
+- `db.batch(|tx| …)` — coalesces concurrent callers into one write transaction.
+  The callback may run more than once and must be idempotent. `batch` has no
+  dedicated upstream Go `Example...` in bbolt v1.4.0.
 
-Values returned by `get`/cursors borrow the transaction and must not outlive it.
-Read transactions own an immutable mapping snapshot; writer commits may replace
-the database mapping while old readers continue to see their original snapshot.
+### Manual transactions
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    let tx = db.begin_writable()?;
+    tx.create_bucket(b"counts")?.put(b"n", b"1")?;
+    tx.commit()?; // or tx.rollback()
+    db.close()
+}
+```
+
+Do not open a `view` transaction while an `update` transaction is still open in
+the same thread: the reader can pin the mapping while the writer waits to
+remap. Use short read transactions and finish manual transactions explicitly.
+
+Values returned by `get` or cursors borrow the transaction and must not outlive
+it. Read transactions own an immutable mapping snapshot; writer commits may
+replace the database mapping while old readers continue to see their original
+snapshot.
+
+### Batch writes
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    db.update(|tx| {
+        tx.create_bucket(b"events")?;
+        Ok(())
+    })?;
+    db.batch(|tx| {
+        tx.bucket(b"events")
+            .expect("events bucket")
+            .put(b"batch", b"1")?;
+        Ok(())
+    })?;
+    db.close()
+}
+```
+
+Set batch behavior with `db.set_max_batch_size(usize)` and
+`db.set_max_batch_delay(Duration)`. A zero max size disables coalescing.
 
 ## Buckets and records
 
-```rust
-# use boltdb::{DB, Options};
-# let db = DB::open_with("app.db", Options::default())?;
-db.update(|tx| {
-    let b = tx.create_bucket(b"users")?;       // or create_bucket_if_not_exists
-    b.put(b"alice", b"1")?;
-    assert_eq!(b.get(b"alice"), Some(b"1".as_slice()));
-    b.delete(b"alice")?;
-    Ok(())
-})?;
-# Ok::<(), boltdb::Error>(())
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    db.update(|tx| {
+        let b = tx.create_bucket(b"users")?;       // or create_bucket_if_not_exists
+        b.put(b"alice", b"1")?;
+        assert_eq!(b.get(b"alice"), Some(b"1".as_slice()));
+        b.delete(b"alice")?;
+        assert_eq!(b.get(b"alice"), None);
+        Ok(())
+    })?;
+    db.close()
+}
 ```
 
-Nested buckets: `parent.create_bucket(b"child")`, `parent.bucket(b"child")`.
-Sequences: `b.next_sequence()`, `b.set_sequence(n)`, `b.sequence()`.
+Nested buckets and sequences:
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    db.update(|tx| {
+        let root = tx.create_bucket(b"root")?;
+        let child = root.create_bucket(b"child")?;
+        child.put(b"k", b"v")?;
+        let id = root.next_sequence()?; // auto-incrementing, persisted
+        assert_eq!(id, 1);
+        Ok(())
+    })?;
+    db.close()
+}
+```
+
+Use `parent.bucket(b"child")` to open an existing nested bucket and
+`parent.create_bucket_if_not_exists(b"child")` when the bucket may already
+exist. `next_sequence`, `set_sequence`, and `sequence` store a persisted `u64`.
+
+Iterate records in byte-key order with a callback or a cursor:
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    db.view(|tx| {
+        let b = tx.bucket(b"users").expect("users bucket");
+        b.for_each(|key, value| {
+            let value = value.expect("record value");
+            println!(
+                "{} = {}",
+                String::from_utf8_lossy(key),
+                String::from_utf8_lossy(value)
+            );
+            Ok(())
+        })?;
+        Ok(())
+    })?;
+    db.close()
+}
+```
 
 ## Cursors
 
-```rust
-# use boltdb::{DB, Options};
-# let db = DB::open_with("app.db", Options::default())?;
-db.view(|tx| {
-    let b = tx.bucket(b"users").unwrap();
-    let c = b.cursor();
-    let mut e = c.first();          // also: last, next, prev, seek(key)
-    while let Some(entry) = e {
-        let _k = entry.key();
-        let _v = entry.value();     // None for a nested bucket
-        e = c.next();
-    }
-    Ok(())
-})?;
-# Ok::<(), boltdb::Error>(())
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    db.view(|tx| {
+        let b = tx.bucket(b"users").unwrap();
+        let c = b.cursor();
+        let mut e = c.first();          // also: last, next, prev, seek(key)
+        while let Some(entry) = e {
+            let _k = entry.key();
+            let _v = entry.value();     // None for a nested bucket
+            e = c.next();
+        }
+        Ok(())
+    })?;
+    db.close()
+}
 ```
+
+`Entry::value()` returns `None` for a nested-bucket entry. Do not delete keys
+while iterating a cursor unless you have checked the exact skip behavior for
+your workload; bbolt documents this as an unsafe pattern.
 
 ## Snapshot export
 
-`tx.write_to(writer)` writes exactly `tx.size()` bytes; `tx.copy_file(path)`
-atomically copies the snapshot to another file (rejects the source file).
+`tx.write_to(writer)` writes exactly `tx.size()` bytes. `tx.copy_file(path)`
+writes a complete temporary file and atomically replaces the destination; it
+rejects the source file and a symlink at the final destination component.
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    let tx = db.begin()?;
+    let mut bytes = Vec::new();
+    tx.write_to(&mut bytes)?;
+    assert_eq!(bytes.len() as u64, tx.size());
+    tx.copy_file("backup.db")?;
+    tx.rollback()?;
+    db.close()
+}
+```
+
+## Statistics
+
+`db.stats()` returns a snapshot of freelist, transaction, and cumulative
+`TxStats` counters. `bucket.stats()` reports the durable subtree once a bucket
+owns a root page. Counters are signed; `difference` can be negative for
+out-of-order snapshots.
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+    let stats = db.stats();
+    println!(
+        "free={} pending={} open_tx={}",
+        stats.free_page_n, stats.pending_page_n, stats.open_tx_n
+    );
+    db.close()
+}
+```
+
+## Caveats
+
+- A missing key returns `None`; a present zero-length value returns
+  `Some(&[])`. Do not collapse those two cases.
+- Keys and values are valid only for the transaction that returned them. Copy
+  them if they must outlive the closure.
+- Long-running read transactions pin old pages and can delay writer remapping.
+- The file format is bbolt v1.4.0-compatible; deleting data does not return
+  space to the operating system.
+- The `batch` closure may run multiple times; it must be idempotent.
+
+## Runnable example catalog
+
+The direct examples map one-to-one to the ten in-scope bbolt v1.4.0
+`Example...` functions. Run each with `cargo run --example <target>` or run the
+whole set with `scripts/run-examples.sh`.
+
+| bbolt reference | Rust target | Demonstrates | Stable output |
+|---|---|---|---|
+| `ExampleBucket_Put` | `bucket_put` | put, overwrite, reopen, read back | `users/alice = one` |
+| `ExampleBucket_Delete` | `bucket_delete` | delete and observe the absent key | `users/temporary deleted` |
+| `ExampleBucket_ForEach` | `bucket_for_each` | byte-ordered callback iteration | `apple = green`<br>`banana = yellow`<br>`cherry = red` |
+| `ExampleCursor` | `cursor` | `first` / `next` traversal | `black -> 000`<br>`blue -> 00f`<br>`green -> 0f0` |
+| `ExampleCursor_reverse` | `cursor_reverse` | `last` / `prev` traversal | `green -> 0f0`<br>`blue -> 00f`<br>`black -> 000` |
+| `ExampleDB_Update` | `db_update` | managed write commits before a fresh read | `settings/theme = dark` |
+| `ExampleDB_View` | `db_view` | managed read observes committed state | `posts/first = hello` |
+| `ExampleDB_Begin` | `db_begin` | explicit writable transaction and commit | `counters/runs = 1` |
+| `ExampleTx_Rollback` | `tx_rollback` | explicit rollback discards staged changes | `temporary bucket was discarded` |
+| `ExampleTx_CopyFile` | `tx_copy_file` | atomic snapshot copy and reopen | `backup/created = yes` |
+
+The four grouped workflows combine related examples:
+
+| Rust target | Combines | Demonstrates | Stable output |
+|---|---|---|---|
+| `grouped_bucket_workflow` | Put, Delete, ForEach | create, iterate, delete, and reopen | `-- ordered seed --`<br>`apple = green`<br>`banana = yellow`<br>`cherry = red`<br>`-- final state --`<br>`apple = green`<br>`cherry = red` |
+| `grouped_cursor_workflow` | Cursor, Cursor_reverse | forward and reverse traversal | `-- forward --`<br>`amazon -> south`<br>`nile -> africa`<br>`yangtze -> asia`<br>`-- reverse --`<br>`yangtze -> asia`<br>`nile -> africa`<br>`amazon -> south` |
+| `grouped_db_transaction_workflow` | DB_Update, DB_View, DB_Begin | managed and manual transaction flow | `managed read: mode = managed`<br>`explicit read: mode = explicit, committed = true` |
+| `grouped_tx_durability_workflow` | Tx_Rollback, Tx_CopyFile | rollback versus durable snapshot | `backup kept committed=true and omitted rejected bucket` |
+
+`examples/foundation.rs` is the generic T007 open/update/view sample; it is not
+one of the ten bbolt mappings and is not part of the conversion-ledger inventory.
 
 ## Validation
 
 ```sh
-cargo test                       # unit + integration + Go interop + fixtures
-cargo run --example foundation   # runnable open/update/view workflow
-scripts/run-examples.sh          # all 10 direct + 4 grouped bbolt usage samples
-scripts/run-fuzz.sh              # 8 structured public-API fuzz targets
+cargo test                              # unit + integration + Go interop + fixtures
+cargo run --example foundation          # generic open/update/view workflow
+scripts/run-examples.sh                 # all 10 direct + 4 grouped bbolt usage samples
+scripts/run-fuzz.sh                     # 8 structured public-API fuzz targets
 scripts/run-integrated-verification.sh  # wide property (1,024) + DST (4,096) + formal + fuzz
 cargo bench --bench foundation -- --save-baseline zero-copy-v1
 cargo bench --bench foundation -- --quick  # bounded Criterion smoke
-scripts/verify.sh verus          # Verus proofs of the page/bucket format codecs
-scripts/verify.sh tla            # TLA+ commit-protocol model check (TLC)
-scripts/verify.sh kani           # bounded durable-format proof (requires Kani)
+scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
+scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
+scripts/verify.sh kani                  # bounded durable-format proof (requires Kani)
 scripts/check-performance-budget.sh --record
 scripts/check-performance-budget.sh --baseline zero-copy-v1
 ./tests/fixtures/bbolt/v1.4.0/generate.sh   # regenerate Go fixtures (needs Go)
 ```
 
-Run all direct bbolt example mappings individually:
-
-```sh
-cargo run --example bucket_put
-cargo run --example bucket_delete
-cargo run --example bucket_for_each
-cargo run --example cursor
-cargo run --example cursor_reverse
-cargo run --example db_update
-cargo run --example db_view
-cargo run --example db_begin
-cargo run --example tx_rollback
-cargo run --example tx_copy_file
-```
-
-Run the related grouped workflows:
-
-```sh
-cargo run --example grouped_bucket_workflow
-cargo run --example grouped_cursor_workflow
-cargo run --example grouped_db_transaction_workflow
-cargo run --example grouped_tx_durability_workflow
-```
-
-For external Go/Rust equivalence evidence, see `verify/evidence/README.md` and run:
+For external Go/Rust equivalence evidence, see `verify/evidence/README.md` and
+run:
 
 ```sh
 scripts/run-verification.sh --bbolt-dir /path/to/bbolt-v1.4.0 --output-dir target/verification --profile smoke

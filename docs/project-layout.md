@@ -15,7 +15,7 @@ tests/
   go/               Single Go module: reference behavior (main.go) + interop harness (interop/)
   data/              Test datasets: inputs and expected outputs used by integration tests
   fixtures/          bbolt v1.4.0 file-format corpus
-examples/            Ten direct bbolt mappings plus grouped workflows
+examples/            Ten direct bbolt mappings, four grouped workflows, plus foundation
 benches/             Criterion release and smoke workloads
 fuzz/                Separate cargo-fuzz workspace with eight public-API targets
 verify/              Verification: formal crate, models, and evidence bundle
@@ -63,4 +63,5 @@ Generated state belongs under `target/`, `fuzz/target/`, `fuzz/corpus/`,
 `fuzz/artifacts/`, and `verify/formal/target/`; it is never committed. Go interop
 executables (`tests/go/bin/`) and local scratch databases are also ignored. The
 pinned specification, checklist, contract, parity, and task documents under
-`docs/specs/` are source-of-truth documentation and remain tracked.
+`docs/specs/` are local source-of-truth artifacts and remain intentionally
+ignored by Git; `/docs/specs/` stays in `.gitignore` (T254).
