@@ -19,7 +19,7 @@
  ***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANTS Pages, Nil, Readers, Keys, Handles
+CONSTANTS Pages, Nil, Readers, Keys, Handles, MaxBatchCommits, MaxBatchRetries
 
 Slots == {0, 1}
 Leafs == {0, 1}
@@ -38,6 +38,7 @@ VARIABLES
   rpins, rroots, rmaps, dbMap,
   dbOpen, handleGen, handleOpen, handleView,
   txActive, staging,
+  batchQueued, batchCommits, batchRetries,
   leaves, linked, dirty, repairNeeded,
   step
 
@@ -45,6 +46,7 @@ vars == <<held, meta, sel, gens, free, pending,
           rpins, rroots, rmaps, dbMap,
           dbOpen, handleGen, handleOpen, handleView,
           txActive, staging,
+          batchQueued, batchCommits, batchRetries,
           leaves, linked, dirty, repairNeeded, step>>
 
 \* -----------------------------------------------------------------------------
@@ -58,10 +60,18 @@ MaxKey(S) == CHOOSE k \in S : \A x \in S : x <= k
 MinKey(S) == CHOOSE k \in S : \A x \in S : k <= x
 AllLinkedKeys == UNION {leaves[l] : l \in linked}
 LockPrefix == held \in {{}, {"writer"}, {"writer", "meta"}, {"writer", "meta", "mmap"}}
+BatchEnvUnchanged ==
+  UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
+              dbOpen, handleGen, handleOpen, handleView, txActive, staging,
+              leaves, linked, dirty, repairNeeded>>
+ApplyBatch(S) ==
+  {e \in S : e.key \notin batchQueued}
+    \cup {[key |-> k, kind |-> "record"] : k \in batchQueued}
 AllDataUnchanged ==
   UNCHANGED <<meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
               dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-              leaves, linked, dirty, repairNeeded>>
+              leaves, linked, dirty, repairNeeded,
+              batchQueued, batchCommits, batchRetries>>
 
 \* -----------------------------------------------------------------------------
 \* Initial state
@@ -86,6 +96,9 @@ Init ==
   /\ handleView = [h \in Handles |-> 0]
   /\ txActive = FALSE
   /\ staging = {}
+  /\ batchQueued = {}
+  /\ batchCommits = 0
+  /\ batchRetries = 0
   /\ leaves = [l \in Leafs |-> IF l = 0 THEN Keys ELSE {}]
   /\ linked = {0}
   /\ dirty = {0}
@@ -128,7 +141,7 @@ BeginRead(r) ==
   /\ rmaps' = [rmaps EXCEPT ![r] = dbMap]
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 EndRead(r) ==
   /\ r \in Readers
@@ -137,14 +150,14 @@ EndRead(r) ==
   /\ rroots' = [rroots EXCEPT ![r] = Nil]
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 Remap ==
   /\ dbMap < MaxMapGen
   /\ dbMap' = dbMap + 1
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 \* -----------------------------------------------------------------------------
 \* Logical write transaction (atomic commit / rollback)
@@ -158,7 +171,7 @@ BeginWrite ==
   /\ held' = {"writer"}
   /\ UNCHANGED <<meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 Put(k, kind) ==
   /\ txActive
@@ -167,7 +180,7 @@ Put(k, kind) ==
   /\ staging' = (staging \ {e \in staging : e.key = k}) \cup {[key |-> k, kind |-> kind]}
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 DeleteKey(k) ==
   /\ txActive
@@ -175,7 +188,7 @@ DeleteKey(k) ==
   /\ staging' = {e \in staging : e.key /= k}
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 TornWrite(k) ==
   /\ txActive
@@ -183,7 +196,7 @@ TornWrite(k) ==
   /\ staging' = (staging \ {e \in staging : e.key = k}) \cup {[key |-> k, kind |-> "torn"]}
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 CommitSuccess ==
   /\ txActive
@@ -208,7 +221,7 @@ CommitSuccess ==
            /\ held' = {}
            /\ UNCHANGED <<rpins, rroots, rmaps, dbMap,
                           dbOpen, handleGen, handleOpen, handleView,
-                          leaves, linked, dirty, repairNeeded>>
+                          leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 CommitFailure ==
   /\ txActive
@@ -224,7 +237,19 @@ CommitFailure ==
        /\ held' = {}
        /\ UNCHANGED <<rpins, rroots, rmaps, dbMap,
                       dbOpen, handleGen, handleOpen, handleView,
-                      leaves, linked, dirty, repairNeeded>>
+                      leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
+
+CommitResizeFailure ==
+  /\ txActive
+  /\ held = {"writer", "meta", "mmap"}
+  /\ (free = {} \/ dbMap = MaxMapGen)
+  /\ txActive' = FALSE
+  /\ staging' = {}
+  /\ held' = {}
+  /\ UNCHANGED <<meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
+                 dbOpen, handleGen, handleOpen, handleView,
+                 leaves, linked, dirty, repairNeeded,
+                 batchQueued, batchCommits, batchRetries>>
 
 Rollback ==
   /\ txActive
@@ -233,7 +258,53 @@ Rollback ==
   /\ held' = {}
   /\ UNCHANGED <<meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
+
+BatchQueue(k) ==
+  /\ dbOpen
+  /\ ~txActive
+  /\ k \in Keys
+  /\ batchQueued' = batchQueued \cup {k}
+  /\ UNCHANGED <<batchCommits, batchRetries>>
+  /\ BatchEnvUnchanged
+
+BatchCommit ==
+  /\ dbOpen
+  /\ ~txActive
+  /\ held = {}
+  /\ batchQueued /= {}
+  /\ batchCommits < MaxBatchCommits
+  /\ Len(gens) < MaxGen
+  /\ meta[sel].txid < MaxTxid
+  /\ \E newRoot \in free :
+       \E target \in Slots :
+         LET T == meta[sel].txid + 1
+             oldRoot == gens[Len(gens)].root
+             newGen == [txid |-> T, root |-> newRoot,
+                        store |-> Present(ApplyBatch(gens[Len(gens)].store))]
+         IN
+           /\ gens' = Append(gens, newGen)
+           /\ meta' = [meta EXCEPT ![target] =
+                [txid |-> T, gen |-> Len(gens) + 1, status |-> "valid"]]
+           /\ sel' = target
+           /\ free' = free \ {newRoot}
+           /\ pending' = pending \cup (IF oldRoot = Nil THEN {} ELSE {oldRoot})
+           /\ batchQueued' = {}
+           /\ batchCommits' = batchCommits + 1
+           /\ batchRetries' = 0
+           /\ UNCHANGED <<held, rpins, rroots, rmaps, dbMap,
+                          dbOpen, handleGen, handleOpen, handleView,
+                          txActive, staging, leaves, linked, dirty, repairNeeded>>
+
+BatchRetry ==
+  /\ dbOpen
+  /\ ~txActive
+  /\ held = {}
+  /\ batchQueued /= {}
+  /\ batchRetries < MaxBatchRetries
+  /\ batchRetries' = batchRetries + 1
+  /\ UNCHANGED <<batchQueued, batchCommits>>
+  /\ BatchEnvUnchanged
 
 ReleasePending ==
   /\ \E p \in pending :
@@ -242,7 +313,7 @@ ReleasePending ==
        /\ pending' = pending \ {p}
   /\ UNCHANGED <<held, meta, sel, gens, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 \* -----------------------------------------------------------------------------
 \* Handles: pinned generation, close/reopen
@@ -255,16 +326,18 @@ UseHandle(h) ==
   /\ handleView' = [handleView EXCEPT ![h] = handleGen[h]]
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 CloseDB ==
   /\ dbOpen
+  /\ ~txActive
+  /\ \A r \in Readers : rpins[r] = 0
   /\ dbOpen' = FALSE
   /\ handleOpen' = [h \in Handles |-> FALSE]
   /\ handleView' = [h \in Handles |-> 0]
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  handleGen, txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 ReopenDB ==
   /\ ~dbOpen
@@ -274,7 +347,7 @@ ReopenDB ==
   /\ handleView' = [h \in Handles |-> 0]
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  txActive, staging,
-                 leaves, linked, dirty, repairNeeded>>
+                 leaves, linked, dirty, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 \* -----------------------------------------------------------------------------
 \* Abstract ordered B+tree: split -> merge/rebalance -> spill -> repair
@@ -291,7 +364,7 @@ SplitLeaf ==
   /\ dirty' = dirty \cup {0, 1}
   /\ repairNeeded' = TRUE
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
-                 dbOpen, handleGen, handleOpen, handleView, txActive, staging>>
+                 dbOpen, handleGen, handleOpen, handleView, txActive, staging, batchQueued, batchCommits, batchRetries>>
 
 MergeLeaf ==
   /\ 0 \in linked /\ 1 \in linked
@@ -301,7 +374,7 @@ MergeLeaf ==
   /\ dirty' = (dirty \ {1}) \cup {0}
   /\ repairNeeded' = TRUE
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
-                 dbOpen, handleGen, handleOpen, handleView, txActive, staging>>
+                 dbOpen, handleGen, handleOpen, handleView, txActive, staging, batchQueued, batchCommits, batchRetries>>
 
 RebalanceLeaf ==
   /\ 0 \in linked /\ 1 \in linked
@@ -313,7 +386,7 @@ RebalanceLeaf ==
   /\ repairNeeded' = TRUE
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 linked>>
+                 linked, batchQueued, batchCommits, batchRetries>>
 
 SpillLeaf(l) ==
   /\ l \in Leafs
@@ -322,7 +395,7 @@ SpillLeaf(l) ==
   /\ dirty' = dirty \ {l}
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 leaves, linked, repairNeeded>>
+                 leaves, linked, repairNeeded, batchQueued, batchCommits, batchRetries>>
 
 RepairTree ==
   /\ repairNeeded
@@ -330,7 +403,7 @@ RepairTree ==
   /\ repairNeeded' = FALSE
   /\ UNCHANGED <<held, meta, sel, gens, free, pending, rpins, rroots, rmaps, dbMap,
                  dbOpen, handleGen, handleOpen, handleView, txActive, staging,
-                 leaves, dirty>>
+                 leaves, dirty, batchQueued, batchCommits, batchRetries>>
 
 \* -----------------------------------------------------------------------------
 \* Next / specification
@@ -342,7 +415,9 @@ Next ==
           \/ Remap
           \/ BeginWrite
           \/ \E k \in Keys : Put(k, "record") \/ Put(k, "bucket") \/ DeleteKey(k) \/ TornWrite(k)
-          \/ CommitSuccess \/ CommitFailure \/ Rollback
+          \/ CommitSuccess \/ CommitFailure \/ CommitResizeFailure \/ Rollback
+          \/ \E k \in Keys : BatchQueue(k)
+          \/ BatchCommit \/ BatchRetry
           \/ ReleasePending
           \/ \E h \in Handles : UseHandle(h)
           \/ CloseDB \/ ReopenDB
@@ -378,6 +453,9 @@ TypeOK ==
   /\ handleView \in [Handles -> 0..MaxGen]
   /\ txActive \in BOOLEAN
   /\ staging \in SUBSET [key : Keys, kind : KindsW]
+  /\ batchQueued \in SUBSET Keys
+  /\ batchCommits \in 0..MaxBatchCommits
+  /\ batchRetries \in 0..MaxBatchRetries
   /\ leaves \in [Leafs -> SUBSET Keys]
   /\ linked \in SUBSET Leafs
   /\ dirty \in SUBSET Leafs
@@ -424,6 +502,9 @@ HandleNotAhead ==
 ClosedHandlesDisabled ==
   ~dbOpen => \A h \in Handles : ~handleOpen[h]
 
+CloseRequiresIdle ==
+  dbOpen \/ (~txActive /\ \A r \in Readers : rpins[r] = 0)
+
 LeavesDisjoint ==
   \A i, j \in Leafs : i /= j => leaves[i] \cap leaves[j] = {}
 
@@ -456,6 +537,7 @@ Safety ==
   /\ HandlePinned
   /\ HandleNotAhead
   /\ ClosedHandlesDisabled
+  /\ CloseRequiresIdle
   /\ LeavesDisjoint
   /\ OrderedLeaves
   /\ NoLostKeys

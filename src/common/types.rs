@@ -20,6 +20,12 @@ pub(crate) const MAGIC: u32 = 0xED0CDAED;
 // 表示没有空闲列表的页面组 ID
 pub(crate) const PGID_NO_FREELIST: PgId = 0xFFFFFFFFFFFFFFFF;
 
+/// First data page id; pages 0 and 1 are reserved for the two meta slots.
+pub(crate) const FIRST_DATA_PGID: PgId = 2;
+
+/// Inline buckets may use at most one quarter of a page.
+pub(crate) const INLINE_BUCKET_THRESHOLD_DIVISOR: usize = 4;
+
 // 默认值
 // Default values if not set in a DB instance.
 pub(crate) const DEFAULT_MAX_BATCH_SIZE: usize = 1000;
@@ -42,13 +48,13 @@ pub(crate) type PgId = u64;
 // Txid represents the internal transaction identifier.
 pub(crate) type TxId = u64;
 
-//Byte 字节类型
-pub type Byte = u8;
+/// One staged record byte.
+pub(crate) type Byte = u8;
 
-//Key 字节数组
+/// Owned staged key bytes; public reads return borrowed `&[u8]`.
 pub(crate) type Key = Vec<Byte>;
 
-//Value 字节数组
+/// Owned staged value bytes; public reads return borrowed `&[u8]`.
 pub(crate) type Value = Vec<Byte>;
 
 ///

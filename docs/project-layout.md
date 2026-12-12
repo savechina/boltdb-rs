@@ -48,6 +48,11 @@ commit-protocol model (`Bolt.tla`). This formal tree is validated from the
 integrated verification additionally run the fail-closed
 `scripts/verify.sh kani` gate against the pinned toolchain and manifest.
 
+User-facing migration and gate navigation live in
+[`migration.md`](migration.md) and [`verification.md`](verification.md). The
+four permitted `unsafe` sites and their invariants are in
+[`unsafe.md`](unsafe.md).
+
 `verify/evidence/` holds the executable compatibility bundle (datasets,
 schemas, conversion ledger, and machine-readable report) used by
 `scripts/validate-verification.py`, `scripts/run-verification.sh`, and

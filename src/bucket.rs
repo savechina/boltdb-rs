@@ -163,7 +163,6 @@ impl<'tx> Bucket<'tx> {
         self.state.delete_bucket(&path)
     }
 
-    /// Current sequence value (does not increment).
     /// The transaction this bucket belongs to.
     pub fn tx(&self) -> crate::tx::Tx<'tx> {
         crate::tx::Tx::from_state(self.state.clone())

@@ -8,6 +8,8 @@ use boltdb::{
 };
 use std::time::Duration;
 
+mod common;
+
 #[test]
 fn export_inventory_is_nameable_and_sized() {
     // Referencing each public type proves it is exported and concrete.
@@ -227,4 +229,69 @@ fn db_debug_is_nameable_and_bucket_name_is_stable() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn get_returns_borrowed_slice_without_capacity_hazard() {
+    // bbolt's TestBucket_Get_Capacity checks that a returned value slice has
+    // spare capacity for an in-place append. Rust returns `Option<&'tx [u8]>`,
+    // so there is no capacity or append surface to misuse: the borrow checker
+    // rejects any attempt to extend the view. Pin the borrowed type and the
+    // exact view length instead of asserting an unrelated size limit.
+    fn assert_borrowed_slice(value: Option<&[u8]>) -> Option<&[u8]> {
+        value
+    }
+
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        b.put(b"k", b"0123456789")?;
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        let value = assert_borrowed_slice(b.get(b"k")).unwrap();
+        assert_eq!(value.len(), 10);
+        assert_eq!(value, b"0123456789");
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn public_handle_types_are_send_sync_debug_clone() {
+    fn assert_send_sync_debug_clone<T: Send + Sync + std::fmt::Debug + Clone>() {}
+    assert_send_sync_debug_clone::<DB>();
+    assert_send_sync_debug_clone::<Options>();
+    assert_send_sync_debug_clone::<Stats>();
+    assert_send_sync_debug_clone::<TxStats>();
+    assert_send_sync_debug_clone::<BucketStats>();
+    assert_send_sync_debug_clone::<FreelistType>();
+
+    // Transaction-derived handles are cloneable and thread-safe by contract;
+    // `Entry` is a borrowed view and only needs to cross threads with its
+    // transaction lifetime.
+    fn assert_tx_handles<'tx, T>()
+    where
+        T: Send + Sync + Clone + 'tx,
+    {
+    }
+    assert_tx_handles::<'static, Tx<'static>>();
+    assert_tx_handles::<'static, Bucket<'static>>();
+    assert_tx_handles::<'static, Cursor<'static>>();
+    fn assert_entry<'tx, T>()
+    where
+        T: Send + Sync + 'tx,
+    {
+    }
+    assert_entry::<'static, Entry<'static>>();
+
+    fn assert_error_bounds<
+        T: std::fmt::Debug + std::fmt::Display + std::error::Error + Send + Sync + 'static,
+    >() {
+    }
+    assert_error_bounds::<Error>();
 }

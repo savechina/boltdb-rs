@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,6 +13,168 @@ func must(err error) {
 	if err != nil {
 		panic(err)
 	}
+}
+
+type diffOp struct {
+	Kind     string   `json:"kind"`
+	Path     []string `json:"path"`
+	Key      string   `json:"key"`
+	Value    string   `json:"value"`
+	Sequence uint64   `json:"sequence"`
+}
+
+type snapshotBucket struct {
+	Name     string           `json:"name"`
+	Sequence uint64           `json:"sequence"`
+	Values   [][2]string      `json:"values"`
+	Buckets  []snapshotBucket `json:"buckets"`
+}
+
+type snapshotRoot struct {
+	Buckets []snapshotBucket `json:"buckets"`
+}
+
+func decodePath(path []string) ([][]byte, error) {
+	out := make([][]byte, len(path))
+	for i, name := range path {
+		v, err := hex.DecodeString(name)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
+}
+
+func bucketAt(tx *bolt.Tx, path [][]byte, create bool) (*bolt.Bucket, error) {
+	if len(path) == 0 {
+		return nil, fmt.Errorf("empty bucket path")
+	}
+	var b *bolt.Bucket
+	for i, name := range path {
+		if i == 0 {
+			if create {
+				var err error
+				b, err = tx.CreateBucketIfNotExists(name)
+				if err != nil {
+					return nil, err
+				}
+			} else {
+				b = tx.Bucket(name)
+			}
+		} else if create {
+			var err error
+			b, err = b.CreateBucketIfNotExists(name)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			b = b.Bucket(name)
+		}
+		if b == nil {
+			return nil, fmt.Errorf("bucket missing at segment %d", i)
+		}
+	}
+	return b, nil
+}
+
+func applyDiffOp(db *bolt.DB, op diffOp) error {
+	path, err := decodePath(op.Path)
+	if err != nil {
+		return err
+	}
+	return db.Update(func(tx *bolt.Tx) error {
+		switch op.Kind {
+		case "create":
+			_, err := bucketAt(tx, path, true)
+			return err
+		case "put":
+			b, err := bucketAt(tx, path, false)
+			if err != nil {
+				return err
+			}
+			key, err := hex.DecodeString(op.Key)
+			if err != nil {
+				return err
+			}
+			value, err := hex.DecodeString(op.Value)
+			if err != nil {
+				return err
+			}
+			return b.Put(key, value)
+		case "delete":
+			b, err := bucketAt(tx, path, false)
+			if err != nil {
+				return err
+			}
+			key, err := hex.DecodeString(op.Key)
+			if err != nil {
+				return err
+			}
+			return b.Delete(key)
+		case "delete_bucket":
+			if len(path) == 0 {
+				return fmt.Errorf("empty delete_bucket path")
+			}
+			if len(path) == 1 {
+				return tx.DeleteBucket(path[0])
+			}
+			parent, err := bucketAt(tx, path[:len(path)-1], false)
+			if err != nil {
+				return err
+			}
+			return parent.DeleteBucket(path[len(path)-1])
+		case "set_sequence":
+			b, err := bucketAt(tx, path, false)
+			if err != nil {
+				return err
+			}
+			return b.SetSequence(op.Sequence)
+		default:
+			return fmt.Errorf("unknown diff op %q", op.Kind)
+		}
+	})
+}
+
+func dumpBucket(name []byte, b *bolt.Bucket) (snapshotBucket, error) {
+	out := snapshotBucket{
+		Name:     hex.EncodeToString(name),
+		Sequence: b.Sequence(),
+		Values:   make([][2]string, 0),
+		Buckets:  make([]snapshotBucket, 0),
+	}
+	err := b.ForEach(func(k, v []byte) error {
+		if v != nil {
+			out.Values = append(out.Values, [2]string{hex.EncodeToString(k), hex.EncodeToString(v)})
+			return nil
+		}
+		child := b.Bucket(k)
+		if child == nil {
+			return fmt.Errorf("missing child bucket %x", k)
+		}
+		dumped, err := dumpBucket(k, child)
+		if err != nil {
+			return err
+		}
+		out.Buckets = append(out.Buckets, dumped)
+		return nil
+	})
+	return out, err
+}
+
+func dumpSnapshot(db *bolt.DB) (snapshotRoot, error) {
+	out := snapshotRoot{Buckets: make([]snapshotBucket, 0)}
+	err := db.View(func(tx *bolt.Tx) error {
+		return tx.ForEach(func(name []byte, b *bolt.Bucket) error {
+			dumped, err := dumpBucket(name, b)
+			if err != nil {
+				return err
+			}
+			out.Buckets = append(out.Buckets, dumped)
+			return nil
+		})
+	})
+	return out, err
 }
 
 func main() {
@@ -35,6 +198,35 @@ func main() {
 			return nil
 		}))
 		must(db.Close())
+	case "diff":
+		raw, err := os.ReadFile(os.Args[3])
+		must(err)
+		var ops []diffOp
+		must(json.Unmarshal(raw, &ops))
+		db, err := bolt.Open(path, 0600, &bolt.Options{NoSync: true})
+		must(err)
+		for i, op := range ops {
+			if err := applyDiffOp(db, op); err != nil {
+				panic(fmt.Sprintf("op %d %+v: %v", i, op, err))
+			}
+			snap, err := dumpSnapshot(db)
+			must(err)
+			line, err := json.Marshal(snap)
+			must(err)
+			fmt.Println(string(line))
+		}
+		must(db.Close())
+	case "check":
+		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
+		must(err)
+		must(db.View(func(tx *bolt.Tx) error {
+			for err := range tx.Check() {
+				return err
+			}
+			return nil
+		}))
+		must(db.Close())
+		fmt.Println(`{"ok":true}`)
 	case "read":
 		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
 		must(err)
@@ -188,6 +380,28 @@ func main() {
 				return err
 			}
 			return child.Put([]byte("k"), []byte("v"))
+		}))
+		must(db.Close())
+	case "write_hashmap_freelist":
+		db, err := bolt.Open(path, 0600, &bolt.Options{FreelistType: bolt.FreelistMapType})
+		must(err)
+		must(db.Update(func(tx *bolt.Tx) error {
+			b, err := tx.CreateBucket([]byte("users"))
+			if err != nil {
+				return err
+			}
+			return b.Put([]byte("alice"), []byte("1"))
+		}))
+		must(db.Close())
+	case "write_no_freelist_sync":
+		db, err := bolt.Open(path, 0600, &bolt.Options{NoFreelistSync: true})
+		must(err)
+		must(db.Update(func(tx *bolt.Tx) error {
+			b, err := tx.CreateBucket([]byte("users"))
+			if err != nil {
+				return err
+			}
+			return b.Put([]byte("alice"), []byte("1"))
 		}))
 		must(db.Close())
 	case "write_large_freelist":

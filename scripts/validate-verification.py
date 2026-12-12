@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -38,7 +40,27 @@ SCHEMAS = [
     "error-kind.schema.json",
     "manifest.schema.json",
     "verification-report.schema.json",
+    "fuzz-evidence.schema.json",
+    "requirements-traceability.schema.json",
 ]
+TRACEABILITY_IDS = {
+    "FR-008",
+    "FR-009",
+    "FR-017",
+    "FR-023",
+    "FR-029",
+    "FR-030",
+    "FR-034",
+    "SC-001",
+    "SC-002",
+    "SC-004",
+    "SC-006",
+    "SC-007",
+    "SC-008",
+    "SC-009",
+    "SC-010",
+    "SC-030",
+}
 
 
 def load(path: Path) -> Any:
@@ -81,6 +103,54 @@ def check_schemas() -> None:
         load(path)
 
 
+def check_requirements_traceability() -> None:
+    path = ROOT / "verify/evidence/requirements-traceability.json"
+    require(path.is_file(), "missing requirements traceability appendix")
+    document = load(path)
+    require(document.get("schema_version") == 1, "requirements traceability schema_version must be 1")
+    rows = document.get("requirements")
+    require(isinstance(rows, list) and rows, "requirements traceability rows are empty")
+    seen: set[str] = set()
+    for row in rows:
+        requirement = row.get("id")
+        require(
+            isinstance(requirement, str)
+            and len(requirement) == 6
+            and requirement[:3] in {"FR-", "SC-"}
+            and requirement[3:].isdigit(),
+            f"invalid traceability requirement id: {requirement}",
+        )
+        require(requirement not in seen, f"duplicate traceability requirement: {requirement}")
+        seen.add(requirement)
+        require(
+            row.get("kind") in {"behavior", "process", "quality"},
+            f"invalid traceability kind: {requirement}",
+        )
+        tasks = row.get("tasks")
+        require(isinstance(tasks, list) and tasks, f"traceability row lacks tasks: {requirement}")
+        for task in tasks:
+            require(
+                isinstance(task, str)
+                and len(task) == 4
+                and task[0] == "T"
+                and task[1:].isdigit(),
+                f"invalid traceability task id for {requirement}: {task}",
+            )
+        evidence = row.get("evidence")
+        require(
+            isinstance(evidence, list) and evidence,
+            f"traceability row lacks evidence: {requirement}",
+        )
+        for artifact in evidence:
+            require(
+                isinstance(artifact, str) and artifact and (ROOT / artifact).is_file(),
+                f"traceability evidence missing for {requirement}: {artifact}",
+            )
+        require(bool(row.get("note")), f"traceability row lacks note: {requirement}")
+    missing = TRACEABILITY_IDS - seen
+    require(not missing, f"traceability appendix omits requirements: {sorted(missing)}")
+
+
 def check_manifest() -> dict[str, Any]:
     manifest = load(ROOT / "verify/evidence/manifest.json")
     require(manifest.get("schema_version") == "1", "manifest schema_version must be 1")
@@ -99,6 +169,52 @@ def check_manifest() -> dict[str, Any]:
         require(row.get("sha256") == actual, f"manifest hash mismatch: {row['path']}")
         require(document.get("bbolt_revision") == REVISION, f"dataset revision mismatch: {row['path']}")
     return manifest
+
+
+def check_evidence_revision(manifest: dict[str, Any]) -> None:
+    recorded = manifest.get("package", {}).get("revision")
+    require(
+        isinstance(recorded, str) and recorded and recorded != "working-tree",
+        "manifest package revision must be a concrete git revision",
+    )
+    try:
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        fail(f"cannot verify evidence revision without a git checkout: {error}")
+    if recorded == head:
+        return
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT
+    )
+    require(
+        ancestor.returncode == 0,
+        f"verification evidence revision {recorded} is not an ancestor of HEAD {head}",
+    )
+    unchanged = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--quiet",
+            recorded,
+            "HEAD",
+            "--",
+            "src",
+            "tests",
+            "examples",
+            "benches",
+            "fuzz",
+            "verify",
+            "Cargo.toml",
+            "Cargo.lock",
+        ],
+        cwd=ROOT,
+    )
+    require(
+        unchanged.returncode == 0,
+        f"verification evidence is stale: implementation or verification sources changed since {recorded}",
+    )
 
 
 def check_ledger() -> dict[str, Any]:
@@ -219,12 +335,64 @@ def check_report(ledger: dict[str, Any], strict: bool) -> None:
     require(ids <= seen, f"report omits ledger rows: {sorted(ids - seen)[:10]}")
 
 
+
+FUZZ_TARGETS = {
+    "kv_model",
+    "nested_bucket_model",
+    "cursor_order",
+    "transaction_export",
+    "freelist_churn",
+    "writer_serialization",
+    "malformed_file_recovery",
+    "meta_semantic_constraints",
+    "durable_reopen",
+}
+
+
+def check_fuzz_evidence(required: bool) -> None:
+    path = ROOT / "verify/evidence/fuzz/last-run.json"
+    if not path.is_file():
+        require(not required, "missing fuzz evidence: verify/evidence/fuzz/last-run.json")
+        return
+    document = load(path)
+    require(document.get("schema_version") == "1", "fuzz evidence schema_version must be 1")
+    generated = document.get("generated_date")
+    try:
+        datetime.date.fromisoformat(generated)
+    except Exception:
+        fail(f"invalid fuzz evidence generated_date: {generated!r}")
+    toolchain = document.get("toolchain")
+    require(isinstance(toolchain, dict), "fuzz evidence toolchain missing")
+    for field in ["cargo_fuzz", "sanitizer", "rustc"]:
+        require(isinstance(toolchain.get(field), str), f"fuzz toolchain.{field} missing")
+    require(toolchain.get("sanitizer") in {"address", "none", "memory", "thread"}, "invalid fuzz sanitizer")
+    runs = document.get("runs")
+    require(isinstance(runs, list) and len(runs) >= 8, "fuzz evidence requires at least 8 runs")
+    targets = set()
+    for run in runs:
+        require(isinstance(run, dict), "fuzz run must be an object")
+        for field in ["target", "seed", "run_limit", "sanitizer", "status", "corpus", "minimized_failures"]:
+            require(field in run, f"fuzz run missing {field}")
+        require(isinstance(run["target"], str) and run["target"], "invalid fuzz target")
+        require(run["target"] not in targets, f"duplicate fuzz target: {run['target']}")
+        targets.add(run["target"])
+        require(isinstance(run["run_limit"], int) and run["run_limit"] >= 1, "invalid fuzz run_limit")
+        require(run["status"] in {"PASS", "FAIL", "TIMEOUT"}, "invalid fuzz status")
+        require(run["sanitizer"] in {"address", "none", "memory", "thread"}, "invalid run sanitizer")
+        require(isinstance(run["minimized_failures"], list), "minimized_failures must be a list")
+        require(required is False or run["status"] == "PASS", f"fuzz target not PASS: {run['target']}")
+    require(targets == FUZZ_TARGETS, f"fuzz target set mismatch: {sorted(FUZZ_TARGETS ^ targets)}")
+
 def main() -> int:
     strict = "--strict" in sys.argv
+    require_fuzz = "--require-fuzz" in sys.argv
     check_schemas()
-    check_manifest()
+    check_requirements_traceability()
+    manifest = check_manifest()
+    check_evidence_revision(manifest)
     ledger = check_ledger()
     check_report(ledger, strict)
+    check_fuzz_evidence(require_fuzz)
     print("verification artifacts valid")
     return 0
 

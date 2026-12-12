@@ -3,6 +3,9 @@
 mod common;
 
 use boltdb::{DB, Error, Options, Tx};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 fn opts() -> Options {
     Options::default().page_size(4096)
@@ -763,6 +766,54 @@ fn db_accessors_and_close() {
     db.clone().close().unwrap();
     assert!(!db.is_open());
     assert!(db.sync().is_err());
+}
+
+#[test]
+fn close_waits_for_pending_read_tx() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let tx = db.begin().unwrap();
+    let closer = db.clone();
+    let (done_tx, done_rx) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        done_tx.send(closer.close()).unwrap();
+    });
+
+    while db.is_open() {
+        thread::yield_now();
+    }
+    assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err());
+
+    tx.rollback().unwrap();
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("close did not wake after reader released")
+        .unwrap();
+    handle.join().unwrap();
+}
+
+#[test]
+fn close_waits_for_pending_writable_tx() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let tx = db.begin_writable().unwrap();
+    let closer = db.clone();
+    let (done_tx, done_rx) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        done_tx.send(closer.close()).unwrap();
+    });
+
+    while db.is_open() {
+        thread::yield_now();
+    }
+    assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err());
+
+    tx.rollback().unwrap();
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("close did not wake after writer released")
+        .unwrap();
+    handle.join().unwrap();
 }
 
 #[test]
@@ -1702,6 +1753,51 @@ fn panicking_update_does_not_poison_database_state() {
         assert_eq!(b.get(b"stable"), Some(b"value".as_slice()));
         assert_eq!(b.get(b"after"), Some(b"ok".as_slice()));
         assert_eq!(b.get(b"unstable"), None);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn next_sequence_wraps_at_u64_max_like_the_reference() {
+    // bbolt increments the stored sequence with Go's wrap-on-overflow
+    // semantics. Rust debug builds used to panic on `u64::MAX + 1`; the
+    // wrapping increment matches the reference in both build profiles.
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"seq")?;
+        b.set_sequence(u64::MAX)?;
+        assert_eq!(b.next_sequence()?, 0);
+        assert_eq!(b.sequence()?, 0);
+        assert_eq!(b.next_sequence()?, 1);
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"seq").unwrap().sequence()?, 1);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn rebalance_statistics_remain_zero_as_documented() {
+    // AF-011/D6: this engine folds rebalance into spill, so the reference
+    // rebalance counters are intentionally zero and are excluded from the
+    // statistics parity claim (SC-015). Pin the documented behavior so a
+    // future counter implementation must update the spec and this test.
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        for i in 0..64u32 {
+            b.put(&i.to_be_bytes(), b"value")?;
+        }
+        let stats = tx.stats();
+        assert_eq!(stats.rebalance, 0);
+        assert_eq!(stats.rebalance_time_ns, 0);
         Ok(())
     })
     .unwrap();

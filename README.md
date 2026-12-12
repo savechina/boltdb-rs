@@ -26,11 +26,18 @@ The registry/package name is `boltdb-rs`; the import path is intentionally
 boltdb-rs = "0.0.1"
 ```
 
+**MSRV**: the library builds on Rust 1.85 (`cargo check --lib --all-features`).
+The full test suite uses the current stable toolchain because the Shuttle
+deterministic-scheduler dev-dependency requires Rust >= 1.87; CI enforces the
+library MSRV separately.
+
 ## Documentation
 
 - [Getting started](docs/getting-started.md) — synced quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
 - [Architecture](docs/arch.md) — storage engine, transaction lifecycle, lock ordering, and verification boundaries.
 - [Project layout](docs/project-layout.md) — source tree and generated-state rules.
+- [Go to Rust migration](docs/migration.md) — API differences, durability options, and error mapping.
+- [Verification ladder](docs/verification.md) — gate commands, expected results, and invariant ownership.
 
 ## Usage
 
@@ -105,6 +112,16 @@ Pinned reference: etcd-io/bbolt **v1.4.0**, commit
 `tests/fixtures/bbolt/v1.4.0/` for the Go-generated fixture corpus and
 `tests/go/interop/` for the bidirectional Go↔Rust harness.
 
+**Compatibility claim boundary.** The claim is limited to the pinned v1.4.0
+standard-engine surface. It is not a claim against bbolt `main`, later
+releases, or unreleased API. Administrative, diagnostic, surgery, compaction,
+CLI, deep-inspection, page-level, repair, and pluggable-logging workflows are
+excluded by design. `TxStats::rebalance`/`rebalance_time_ns` remain zero under
+the implicit re-spill design and are excluded from the 100% statistics claim;
+bounded workload deviations are annotated in the parity matrix. Main-only API
+and behavior are inventoried in
+[`docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`](docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md).
+
 The tracked source layout is documented in
 [`docs/project-layout.md`](docs/project-layout.md). Tests cover API contracts,
 file format, recovery, B+tree model equivalence, zero-copy snapshot lifetime,
@@ -145,7 +162,7 @@ part of the conversion-ledger inventory.
 scripts/run-integrated-verification.sh  # formal + wide property/DST + fuzz + contract (one gate)
 scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
 scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
-scripts/verify.sh kani                  # optional Kani bounded page-format proof
+scripts/verify.sh kani                  # fail-closed Kani gate (29 harnesses; release fails when absent/mismatched)
 scripts/run-fuzz.sh                     # 8 structured public-API fuzz targets
 scripts/run-fuzz.sh cov kv_model           # coverage after run-fuzz seeds fuzz/corpus/
 cargo bench --bench foundation -- --quick   # bounded Criterion smoke

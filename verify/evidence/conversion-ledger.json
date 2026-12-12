@@ -240,12 +240,10 @@
       },
       "coverage": "represented",
       "rust_artifacts": [
-        "src/bucket.rs",
-        "tests/transaction.rs"
+        "tests/api_contract.rs"
       ],
       "rust_targets": [
-        "src/bucket.rs:limits_match_reference",
-        "tests/transaction.rs:large_value_overflow_pages"
+        "tests/api_contract.rs:get_returns_borrowed_slice_without_capacity_hazard"
       ],
       "comparator": {
         "mode": "semantic-event",
@@ -253,12 +251,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=limits_match_reference)' && cargo nextest run -E 'test(=large_value_overflow_pages)'",
+        "dynamic": "cargo nextest run -E 'test(=get_returns_borrowed_slice_without_capacity_hazard)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=limits_match_reference)' && cargo nextest run -E 'test(=large_value_overflow_pages)'",
+        "command": "cargo nextest run -E 'test(=get_returns_borrowed_slice_without_capacity_hazard)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2777,7 +2775,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -2787,12 +2785,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2826,7 +2824,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -2836,12 +2834,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2877,7 +2875,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -2887,12 +2885,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2928,7 +2926,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -2938,12 +2936,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2980,7 +2978,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -2990,12 +2988,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3032,7 +3030,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3042,12 +3040,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3086,7 +3084,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3096,12 +3094,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3138,7 +3136,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3148,12 +3146,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3189,7 +3187,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3199,12 +3197,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3240,7 +3238,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3250,12 +3248,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3291,7 +3289,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3301,12 +3299,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3340,7 +3338,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3350,12 +3348,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3389,7 +3387,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3399,12 +3397,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3439,7 +3437,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3449,12 +3447,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3488,7 +3486,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3498,12 +3496,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3539,7 +3537,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3549,12 +3547,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3590,7 +3588,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3600,12 +3598,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3640,7 +3638,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3650,12 +3648,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3691,7 +3689,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3701,12 +3699,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3740,7 +3738,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3750,12 +3748,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3791,7 +3789,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3801,12 +3799,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3842,7 +3840,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3852,12 +3850,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3891,7 +3889,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3901,12 +3899,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3940,7 +3938,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3950,12 +3948,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3989,7 +3987,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (task taxonomy)"
+        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -3999,12 +3997,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (task taxonomy)",
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -7624,7 +7622,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — internal page dump presentation helper"
+        "reason": "Excluded — internal debug/presentation helper (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -7634,12 +7632,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — internal page dump presentation helper",
+        "dynamic": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — internal page dump presentation helper",
+        "command": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -8025,7 +8023,7 @@
         "src/freelist.rs"
       ],
       "rust_targets": [
-        "src/freelist.rs:free_double_free_panics"
+        "src/freelist.rs:free_double_free_errors"
       ],
       "comparator": {
         "mode": "semantic-event",
@@ -8033,12 +8031,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=free_double_free_panics)'",
+        "dynamic": "cargo nextest run -E 'test(=free_double_free_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=free_double_free_panics)'",
+        "command": "cargo nextest run -E 'test(=free_double_free_errors)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -8078,7 +8076,7 @@
         "src/freelist.rs"
       ],
       "rust_targets": [
-        "src/freelist.rs:free_meta_page_panics"
+        "src/freelist.rs:free_meta_page_errors"
       ],
       "comparator": {
         "mode": "semantic-event",
@@ -8086,12 +8084,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=free_meta_page_panics)'",
+        "dynamic": "cargo nextest run -E 'test(=free_meta_page_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=free_meta_page_panics)'",
+        "command": "cargo nextest run -E 'test(=free_meta_page_errors)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9256,7 +9254,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — internal debug-panic contract"
+        "reason": "Excluded — internal debug/test helper (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -9266,12 +9264,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — internal debug-panic contract",
+        "dynamic": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — internal debug-panic contract",
+        "command": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9566,7 +9564,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative page/inspection/repair surface"
+        "reason": "Excluded — administrative page/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -9576,12 +9574,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface",
+        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface",
+        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9615,7 +9613,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative page/inspection/repair surface"
+        "reason": "Excluded — administrative page/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -9625,12 +9623,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface",
+        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface",
+        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9666,7 +9664,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — administrative page/inspection/repair surface"
+        "reason": "Excluded — administrative page/inspection/repair surface (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -9676,12 +9674,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface",
+        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface",
+        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9717,7 +9715,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — Tx.Check administrative verification"
+        "reason": "Excluded — Tx.Check administrative verification (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -9727,12 +9725,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9768,7 +9766,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — Tx.Check administrative verification"
+        "reason": "Excluded — Tx.Check administrative verification (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -9778,12 +9776,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11639,7 +11637,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external dmsetup/device-mapper harness"
+        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11649,12 +11647,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11688,7 +11686,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external dmsetup/device-mapper harness"
+        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11698,12 +11696,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11737,7 +11735,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external dmsetup/device-mapper harness"
+        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11747,12 +11745,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11786,7 +11784,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external dmsetup/device-mapper harness"
+        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11796,12 +11794,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external dmsetup/device-mapper harness",
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11835,7 +11833,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11845,12 +11843,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11884,7 +11882,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11894,12 +11892,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11939,7 +11937,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -11949,12 +11947,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11994,7 +11992,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12004,12 +12002,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12043,7 +12041,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12053,12 +12051,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12092,7 +12090,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12102,12 +12100,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12141,7 +12139,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness"
+        "reason": "Excluded — external fault-injection harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12151,12 +12149,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness",
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12244,7 +12242,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — Go test-harness TestMain entry"
+        "reason": "Excluded — Go test-harness scaffolding (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12254,12 +12252,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — Go test-harness TestMain entry",
+        "dynamic": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — Go test-harness TestMain entry",
+        "command": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12293,7 +12291,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — device-mapper/power-loss harness"
+        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12303,12 +12301,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — device-mapper/power-loss harness",
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — device-mapper/power-loss harness",
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12342,7 +12340,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — device-mapper/power-loss harness"
+        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12352,12 +12350,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — device-mapper/power-loss harness",
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — device-mapper/power-loss harness",
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12393,7 +12391,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — Tx.Check administrative verification"
+        "reason": "Excluded — Tx.Check administrative verification (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12403,12 +12401,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12444,7 +12442,7 @@
       "coverage": "excluded",
       "exclusion": {
         "requirement": "FR-010",
-        "reason": "Excluded — Tx.Check administrative verification"
+        "reason": "Excluded — Tx.Check administrative verification (FR-010)"
       },
       "rust_artifacts": [],
       "rust_targets": [],
@@ -12454,12 +12452,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "dynamic": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification",
+        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {

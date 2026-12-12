@@ -12,14 +12,43 @@ use std::fmt::{self, Display, Formatter};
 /// Page header size: `pgid(u64) | flags(u16) | count(u16) | overflow(u32)`.
 pub(crate) const PAGE_HEADER_SIZE: usize = 16;
 
+pub(crate) const PAGE_ID_OFFSET: usize = 0;
+pub(crate) const PAGE_FLAGS_OFFSET: usize = 8;
+pub(crate) const PAGE_COUNT_OFFSET: usize = 10;
+pub(crate) const PAGE_OVERFLOW_OFFSET: usize = 12;
+pub(crate) const U16_SIZE: usize = 2;
+pub(crate) const U32_SIZE: usize = 4;
+pub(crate) const U64_SIZE: usize = 8;
+
 /// `pos(u32) | ksize(u32) | pgid(u64)`.
 pub(crate) const BRANCH_PAGE_ELEMENT_SIZE: usize = 16;
+
+pub(crate) const BRANCH_ELEM_POS_OFFSET: usize = 0;
+pub(crate) const BRANCH_ELEM_KSIZE_OFFSET: usize = 4;
+pub(crate) const BRANCH_ELEM_PGID_OFFSET: usize = 8;
 
 /// `flags(u32) | pos(u32) | ksize(u32) | vsize(u32)`.
 pub(crate) const LEAF_PAGE_ELEMENT_SIZE: usize = 16;
 
+pub(crate) const LEAF_ELEM_FLAGS_OFFSET: usize = 0;
+pub(crate) const LEAF_ELEM_POS_OFFSET: usize = 4;
+pub(crate) const LEAF_ELEM_KSIZE_OFFSET: usize = 8;
+pub(crate) const LEAF_ELEM_VSIZE_OFFSET: usize = 12;
+
 /// PgId size
 pub(crate) const PGID_SIZE: usize = std::mem::size_of::<PgId>();
+
+/// Freelist page count sentinel; the real count is stored in the first slot.
+pub(crate) const PAGE_COUNT_SENTINEL: u16 = u16::MAX;
+
+const _: () = assert!(PAGE_HEADER_SIZE == U64_SIZE + U16_SIZE + U16_SIZE + U32_SIZE);
+const _: () = assert!(PAGE_ID_OFFSET + U64_SIZE == PAGE_FLAGS_OFFSET);
+const _: () = assert!(PAGE_FLAGS_OFFSET + U16_SIZE == PAGE_COUNT_OFFSET);
+const _: () = assert!(PAGE_COUNT_OFFSET + U16_SIZE == PAGE_OVERFLOW_OFFSET);
+const _: () = assert!(PAGE_OVERFLOW_OFFSET + U32_SIZE == PAGE_HEADER_SIZE);
+const _: () = assert!(BRANCH_PAGE_ELEMENT_SIZE == U32_SIZE + U32_SIZE + U64_SIZE);
+const _: () = assert!(LEAF_PAGE_ELEMENT_SIZE == U32_SIZE * 4);
+const _: () = assert!(PGID_SIZE == U64_SIZE);
 
 bitflags::bitflags! {
     #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -40,26 +69,35 @@ impl Display for PageFlags {
 /// Bucket header flag used inside a leaf-page element.
 pub(crate) const BUCKET_LEAF_FLAG: u32 = 0x01;
 
-fn read_u16(buffer: &[u8], offset: usize) -> Result<u16> {
-    let end = offset.checked_add(2).ok_or(Error::Invalid)?;
+pub(crate) fn read_u16(buffer: &[u8], offset: usize) -> Result<u16> {
+    let end = offset.checked_add(U16_SIZE).ok_or(Error::Invalid)?;
     let bytes = buffer.get(offset..end).ok_or(Error::Invalid)?;
-    Ok(u16::from_le_bytes(bytes.try_into().unwrap()))
+    bytes
+        .first_chunk::<2>()
+        .map(|b| u16::from_le_bytes(*b))
+        .ok_or(Error::Invalid)
 }
 
-fn read_u32(buffer: &[u8], offset: usize) -> Result<u32> {
-    let end = offset.checked_add(4).ok_or(Error::Invalid)?;
+pub(crate) fn read_u32(buffer: &[u8], offset: usize) -> Result<u32> {
+    let end = offset.checked_add(U32_SIZE).ok_or(Error::Invalid)?;
     let bytes = buffer.get(offset..end).ok_or(Error::Invalid)?;
-    Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
+    bytes
+        .first_chunk::<4>()
+        .map(|b| u32::from_le_bytes(*b))
+        .ok_or(Error::Invalid)
 }
 
-fn read_u64(buffer: &[u8], offset: usize) -> Result<u64> {
-    let end = offset.checked_add(8).ok_or(Error::Invalid)?;
+pub(crate) fn read_u64(buffer: &[u8], offset: usize) -> Result<u64> {
+    let end = offset.checked_add(U64_SIZE).ok_or(Error::Invalid)?;
     let bytes = buffer.get(offset..end).ok_or(Error::Invalid)?;
-    Ok(u64::from_le_bytes(bytes.try_into().unwrap()))
+    bytes
+        .first_chunk::<8>()
+        .map(|b| u64::from_le_bytes(*b))
+        .ok_or(Error::Invalid)
 }
 
-fn put_u16(buffer: &mut [u8], offset: usize, value: u16) -> Result<()> {
-    let end = offset.checked_add(2).ok_or(Error::Invalid)?;
+pub(crate) fn put_u16(buffer: &mut [u8], offset: usize, value: u16) -> Result<()> {
+    let end = offset.checked_add(U16_SIZE).ok_or(Error::Invalid)?;
     buffer
         .get_mut(offset..end)
         .ok_or(Error::Invalid)?
@@ -67,8 +105,8 @@ fn put_u16(buffer: &mut [u8], offset: usize, value: u16) -> Result<()> {
     Ok(())
 }
 
-fn put_u32(buffer: &mut [u8], offset: usize, value: u32) -> Result<()> {
-    let end = offset.checked_add(4).ok_or(Error::Invalid)?;
+pub(crate) fn put_u32(buffer: &mut [u8], offset: usize, value: u32) -> Result<()> {
+    let end = offset.checked_add(U32_SIZE).ok_or(Error::Invalid)?;
     buffer
         .get_mut(offset..end)
         .ok_or(Error::Invalid)?
@@ -76,8 +114,8 @@ fn put_u32(buffer: &mut [u8], offset: usize, value: u32) -> Result<()> {
     Ok(())
 }
 
-fn put_u64(buffer: &mut [u8], offset: usize, value: u64) -> Result<()> {
-    let end = offset.checked_add(8).ok_or(Error::Invalid)?;
+pub(crate) fn put_u64(buffer: &mut [u8], offset: usize, value: u64) -> Result<()> {
+    let end = offset.checked_add(U64_SIZE).ok_or(Error::Invalid)?;
     buffer
         .get_mut(offset..end)
         .ok_or(Error::Invalid)?
@@ -106,10 +144,10 @@ impl PageHeader {
         if buffer.len() < PAGE_HEADER_SIZE {
             return Err(Error::Invalid);
         }
-        put_u64(buffer, 0, id)?;
-        put_u16(buffer, 8, flags.bits())?;
-        put_u16(buffer, 10, count)?;
-        put_u32(buffer, 12, overflow)?;
+        put_u64(buffer, PAGE_ID_OFFSET, id)?;
+        put_u16(buffer, PAGE_FLAGS_OFFSET, flags.bits())?;
+        put_u16(buffer, PAGE_COUNT_OFFSET, count)?;
+        put_u32(buffer, PAGE_OVERFLOW_OFFSET, overflow)?;
         Ok(())
     }
 
@@ -118,8 +156,8 @@ impl PageHeader {
         if buffer.len() < PAGE_HEADER_SIZE {
             return Err(Error::Invalid);
         }
-        let id = read_u64(buffer, 0)?;
-        let flags_raw = read_u16(buffer, 8)?;
+        let id = read_u64(buffer, PAGE_ID_OFFSET)?;
+        let flags_raw = read_u16(buffer, PAGE_FLAGS_OFFSET)?;
         let flags = PageFlags::from_bits_truncate(flags_raw);
         if flags.is_empty() || flags.bits() != flags_raw {
             return Err(Error::Invalid);
@@ -137,8 +175,8 @@ impl PageHeader {
         Ok(Self {
             id,
             flags,
-            count: read_u16(buffer, 10)?,
-            overflow: read_u32(buffer, 12)?,
+            count: read_u16(buffer, PAGE_COUNT_OFFSET)?,
+            overflow: read_u32(buffer, PAGE_OVERFLOW_OFFSET)?,
         })
     }
 
@@ -280,10 +318,10 @@ impl<'page> MappedLeafElement<'page> {
         if element_end > bytes.len() {
             return Err(Error::Invalid);
         }
-        let flags = read_u32(bytes, base)?;
-        let pos = read_u32(bytes, base + 4)?;
-        let key_size = read_u32(bytes, base + 8)?;
-        let value_size = read_u32(bytes, base + 12)?;
+        let flags = read_u32(bytes, base + LEAF_ELEM_FLAGS_OFFSET)?;
+        let pos = read_u32(bytes, base + LEAF_ELEM_POS_OFFSET)?;
+        let key_size = read_u32(bytes, base + LEAF_ELEM_KSIZE_OFFSET)?;
+        let value_size = read_u32(bytes, base + LEAF_ELEM_VSIZE_OFFSET)?;
         if flags & !BUCKET_LEAF_FLAG != 0 {
             return Err(Error::Invalid);
         }
@@ -349,9 +387,9 @@ impl<'page> MappedBranchElement<'page> {
         if element_end > bytes.len() {
             return Err(Error::Invalid);
         }
-        let pos = read_u32(bytes, base)?;
-        let key_size = read_u32(bytes, base + 4)?;
-        let pgid = read_u64(bytes, base + 8)?;
+        let pos = read_u32(bytes, base + BRANCH_ELEM_POS_OFFSET)?;
+        let key_size = read_u32(bytes, base + BRANCH_ELEM_KSIZE_OFFSET)?;
+        let pgid = read_u64(bytes, base + BRANCH_ELEM_PGID_OFFSET)?;
         Ok(Self {
             bytes,
             base,
@@ -395,9 +433,9 @@ impl BranchPageElement {
         if end > buffer.len() {
             return Err(Error::Invalid);
         }
-        put_u32(buffer, base, pos)?;
-        put_u32(buffer, base + 4, self.key_size)?;
-        put_u64(buffer, base + 8, self.pgid)?;
+        put_u32(buffer, base + BRANCH_ELEM_POS_OFFSET, pos)?;
+        put_u32(buffer, base + BRANCH_ELEM_KSIZE_OFFSET, self.key_size)?;
+        put_u64(buffer, base + BRANCH_ELEM_PGID_OFFSET, self.pgid)?;
         Ok(())
     }
 }
@@ -421,10 +459,10 @@ impl LeafPageElement {
         if end > buffer.len() {
             return Err(Error::Invalid);
         }
-        put_u32(buffer, base, self.flags)?;
-        put_u32(buffer, base + 4, pos)?;
-        put_u32(buffer, base + 8, self.key_size)?;
-        put_u32(buffer, base + 12, self.value_size)?;
+        put_u32(buffer, base + LEAF_ELEM_FLAGS_OFFSET, self.flags)?;
+        put_u32(buffer, base + LEAF_ELEM_POS_OFFSET, pos)?;
+        put_u32(buffer, base + LEAF_ELEM_KSIZE_OFFSET, self.key_size)?;
+        put_u32(buffer, base + LEAF_ELEM_VSIZE_OFFSET, self.value_size)?;
         Ok(())
     }
 }
@@ -432,16 +470,16 @@ impl LeafPageElement {
 /// Header count for a freelist page: the sentinel `u16::MAX` means the real
 /// count is stored in the first 8-byte slot after the page header.
 pub(crate) fn freelist_header_count(id_count: usize) -> u16 {
-    if id_count < 0xFFFF {
+    if id_count < PAGE_COUNT_SENTINEL as usize {
         id_count as u16
     } else {
-        u16::MAX
+        PAGE_COUNT_SENTINEL
     }
 }
 
 /// Byte offset where the page-id array begins for a freelist page.
 pub(crate) fn freelist_ids_start(id_count: usize) -> usize {
-    if id_count < 0xFFFF {
+    if id_count < PAGE_COUNT_SENTINEL as usize {
         PAGE_HEADER_SIZE
     } else {
         PAGE_HEADER_SIZE + PGID_SIZE
@@ -457,11 +495,11 @@ pub(crate) fn encode_freelist_page(
     if buffer.len() < PAGE_HEADER_SIZE {
         return Err(Error::Invalid);
     }
-    put_u64(buffer, 0, page_id)?;
-    put_u16(buffer, 8, PageFlags::FREELIST_PAGE.bits())?;
-    put_u32(buffer, 12, overflow)?;
-    put_u16(buffer, 10, freelist_header_count(ids.len()))?;
-    if ids.len() >= 0xFFFF {
+    put_u64(buffer, PAGE_ID_OFFSET, page_id)?;
+    put_u16(buffer, PAGE_FLAGS_OFFSET, PageFlags::FREELIST_PAGE.bits())?;
+    put_u32(buffer, PAGE_OVERFLOW_OFFSET, overflow)?;
+    put_u16(buffer, PAGE_COUNT_OFFSET, freelist_header_count(ids.len()))?;
+    if ids.len() >= PAGE_COUNT_SENTINEL as usize {
         put_u64(buffer, PAGE_HEADER_SIZE, ids.len() as u64)?;
     }
     let ids_start = freelist_ids_start(ids.len());
@@ -482,13 +520,12 @@ pub(crate) fn decode_freelist_page(buffer: &[u8], expected_id: PgId) -> Result<V
     }
     let mut cursor = PAGE_HEADER_SIZE;
     let take_pgid = |cursor: &mut usize| -> Result<PgId> {
-        let end = cursor.checked_add(PGID_SIZE).ok_or(Error::Invalid)?;
-        let bytes = buffer.get(*cursor..end).ok_or(Error::Invalid)?;
-        *cursor = end;
-        Ok(u64::from_le_bytes(bytes.try_into().unwrap()))
+        let id = read_u64(buffer, *cursor)?;
+        *cursor = (*cursor).checked_add(PGID_SIZE).ok_or(Error::Invalid)?;
+        Ok(id)
     };
 
-    if header.count == u16::MAX {
+    if header.count == PAGE_COUNT_SENTINEL {
         let count = take_pgid(&mut cursor)? as usize;
         let mut ids = Vec::with_capacity(count.min(buffer.len() / PGID_SIZE));
         for _ in 0..count {

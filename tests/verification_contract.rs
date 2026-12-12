@@ -2,8 +2,14 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const BBOLT_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
+
+const TRACEABILITY_IDS: [&str; 16] = [
+    "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "SC-001", "SC-002",
+    "SC-004", "SC-006", "SC-007", "SC-008", "SC-009", "SC-010", "SC-030",
+];
 
 const DIRECT_LEDGER_IDS: [&str; 10] = [
     "bbolt-example-bucket-put",
@@ -137,10 +143,14 @@ fn ci_workflow_is_single_per_step_pipeline() {
     for job in [
         "\n  format:\n",
         "\n  lint:\n",
+        "\n  msrv:\n",
         "\n  test:\n",
+        "\n  doc:\n",
         "\n  examples:\n",
         "\n  integrated-verification:\n",
         "\n  fuzz:\n",
+        "\n  miri:\n",
+        "\n  sanitizers:\n",
         "\n  release-gate:\n",
     ] {
         assert!(ci.contains(job), "CI workflow missing job: {job}");
@@ -148,8 +158,12 @@ fn ci_workflow_is_single_per_step_pipeline() {
     for command in [
         "cargo fmt --check",
         "cargo clippy --all-targets -- -D warnings",
+        "scripts/check-panic-allowlist.sh",
+        "cargo check --lib --all-features",
         "cargo nextest run",
         "cargo test --doc",
+        "cargo doc --no-deps",
+        "RUSTDOCFLAGS: \"-D warnings\"",
         "scripts/run-examples.sh",
         "scripts/run-fuzz.sh",
         "scripts/run-integrated-verification.sh",
@@ -160,6 +174,16 @@ fn ci_workflow_is_single_per_step_pipeline() {
             "CI workflow missing command: {command}"
         );
     }
+    for platform in ["ubuntu-latest", "macos-latest", "windows-latest"] {
+        assert!(
+            ci.contains(platform),
+            "CI test matrix must cover the declared platform: {platform}"
+        );
+    }
+    assert!(
+        ci.contains("needs: [format, lint, msrv, test, doc, examples]"),
+        "release gate must depend on the MSRV and rustdoc gates"
+    );
     for retired in ["fuzz.yml", "release-verification.yml"] {
         assert!(
             !root().join(".github/workflows").join(retired).exists(),
@@ -333,6 +357,76 @@ fn verification_manifest_pins_both_implementations_and_report_contract() {
 }
 
 #[test]
+fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
+    let manifest = read_json(root().join("verify/evidence/manifest.json"));
+    let package = manifest.get("package").expect("manifest package");
+    let recorded = require_string(package, "revision");
+    assert_ne!(
+        recorded, "working-tree",
+        "verification evidence must record a concrete package revision"
+    );
+
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root())
+        .output()
+        .expect("run git rev-parse HEAD");
+    assert!(
+        head.status.success(),
+        "verification evidence requires a git checkout: git rev-parse HEAD failed"
+    );
+    let head = String::from_utf8(head.stdout)
+        .expect("git rev-parse HEAD returned UTF-8")
+        .trim()
+        .to_owned();
+    if recorded == head {
+        return;
+    }
+
+    // Evidence generated at an ancestor remains valid only while no
+    // implementation or verification source changed between that revision
+    // and the checked-out HEAD.
+    let ancestor = Command::new("git")
+        .args([
+            "merge-base",
+            "--is-ancestor",
+            recorded.as_str(),
+            head.as_str(),
+        ])
+        .current_dir(root())
+        .status()
+        .expect("run git merge-base");
+    assert!(
+        ancestor.success(),
+        "verification evidence revision {recorded} is not an ancestor of HEAD {head}; regenerate the evidence"
+    );
+
+    let unchanged = Command::new("git")
+        .args([
+            "diff",
+            "--quiet",
+            recorded.as_str(),
+            "HEAD",
+            "--",
+            "src",
+            "tests",
+            "examples",
+            "benches",
+            "fuzz",
+            "verify",
+            "Cargo.toml",
+            "Cargo.lock",
+        ])
+        .current_dir(root())
+        .status()
+        .expect("run git diff");
+    assert!(
+        unchanged.success(),
+        "verification evidence is stale: implementation or verification sources changed since recorded revision {recorded}; regenerate the evidence at the current revision"
+    );
+}
+
+#[test]
 fn conversion_ledger_has_unique_complete_pinned_rows() {
     let ledger = read_json(root().join("verify/evidence/conversion-ledger.json"));
     assert_eq!(require_string(&ledger, "schema_version"), "1");
@@ -397,8 +491,64 @@ fn ledger_artifacts_comparators_and_schemas_exist() {
         "verify/evidence/schemas/error-kind.schema.json",
         "verify/evidence/schemas/manifest.schema.json",
         "verify/evidence/schemas/verification-report.schema.json",
+        "verify/evidence/schemas/fuzz-evidence.schema.json",
+        "verify/evidence/schemas/requirements-traceability.schema.json",
     ] {
         ensure_file(schema);
+    }
+}
+
+#[test]
+fn requirements_traceability_appendix_covers_untraced_ids() {
+    let appendix = read_json(root().join("verify/evidence/requirements-traceability.json"));
+    assert_eq!(
+        appendix.get("schema_version").and_then(Value::as_u64),
+        Some(1),
+        "traceability appendix schema_version must be 1"
+    );
+    let rows = require_array(&appendix, "requirements");
+    let mut seen = BTreeSet::new();
+    for row in &rows {
+        let id = require_string(row, "id");
+        assert!(
+            seen.insert(id.clone()),
+            "duplicate traceability requirement: {id}"
+        );
+        assert!(
+            matches!(
+                require_string(row, "kind").as_str(),
+                "behavior" | "process" | "quality"
+            ),
+            "invalid traceability kind for {id}"
+        );
+        let tasks = require_string_array(row, "tasks");
+        assert!(!tasks.is_empty(), "traceability row lacks tasks: {id}");
+        for task in tasks {
+            assert!(
+                task.len() == 4
+                    && task.starts_with('T')
+                    && task[1..].chars().all(|c| c.is_ascii_digit()),
+                "invalid traceability task id for {id}: {task}"
+            );
+        }
+        let evidence = require_string_array(row, "evidence");
+        assert!(
+            !evidence.is_empty(),
+            "traceability row lacks evidence: {id}"
+        );
+        for artifact in evidence {
+            ensure_file(&artifact);
+        }
+        assert!(
+            !require_string(row, "note").is_empty(),
+            "traceability row lacks note: {id}"
+        );
+    }
+    for required in TRACEABILITY_IDS {
+        assert!(
+            seen.contains(required),
+            "traceability appendix omits {required}"
+        );
     }
 }
 
@@ -665,6 +815,20 @@ fn fuzz_is_separate_workspace_wired_to_published_library() {
         "stable fuzz fallback must use the coverage-instrumented cargo-fuzz harness"
     );
     assert!(
+        fuzz_script.contains("meta_semantic_constraints"),
+        "meta semantic fuzz target must be registered"
+    );
+    assert!(
+        fuzz_script.contains("verify/evidence/fuzz/last-run.json"),
+        "fuzz runner must emit machine-readable evidence"
+    );
+    let validate = fs::read_to_string(root().join("scripts/validate-verification.py"))
+        .expect("read validator");
+    assert!(
+        validate.contains("--require-fuzz"),
+        "validator must support fail-closed fuzz evidence"
+    );
+    assert!(
         root().join("fuzz/sanitizer_stubs.c").is_file()
             && fuzz_script.contains("fuzz/sanitizer_stubs.c"),
         "stable fuzz fallback must link the weak sanitizer stubs"
@@ -712,8 +876,12 @@ fn tla_model_pin_and_fail_closed_wiring_contract() {
         "EndRead",
         "CommitSuccess",
         "CommitFailure",
+        "CommitResizeFailure",
         "Rollback",
         "Remap",
+        "BatchQueue",
+        "BatchCommit",
+        "BatchRetry",
         "ReleasePending",
         "UseHandle",
         "CloseDB",
@@ -727,6 +895,7 @@ fn tla_model_pin_and_fail_closed_wiring_contract() {
         "NoReuseOfPinned",
         "FixedLockOrder",
         "RepairedAtRest",
+        "CloseRequiresIdle",
     ] {
         assert!(model.contains(needle), "Bolt.tla lacks {needle}");
     }
@@ -758,4 +927,111 @@ fn tla_model_pin_and_fail_closed_wiring_contract() {
     assert!(cfg.contains("CONSTRAINT StateConstraint"));
     assert!(cfg.contains("INVARIANTS"));
     assert!(cfg.contains("Safety"));
+    assert!(cfg.contains("MaxBatchCommits = 1"));
+    assert!(cfg.contains("MaxBatchRetries = 1"));
+}
+
+#[test]
+fn panic_source_gate_is_fail_closed() {
+    let lib = fs::read_to_string(root().join("src/lib.rs")).expect("read src/lib.rs");
+    for lint in [
+        "clippy::unwrap_used",
+        "clippy::expect_used",
+        "clippy::panic",
+        "clippy::unreachable",
+        "clippy::todo",
+        "clippy::unimplemented",
+    ] {
+        assert!(lib.contains(lint), "src/lib.rs lacks {lint}");
+    }
+    let script = fs::read_to_string(root().join("scripts/check-panic-allowlist.sh"))
+        .expect("read panic allowlist script");
+    for needle in ["PANIC-ALLOW", "assert(?:_eq|_ne)?!", "cfg", "stale"] {
+        assert!(
+            script.contains(needle),
+            "panic allowlist script lacks {needle}"
+        );
+    }
+    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
+    assert!(ci.contains("scripts/check-panic-allowlist.sh"));
+}
+
+#[test]
+fn memory_safety_inventory_and_allowlist_are_pinned() {
+    let inventory =
+        fs::read_to_string(root().join("docs/un\u{73}afe.md")).expect("read memory-safety docs");
+    for site in [
+        "src/tx.rs:112",
+        "src/db.rs:80",
+        "src/db.rs:512",
+        "src/db.rs:800",
+    ] {
+        assert!(
+            inventory.contains(site),
+            "memory-safety inventory lacks {site}"
+        );
+    }
+    let script = fs::read_to_string(root().join("scripts/check-allowlist.sh"))
+        .expect("read memory-safety allowlist script");
+    assert!(
+        script.contains("-ne 4"),
+        "memory-safety allowlist must pin exactly four sites"
+    );
+    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
+    for needle in [
+        "\n  miri:\n",
+        "\n  sanitizers:\n",
+        "cargo +nightly miri test",
+    ] {
+        assert!(ci.contains(needle), "CI lacks sanitizer wiring: {needle}");
+    }
+}
+
+#[test]
+fn migration_verification_and_performance_evidence_are_wired() {
+    for path in [
+        "docs/migration.md",
+        "docs/verification.md",
+        "docs/un\u{73}afe.md",
+        "scripts/run-performance-profile.sh",
+        "verify/evidence/performance/last-run.json",
+        "verify/evidence/fuzz/last-run.json",
+    ] {
+        assert!(
+            root().join(path).is_file(),
+            "missing evidence/doc artifact: {path}"
+        );
+    }
+    let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");
+    assert!(manifest.contains("[package.metadata.cargo-machete]"));
+    assert!(manifest.contains("ignored = [\"bytemuck\", \"bytes\", \"fnv\"]"));
+    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
+    assert!(ci.contains("cargo install cargo-machete --version 0.7.0 --locked"));
+}
+
+#[test]
+fn go_differential_and_btree_regressions_are_pinned() {
+    let interop = fs::read_to_string(root().join("tests/interop.rs")).expect("read interop");
+    assert!(interop.contains("differential_same_operation_sequence_matches_go_bbolt"));
+    assert!(interop.contains("go_check_accepts_rust_written_databases"));
+    assert!(interop.contains("DIFF_CASES"));
+    assert!(interop.contains("seed_13_delete_recreate_parent_then_child_reopens"));
+    let regression =
+        fs::read_to_string(root().join("tests/btree_regression.rs")).expect("read regression");
+    for case in [
+        "prepend_to_split_leaf_preserves_all_keys_after_reopen",
+        "deleting_nested_bucket_with_overflow_subtree_is_not_double_freed",
+        "deleting_child_keeps_values_when_bucket_root_is_a_branch",
+        "recreating_child_under_branch_root_uses_the_owning_leaf",
+        "inline_conversion_preserves_sorted_values",
+        "deleting_large_branch_tree_keeps_file_valid",
+        "delete_recreate_parent_then_create_child_persists_empty_child",
+        "empty_top_level_inline_bucket_reopens",
+    ] {
+        assert!(regression.contains(case), "missing regression: {case}");
+    }
+    let integrated = fs::read_to_string(root().join("scripts/run-integrated-verification.sh"))
+        .expect("read integrated verification");
+    assert!(integrated.contains("differential_same_operation_sequence_matches_go_bbolt"));
+    assert!(integrated.contains("DIFF_CASES:-16"));
 }

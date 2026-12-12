@@ -5,7 +5,10 @@
 use crate::common::types::PgId;
 
 // 使用 std::mem::size_of 函数获取 InBucket 结构体的字节大小
-const BUCKET_HEADER_SIZE: usize = std::mem::size_of::<InBucket>();
+pub(crate) const BUCKET_HEADER_SIZE: usize = std::mem::size_of::<InBucket>();
+
+const _: () = assert!(BUCKET_HEADER_SIZE == 16);
+const _: () = assert!(std::mem::size_of::<InBucket>() == BUCKET_HEADER_SIZE);
 
 // InBucket represents the on-file representation of a bucket.
 // This is stored as the "value" of a bucket key. If the bucket is small enough,
@@ -56,8 +59,8 @@ impl InBucket {
         if v.len() < BUCKET_HEADER_SIZE {
             return Err(crate::Error::Invalid);
         }
-        let root = u64::from_le_bytes(v[0..8].try_into().unwrap());
-        let sequence = u64::from_le_bytes(v[8..16].try_into().unwrap());
+        let root = crate::common::page::read_u64(v, 0)?;
+        let sequence = crate::common::page::read_u64(v, 8)?;
         Ok(Self { root, sequence })
     }
 }

@@ -5,12 +5,48 @@ use crate::errors::Error;
 use crate::errors::Result;
 use std::{fmt, mem};
 
-use super::page::{PAGE_HEADER_SIZE, PageFlags, PageHeader};
+use super::page::{
+    PAGE_COUNT_OFFSET, PAGE_FLAGS_OFFSET, PAGE_HEADER_SIZE, PAGE_ID_OFFSET, PAGE_OVERFLOW_OFFSET,
+    PageFlags, PageHeader, U16_SIZE, U32_SIZE, U64_SIZE, read_u32, read_u64,
+};
 use super::types::PGID_NO_FREELIST;
 
 ///Meta Page Size
 #[allow(dead_code)] // via byte_size reference tests
 pub(crate) const META_PAGE_SIZE: usize = mem::size_of::<Meta>();
+
+pub(crate) const META_MAGIC_OFFSET: usize = 0;
+pub(crate) const META_VERSION_OFFSET: usize = 4;
+pub(crate) const META_PAGE_SIZE_OFFSET: usize = 8;
+pub(crate) const META_FLAGS_OFFSET: usize = 12;
+pub(crate) const META_ROOT_OFFSET: usize = 16;
+pub(crate) const META_FREELIST_OFFSET: usize = 32;
+pub(crate) const META_PGID_OFFSET: usize = 40;
+pub(crate) const META_TXID_OFFSET: usize = 48;
+pub(crate) const META_CHECKSUM_OFFSET: usize = 56;
+pub(crate) const META_CHECKSUM_PAYLOAD_SIZE: usize = META_CHECKSUM_OFFSET;
+pub(crate) const META_SLOT_COUNT: usize = 2;
+
+pub(crate) const INITIAL_FREELIST_PGID: PgId = 2;
+pub(crate) const INITIAL_ROOT_PGID: PgId = 3;
+pub(crate) const INITIAL_HWM_PGID: PgId = 4;
+pub(crate) const INITIAL_PAGE_COUNT: usize = 4;
+
+const _: () = assert!(META_PAGE_SIZE == 64);
+const _: () = assert!(META_MAGIC_OFFSET + U32_SIZE == META_VERSION_OFFSET);
+const _: () = assert!(META_VERSION_OFFSET + U32_SIZE == META_PAGE_SIZE_OFFSET);
+const _: () = assert!(META_PAGE_SIZE_OFFSET + U32_SIZE == META_FLAGS_OFFSET);
+const _: () = assert!(META_FLAGS_OFFSET + U32_SIZE == META_ROOT_OFFSET);
+const _: () = assert!(META_ROOT_OFFSET + 16 == META_FREELIST_OFFSET);
+const _: () = assert!(META_FREELIST_OFFSET + U64_SIZE == META_PGID_OFFSET);
+const _: () = assert!(META_PGID_OFFSET + U64_SIZE == META_TXID_OFFSET);
+const _: () = assert!(META_TXID_OFFSET + U64_SIZE == META_CHECKSUM_OFFSET);
+const _: () = assert!(META_CHECKSUM_OFFSET + U64_SIZE == META_PAGE_SIZE);
+const _: () = assert!(META_CHECKSUM_PAYLOAD_SIZE == META_CHECKSUM_OFFSET);
+
+pub(crate) fn meta_page_id(txid: TxId) -> PgId {
+    txid % META_SLOT_COUNT as u64
+}
 
 // 定义 Meta 结构体
 #[derive(Debug, Default, Clone, Copy)]
@@ -62,6 +98,30 @@ impl Meta {
         } else if self.checksum != self.sum64() {
             return Err(Error::Checksum);
         }
+        self.validate_page_ids()
+    }
+
+    /// Reject page ids that cannot belong to this file generation. bbolt only
+    /// checks identity/version/checksum here; the Rust foundation additionally
+    /// treats root/freelist ids above the high-water mark (or in the reserved
+    /// meta region) as corrupt metadata instead of letting a later update panic.
+    fn validate_page_ids(&self) -> Result<()> {
+        if self.pgid < INITIAL_HWM_PGID {
+            return Err(Error::Invalid);
+        }
+        let root = self.root.root_page();
+        if root < INITIAL_FREELIST_PGID || root >= self.pgid {
+            return Err(Error::Invalid);
+        }
+        if self.freelist == PGID_NO_FREELIST {
+            return Ok(());
+        }
+        if self.freelist < INITIAL_FREELIST_PGID
+            || self.freelist >= self.pgid
+            || self.freelist == root
+        {
+            return Err(Error::Invalid);
+        }
         Ok(())
     }
 
@@ -74,47 +134,41 @@ impl Meta {
         if freelist_sync && self.freelist == PGID_NO_FREELIST {
             return Err(Error::Invalid);
         }
-        if self.root.root_page() >= self.pgid {
-            panic!(
-                "root bucket pgid ({}) above high water mark ({})",
-                self.root.root_page(),
-                self.pgid
-            );
-        } else if self.freelist >= self.pgid && self.freelist != PGID_NO_FREELIST {
-            panic!(
-                "freelist pgid ({}) above high water mark ({})",
-                self.freelist, self.pgid
-            );
-        }
+        self.validate_page_ids()?;
 
         // Page id is either going to be 0 or 1 which we can determine by the transaction ID.
-        let page_id = self.txid % 2;
+        let page_id = meta_page_id(self.txid);
         let bytes = buffer
             .get_mut(..META_PAGE_SIZE + PAGE_HEADER_SIZE)
             .ok_or(Error::Invalid)?;
-        bytes[0..8].copy_from_slice(&page_id.to_le_bytes());
-        bytes[8..10].copy_from_slice(&PageFlags::META_PAGE.bits().to_le_bytes());
-        bytes[10..12].copy_from_slice(&0u16.to_le_bytes());
-        bytes[12..16].copy_from_slice(&0u32.to_le_bytes());
+        bytes[PAGE_ID_OFFSET..PAGE_ID_OFFSET + U64_SIZE].copy_from_slice(&page_id.to_le_bytes());
+        bytes[PAGE_FLAGS_OFFSET..PAGE_FLAGS_OFFSET + U16_SIZE]
+            .copy_from_slice(&PageFlags::META_PAGE.bits().to_le_bytes());
+        bytes[PAGE_COUNT_OFFSET..PAGE_COUNT_OFFSET + U16_SIZE].copy_from_slice(&0u16.to_le_bytes());
+        bytes[PAGE_OVERFLOW_OFFSET..PAGE_OVERFLOW_OFFSET + U32_SIZE]
+            .copy_from_slice(&0u32.to_le_bytes());
 
         // Calculate the checksum.
         self.checksum = self.sum64();
 
-        bytes[PAGE_HEADER_SIZE..PAGE_HEADER_SIZE + 4].copy_from_slice(&self.magic.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 4..PAGE_HEADER_SIZE + 8]
+        let base = PAGE_HEADER_SIZE;
+        bytes[base + META_MAGIC_OFFSET..base + META_VERSION_OFFSET]
+            .copy_from_slice(&self.magic.to_le_bytes());
+        bytes[base + META_VERSION_OFFSET..base + META_PAGE_SIZE_OFFSET]
             .copy_from_slice(&self.version.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 8..PAGE_HEADER_SIZE + 12]
+        bytes[base + META_PAGE_SIZE_OFFSET..base + META_FLAGS_OFFSET]
             .copy_from_slice(&self.page_size.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 12..PAGE_HEADER_SIZE + 16]
+        bytes[base + META_FLAGS_OFFSET..base + META_ROOT_OFFSET]
             .copy_from_slice(&self.flags.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 16..PAGE_HEADER_SIZE + 32].copy_from_slice(&self.root.to_array());
-        bytes[PAGE_HEADER_SIZE + 32..PAGE_HEADER_SIZE + 40]
+        bytes[base + META_ROOT_OFFSET..base + META_FREELIST_OFFSET]
+            .copy_from_slice(&self.root.to_array());
+        bytes[base + META_FREELIST_OFFSET..base + META_PGID_OFFSET]
             .copy_from_slice(&self.freelist.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 40..PAGE_HEADER_SIZE + 48]
+        bytes[base + META_PGID_OFFSET..base + META_TXID_OFFSET]
             .copy_from_slice(&self.pgid.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 48..PAGE_HEADER_SIZE + 56]
+        bytes[base + META_TXID_OFFSET..base + META_CHECKSUM_OFFSET]
             .copy_from_slice(&self.txid.to_le_bytes());
-        bytes[PAGE_HEADER_SIZE + 56..PAGE_HEADER_SIZE + 64]
+        bytes[base + META_CHECKSUM_OFFSET..base + META_PAGE_SIZE]
             .copy_from_slice(&self.checksum.to_le_bytes());
 
         Ok(())
@@ -124,15 +178,18 @@ impl Meta {
     // hash. Keeping the loop local (instead of a hasher object) makes the
     // checksum total and bounded for Kani and avoids a hash-state abstraction.
     pub fn sum64(&self) -> u64 {
-        let mut payload = [0_u8; 56];
-        payload[0..4].copy_from_slice(&self.magic.to_le_bytes());
-        payload[4..8].copy_from_slice(&self.version.to_le_bytes());
-        payload[8..12].copy_from_slice(&self.page_size.to_le_bytes());
-        payload[12..16].copy_from_slice(&self.flags.to_le_bytes());
-        payload[16..32].copy_from_slice(&self.root.to_array());
-        payload[32..40].copy_from_slice(&self.freelist.to_le_bytes());
-        payload[40..48].copy_from_slice(&self.pgid.to_le_bytes());
-        payload[48..56].copy_from_slice(&self.txid.to_le_bytes());
+        let mut payload = [0_u8; META_CHECKSUM_PAYLOAD_SIZE];
+        payload[META_MAGIC_OFFSET..META_VERSION_OFFSET].copy_from_slice(&self.magic.to_le_bytes());
+        payload[META_VERSION_OFFSET..META_PAGE_SIZE_OFFSET]
+            .copy_from_slice(&self.version.to_le_bytes());
+        payload[META_PAGE_SIZE_OFFSET..META_FLAGS_OFFSET]
+            .copy_from_slice(&self.page_size.to_le_bytes());
+        payload[META_FLAGS_OFFSET..META_ROOT_OFFSET].copy_from_slice(&self.flags.to_le_bytes());
+        payload[META_ROOT_OFFSET..META_FREELIST_OFFSET].copy_from_slice(&self.root.to_array());
+        payload[META_FREELIST_OFFSET..META_PGID_OFFSET]
+            .copy_from_slice(&self.freelist.to_le_bytes());
+        payload[META_PGID_OFFSET..META_TXID_OFFSET].copy_from_slice(&self.pgid.to_le_bytes());
+        payload[META_TXID_OFFSET..META_CHECKSUM_OFFSET].copy_from_slice(&self.txid.to_le_bytes());
         fnv1a64(&payload)
     }
 
@@ -176,7 +233,7 @@ impl Meta {
         self.txid
     }
 
-    #[cfg(kani)]
+    #[cfg(any(kani, test))]
     pub(crate) fn set_checksum(&mut self, checksum: u64) {
         self.checksum = checksum;
     }
@@ -211,15 +268,18 @@ impl Meta {
             .get(PAGE_HEADER_SIZE..PAGE_HEADER_SIZE + META_PAGE_SIZE)
             .ok_or(Error::Invalid)?;
         Ok(Meta {
-            magic: u32::from_le_bytes(body[0..4].try_into().unwrap()),
-            version: u32::from_le_bytes(body[4..8].try_into().unwrap()),
-            page_size: u32::from_le_bytes(body[8..12].try_into().unwrap()),
-            flags: u32::from_le_bytes(body[12..16].try_into().unwrap()),
-            root: InBucket::from_value(&body[16..32])?,
-            freelist: u64::from_le_bytes(body[32..40].try_into().unwrap()),
-            pgid: u64::from_le_bytes(body[40..48].try_into().unwrap()),
-            txid: u64::from_le_bytes(body[48..56].try_into().unwrap()),
-            checksum: u64::from_le_bytes(body[56..64].try_into().unwrap()),
+            magic: read_u32(body, META_MAGIC_OFFSET)?,
+            version: read_u32(body, META_VERSION_OFFSET)?,
+            page_size: read_u32(body, META_PAGE_SIZE_OFFSET)?,
+            flags: read_u32(body, META_FLAGS_OFFSET)?,
+            root: InBucket::from_value(
+                body.get(META_ROOT_OFFSET..META_FREELIST_OFFSET)
+                    .ok_or(Error::Invalid)?,
+            )?,
+            freelist: read_u64(body, META_FREELIST_OFFSET)?,
+            pgid: read_u64(body, META_PGID_OFFSET)?,
+            txid: read_u64(body, META_TXID_OFFSET)?,
+            checksum: read_u64(body, META_CHECKSUM_OFFSET)?,
         })
     }
 
@@ -285,7 +345,7 @@ mod tests {
             version: VERSION,
             page_size: default_page_size() as u32,
             flags: 0,
-            root: Default::default(),
+            root: InBucket::new(3, 0),
             freelist: 5,
             pgid: 10,
             txid: 2,
@@ -314,7 +374,7 @@ mod freelist_sentinel_tests {
             version: VERSION,
             page_size: default_page_size() as u32,
             flags: 0,
-            root: Default::default(),
+            root: InBucket::new(3, 0),
             freelist: PGID_NO_FREELIST,
             pgid: 10,
             txid: 2,
@@ -328,6 +388,46 @@ mod freelist_sentinel_tests {
         meta.write_to_buffer(&mut buf, false)
             .expect("no-freelist-sync commit may publish the sentinel");
     }
+
+    #[test]
+    fn write_rejects_root_above_high_water() {
+        let mut meta = Meta {
+            magic: MAGIC,
+            version: VERSION,
+            page_size: default_page_size() as u32,
+            flags: 0,
+            root: InBucket::new(10, 0),
+            freelist: 5,
+            pgid: 10,
+            txid: 2,
+            checksum: 0,
+        };
+        let mut buf = vec![0u8; 1024];
+        assert!(matches!(
+            meta.write_to_buffer(&mut buf, true),
+            Err(Error::Invalid)
+        ));
+    }
+
+    #[test]
+    fn write_rejects_freelist_above_high_water() {
+        let mut meta = Meta {
+            magic: MAGIC,
+            version: VERSION,
+            page_size: default_page_size() as u32,
+            flags: 0,
+            root: InBucket::new(3, 0),
+            freelist: 10,
+            pgid: 10,
+            txid: 2,
+            checksum: 0,
+        };
+        let mut buf = vec![0u8; 1024];
+        assert!(matches!(
+            meta.write_to_buffer(&mut buf, true),
+            Err(Error::Invalid)
+        ));
+    }
 }
 
 impl Meta {
@@ -339,9 +439,9 @@ impl Meta {
             version: VERSION,
             page_size: page_size as u32,
             flags: 0,
-            root: InBucket::new(3, 0),
-            freelist: 2,
-            pgid: 4,
+            root: InBucket::new(INITIAL_ROOT_PGID, 0),
+            freelist: INITIAL_FREELIST_PGID,
+            pgid: INITIAL_HWM_PGID,
             txid,
             checksum: 0,
         };
@@ -353,16 +453,16 @@ impl Meta {
 /// Build the initial 4-page file image: meta0, meta1, empty freelist (page 2),
 /// empty root leaf (page 3). Matches bbolt `DB.init`.
 pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
-    let mut buf = vec![0u8; page_size * 4];
-    for i in 0..2usize {
+    let mut buf = vec![0u8; page_size * INITIAL_PAGE_COUNT];
+    for i in 0..META_SLOT_COUNT {
         let mut m = Meta::new_init(page_size, i as TxId);
-        m.write_to_buffer(&mut buf[i * page_size..(i + 1) * page_size], true)
-            .expect("init meta write");
+        m.write_to_buffer(&mut buf[i * page_size..(i + 1) * page_size], true)?;
     }
     {
         PageHeader::write_to_buffer(
-            &mut buf[2 * page_size..3 * page_size],
-            2,
+            &mut buf[INITIAL_FREELIST_PGID as usize * page_size
+                ..(INITIAL_FREELIST_PGID as usize + 1) * page_size],
+            INITIAL_FREELIST_PGID,
             PageFlags::FREELIST_PAGE,
             0,
             0,
@@ -370,8 +470,9 @@ pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     }
     {
         PageHeader::write_to_buffer(
-            &mut buf[3 * page_size..4 * page_size],
-            3,
+            &mut buf[INITIAL_ROOT_PGID as usize * page_size
+                ..(INITIAL_ROOT_PGID as usize + 1) * page_size],
+            INITIAL_ROOT_PGID,
             PageFlags::LEAF_PAGE,
             0,
             0,
@@ -384,20 +485,24 @@ pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
 /// checking page identity, magic, version, and checksum. Returns `Err(Invalid)`
 /// when both copies are invalid (no panic).
 pub(crate) fn select_meta(buf: &[u8], page_size: usize) -> Result<Meta> {
-    if buf.len() < page_size * 2 {
+    let total = page_size
+        .checked_mul(META_SLOT_COUNT)
+        .ok_or(Error::Invalid)?;
+    if buf.len() < total {
         return Err(Error::Invalid);
     }
-    // Decode each fixed slot independently with static slice bounds. A
-    // malformed slot must not short-circuit recovery from the other (FR-003).
+    // Decode each fixed slot independently. A malformed slot must not
+    // short-circuit recovery from the other (FR-003).
     let mut invalid_reason = Error::Invalid;
-    let lower = match decode_meta_slot(&buf[..page_size], page_size) {
+    let lower = match decode_meta_slot(buf.get(..page_size).ok_or(Error::Invalid)?, page_size) {
         Ok(meta) => Some(meta),
         Err(error) => {
             invalid_reason = retain_specific_meta_error(invalid_reason, error);
             None
         }
     };
-    let upper = match decode_meta_slot(&buf[page_size..page_size * 2], page_size) {
+    let upper = match decode_meta_slot(buf.get(page_size..total).ok_or(Error::Invalid)?, page_size)
+    {
         Ok(meta) => Some(meta),
         Err(error) => {
             invalid_reason = retain_specific_meta_error(invalid_reason, error);

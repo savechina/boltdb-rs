@@ -9,6 +9,7 @@ mod common;
 
 use boltdb::{DB, Error, Options, Stats, Tx, TxStats};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn opts() -> Options {
@@ -380,6 +381,49 @@ fn on_commit_not_invoked_after_rollback() {
     db.view(|tx| {
         let bucket = tx.bucket(b"parity").unwrap();
         assert_eq!(bucket.get(b"rollback"), None);
+        assert_eq!(bucket.get(b"0000"), Some(b"v0".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn failed_write_child() {
+    let Ok(path) = std::env::var("BOLTDB_FAILURE_CHILD_DB") else {
+        return;
+    };
+    let db = DB::open_with(path, opts()).unwrap();
+    let result = db.update(|tx| {
+        tx.bucket(b"parity").unwrap().put(b"new", b"value")?;
+        Ok(())
+    });
+    assert!(matches!(result, Err(Error::Io(_))));
+    db.view(|tx| {
+        let bucket = tx.bucket(b"parity").unwrap();
+        assert_eq!(bucket.get(b"new"), None);
+        assert_eq!(bucket.get(b"0000"), Some(b"v0".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn failed_write_preserves_committed_state_through_public_api() {
+    let temp = common::TempDb::new();
+    drop(open_seeded(temp.path()));
+
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "failed_write_child", "--nocapture"])
+        .env("BOLTDB_FAILURE_CHILD_DB", temp.path())
+        .env("BOLTDB_TEST_IO_FAILURE", "write")
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let db = DB::open_with(temp.path(), opts()).unwrap();
+    db.view(|tx| {
+        let bucket = tx.bucket(b"parity").unwrap();
+        assert_eq!(bucket.get(b"new"), None);
         assert_eq!(bucket.get(b"0000"), Some(b"v0".as_slice()));
         Ok(())
     })

@@ -4,7 +4,9 @@ This guide mirrors the quick start in [`README.md`](../README.md), documents the
 public API patterns used by the runnable examples, and catalogs every example
 target. The architecture and file-format details live in
 [`docs/arch.md`](arch.md); the source tree is described in
-[`docs/project-layout.md`](project-layout.md).
+[`docs/project-layout.md`](project-layout.md). Migration guidance is in
+[`docs/migration.md`](migration.md); the gate-by-gate verification map is in
+[`docs/verification.md`](verification.md).
 
 ## Package and import identity
 
@@ -334,7 +336,7 @@ cargo bench --bench foundation -- --save-baseline zero-copy-v1
 cargo bench --bench foundation -- --quick  # bounded Criterion smoke
 scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
 scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
-scripts/verify.sh kani                  # bounded durable-format proof (requires Kani)
+scripts/verify.sh kani                  # fail-closed Kani gate: 29 harnesses across 7 format/state features
 scripts/check-performance-budget.sh --record
 scripts/check-performance-budget.sh --baseline zero-copy-v1
 ./tests/fixtures/bbolt/v1.4.0/generate.sh   # regenerate Go fixtures (needs Go)

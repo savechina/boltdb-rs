@@ -1,0 +1,92 @@
+{
+  "schema_version": "1",
+  "generated_date": "2026-12-12",
+  "toolchain": {
+    "cargo_fuzz": "cargo-fuzz 0.13.2",
+    "sanitizer": "none",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "runs": [
+    {
+      "target": "kv_model",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/kv_model",
+      "minimized_failures": []
+    },
+    {
+      "target": "nested_bucket_model",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/nested_bucket_model",
+      "minimized_failures": []
+    },
+    {
+      "target": "cursor_order",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/cursor_order",
+      "minimized_failures": []
+    },
+    {
+      "target": "transaction_export",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/transaction_export",
+      "minimized_failures": []
+    },
+    {
+      "target": "freelist_churn",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/freelist_churn",
+      "minimized_failures": []
+    },
+    {
+      "target": "writer_serialization",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/writer_serialization",
+      "minimized_failures": []
+    },
+    {
+      "target": "malformed_file_recovery",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/malformed_file_recovery",
+      "minimized_failures": []
+    },
+    {
+      "target": "meta_semantic_constraints",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/meta_semantic_constraints",
+      "minimized_failures": []
+    },
+    {
+      "target": "durable_reopen",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/durable_reopen",
+      "minimized_failures": []
+    }
+  ]
+}

@@ -15,10 +15,6 @@ pub enum Error {
     #[error(transparent)]
     Io(#[from] io::Error),
 
-    /// Returned when the database file cannot be resized.
-    #[error("resize failed")]
-    ResizeFail,
-
     /// Returned when a DB is accessed before it is opened or after it is closed.
     #[error("database not open")]
     DatabaseNotOpen,
@@ -54,10 +50,6 @@ pub enum Error {
     /// Returned when a mutating transaction is started on a read-only database.
     #[error("database is in read-only mode")]
     DatabaseReadOnly,
-
-    /// Returned when a read-only transaction accesses free pages without preload.
-    #[error("free pages are not pre-loaded")]
-    FreePagesNotLoaded,
 
     /// Returned when accessing a bucket that has not been created.
     #[error("bucket not found")]
@@ -106,7 +98,6 @@ impl Error {
     pub(crate) fn duplicate(&self) -> Error {
         match self {
             Error::Io(e) => Error::Io(io::Error::new(e.kind(), e.to_string())),
-            Error::ResizeFail => Error::ResizeFail,
             Error::DatabaseNotOpen => Error::DatabaseNotOpen,
             Error::Invalid => Error::Invalid,
             Error::InvalidMapping => Error::InvalidMapping,
@@ -116,7 +107,6 @@ impl Error {
             Error::TxNotWritable => Error::TxNotWritable,
             Error::TxClosed => Error::TxClosed,
             Error::DatabaseReadOnly => Error::DatabaseReadOnly,
-            Error::FreePagesNotLoaded => Error::FreePagesNotLoaded,
             Error::BucketNotFound => Error::BucketNotFound,
             Error::BucketExists => Error::BucketExists,
             Error::BucketNameRequired => Error::BucketNameRequired,

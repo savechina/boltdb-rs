@@ -19,14 +19,19 @@ The model keeps the hidden state small but explicit:
 - immutable reader mapping generations and non-blocking remap;
 - fixed lock order `writer -> meta -> mmap`;
 - handles pinned to a generation, close/reopen, and no observation after close;
+- `CloseDB` only completes after active transactions and reader pins drain;
+- interrupted publication (`CommitFailure`) and ENOSPC/resize failure
+  (`CommitResizeFailure`) preserve the selected generation;
+- batch queue, coalesced commit, and bounded retry actions;
 - abstract ordered B+tree leaves with split, merge, rebalance, spill, and repair;
 - key ordering, uniqueness, reachability, and repaired-at-rest invariants.
 
 Actions include `BeginRead`, `EndRead`, `CommitSuccess`, `CommitFailure`,
-`Rollback`, `Remap`, `ReleasePending`, `UseHandle`, `CloseDB`, `ReopenDB`,
+`CommitResizeFailure`, `Rollback`, `Remap`, `BatchQueue`, `BatchCommit`,
+`BatchRetry`, `ReleasePending`, `UseHandle`, `CloseDB`, `ReopenDB`,
 `SplitLeaf`, `MergeLeaf`, `RebalanceLeaf`, `SpillLeaf`, and `RepairTree`.
 The `Safety` invariant bundles the metadata, history, freelist, reader,
-mapping, lock, handle, and B+tree invariants.
+mapping, lock, handle, close-wait, and B+tree invariants.
 
 ## Bounds
 
@@ -37,6 +42,8 @@ Pages = {1, 2}
 Readers = {r1}
 Keys = {1, 2}
 Handles = {h1}
+MaxBatchCommits = 1
+MaxBatchRetries = 1
 ```
 
 `StateConstraint` bounds the step counter (`MaxStep = 10`); the model stutters

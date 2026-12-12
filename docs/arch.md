@@ -11,6 +11,9 @@ This guide and [`contracts/file-format.md`](specs/001-bolt-foundation/contracts/
 - [`api-contract.md`](specs/001-bolt-foundation/api-contract.md) — normative public API boundary.
 - [`contracts/file-format.md`](specs/001-bolt-foundation/contracts/file-format.md) — normative durable byte layout (storage north star).
 - [`data-model.md`](specs/001-bolt-foundation/data-model.md) — durable/runtime state entities and struct lifecycle.
+- [`verification.md`](verification.md) — command-level verification ladder and invariant ownership.
+- [`migration.md`](migration.md) — Go bbolt API and durability migration notes.
+- [`unsafe.md`](unsafe.md) — four-site unsafe inventory and invariants.
 - **`docs/arch.md` (this file)** — internal architecture (HOW): module ownership, transaction/commit flow, allocation/recovery, concurrency, arena, crate-backed unsafe boundary.
 
 This guide explains how internals realize the normative inputs and **MUST NOT contradict or redefine** them. It satisfies FR-022 / SC-009 and is kept in sync through the quality gates.
@@ -291,3 +294,6 @@ This guide and `file-format.md` are living north-star documents. `arch.md` must 
 **Cross-references**:
 - [`hidden-state-inventory.md`](specs/001-bolt-foundation/hidden-state-inventory.md) — FR-047/SC-021 hidden-state and transition inventory.
 - [`data-model.md`](specs/001-bolt-foundation/data-model.md) — durable/runtime state entities and struct lifecycle.
+- [`verification.md`](verification.md) — command-level verification ladder and invariant ownership.
+- [`migration.md`](migration.md) — Go bbolt API and durability migration notes.
+- [`unsafe.md`](unsafe.md) — four-site unsafe inventory and invariants.

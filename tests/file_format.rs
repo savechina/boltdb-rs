@@ -1,7 +1,7 @@
 //! US1 (T016): open/create/reopen and invalid-file rejection.
 mod common;
 
-use boltdb::{DB, Error, Options};
+use boltdb::{DB, Error, FreelistType, Options};
 
 fn opts() -> Options {
     Options::default().page_size(4096)
@@ -53,18 +53,20 @@ fn open_rejects_wrong_magic() {
 }
 
 fn fixture(name: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bbolt/v1.4.0")
-        .join(name)
+        .join(name);
+    assert!(
+        path.is_file(),
+        "missing pinned bbolt fixture {}; run tests/fixtures/bbolt/v1.4.0/generate.sh",
+        path.display()
+    );
+    path
 }
 
 #[test]
 fn reads_go_flat_fixture() {
     let p = fixture("flat.db");
-    if !p.exists() {
-        eprintln!("skip: fixture absent (run generate.sh)");
-        return;
-    }
     let db = DB::open(&p).unwrap();
     db.view(|tx| {
         let users = tx.bucket(b"users").unwrap();
@@ -82,10 +84,6 @@ fn reads_go_flat_fixture() {
 #[test]
 fn reads_go_nested_fixture() {
     let p = fixture("nested.db");
-    if !p.exists() {
-        eprintln!("skip: fixture absent");
-        return;
-    }
     let db = DB::open(&p).unwrap();
     db.view(|tx| {
         let root = tx.bucket(b"root").unwrap();
@@ -102,10 +100,6 @@ fn reads_go_nested_fixture() {
 #[test]
 fn reads_go_large_fixture() {
     let p = fixture("large.db");
-    if !p.exists() {
-        eprintln!("skip: fixture absent");
-        return;
-    }
     let db = DB::open(&p).unwrap();
     db.view(|tx| {
         let b = tx.bucket(b"big").unwrap();
@@ -190,6 +184,197 @@ fn deleted_space_is_reused() {
     );
     db.view(|tx| {
         assert_eq!(tx.bucket(b"d").unwrap().get(b"k050"), Some(b"v".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+const PAGE_SIZE: usize = 4096;
+const META_BODY_OFFSET: usize = 16;
+const META_TXID_OFFSET: usize = 48;
+
+fn meta_txid(buf: &[u8], slot: usize) -> u64 {
+    let offset = slot * PAGE_SIZE + META_BODY_OFFSET + META_TXID_OFFSET;
+    u64::from_le_bytes(buf[offset..offset + 8].try_into().unwrap())
+}
+
+fn meta_page_id(buf: &[u8], slot: usize) -> u64 {
+    u64::from_le_bytes(
+        buf[slot * PAGE_SIZE..slot * PAGE_SIZE + 8]
+            .try_into()
+            .unwrap(),
+    )
+}
+
+#[test]
+fn meta_slots_follow_commit_parity() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let mut previous_txid = 1u64;
+    for round in 0..3 {
+        db.update(|tx| {
+            tx.create_bucket_if_not_exists(b"parity")?
+                .put(format!("k{round}").as_bytes(), b"v")?;
+            Ok(())
+        })
+        .unwrap();
+        let buf = std::fs::read(t.path()).unwrap();
+        let txids = [meta_txid(&buf, 0), meta_txid(&buf, 1)];
+        for (slot, txid) in txids.iter().enumerate() {
+            assert_eq!(
+                txid % 2,
+                meta_page_id(&buf, slot),
+                "slot {slot} page id must encode txid parity"
+            );
+        }
+        let newest = *txids.iter().max().unwrap();
+        assert_eq!(newest, previous_txid + 1);
+        assert_eq!(
+            newest % 2,
+            meta_page_id(&buf, newest as usize % 2),
+            "newest txid must live in its parity slot"
+        );
+        previous_txid = newest;
+    }
+}
+
+#[test]
+fn freelist_type_switch_preserves_data() {
+    let t = common::TempDb::new();
+    let array = opts().freelist_type(FreelistType::Array);
+    {
+        let db = DB::open_with(t.path(), array.clone()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"switch")?.put(b"a", b"1")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    {
+        let hashmap = opts().freelist_type(FreelistType::HashMap);
+        let db = DB::open_with(t.path(), hashmap).unwrap();
+        db.view(|tx| {
+            assert_eq!(
+                tx.bucket(b"switch").unwrap().get(b"a"),
+                Some(b"1".as_slice())
+            );
+            Ok(())
+        })
+        .unwrap();
+        db.update(|tx| {
+            tx.bucket(b"switch").unwrap().put(b"b", b"2")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let db = DB::open_with(t.path(), array).unwrap();
+    db.view(|tx| {
+        let bucket = tx.bucket(b"switch").unwrap();
+        assert_eq!(bucket.get(b"a"), Some(b"1".as_slice()));
+        assert_eq!(bucket.get(b"b"), Some(b"2".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn nested_bucket_transitions_between_inline_and_page() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        let parent = tx.create_bucket(b"parent")?;
+        let child = parent.create_bucket(b"child")?;
+        child.put(b"seed", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        let child = tx.bucket(b"parent").unwrap().bucket(b"child").unwrap();
+        assert_eq!(child.stats().inline_bucket_n, 1);
+        Ok(())
+    })
+    .unwrap();
+
+    db.update(|tx| {
+        let child = tx.bucket(b"parent").unwrap().bucket(b"child").unwrap();
+        for i in 0..100u32 {
+            child.put(format!("k{i:03}").as_bytes(), &[b'x'; 64])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        let stats = tx
+            .bucket(b"parent")
+            .unwrap()
+            .bucket(b"child")
+            .unwrap()
+            .stats();
+        assert_eq!(stats.inline_bucket_n, 0);
+        assert!(stats.leaf_page_n > 0);
+        Ok(())
+    })
+    .unwrap();
+
+    db.update(|tx| {
+        let child = tx.bucket(b"parent").unwrap().bucket(b"child").unwrap();
+        for i in 0..100u32 {
+            child.delete(format!("k{i:03}").as_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    drop(db);
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        let child = tx.bucket(b"parent").unwrap().bucket(b"child").unwrap();
+        assert_eq!(child.get(b"seed"), Some(b"v".as_slice()));
+        assert_eq!(child.stats().inline_bucket_n, 1);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn multi_page_overflow_span_is_contiguous_on_disk() {
+    let t = common::TempDb::new();
+    let large = vec![b'z'; PAGE_SIZE * 3 + 100];
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"overflow")?.put(b"large", &large)?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let buf = std::fs::read(t.path()).unwrap();
+    let pages = buf.len() / PAGE_SIZE;
+    let mut found = false;
+    for page in 0..pages {
+        let offset = page * PAGE_SIZE;
+        let flags = u16::from_le_bytes(buf[offset + 8..offset + 10].try_into().unwrap());
+        let overflow = u32::from_le_bytes(buf[offset + 12..offset + 16].try_into().unwrap());
+        if flags == 0x02 && overflow >= 2 {
+            let id = u64::from_le_bytes(buf[offset..offset + 8].try_into().unwrap());
+            assert!(
+                id + u64::from(overflow) < pages as u64,
+                "overflow span must stay inside the file"
+            );
+            found = true;
+        }
+    }
+    assert!(
+        found,
+        "large value must produce a multi-page leaf overflow span"
+    );
+
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"overflow").unwrap().get(b"large"),
+            Some(large.as_slice())
+        );
         Ok(())
     })
     .unwrap();

@@ -1,9 +1,13 @@
 //! US4: concurrent readers + serialized writer; snapshot consistency.
 mod common;
 
-use boltdb::{DB, Options};
+use boltdb::{DB, Error, Options};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
 fn opts() -> Options {
     Options::default().page_size(4096)
@@ -110,6 +114,100 @@ fn cross_process_lock_timeout() {
         opts().timeout(std::time::Duration::from_millis(50)),
     );
     assert!(matches!(r, Err(boltdb::Error::Timeout)));
+}
+
+#[test]
+fn cross_process_lock_child() {
+    let Ok(path) = std::env::var("BOLTDB_LOCK_CHILD_DB") else {
+        return;
+    };
+    let db = DB::open_with(&path, opts().timeout(Duration::from_secs(2))).unwrap();
+    let mut stdout = std::io::stdout();
+    stdout.write_all(b"ready\n").unwrap();
+    stdout.flush().unwrap();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    drop(db);
+}
+
+#[test]
+fn cross_process_lock_is_real() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"locked")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "cross_process_lock_child", "--nocapture"])
+        .env("BOLTDB_LOCK_CHILD_DB", t.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    loop {
+        let mut line = String::new();
+        let read = output.read_line(&mut line).unwrap();
+        assert!(read != 0, "child exited before acquiring the lock");
+        if line.trim() == "ready" {
+            break;
+        }
+    }
+
+    let timed_out = DB::open_with(t.path(), opts().timeout(Duration::from_millis(100)));
+    assert!(matches!(timed_out, Err(Error::Timeout)));
+
+    child.stdin.take().unwrap().write_all(b"release\n").unwrap();
+    assert!(child.wait().unwrap().success());
+
+    let reopened = DB::open_with(t.path(), opts()).unwrap();
+    reopened
+        .view(|tx| {
+            let bucket = tx.bucket(b"locked").ok_or(Error::BucketNotFound)?;
+            assert_eq!(bucket.get(b"k"), Some(b"v".as_slice()));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn close_does_not_deadlock_with_waiting_writer() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let holder = db.begin_writable().unwrap();
+
+    let waiter_db = db.clone();
+    let (waiting_tx, waiting_rx) = mpsc::channel();
+    let (waiter_result_tx, waiter_result_rx) = mpsc::channel();
+    let waiter = thread::spawn(move || {
+        waiting_tx.send(()).unwrap();
+        let result = waiter_db.begin_writable().map(|tx| tx.rollback());
+        waiter_result_tx.send(result).unwrap();
+    });
+    waiting_rx.recv().unwrap();
+
+    let closer = db.clone();
+    let close_handle = thread::spawn(move || closer.close());
+    while db.is_open() {
+        thread::yield_now();
+    }
+
+    holder.rollback().unwrap();
+    let waiter_result = waiter_result_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("waiting writer did not observe close");
+    assert!(matches!(waiter_result, Err(Error::DatabaseNotOpen)));
+
+    close_handle
+        .join()
+        .unwrap()
+        .expect("close deadlocked or failed with a waiting writer");
+    waiter.join().unwrap();
 }
 
 #[test]

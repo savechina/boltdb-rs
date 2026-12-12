@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "generated": "2026-12-11",
+  "scope": "AF-013 process and quality requirements without a direct task citation",
+  "requirements": [
+    {
+      "id": "FR-008",
+      "kind": "behavior",
+      "tasks": ["T026", "T030", "T031", "T034", "T035"],
+      "evidence": [
+        "tests/transaction.rs",
+        "tests/api_parity.rs",
+        "tests/recovery.rs",
+        "tests/durability_parity.rs"
+      ],
+      "note": "Atomic transaction visibility is covered by managed and manual commit/rollback, recovery, and durability tests."
+    },
+    {
+      "id": "FR-009",
+      "kind": "behavior",
+      "tasks": ["T026", "T032", "T033", "T042"],
+      "evidence": [
+        "tests/transaction.rs",
+        "tests/btree_engine.rs",
+        "tests/btree_model.rs"
+      ],
+      "note": "Insert, replace, get, delete, and ordered traversal are covered by direct and model-based tests."
+    },
+    {
+      "id": "FR-017",
+      "kind": "behavior",
+      "tasks": ["T016", "T024", "T026", "T034"],
+      "evidence": [
+        "tests/file_format.rs",
+        "tests/transaction.rs",
+        "tests/recovery.rs"
+      ],
+      "note": "Normal close/reopen retention is covered by open/create and transaction round-trip tests."
+    },
+    {
+      "id": "FR-023",
+      "kind": "process",
+      "tasks": ["T006", "T016", "T026", "T028", "T042", "T044"],
+      "evidence": [
+        "tests/api_contract.rs",
+        "tests/transaction.rs",
+        "tests/btree_model.rs",
+        "tests/file_format.rs"
+      ],
+      "note": "Interface-first slices use failing contract tests before implementation across open, transaction, tree, and format paths."
+    },
+    {
+      "id": "FR-029",
+      "kind": "process",
+      "tasks": ["T011", "T014", "T034", "T239"],
+      "evidence": [
+        "src/node.rs",
+        "tests/btree_engine.rs",
+        "tests/concurrency.rs",
+        "docs/arch.md"
+      ],
+      "note": "Selective reuse keeps format layouts while replacing raw-pointer and shared-cell ownership with the node arena and transaction-owned state."
+    },
+    {
+      "id": "FR-030",
+      "kind": "quality",
+      "tasks": ["T006", "T010"],
+      "evidence": [
+        "src/lib.rs",
+        "tests/api_contract.rs"
+      ],
+      "note": "The public export audit excludes page, inode, element, raw-bucket, raw-transaction, and FFI layouts."
+    },
+    {
+      "id": "FR-034",
+      "kind": "quality",
+      "tasks": ["T011", "T040", "T239", "T256"],
+      "evidence": [
+        "src/lib.rs",
+        "tests/api_contract.rs",
+        "docs/arch.md"
+      ],
+      "note": "The public surface remains concrete structs with inherent methods; the only private backend seam is documented internally."
+    },
+    {
+      "id": "SC-001",
+      "kind": "quality",
+      "tasks": ["T018", "T110", "T112", "T200"],
+      "evidence": [
+        "tests/interop.rs",
+        "tests/file_format.rs",
+        "tests/fixtures/bbolt/v1.4.0/manifest.toml"
+      ],
+      "note": "Cross-implementation fixtures and bidirectional interop tests cover the supported format surface."
+    },
+    {
+      "id": "SC-002",
+      "kind": "quality",
+      "tasks": ["T026", "T027", "T034", "T035"],
+      "evidence": [
+        "tests/transaction.rs",
+        "tests/recovery.rs",
+        "tests/api_parity.rs"
+      ],
+      "note": "Transactional read, write, rollback, snapshot, and recovery scenarios compare expected committed state."
+    },
+    {
+      "id": "SC-004",
+      "kind": "quality",
+      "tasks": ["T102", "T146", "T150"],
+      "evidence": [
+        "tests/concurrency.rs",
+        "tests/zero_copy_read.rs",
+        "benches/foundation.rs"
+      ],
+      "note": "Concurrent-reader and serialized-writer scenarios cover snapshot validity and remap behavior."
+    },
+    {
+      "id": "SC-006",
+      "kind": "quality",
+      "tasks": ["T027", "T155", "T294"],
+      "evidence": [
+        "tests/api_parity.rs",
+        "tests/platform_parity.rs",
+        "tests/recovery.rs",
+        "tests/error_contract.rs"
+      ],
+      "note": "Exercised failure paths return actionable errors without panic and preserve the last committed state."
+    },
+    {
+      "id": "SC-007",
+      "kind": "quality",
+      "tasks": ["T040", "T063", "T257"],
+      "evidence": [
+        "docs/getting-started.md",
+        "examples/foundation.rs",
+        "tests/examples_contract.rs"
+      ],
+      "note": "The documented onboarding workflow is executable and covered by the examples contract."
+    },
+    {
+      "id": "SC-008",
+      "kind": "quality",
+      "tasks": ["T006", "T016", "T026", "T028", "T042"],
+      "evidence": [
+        "tests/api_contract.rs",
+        "tests/transaction.rs",
+        "tests/btree_model.rs"
+      ],
+      "note": "Representative core interface scenarios have expected inputs, outputs, errors, and committed state."
+    },
+    {
+      "id": "SC-009",
+      "kind": "quality",
+      "tasks": ["T063", "T239", "T256"],
+      "evidence": [
+        "docs/arch.md",
+        "docs/project-layout.md",
+        "tests/verification_contract.rs"
+      ],
+      "note": "Architecture documentation covers durable states, transitions, ownership, concurrency, and compatibility boundaries."
+    },
+    {
+      "id": "SC-010",
+      "kind": "quality",
+      "tasks": ["T016", "T026", "T028", "T042", "T044"],
+      "evidence": [
+        "tests/file_format.rs",
+        "tests/transaction.rs",
+        "tests/api_contract.rs",
+        "tests/btree_model.rs"
+      ],
+      "note": "Foundational slices use interface scenarios before functional implementation acceptance."
+    },
+    {
+      "id": "SC-030",
+      "kind": "quality",
+      "tasks": ["T185", "T201", "T246"],
+      "evidence": [
+        "tests/verification_contract.rs",
+        "verify/evidence/conversion-ledger.json",
+        "scripts/validate-verification.py"
+      ],
+      "note": "LLM-assisted rows require provenance, reviewer, contract source, and verification-ladder evidence."
+    }
+  ]
+}

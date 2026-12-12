@@ -71,3 +71,10 @@ path = "fuzz_targets/durable_reopen.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "meta_semantic_constraints"
+path = "fuzz_targets/meta_semantic_constraints.rs"
+test = false
+doc = false
+bench = false

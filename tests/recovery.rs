@@ -3,9 +3,52 @@
 mod common;
 
 use boltdb::{DB, Error, Options};
+use std::process::Command;
 
 fn opts() -> Options {
     Options::default().page_size(4096)
+}
+
+const PAGE_SIZE: usize = 4096;
+const META_BODY_OFFSET: usize = 16;
+const META_PAGE_SIZE_OFFSET: usize = 8;
+const META_ROOT_OFFSET: usize = 16;
+const META_FREELIST_OFFSET: usize = 32;
+const META_PGID_OFFSET: usize = 40;
+const META_TXID_OFFSET: usize = 48;
+const META_CHECKSUM_OFFSET: usize = 56;
+const META_HASH_LEN: usize = 56;
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+fn refresh_meta_checksums(buf: &mut [u8]) {
+    for slot in 0..2 {
+        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
+        let checksum = fnv1a64(&buf[base..base + META_HASH_LEN]);
+        buf[base + META_CHECKSUM_OFFSET..base + META_CHECKSUM_OFFSET + 8]
+            .copy_from_slice(&checksum.to_le_bytes());
+    }
+}
+
+fn write_two_commit_database(t: &common::TempDb) {
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.update(|tx| {
+        tx.bucket(b"b").unwrap().put(b"k2", b"v2")?;
+        Ok(())
+    })
+    .unwrap();
 }
 
 #[test]
@@ -31,6 +74,52 @@ fn both_invalid_meta_errors_without_panic() {
         before,
         "reject must not mutate"
     );
+}
+
+#[test]
+fn checksum_valid_freelist_above_high_water_is_rejected_without_panic() {
+    let t = common::TempDb::new();
+    write_two_commit_database(&t);
+    let mut buf = std::fs::read(t.path()).unwrap();
+    for slot in 0..2 {
+        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
+        let pgid = u64::from_le_bytes(
+            buf[base + META_PGID_OFFSET..base + META_PGID_OFFSET + 8]
+                .try_into()
+                .unwrap(),
+        );
+        buf[base + META_FREELIST_OFFSET..base + META_FREELIST_OFFSET + 8]
+            .copy_from_slice(&pgid.to_le_bytes());
+    }
+    refresh_meta_checksums(&mut buf);
+    std::fs::write(t.path(), &buf).unwrap();
+    assert!(matches!(
+        DB::open_with(t.path(), opts()),
+        Err(Error::Invalid)
+    ));
+}
+
+#[test]
+fn checksum_valid_root_above_high_water_is_rejected_without_panic() {
+    let t = common::TempDb::new();
+    write_two_commit_database(&t);
+    let mut buf = std::fs::read(t.path()).unwrap();
+    for slot in 0..2 {
+        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
+        let pgid = u64::from_le_bytes(
+            buf[base + META_PGID_OFFSET..base + META_PGID_OFFSET + 8]
+                .try_into()
+                .unwrap(),
+        );
+        buf[base + META_ROOT_OFFSET..base + META_ROOT_OFFSET + 8]
+            .copy_from_slice(&pgid.to_le_bytes());
+    }
+    refresh_meta_checksums(&mut buf);
+    std::fs::write(t.path(), &buf).unwrap();
+    assert!(matches!(
+        DB::open_with(t.path(), opts()),
+        Err(Error::Invalid)
+    ));
 }
 
 #[test]
@@ -249,5 +338,139 @@ fn defaults_and_header_size() {
     assert!(
         format!("{:?}", Options::default()).contains("timeout: 0ns"),
         "default timeout must be zero"
+    );
+}
+
+#[test]
+fn failed_commit_child() {
+    let Ok(path) = std::env::var("BOLTDB_FAILURE_CHILD_DB") else {
+        return;
+    };
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.view(|tx| {
+        let bucket = tx.bucket(b"b").ok_or(Error::BucketNotFound)?;
+        assert_eq!(bucket.get(b"committed"), Some(b"old".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+
+    let result = db.update(|tx| {
+        tx.bucket(b"b").unwrap().put(b"new", b"value")?;
+        Ok(())
+    });
+    assert!(matches!(result, Err(Error::Io(_))));
+
+    db.view(|tx| {
+        let bucket = tx.bucket(b"b").ok_or(Error::BucketNotFound)?;
+        assert_eq!(bucket.get(b"committed"), Some(b"old".as_slice()));
+        assert_eq!(bucket.get(b"new"), None);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn failed_fsync_preserves_committed_state_through_public_api() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"committed", b"old")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "failed_commit_child", "--nocapture"])
+        .env("BOLTDB_FAILURE_CHILD_DB", t.path())
+        .env("BOLTDB_TEST_IO_FAILURE", "fsync")
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        let bucket = tx.bucket(b"b").ok_or(Error::BucketNotFound)?;
+        assert_eq!(bucket.get(b"committed"), Some(b"old".as_slice()));
+        assert_eq!(bucket.get(b"new"), None);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn txid_at_u64_max_boundary_commits_and_selects_parity_slot() {
+    let t = common::TempDb::new();
+    write_two_commit_database(&t);
+    let mut buf = std::fs::read(t.path()).unwrap();
+    for slot in 0..2 {
+        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
+        buf[base + META_TXID_OFFSET..base + META_TXID_OFFSET + 8]
+            .copy_from_slice(&(u64::MAX - 1).to_le_bytes());
+    }
+    refresh_meta_checksums(&mut buf);
+    std::fs::write(t.path(), &buf).unwrap();
+
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.bucket(b"b").unwrap().put(b"max", b"txid")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let buf = std::fs::read(t.path()).unwrap();
+    let txids = (0..2)
+        .map(|slot| {
+            let offset = slot * PAGE_SIZE + META_BODY_OFFSET + META_TXID_OFFSET;
+            u64::from_le_bytes(buf[offset..offset + 8].try_into().unwrap())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(txids.iter().copied().max(), Some(u64::MAX));
+    let newest_slot = txids
+        .iter()
+        .position(|txid| *txid == u64::MAX)
+        .expect("max txid slot");
+    let page_id = u64::from_le_bytes(
+        buf[newest_slot * PAGE_SIZE..newest_slot * PAGE_SIZE + 8]
+            .try_into()
+            .unwrap(),
+    );
+    assert_eq!(page_id, u64::MAX % 2);
+
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"max"),
+            Some(b"txid".as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn meta_page_size_field_mismatch_is_rejected() {
+    let t = common::TempDb::new();
+    write_two_commit_database(&t);
+    let mut buf = std::fs::read(t.path()).unwrap();
+    for slot in 0..2 {
+        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
+        buf[base + META_PAGE_SIZE_OFFSET..base + META_PAGE_SIZE_OFFSET + 4]
+            .copy_from_slice(&12345u32.to_le_bytes());
+    }
+    refresh_meta_checksums(&mut buf);
+    std::fs::write(t.path(), &buf).unwrap();
+    let before = std::fs::read(t.path()).unwrap();
+    assert!(matches!(
+        DB::open_with(t.path(), opts()),
+        Err(Error::Invalid)
+    ));
+    assert_eq!(
+        std::fs::read(t.path()).unwrap(),
+        before,
+        "page-size mismatch rejection must not mutate"
     );
 }

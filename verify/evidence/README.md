@@ -23,6 +23,8 @@ The Rust dependency remains `boltdb-rs`; its public library/import path is
 | `datasets/*.json` | Deterministic operation sequences, seeds, options, expected outcomes/errors, invariants, and SHA-256 hashes. |
 | `schemas/*.json` | Versioned dataset, result, error, comparator, manifest, ledger, provenance, and report contracts. |
 | `verification-report.json` | Latest machine-readable release report; copied from `target/verification` by the runner. |
+| `fuzz/last-run.json` | Latest machine-readable fuzz evidence: targets, seeds, run limits, sanitizer mode, status, and minimized failures. |
+| `performance/last-run.json` | Host fingerprint, allocation probes, lock-hold probe, Criterion cases, and the same-host 5% budget command. |
 
 ## Run the bundle
 
@@ -41,6 +43,15 @@ The runner validates Cargo identity, runs all direct/grouped examples, executes
 the pinned bbolt root/internal suite, builds a report, updates latest evidence
 in the ledger, re-runs verification contract tests, and performs a strict
 artifact audit. Use `--profile release` for the full Rust `cargo nextest run`.
+
+## Revision freshness
+
+`manifest.json` and `verification-report.json` record the Rust package revision
+that produced the evidence. `tests/verification_contract.rs` and
+`scripts/validate-verification.py` fail when the recorded revision is not the
+checked-out HEAD and implementation or verification sources changed since that
+revision. Regenerate the bundle after implementation changes; a two-commit
+sequence (implementation first, evidence second) keeps the guard green.
 
 ## Comparator rules
 

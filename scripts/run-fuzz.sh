@@ -12,6 +12,7 @@ targets=(
   freelist_churn
   writer_serialization
   malformed_file_recovery
+  meta_semantic_constraints
   durable_reopen
 )
 
@@ -40,8 +41,11 @@ if rustup run nightly rustc --version >/dev/null 2>&1; then
 fi
 
 stub_obj=""
+fuzz_records="$(mktemp "${TMPDIR:-/tmp}/boltdb-fuzz-records.XXXXXX")"
+overall_status=0
 cleanup() {
   [[ -n "$stub_obj" ]] && rm -f "$stub_obj"
+  rm -f "$fuzz_records"
 }
 trap cleanup EXIT
 if [[ "$have_cargo_fuzz" == true && "$have_nightly" != true ]] &&
@@ -99,21 +103,80 @@ replay_regressions() {
 
 for target in "${targets[@]}"; do
   replay_regressions "$target"
+  command_status=0
   if [[ "$have_cargo_fuzz" == true ]]; then
     if [[ "$have_nightly" == true ]]; then
       echo "fuzz: $target ($runs runs, address sanitizer)"
-      cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}"
+      cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
     else
       echo "fuzz (stable fallback): $target ($runs runs, sanitizer none)"
       if [[ -n "$stub_rustflags" ]]; then
         RUSTFLAGS="${RUSTFLAGS:-}$stub_rustflags" \
-          cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}"
+          cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
       else
-        cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}"
+        cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
       fi
     fi
   else
     echo "fuzz fallback (cargo-fuzz unavailable): $target ($runs runs)"
-    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin "$target" -- "${fuzz_extra[@]}"
+    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin "$target" -- "${fuzz_extra[@]}" || command_status=$?
   fi
+  if [[ "$command_status" == "0" ]]; then
+    record_status=PASS
+  elif [[ "$command_status" == "124" ]]; then
+    record_status=TIMEOUT
+    overall_status=1
+  else
+    record_status=FAIL
+    overall_status=1
+  fi
+  printf '%s|%s\n' "$target" "$record_status" >> "$fuzz_records"
 done
+
+sanitizer="none"
+if [[ "$have_cargo_fuzz" == true && "$have_nightly" == true ]]; then
+  sanitizer="address"
+fi
+cargo_fuzz_version="$(cargo fuzz --version 2>/dev/null || echo unavailable)"
+rustc_version="$(rustc --version)"
+python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" <<'RUNFUZZ_JSON'
+import datetime
+import json
+import pathlib
+import sys
+
+records_path, runs, seed, sanitizer, cargo_fuzz, rustc = sys.argv[1:7]
+runs = int(runs)
+records = []
+for line in pathlib.Path(records_path).read_text().splitlines():
+    target, status = line.split("|", 1)
+    artifacts = pathlib.Path("fuzz/artifacts") / target
+    minimized = sorted(str(path) for path in artifacts.glob("*") if path.is_file()) if artifacts.is_dir() else []
+    corpus = f"fuzz/corpus/{target}"
+    records.append(
+        {
+            "target": target,
+            "seed": seed or None,
+            "run_limit": runs,
+            "sanitizer": sanitizer,
+            "status": status,
+            "corpus": corpus if pathlib.Path(corpus).is_dir() else "",
+            "minimized_failures": minimized,
+        }
+    )
+document = {
+    "schema_version": "1",
+    "generated_date": datetime.date.today().isoformat(),
+    "toolchain": {
+        "cargo_fuzz": cargo_fuzz.strip(),
+        "sanitizer": sanitizer,
+        "rustc": rustc.strip(),
+    },
+    "runs": records,
+}
+out = pathlib.Path("verify/evidence/fuzz/last-run.json")
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text(json.dumps(document, indent=2) + "\n")
+print(f"fuzz evidence: {out}")
+RUNFUZZ_JSON
+exit "$overall_status"

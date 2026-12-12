@@ -31,10 +31,13 @@ page_size = "0.6.0"
 parking_lot = { version = "0.12.3", features = ["send_guard", "arc_lock"] }
 thiserror = "1.0.57"
 
+[package.metadata.cargo-machete]
+ignored = ["bytemuck", "bytes", "fnv"]
+
 [dev-dependencies]
 criterion = "0.5"
 env_logger = "0.11.2"
-proptest = "1.11"
+proptest = "=1.11.0"
 tempfile = "3.10.1"
 allocation-counter = "0.8.1"
 serde_json = "1.0"

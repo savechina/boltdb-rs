@@ -4,10 +4,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::common::page::{PAGE_HEADER_SIZE, PGID_SIZE, encode_freelist_page};
+use crate::common::page::{PAGE_COUNT_SENTINEL, PAGE_HEADER_SIZE, PGID_SIZE, encode_freelist_page};
+use crate::common::types::FIRST_DATA_PGID;
 use crate::common::{PgId, TxId};
 use crate::db::FreelistType;
-use crate::errors::Result;
+use crate::errors::{Error, Result};
 
 /// Pages freed by a transaction, awaiting release once no reader needs them.
 #[derive(Debug, Default, Clone)]
@@ -88,7 +89,8 @@ fn allocate_array(ids: &mut Vec<PgId>, n: usize) -> PgId {
     let mut previd: PgId = 0;
     for i in 0..ids.len() {
         let id = ids[i];
-        assert!(id > 1, "invalid page allocation: {id}");
+        // INVARIANT: the free set never contains reserved page ids (PANIC-ALLOW).
+        assert!(id >= FIRST_DATA_PGID, "invalid page allocation: {id}");
         if previd == 0 || id - previd != 1 {
             initial = id;
         }
@@ -228,16 +230,24 @@ impl Freelist {
     }
 
     /// Free a page and its overflow pages for `txid` (moves them to pending).
-    pub fn free(&mut self, txid: TxId, pgid: PgId, overflow: u32) {
-        assert!(pgid > 1, "cannot free page 0 or 1: {pgid}");
+    pub fn free(&mut self, txid: TxId, pgid: PgId, overflow: u32) -> Result<()> {
+        if pgid < FIRST_DATA_PGID {
+            return Err(Error::Invalid);
+        }
+        let end = pgid.checked_add(overflow as PgId).ok_or(Error::Invalid)?;
+        for id in pgid..=end {
+            if self.cache.contains(&id) {
+                return Err(Error::Invalid);
+            }
+        }
         let alloc_txid = self.allocs.remove(&pgid).unwrap_or(0);
         let txp = self.pending.entry(txid).or_default();
-        for id in pgid..=pgid + overflow as PgId {
-            assert!(!self.cache.contains(&id), "page {id} already freed");
+        for id in pgid..=end {
             txp.ids.push(id);
             txp.alloctx.push(alloc_txid);
             self.cache.insert(id);
         }
+        Ok(())
     }
 
     /// Discard a transaction's pending frees, restoring prior alloc ownership.
@@ -251,6 +261,7 @@ impl Freelist {
             if tx == 0 {
                 continue;
             }
+            // INVARIANT: a transaction cannot free a page it allocated itself (PANIC-ALLOW).
             assert!(
                 tx != txid,
                 "rollback: freed page ({pgid}) allocated by same tx ({txid})"
@@ -451,7 +462,7 @@ impl Freelist {
     /// Estimated serialized size (never underestimates).
     pub fn estimated_write_page_size(&self) -> usize {
         let mut n = self.count();
-        if n >= 0xFFFF {
+        if n >= PAGE_COUNT_SENTINEL as usize {
             n += 1;
         }
         PAGE_HEADER_SIZE + PGID_SIZE * n
@@ -512,7 +523,7 @@ mod tests {
     fn free_release_roundtrip() {
         let mut f = Freelist::new_array();
         f.init(vec![10]);
-        f.free(2, 20, 1); // frees 20,21
+        f.free(2, 20, 1).unwrap(); // frees 20,21
         assert_eq!(f.pending_count(), 2);
         assert_eq!(f.free_count(), 1);
         assert!(f.freed(20) && f.freed(21));
@@ -526,7 +537,7 @@ mod tests {
         let mut f = Freelist::new_array();
         f.init(vec![10]);
         f.allocate(3, 1); // alloc 10 by tx3
-        f.free(4, 10, 0); // tx4 frees page 10 (allocated by tx3)
+        f.free(4, 10, 0).unwrap(); // tx4 frees page 10 (allocated by tx3)
         assert!(f.freed(10));
         f.rollback(4);
         assert!(!f.freed(10));
@@ -534,18 +545,16 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "cannot free page 0 or 1")]
-    fn free_meta_page_panics() {
+    fn free_meta_page_errors() {
         let mut f = Freelist::new_array();
-        f.free(1, 1, 0);
+        assert!(matches!(f.free(1, 1, 0), Err(Error::Invalid)));
     }
 
     #[test]
-    #[should_panic(expected = "already freed")]
-    fn free_double_free_panics() {
+    fn free_double_free_errors() {
         let mut f = Freelist::new_array();
-        f.free(1, 10, 0);
-        f.free(2, 10, 0);
+        f.free(1, 10, 0).unwrap();
+        assert!(matches!(f.free(2, 10, 0), Err(Error::Invalid)));
     }
 
     #[test]
@@ -554,7 +563,7 @@ mod tests {
         let mut f = Freelist::new_array();
         f.init(vec![10]);
         assert_eq!(f.allocate(7, 1), 10);
-        f.free(7, 10, 0);
+        f.free(7, 10, 0).unwrap();
         f.rollback(7);
     }
 
@@ -599,7 +608,7 @@ mod tests {
         let mut f = Freelist::new_array();
         f.init(vec![10, 11]);
         // commit txid 5 frees page 20; a reader pinned at txid 4 keeps it pending.
-        f.free(5, 20, 0);
+        f.free(5, 20, 0).unwrap();
         f.add_readonly_txid(4);
         f.release_pending_pages();
         assert_eq!(f.pending_count(), 1);
@@ -619,7 +628,7 @@ mod tests {
         f.allocate(3, 1); // no free ids -> 0; seed alloc ownership directly
         f.init(vec![30]);
         f.allocate(3, 1); // takes 30, allocs[30]=3
-        f.free(6, 30, 0);
+        f.free(6, 30, 0).unwrap();
         f.add_readonly_txid(2);
         f.add_readonly_txid(8);
         f.release_pending_pages();
@@ -633,12 +642,12 @@ mod tests {
         let mut f = Freelist::new_array();
         f.init(vec![10, 11, 12]);
         assert_eq!(f.allocate(3, 1), 10); // page 10 now owned by tx 3
-        f.free(4, 10, 0);
+        f.free(4, 10, 0).unwrap();
         let snapshot = f.snapshot();
         // failed commit tx 5: allocates and frees more pages
         let pid = f.allocate(5, 1);
         assert_ne!(pid, 0);
-        f.free(5, 40, 1);
+        f.free(5, 40, 1).unwrap();
         f.restore(snapshot);
         assert_eq!(f.free_count(), 2);
         assert_eq!(f.pending_count(), 1);

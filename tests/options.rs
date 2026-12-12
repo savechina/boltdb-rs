@@ -2,7 +2,7 @@
 //! no_freelist_sync + scan reconstruction, pre_load_freelist, mlock, mmap_flags.
 mod common;
 
-use boltdb::{DB, Options};
+use boltdb::{DB, Error, Options};
 
 fn opts() -> Options {
     Options::default().page_size(4096)
@@ -236,4 +236,190 @@ fn alloc_size_drives_remap_growth() {
         }
     }
     panic!("test data did not cross the allocation threshold");
+}
+
+#[test]
+fn no_grow_sync_growth_path_remains_durable() {
+    // FR-015/AF-015: exercise the `no_grow_sync` growth path. The fsync
+    // elision itself is not observable from a passing commit; T260 adds the
+    // commit-time failure-injection proof that the last committed state
+    // survives an interrupted growth boundary.
+    let t = common::TempDb::new();
+    let big = vec![7u8; 64 * 1024];
+    {
+        let db = DB::open_with(
+            t.path(),
+            opts().no_grow_sync(true).initial_mmap_size(32 * 1024),
+        )
+        .unwrap();
+        for round in 0..4u32 {
+            db.update(|tx| {
+                let b = tx.create_bucket_if_not_exists(b"grow")?;
+                for i in 0..8u32 {
+                    let mut value = big.clone();
+                    value[0] = round as u8;
+                    b.put(&[round as u8, i as u8], &value)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        }
+    }
+
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        let b = tx.bucket(b"grow").unwrap();
+        for round in 0..4u32 {
+            for i in 0..8u32 {
+                assert_eq!(b.get(&[round as u8, i as u8]).unwrap().len(), 64 * 1024);
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn page_size_zero_uses_the_os_default() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), Options::default().page_size(0)).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn invalid_page_size_is_rejected_before_creating_the_file() {
+    let t = common::TempDb::new();
+    let path = t.dir().join("invalid-page-size.db");
+    let result = DB::open_with(&path, Options::default().page_size(1000));
+    assert!(matches!(result, Err(Error::Invalid)), "{result:?}");
+    assert!(!path.exists(), "invalid options must not create a file");
+}
+
+#[test]
+fn power_of_two_page_sizes_open_and_reopen() {
+    let t = common::TempDb::new();
+    for page_size in [512, 1024, 4096, 8192] {
+        let path = t.dir().join(format!("page-{page_size}.db"));
+        {
+            let db = DB::open_with(&path, Options::default().page_size(page_size)).unwrap();
+            db.update(|tx| {
+                tx.create_bucket(b"b")?.put(b"k", b"v")?;
+                Ok(())
+            })
+            .unwrap();
+        }
+        let db = DB::open_with(&path, Options::default()).unwrap();
+        db.view(|tx| {
+            assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn initial_mmap_size_must_be_page_aligned() {
+    let t = common::TempDb::new();
+    let path = t.dir().join("unaligned-mmap.db");
+    let result = DB::open_with(
+        &path,
+        Options::default().page_size(4096).initial_mmap_size(4097),
+    );
+    assert!(matches!(result, Err(Error::Invalid)), "{result:?}");
+    assert!(!path.exists(), "invalid options must not create a file");
+}
+
+#[test]
+fn initial_mmap_size_smaller_than_the_file_has_no_effect() {
+    let t = common::TempDb::new();
+    let path = t.dir().join("mmap-smaller.db");
+    {
+        let db = DB::open_with(
+            &path,
+            Options::default()
+                .page_size(4096)
+                .initial_mmap_size(1 << 20),
+        )
+        .unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let before = std::fs::metadata(&path).unwrap().len();
+    let db = DB::open_with(&path, Options::default().initial_mmap_size(4096)).unwrap();
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), before);
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn timeout_zero_waits_indefinitely() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(
+        t.path(),
+        Options::default().timeout(std::time::Duration::ZERO),
+    )
+    .unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn no_sync_close_persists_and_releases_the_lock() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().no_sync(true)).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+
+    let reopened = DB::open_with(t.path(), opts()).unwrap();
+    reopened
+        .view(|tx| {
+            assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn read_only_ignores_sync_flags() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let db = DB::open_with(
+        t.path(),
+        opts().read_only(true).no_sync(true).no_grow_sync(true),
+    )
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+        Ok(())
+    })
+    .unwrap();
 }

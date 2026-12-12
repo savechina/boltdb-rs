@@ -1,9 +1,11 @@
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use std::collections::HashSet;
 use std::fmt::{self, Display, Formatter};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::AtomicU8;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -185,6 +187,9 @@ pub(crate) struct RawDB {
     page_size: usize,                // Page size for the database
     opened: AtomicBool,              // Whether the database is open or not
 
+    tx_active: Mutex<usize>,
+    tx_idle: Condvar,
+
     pub(crate) freelist: Option<Arc<Mutex<Freelist>>>, // Thread-safe freelist access
 
     batch_mu: Mutex<Option<Batch>>, // Mutex for batch operations
@@ -205,6 +210,9 @@ pub(crate) struct RawDB {
     /// DB handle is exposed and before commit metadata publication.
     #[cfg(test)]
     mapping_failure_injected: std::sync::atomic::AtomicBool,
+
+    #[cfg(test)]
+    io_failure: AtomicU8,
 }
 
 impl Default for RawDB {
@@ -227,6 +235,8 @@ impl Default for RawDB {
             meta0: Some(Arc::new(Mutex::new(Meta::default()))),
             meta1: Some(Arc::new(Mutex::new(Meta::default()))),
             opened: AtomicBool::new(true),
+            tx_active: Mutex::new(0),
+            tx_idle: Condvar::new(),
             freelist: None,
             batch_mu: Mutex::new(None),
             next_batch_id: AtomicU64::new(0),
@@ -235,6 +245,8 @@ impl Default for RawDB {
             sync_calls: AtomicUsize::new(0),
             #[cfg(test)]
             mapping_failure_injected: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            io_failure: AtomicU8::new(0),
         }
     }
 }
@@ -251,6 +263,8 @@ fn mmap_size(size: usize) -> usize {
     }
     sz
 }
+
+pub(crate) const FLOCK_RETRY_INTERVAL: Duration = Duration::from_millis(5);
 
 /// Acquire a file lock, honoring `timeout` (zero waits indefinitely).
 fn lock_with_timeout(file: &File, timeout: Duration, shared: bool) -> crate::Result<()> {
@@ -276,7 +290,7 @@ fn lock_with_timeout(file: &File, timeout: Duration, shared: bool) -> crate::Res
                 if start.elapsed() >= timeout {
                     return Err(crate::Error::Timeout);
                 }
-                std::thread::sleep(Duration::from_millis(5));
+                std::thread::sleep(FLOCK_RETRY_INTERVAL);
             }
             Err(e) => return Err(e.into()),
         }
@@ -295,6 +309,9 @@ fn discover_meta(
     let mut candidates = vec![
         requested,
         default_page_size(),
+        512,
+        1024,
+        2048,
         4096,
         8192,
         16384,
@@ -360,11 +377,70 @@ impl RawDB {
             || std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok(phase)
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_io_failure_for_test(&self, phase: &str) {
+        self.io_failure
+            .store(Self::io_failure_code(phase), Ordering::Release);
+    }
+
+    #[cfg(test)]
+    fn io_failure_code(phase: &str) -> u8 {
+        match phase {
+            "write" => 1,
+            "fsync" => 2,
+            "meta_write" => 3,
+            "resize" => 4,
+            "remap" => 5,
+            _ => 0,
+        }
+    }
+
+    fn test_io_failure(&self, phase: &str) -> bool {
+        #[cfg(test)]
+        if self.io_failure.load(Ordering::Acquire) == Self::io_failure_code(phase) {
+            return true;
+        }
+        #[cfg(any(test, debug_assertions))]
+        if std::env::var("BOLTDB_TEST_IO_FAILURE").as_deref() == Ok(phase) {
+            return true;
+        }
+        let _ = phase;
+        false
+    }
+
+    fn inject_io_failure(&self, phase: &str) -> crate::Result<()> {
+        if self.test_io_failure(phase) {
+            return Err(crate::Error::Io(std::io::Error::other(format!(
+                "injected {phase} failure"
+            ))));
+        }
+        Ok(())
+    }
+
     fn new(path: &Path, options: Options) -> crate::Result<RawDB> {
         use std::fs::OpenOptions;
         use std::io::{Seek, SeekFrom, Write};
 
-        let page_size = options.page_size;
+        let page_size = if options.page_size == 0 {
+            default_page_size()
+        } else {
+            options.page_size
+        };
+        let minimum_page_size =
+            crate::common::page::PAGE_HEADER_SIZE + crate::common::meta::META_PAGE_SIZE;
+        if !page_size.is_power_of_two()
+            || page_size < minimum_page_size
+            || page_size > u32::MAX as usize
+        {
+            return Err(crate::Error::Invalid);
+        }
+        let existing_nonempty = path.metadata().is_ok_and(|meta| meta.len() > 0);
+        if !existing_nonempty
+            && options.initial_mmap_size != 0
+            && options.initial_mmap_size % page_size as u64 != 0
+        {
+            return Err(crate::Error::Invalid);
+        }
         let mut oo = OpenOptions::new();
         oo.read(true);
         if !options.read_only {
@@ -388,6 +464,9 @@ impl RawDB {
 
         let datasz = file.metadata()?.len() as usize;
         let (active_meta, page_size) = discover_meta(&mut file, datasz, page_size)?;
+        if options.initial_mmap_size != 0 && options.initial_mmap_size % page_size as u64 != 0 {
+            return Err(crate::Error::Invalid);
+        }
 
         // FR-002: the high-water mark must fit the real file before any record
         // is exposed. The selected valid meta owns that state (T118); this also
@@ -518,6 +597,11 @@ impl RawDB {
 
     /// Write bytes at a file offset (commit write path).
     pub(crate) fn write_bytes_at(&self, off: u64, data: &[u8]) -> crate::Result<()> {
+        self.inject_io_failure("write")?;
+        self.write_bytes_at_unchecked(off, data)
+    }
+
+    fn write_bytes_at_unchecked(&self, off: u64, data: &[u8]) -> crate::Result<()> {
         use std::io::{Seek, SeekFrom, Write};
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         let mut f = file.lock();
@@ -529,6 +613,7 @@ impl RawDB {
 
     /// fsync the data file.
     pub(crate) fn sync_file(&self) -> crate::Result<()> {
+        self.inject_io_failure("fsync")?;
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         let f = file.lock();
         let f = f.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
@@ -563,20 +648,48 @@ impl RawDB {
     /// Write a meta page to its slot and fsync it at the commit boundary
     /// unless the user explicitly selected bulk-load `no_sync`.
     pub(crate) fn write_meta(&self, m: &Meta) -> crate::Result<()> {
+        self.inject_io_failure("meta_write")?;
         let ps = self.page_size;
         let mut owned = crate::common::page::OwnedPage::new(ps);
         let mut mm = *m;
         mm.write_to_buffer(owned.buf_mut(), !self.no_freelist_sync)?;
         let slot = mm.txid() % 2;
-        self.write_bytes_at(slot * ps as u64, owned.buf())?;
-        if !self.no_sync.load(Ordering::Acquire) {
-            self.sync_file()?;
-        }
         let cache = if slot == 0 { &self.meta0 } else { &self.meta1 };
+        let previous = cache.as_ref().map(|c| *c.lock());
+
+        if let Err(error) = self.write_bytes_at(slot * ps as u64, owned.buf()) {
+            self.restore_meta_slot(slot, previous.as_ref());
+            return Err(error);
+        }
+        if !self.no_sync.load(Ordering::Acquire) {
+            if let Err(error) = self.sync_file() {
+                self.restore_meta_slot(slot, previous.as_ref());
+                return Err(error);
+            }
+        }
         if let Some(c) = cache {
             *c.lock() = mm;
         }
         Ok(())
+    }
+
+    fn restore_meta_slot(&self, slot: u64, previous: Option<&Meta>) {
+        let Some(previous) = previous else {
+            return;
+        };
+        let ps = self.page_size;
+        let mut owned = crate::common::page::OwnedPage::new(ps);
+        if previous.validate().is_ok() {
+            let mut old = *previous;
+            if old
+                .write_to_buffer(owned.buf_mut(), !self.no_freelist_sync)
+                .is_ok()
+            {
+                let _ = self.write_bytes_at_unchecked(slot * ps as u64, owned.buf());
+            }
+        } else {
+            let _ = self.write_bytes_at_unchecked(slot * ps as u64, &vec![0u8; ps]);
+        }
     }
 
     /// Read the highest valid meta from the file (authoritative, post-commit).
@@ -640,11 +753,12 @@ impl RawDB {
 
     /// Build a new mapping without installing it or waiting for old readers.
     pub(crate) fn build_mapping(&self, need: usize) -> crate::Result<MappingSnapshot> {
-        if self.test_mapping_failure("commit") {
+        if self.test_mapping_failure("commit") || self.test_io_failure("remap") {
             return Err(crate::Error::Io(std::io::Error::other(
                 "injected mapping construction failure",
             )));
         }
+        self.inject_io_failure("resize")?;
         let alloc_size = self.alloc_size.load(Ordering::Relaxed);
         let file_len = match self.file.as_ref() {
             Some(file) => {
@@ -715,14 +829,8 @@ impl RawDB {
     pub(crate) fn begin_mapping_meta(&self) -> crate::Result<(MappingSnapshot, Meta)> {
         let guard = self.current_mapping.read();
         let snapshot = guard.as_ref().ok_or(crate::Error::InvalidMapping)?;
-        let meta = self.read_meta_from(Some(snapshot))?;
+        let meta = self.meta()?;
         Ok((snapshot.clone(), meta))
-    }
-
-    /// Select metadata from an explicit mapping generation.
-    pub(crate) fn read_meta_from(&self, snapshot: Option<&MappingSnapshot>) -> crate::Result<Meta> {
-        let head = self.read_range_from(snapshot, 0, self.page_size * 2)?;
-        crate::common::meta::select_meta(&head, self.page_size)
     }
 
     /// On-disk overflow count of a page header (authoritative span, T071).
@@ -734,16 +842,38 @@ impl RawDB {
 
     /// Account a newly opened read transaction; writable transactions do not
     /// contribute to the bbolt-compatible `tx_n`/`open_tx_n` gauges.
-    pub(crate) fn tx_opened(&self, writable: bool) {
+    pub(crate) fn check_open(&self) -> crate::Result<()> {
+        if self.opened.load(Ordering::Acquire) {
+            Ok(())
+        } else {
+            Err(crate::Error::DatabaseNotOpen)
+        }
+    }
+
+    pub(crate) fn tx_opened(&self, writable: bool) -> crate::Result<()> {
+        let mut active = self.tx_active.lock();
+        if !self.opened.load(Ordering::Acquire) {
+            return Err(crate::Error::DatabaseNotOpen);
+        }
+        *active += 1;
+        drop(active);
         let mut s = self.stats.lock();
         if !writable {
             s.tx_n += 1;
             s.open_tx_n += 1;
         }
+        Ok(())
     }
 
     /// Account a closed transaction.
     pub(crate) fn tx_closed(&self, writable: bool) {
+        let mut active = self.tx_active.lock();
+        *active = active.saturating_sub(1);
+        let idle = *active == 0;
+        drop(active);
+        if idle {
+            self.tx_idle.notify_all();
+        }
         let mut s = self.stats.lock();
         if !writable {
             s.open_tx_n -= 1;
@@ -761,36 +891,24 @@ impl RawDB {
         self.datasz.fetch_max(need, Ordering::AcqRel);
     }
 
-    pub(crate) fn meta(&self) -> Meta {
-        // We have to return the meta with the highest txid which doesn't fail
-        // validation. Otherwise, we can cause errors when in fact the database is
-        // in a consistent state. metaA is the one with the higher txid.
-
-        let meta0 = self.meta0();
-        let meta1 = self.meta1();
-
-        let (meta_a, meta_b) = {
-            if meta1.txid() > meta0.txid() {
-                (meta1, meta0)
-            } else {
-                (meta0, meta1)
-            }
-        };
-        if meta_a.validate().is_ok() {
-            return meta_a;
-        } else if meta_b.validate().is_ok() {
-            return meta_b;
-        }
-        panic!("bolt.db.meta: invalid meta page")
+    pub(crate) fn meta(&self) -> crate::Result<Meta> {
+        let lower = self.meta0().ok().filter(|meta| meta.validate().is_ok());
+        let upper = self.meta1().ok().filter(|meta| meta.validate().is_ok());
+        crate::common::meta::select_highest_valid_slot(lower, upper, crate::Error::Invalid)
     }
 
-    fn meta0(&self) -> Meta {
-        // Assuming meta0 is always Some for this example
-        *self.meta0.as_ref().unwrap().lock()
+    fn meta0(&self) -> crate::Result<Meta> {
+        self.meta0
+            .as_ref()
+            .map(|meta| *meta.lock())
+            .ok_or(crate::Error::Invalid)
     }
-    fn meta1(&self) -> Meta {
-        // Assuming meta1 is always Some for this example
-        *self.meta1.as_ref().unwrap().lock()
+
+    fn meta1(&self) -> crate::Result<Meta> {
+        self.meta1
+            .as_ref()
+            .map(|meta| *meta.lock())
+            .ok_or(crate::Error::Invalid)
     }
 }
 
@@ -816,11 +934,7 @@ impl fmt::Debug for DB {
 
 impl DB {
     fn ensure_open(&self) -> crate::Result<()> {
-        if self.is_open() {
-            Ok(())
-        } else {
-            Err(crate::Error::DatabaseNotOpen)
-        }
+        self.0.check_open()
     }
 
     /// A snapshot of database statistics.
@@ -914,7 +1028,7 @@ impl DB {
                     calls: Vec::new(),
                 });
             }
-            let batch = g.as_mut().expect("batch exists after insertion");
+            let batch = g.as_mut().ok_or(crate::Error::Invalid)?;
             batch.calls.push((call, sender));
             let should_trigger = batch.calls.len() >= max_size;
             (batch.id, start_new, should_trigger)
@@ -1028,7 +1142,7 @@ impl DB {
         // NoFreelistSync-unaware reader can open the file later (bbolt Open).
         if !read_only
             && !no_fl_sync
-            && db.0.meta().freelist() == crate::common::types::PGID_NO_FREELIST
+            && db.0.meta()?.freelist() == crate::common::types::PGID_NO_FREELIST
         {
             db.update(|_| Ok(()))?;
         }
@@ -1043,10 +1157,13 @@ impl DB {
         if read_only && !preload {
             return Ok(());
         }
-        let m = self.0.meta();
+        let m = self.0.meta()?;
         let fl_pgid = m.freelist();
         let ps = self.0.page_size;
-        let mut fl = self.0.freelist.as_ref().unwrap().lock();
+        let Some(freelist) = self.0.freelist.as_ref() else {
+            return Err(crate::Error::Invalid);
+        };
+        let mut fl = freelist.lock();
         if fl_pgid >= 2 && fl_pgid != crate::common::types::PGID_NO_FREELIST {
             let off = fl_pgid * ps as u64;
             let hdr = self.0.read_range(off, ps)?;
@@ -1094,6 +1211,12 @@ impl DB {
     pub fn close(self) -> crate::Result<()> {
         if !self.0.opened.swap(false, Ordering::AcqRel) {
             return Ok(());
+        }
+        {
+            let mut active = self.0.tx_active.lock();
+            while *active > 0 {
+                self.0.tx_idle.wait(&mut active);
+            }
         }
         let result = self.0.sync_file();
 
@@ -1415,6 +1538,8 @@ mod tests {
             meta0: Some(Arc::new(Mutex::new(Meta::default()))),
             meta1: Some(Arc::new(Mutex::new(Meta::default()))),
             opened: AtomicBool::new(true),
+            tx_active: Mutex::new(0),
+            tx_idle: Condvar::new(),
             freelist: None,
             batch_mu: Mutex::new(None),
             next_batch_id: AtomicU64::new(0),
@@ -1423,6 +1548,8 @@ mod tests {
             sync_calls: AtomicUsize::new(0),
             #[cfg(test)]
             mapping_failure_injected: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            io_failure: AtomicU8::new(0),
             // ..Default::default()
         }));
 
@@ -1509,6 +1636,84 @@ mod tests {
         old_reader.rollback().unwrap();
     }
 
+    fn assert_injected_commit_preserves_state(phase: &str) {
+        let t = crate::testing::temp_file().unwrap();
+        let db = DB::open_with(t.path(), Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"committed", b"old")?;
+            Ok(())
+        })
+        .unwrap();
+
+        let old_txid = db.begin().unwrap().id();
+        let free_pages = db.stats().free_page_n + db.stats().pending_page_n;
+        let mut old_export = Vec::new();
+        let old_reader = db.begin().unwrap();
+        old_reader.write_to(&mut old_export).unwrap();
+
+        db.0.set_io_failure_for_test(phase);
+        let result = db.update(|tx| {
+            tx.bucket(b"b")
+                .unwrap()
+                .put(b"new", vec![b'x'; 2 * 1024 * 1024].as_slice())?;
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Io(_))), "phase {phase}");
+        db.0.set_io_failure_for_test("");
+
+        assert_eq!(db.begin().unwrap().id(), old_txid, "phase {phase}");
+        assert_eq!(
+            db.stats().free_page_n + db.stats().pending_page_n,
+            free_pages,
+            "phase {phase}"
+        );
+        db.view(|tx| {
+            assert_eq!(
+                tx.bucket(b"b").unwrap().get(b"committed"),
+                Some(b"old".as_slice())
+            );
+            assert_eq!(tx.bucket(b"b").unwrap().get(b"new"), None);
+            Ok(())
+        })
+        .unwrap();
+
+        let mut replay_export = Vec::new();
+        old_reader.write_to(&mut replay_export).unwrap();
+        assert_eq!(replay_export, old_export, "phase {phase}");
+        old_reader.rollback().unwrap();
+    }
+
+    #[test]
+    fn failed_write_preserves_last_committed_state() {
+        assert_injected_commit_preserves_state("write");
+    }
+
+    #[test]
+    fn failed_fsync_preserves_last_committed_state() {
+        assert_injected_commit_preserves_state("fsync");
+    }
+
+    #[test]
+    fn failed_meta_write_preserves_last_committed_state() {
+        assert_injected_commit_preserves_state("meta_write");
+    }
+
+    #[test]
+    fn failed_resize_preserves_last_committed_state() {
+        assert_injected_commit_preserves_state("resize");
+    }
+
+    #[test]
+    fn failed_close_fsync_is_returned_after_releasing_resources() {
+        let t = crate::testing::temp_file().unwrap();
+        let db = DB::open_with(t.path(), Options::default().page_size(4096)).unwrap();
+        db.0.set_io_failure_for_test("fsync");
+        let result = db.close();
+        assert!(matches!(result, Err(Error::Io(_))));
+        let reopened = DB::open_with(t.path(), Options::default().page_size(4096));
+        assert!(reopened.is_ok());
+    }
+
     #[test]
     fn test_view_error() -> Result<()> {
         let db = TestDb::new()?;
@@ -1535,7 +1740,7 @@ mod tests {
             node.put(b"k", b"k", b"v", 0, 0);
             node.put(b"k2", b"k2", b"v2", 0, 0);
             raw.write_node(3, &node).unwrap();
-            let mut m = raw.meta();
+            let mut m = raw.meta().unwrap();
             m.inc_txid();
             raw.write_meta(&m).unwrap();
         } // drop closes/unlocks
@@ -1543,7 +1748,26 @@ mod tests {
         let node = db2.0.load_node(3).unwrap();
         assert_eq!(node.get(b"k").unwrap().value(), b"v");
         assert_eq!(node.get(b"k2").unwrap().value(), b"v2");
-        assert_eq!(db2.0.meta().txid(), 2);
+        assert_eq!(db2.0.meta().unwrap().txid(), 2);
+    }
+
+    #[test]
+    fn invalid_cached_meta_returns_an_error_instead_of_panicking() {
+        let t = crate::testing::temp_file().unwrap();
+        let db = DB::open_with(t.path(), Options::default()).unwrap();
+        db.0.meta0.as_ref().unwrap().lock().set_checksum(0);
+        db.0.meta1.as_ref().unwrap().lock().set_checksum(0);
+        assert!(matches!(db.0.meta(), Err(Error::Invalid)));
+    }
+
+    #[test]
+    fn close_keeps_the_fsync_safety_net_when_no_sync_is_enabled() {
+        let t = crate::testing::temp_file().unwrap();
+        let db = DB::open_with(t.path(), Options::default().page_size(4096).no_sync(true)).unwrap();
+        let probe = db.clone();
+        assert_eq!(probe.0.sync_calls.load(Ordering::Relaxed), 0);
+        db.close().unwrap();
+        assert_eq!(probe.0.sync_calls.load(Ordering::Relaxed), 1);
     }
 
     #[test]

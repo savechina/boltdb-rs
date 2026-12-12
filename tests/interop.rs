@@ -3,7 +3,7 @@
 //! fails if either direction cannot execute.
 mod common;
 
-use boltdb::{DB, Options};
+use boltdb::{Bucket, DB, FreelistType, Options, Tx};
 use std::process::Command;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -513,4 +513,532 @@ fn go_reads_rust_no_freelist_sync_file() {
     let json = String::from_utf8(out.stdout).unwrap();
     assert!(json.contains("\"alice\":\"1\""), "json: {json}");
     assert!(json.contains("\"n1\":\"100\""), "json: {json}");
+}
+
+#[test]
+fn rust_reads_go_hashmap_freelist_file() {
+    let bin = interop_bin();
+    let t = common::TempDb::new();
+    let out = Command::new(bin)
+        .args(["write_hashmap_freelist", t.path().to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "go write_hashmap_freelist: {:?}", out);
+    let db = DB::open_with(
+        t.path(),
+        Options::default()
+            .page_size(4096)
+            .freelist_type(FreelistType::HashMap),
+    )
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"users").unwrap().get(b"alice"),
+            Some(b"1".as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn go_reads_rust_hashmap_freelist_file() {
+    let bin = interop_bin();
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(
+            t.path(),
+            Options::default()
+                .page_size(4096)
+                .freelist_type(FreelistType::HashMap),
+        )
+        .unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"users")?.put(b"alice", b"1")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let out = Command::new(bin)
+        .args(["read", t.path().to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "go read hashmap file: {:?}", out);
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("\"alice\":\"1\"")
+    );
+}
+
+#[test]
+fn rust_reads_go_no_freelist_sync_file() {
+    let bin = interop_bin();
+    let t = common::TempDb::new();
+    let out = Command::new(bin)
+        .args(["write_no_freelist_sync", t.path().to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "go write_no_freelist_sync: {:?}", out);
+    let db = DB::open_with(
+        t.path(),
+        Options::default().page_size(4096).no_freelist_sync(true),
+    )
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"users").unwrap().get(b"alice"),
+            Some(b"1".as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn go_check(path: &std::path::Path) {
+    let bin = interop_bin();
+    let out = Command::new(bin)
+        .args(["check", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "go tx.Check failed for {}: stdout={} stderr={}",
+        path.display(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("\"ok\":true")
+    );
+}
+
+#[test]
+fn go_check_accepts_rust_written_databases() {
+    let t = common::TempDb::new();
+
+    {
+        let db = DB::open_with(t.path(), Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            let users = tx.create_bucket(b"users")?;
+            users.put(b"alice", b"1")?;
+            users.put(b"bob", b"2")?;
+            let nested = tx.create_bucket(b"nested")?;
+            let child = nested.create_bucket(b"child")?;
+            child.put(b"k", b"v")?;
+            nested.set_sequence(9)?;
+            let big = tx.create_bucket(b"big")?;
+            big.put(b"blob", &vec![7u8; 16 * 1024])?;
+            Ok(())
+        })
+        .unwrap();
+        db.update(|tx| {
+            let big = tx.bucket(b"big").unwrap();
+            for i in 0..200u32 {
+                big.put(&i.to_be_bytes(), &vec![9u8; 4096])?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.update(|tx| tx.delete_bucket(b"big")).unwrap();
+        db.update(|tx| {
+            tx.bucket(b"users").unwrap().put(b"alice", b"after-churn")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    go_check(&t.path());
+
+    let hash = t.path().with_extension("hashmap.db");
+    {
+        let db = DB::open_with(
+            &hash,
+            Options::default()
+                .page_size(4096)
+                .freelist_type(FreelistType::HashMap),
+        )
+        .unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"users")?;
+            b.put(b"alice", b"1")?;
+            let big = tx.create_bucket(b"big")?;
+            big.put(b"blob", &vec![1u8; 12 * 1024])?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    go_check(&hash);
+
+    let no_sync = t.path().with_extension("no-freelist-sync.db");
+    {
+        let db = DB::open_with(
+            &no_sync,
+            Options::default().page_size(4096).no_freelist_sync(true),
+        )
+        .unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"users")?;
+            b.put(b"alice", b"1")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    go_check(&no_sync);
+}
+
+#[derive(Debug, Clone)]
+enum DiffOp {
+    Create(Vec<Vec<u8>>),
+    Put(Vec<Vec<u8>>, Vec<u8>, Vec<u8>),
+    Delete(Vec<Vec<u8>>, Vec<u8>),
+    DeleteBucket(Vec<Vec<u8>>),
+    SetSequence(Vec<Vec<u8>>, u64),
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(DIGITS[(byte >> 4) as usize] as char);
+        out.push(DIGITS[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn diff_op_json(op: &DiffOp) -> serde_json::Value {
+    let path = |segments: &[Vec<u8>]| {
+        segments
+            .iter()
+            .map(|segment| serde_json::Value::String(hex(segment)))
+            .collect::<Vec<_>>()
+    };
+    match op {
+        DiffOp::Create(path_bytes) => {
+            serde_json::json!({"kind": "create", "path": path(path_bytes)})
+        }
+        DiffOp::Put(path_bytes, key, value) => serde_json::json!({
+            "kind": "put",
+            "path": path(path_bytes),
+            "key": hex(key),
+            "value": hex(value),
+        }),
+        DiffOp::Delete(path_bytes, key) => serde_json::json!({
+            "kind": "delete",
+            "path": path(path_bytes),
+            "key": hex(key),
+        }),
+        DiffOp::DeleteBucket(path_bytes) => {
+            serde_json::json!({"kind": "delete_bucket", "path": path(path_bytes)})
+        }
+        DiffOp::SetSequence(path_bytes, sequence) => serde_json::json!({
+            "kind": "set_sequence",
+            "path": path(path_bytes),
+            "sequence": sequence,
+        }),
+    }
+}
+
+fn ensure_diff_bucket<'tx>(tx: &Tx<'tx>, path: &[Vec<u8>]) -> boltdb::Result<Bucket<'tx>> {
+    let mut bucket = tx.create_bucket_if_not_exists(&path[0])?;
+    for name in &path[1..] {
+        bucket = bucket.create_bucket_if_not_exists(name)?;
+    }
+    Ok(bucket)
+}
+
+fn existing_diff_bucket<'tx>(tx: &Tx<'tx>, path: &[Vec<u8>]) -> boltdb::Result<Bucket<'tx>> {
+    let mut bucket = tx.bucket(&path[0]).expect("differential bucket exists");
+    for name in &path[1..] {
+        bucket = bucket
+            .bucket(name)
+            .expect("differential nested bucket exists");
+    }
+    Ok(bucket)
+}
+
+fn apply_diff_op(db: &DB, op: &DiffOp) -> boltdb::Result<()> {
+    match op {
+        DiffOp::Create(path) => db.update(|tx| {
+            ensure_diff_bucket(tx, path)?;
+            Ok(())
+        }),
+        DiffOp::Put(path, key, value) => db.update(|tx| {
+            ensure_diff_bucket(tx, path)?.put(key, value)?;
+            Ok(())
+        }),
+        DiffOp::Delete(path, key) => db.update(|tx| {
+            ensure_diff_bucket(tx, path)?.delete(key)?;
+            Ok(())
+        }),
+        DiffOp::DeleteBucket(path) => db.update(|tx| {
+            if path.len() == 1 {
+                tx.delete_bucket(&path[0])?;
+            } else {
+                existing_diff_bucket(tx, &path[..path.len() - 1])?
+                    .delete_bucket(&path[path.len() - 1])?;
+            }
+            Ok(())
+        }),
+        DiffOp::SetSequence(path, sequence) => db.update(|tx| {
+            ensure_diff_bucket(tx, path)?.set_sequence(*sequence)?;
+            Ok(())
+        }),
+    }
+}
+
+fn diff_bucket_snapshot(name: &[u8], bucket: &Bucket<'_>) -> boltdb::Result<serde_json::Value> {
+    let mut values = Vec::new();
+    bucket.for_each(|key, value| {
+        if let Some(value) = value {
+            values.push(serde_json::json!([hex(key), hex(value)]));
+        }
+        Ok(())
+    })?;
+    let mut buckets = Vec::new();
+    bucket.for_each_bucket(|child_name, child| {
+        buckets.push(diff_bucket_snapshot(child_name, child)?);
+        Ok(())
+    })?;
+    let sequence = bucket.sequence()?;
+    Ok(serde_json::json!({
+        "name": hex(name),
+        "sequence": sequence,
+        "values": values,
+        "buckets": buckets,
+    }))
+}
+
+fn diff_snapshot(db: &DB) -> boltdb::Result<serde_json::Value> {
+    let mut buckets = Vec::new();
+    db.view(|tx| {
+        tx.for_each(|name, bucket| {
+            buckets.push(diff_bucket_snapshot(name, bucket)?);
+            Ok(())
+        })
+    })?;
+    Ok(serde_json::json!({"buckets": buckets}))
+}
+
+fn first_json_difference(
+    left: &serde_json::Value,
+    right: &serde_json::Value,
+    path: &str,
+) -> Option<String> {
+    match (left, right) {
+        (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+            for key in a.keys().chain(b.keys()) {
+                match (a.get(key), b.get(key)) {
+                    (Some(a), Some(b)) => {
+                        if let Some(diff) = first_json_difference(a, b, &format!("{path}.{key}")) {
+                            return Some(diff);
+                        }
+                    }
+                    _ => return Some(format!("{path}.{key}: present on one side only")),
+                }
+            }
+            None
+        }
+        (serde_json::Value::Array(a), serde_json::Value::Array(b)) => {
+            if a.len() != b.len() {
+                return Some(format!("{path}: length {} != {}", a.len(), b.len()));
+            }
+            for (index, (a, b)) in a.iter().zip(b).enumerate() {
+                if let Some(diff) = first_json_difference(a, b, &format!("{path}[{index}]")) {
+                    return Some(diff);
+                }
+            }
+            None
+        }
+        (a, b) if a == b => None,
+        (a, b) => {
+            let a = a.to_string();
+            let b = b.to_string();
+            Some(format!(
+                "{path}: {} != {}",
+                &a[..a.len().min(96)],
+                &b[..b.len().min(96)]
+            ))
+        }
+    }
+}
+
+fn diff_op_brief(op: &DiffOp) -> String {
+    let path = |segments: &[Vec<u8>]| {
+        segments
+            .iter()
+            .map(|segment| hex(segment))
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    match op {
+        DiffOp::Create(path_bytes) => format!("create {}", path(path_bytes)),
+        DiffOp::Put(path_bytes, key, value) => {
+            format!(
+                "put {} key={} vlen={}",
+                path(path_bytes),
+                hex(key),
+                value.len()
+            )
+        }
+        DiffOp::Delete(path_bytes, key) => {
+            format!("delete {} key={}", path(path_bytes), hex(key))
+        }
+        DiffOp::DeleteBucket(path_bytes) => format!("delete_bucket {}", path(path_bytes)),
+        DiffOp::SetSequence(path_bytes, sequence) => {
+            format!("set_sequence {} = {sequence}", path(path_bytes))
+        }
+    }
+}
+
+fn generated_diff_ops(seed: u64) -> Vec<DiffOp> {
+    let paths = [
+        vec![b"root".to_vec()],
+        vec![b"root".to_vec(), b"a".to_vec()],
+        vec![b"root".to_vec(), b"a".to_vec(), b"deep".to_vec()],
+        vec![b"z".to_vec()],
+        vec![b"\x00\xff".to_vec()],
+    ];
+    let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let mut ops = Vec::new();
+    for _ in 0..96 {
+        let path = paths[(next() as usize) % paths.len()].clone();
+        let key = {
+            let len = 1 + (next() as usize % 8);
+            let mut key = Vec::with_capacity(len);
+            for _ in 0..len {
+                key.push(next() as u8);
+            }
+            key
+        };
+        match next() % 5 {
+            0 => ops.push(DiffOp::Create(path)),
+            1 => {
+                let len = if next() % 10 == 0 {
+                    16 * 1024 + (next() as usize % 4096)
+                } else {
+                    next() as usize % 160
+                };
+                let mut value = Vec::with_capacity(len);
+                for _ in 0..len {
+                    value.push(next() as u8);
+                }
+                ops.push(DiffOp::Create(path.clone()));
+                ops.push(DiffOp::Put(path, key, value));
+            }
+            2 => {
+                ops.push(DiffOp::Create(path.clone()));
+                ops.push(DiffOp::Delete(path, key));
+            }
+            3 => {
+                ops.push(DiffOp::Create(path.clone()));
+                ops.push(DiffOp::DeleteBucket(path));
+            }
+            _ => {
+                ops.push(DiffOp::Create(path.clone()));
+                ops.push(DiffOp::SetSequence(path, next()));
+            }
+        }
+    }
+
+    ops
+}
+
+fn run_differential(seed: u64) {
+    let bin = interop_bin();
+    let dir = tempfile::tempdir().expect("differential directory");
+    let go_path = dir.path().join(format!("go-diff-{seed}.db"));
+    let rust_path = dir.path().join(format!("rust-diff-{seed}.db"));
+    let ops_path = dir.path().join(format!("ops-{seed}.json"));
+
+    let ops = generated_diff_ops(seed);
+
+    let encoded: Vec<_> = ops.iter().map(diff_op_json).collect();
+    std::fs::write(&ops_path, serde_json::to_vec(&encoded).unwrap()).unwrap();
+
+    let out = Command::new(bin)
+        .args([
+            "diff",
+            go_path.to_str().unwrap(),
+            ops_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "go differential failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let go_lines: Vec<_> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| line.to_string())
+        .collect();
+    assert_eq!(go_lines.len(), ops.len(), "Go snapshot count mismatch");
+
+    let db = DB::open_with(&rust_path, Options::default().page_size(4096).no_sync(true)).unwrap();
+    for (index, op) in ops.iter().enumerate() {
+        apply_diff_op(&db, op).unwrap_or_else(|error| {
+            let start = index.saturating_sub(12);
+            let recent = ops[start..=index]
+                .iter()
+                .enumerate()
+                .map(|(offset, candidate)| {
+                    format!("{}: {}", start + offset, diff_op_brief(candidate))
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            panic!(
+                "seed {seed} Rust differential op {index} failed: {}: {error}\n{recent}",
+                diff_op_brief(op)
+            )
+        });
+        let rust = diff_snapshot(&db)
+            .unwrap_or_else(|error| panic!("seed {seed} op {index} snapshot failed: {error}"));
+        let go: serde_json::Value = serde_json::from_str(&go_lines[index]).unwrap();
+        if rust != go {
+            panic!(
+                "seed {seed} state diverged after op {index}: {op:?}: {}",
+                first_json_difference(&rust, &go, "$").unwrap_or_else(|| "unknown".into())
+            );
+        }
+    }
+}
+
+#[test]
+fn differential_same_operation_sequence_matches_go_bbolt() {
+    let cases = std::env::var("DIFF_CASES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(8u64);
+    for seed in 0..cases {
+        run_differential(seed);
+    }
+}
+
+#[test]
+fn seed_13_delete_recreate_parent_then_child_reopens() {
+    let dir = tempfile::tempdir().expect("seed13 directory");
+    let path = dir.path().join("seed13.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096).no_sync(true)).unwrap();
+    let ops = generated_diff_ops(13);
+    for op in &ops[..=49] {
+        apply_diff_op(&db, op).expect("apply seed13 prefix");
+    }
+    db.view(|tx| {
+        let root = tx.bucket(b"root").expect("root");
+        let a = root.bucket(b"a").expect("recreated parent");
+        assert!(a.bucket(b"deep").is_some(), "child must survive reopen");
+        assert_eq!(a.sequence()?, 0);
+        Ok(())
+    })
+    .unwrap();
 }

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::bucket::Bucket;
 use crate::common::PgId;
+use crate::common::bucket::BUCKET_HEADER_SIZE;
 use crate::common::page::MappedPage;
 use crate::node::{NodeArena, NodeId};
 use crate::tx::RawTx;
@@ -440,9 +441,9 @@ impl<'tx> RawCursor<'tx> {
         let tree = trees.get(&self.path)?;
         if tree.root == 0 {
             let inline_page = tree.inline_page.as_ref()?;
-            let bytes = self.state.alloc_bytes(
-                &inline_page[std::mem::size_of::<crate::common::bucket::InBucket>()..],
-            );
+            let bytes = self
+                .state
+                .alloc_bytes(inline_page.get(BUCKET_HEADER_SIZE..)?);
             MappedPage::from_node_bytes(bytes, 0).ok()
         } else {
             let _ = root;

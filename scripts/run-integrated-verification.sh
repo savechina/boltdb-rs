@@ -21,11 +21,15 @@ echo "== integrated verification: deterministic schedule (Shuttle DST, ${DST_ITE
 DST_ITERATIONS="${DST_ITERATIONS:-4096}" cargo test --test deterministic_simulation \
   dst_reader_snapshot_survives_random_writer_schedules -- --exact
 
+echo "== integrated verification: Go differential (${DIFF_CASES:-16} seeds) =="
+DIFF_CASES="${DIFF_CASES:-16}" cargo test --test interop \
+  differential_same_operation_sequence_matches_go_bbolt -- --exact
+
 echo "== integrated verification: structured fuzz targets =="
 FUZZ_RUNS="${FUZZ_RUNS:-256}" scripts/run-fuzz.sh
 
 echo "== integrated verification: evidence bundle schema + hashes =="
-python3 scripts/validate-verification.py --strict
+python3 scripts/validate-verification.py --strict --require-fuzz
 
 echo "== integrated verification: evidence + wiring contract =="
 cargo test --test verification_contract

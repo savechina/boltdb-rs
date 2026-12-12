@@ -15,10 +15,11 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use bumpalo::Bump;
 
 use crate::bucket::Bucket;
-use crate::common::bucket::InBucket;
+use crate::common::bucket::{BUCKET_HEADER_SIZE, InBucket};
 use crate::common::inode::Inode;
-use crate::common::meta::Meta;
+use crate::common::meta::{META_SLOT_COUNT, Meta, meta_page_id};
 use crate::common::page::{BUCKET_LEAF_FLAG, MappedLeafElement, MappedPage};
+use crate::common::types::{FIRST_DATA_PGID, INLINE_BUCKET_THRESHOLD_DIVISOR};
 use crate::common::{PgId, TxId};
 use crate::cursor::Cursor;
 use crate::db::{MappingSnapshot, RawDB};
@@ -58,13 +59,13 @@ impl<'a, 'tx> SpillSink for TxSpillSink<'a, 'tx> {
         self.tx.write_node_timed(pgid, data)
     }
 
-    fn free(&mut self, pgid: PgId) {
+    fn free(&mut self, pgid: PgId) -> crate::Result<()> {
         let Some(fl) = &self.tx.db.freelist else {
-            return;
+            return Ok(());
         };
-        let overflow = self.tx.page_overflow(pgid).unwrap_or(0);
+        let overflow = self.tx.page_overflow(pgid)?;
         let txid = self.meta.txid();
-        fl.lock().free(txid, pgid, overflow);
+        fl.lock().free(txid, pgid, overflow)
     }
 }
 
@@ -191,6 +192,7 @@ pub struct Tx<'tx> {
 
 impl<'tx> RawTx<'tx> {
     pub(crate) fn load(db: Arc<RawDB>, writable: bool) -> crate::Result<Self> {
+        db.check_open()?;
         let byte_arena = Bump::new();
         let stats = TxCounters::default();
         // bbolt beginTx obtains a coherent mmap/meta view before tree setup.
@@ -207,7 +209,7 @@ impl<'tx> RawTx<'tx> {
             fl.lock().add_readonly_txid(tid);
             pin = Some(tid);
         }
-        db.tx_opened(writable);
+        db.tx_opened(writable)?;
         let top_level = match Self::load_root_headers(&db, Some(&mapping_snapshot), &meta, &stats) {
             Ok(b) => b,
             Err(e) => {
@@ -438,7 +440,8 @@ impl<'tx> RawTx<'tx> {
         // allocated at commit spill. No phantom high-water-mark bump (T071).
         {
             let header = InBucket::new(0, 0).to_value();
-            if let Some(node) = arena.node_mut(parent_root) {
+            let leaf = self.leaf_for_key(&mut arena, &mut parent_tree.nodes, parent_root, name)?;
+            if let Some(node) = arena.node_mut(leaf) {
                 node.put(name, name, &header, 0, BUCKET_LEAF_FLAG);
             }
         }
@@ -534,9 +537,7 @@ impl<'tx> RawTx<'tx> {
             let mut trees = self.trees.lock();
             let mut arena = self.node_arena.lock();
             let root_node = self.ensure_tree(&mut arena, &mut trees, path)?;
-            let tree = trees
-                .get_mut(path)
-                .expect("ensure_tree inserted bucket tree");
+            let tree = trees.get_mut(path).ok_or(Error::BucketNotFound)?;
             let leaf = self.leaf_for_key(&mut arena, &mut tree.nodes, root_node, key)?;
             let is_bucket = arena
                 .node(leaf)
@@ -562,9 +563,7 @@ impl<'tx> RawTx<'tx> {
             let mut trees = self.trees.lock();
             let mut arena = self.node_arena.lock();
             let root_node = self.ensure_tree(&mut arena, &mut trees, path)?;
-            let tree = trees
-                .get_mut(path)
-                .expect("ensure_tree inserted bucket tree");
+            let tree = trees.get_mut(path).ok_or(Error::BucketNotFound)?;
             let leaf = self.leaf_for_key(&mut arena, &mut tree.nodes, root_node, key)?;
             if let Some(node) = arena.node_mut(leaf) {
                 if let Some(inode) = node.get(key) {
@@ -599,9 +598,7 @@ impl<'tx> RawTx<'tx> {
             Ok(root) => root,
             Err(_) => return None,
         };
-        let tree = trees
-            .get_mut(path)
-            .expect("ensure_tree inserted bucket tree");
+        let tree = trees.get_mut(path)?;
         let Ok(leaf) = self.leaf_for_key(&mut arena, &mut tree.nodes, root_node, key) else {
             return None;
         };
@@ -626,7 +623,7 @@ impl<'tx> RawTx<'tx> {
             let value = element.value().ok()?;
             let header = InBucket::from_value(value).ok()?;
             page = if header.root_page() == 0 {
-                let inline = value.get(std::mem::size_of::<InBucket>()..)?;
+                let inline = value.get(BUCKET_HEADER_SIZE..)?;
                 MappedPage::from_node_bytes(inline, 0).ok()?
             } else {
                 self.mapped_page(header.root_page()).ok()?
@@ -683,9 +680,21 @@ impl<'tx> RawTx<'tx> {
         trees: &mut HashMap<Vec<Vec<u8>>, RawBucket>,
         path: &[Vec<u8>],
     ) -> crate::Result<NodeId> {
-        // Resolve nested headers on demand through the parent's live tree.
-        if path.len() > 1 && trees.get(path).is_none_or(|tree| tree.root_node.is_none()) {
-            let (name, parent_path) = path.split_last().expect("checked path length");
+        // Resolve nested headers on demand through the parent's live tree. A
+        // bucket created in this transaction already has a staged default tree;
+        // re-reading its parent header is both unnecessary and fragile while
+        // the parent's leaf split/rebalance state is still in flight.
+        let staged_new = trees.get(path).is_some_and(|tree| {
+            tree.root == 0
+                && tree.root_node.is_none()
+                && tree.inline_page.is_none()
+                && tree.nodes.is_empty()
+        });
+        if path.len() > 1
+            && !staged_new
+            && trees.get(path).is_none_or(|tree| tree.root_node.is_none())
+        {
+            let (name, parent_path) = path.split_last().ok_or(Error::BucketNotFound)?;
             self.ensure_tree(arena, trees, parent_path)?;
             let parent_tree = trees.get(parent_path).ok_or(Error::BucketNotFound)?;
             let parent_node_id = parent_tree.root_node.ok_or(Error::BucketNotFound)?;
@@ -697,7 +706,7 @@ impl<'tx> RawTx<'tx> {
             let tree = trees.entry(path.to_vec()).or_default();
             tree.root = header.root_page();
             tree.sequence = header.in_sequence();
-            if tree.root == 0 && header_value.len() > std::mem::size_of::<InBucket>() {
+            if tree.root == 0 && header_value.len() > BUCKET_HEADER_SIZE {
                 tree.inline_page = Some(header_value);
             }
         }
@@ -754,9 +763,11 @@ impl<'tx> RawTx<'tx> {
         let mut index = node
             .inodes
             .partition_point(|inode| inode.key().as_slice() < name);
-        if index == node.inodes.len() {
+        let exact = index < node.inodes.len() && node.inodes[index].key().as_slice() == name;
+        if !exact {
             index = index.saturating_sub(1);
         }
+        let index = index.min(node.inodes.len().saturating_sub(1));
         let child_pgid = node.inodes[index].pgid();
         let cache = &mut trees
             .get_mut(parent_path)
@@ -857,7 +868,9 @@ impl<'tx> RawTx<'tx> {
         let mut arena = self.node_arena.lock();
         self.ensure_tree(&mut arena, &mut trees, path)?;
         let tree = trees.get_mut(path).ok_or(Error::BucketNotFound)?;
-        tree.sequence += 1;
+        // bbolt increments the sequence with Go's wrap-on-overflow semantics.
+        // Match that behavior explicitly so debug and release builds agree.
+        tree.sequence = tree.sequence.wrapping_add(1);
         Ok(tree.sequence)
     }
 
@@ -908,10 +921,8 @@ impl<'tx> RawTx<'tx> {
                 if tree.root == 0 {
                     if let Some(inline_page) = &tree.inline_page {
                         stats.inline_bucket_n = 1;
-                        stats.inline_bucket_inuse = inline_page
-                            .len()
-                            .saturating_sub(std::mem::size_of::<InBucket>())
-                            as i64;
+                        stats.inline_bucket_inuse =
+                            inline_page.len().saturating_sub(BUCKET_HEADER_SIZE) as i64;
                         // bbolt counts an inline namespace's payload in the
                         // parent leaf's inline accounting, not as a physical page.
                         stats.leaf_page_n = 0;
@@ -1010,7 +1021,7 @@ impl<'tx> RawTx<'tx> {
         let mut arena = self.node_arena.lock();
         let source_root = self.ensure_tree(&mut arena, &mut trees, source)?;
         let source_tree = trees.get_mut(source).ok_or(Error::BucketNotFound)?;
-        let moved = {
+        let (source_leaf, moved) = {
             let leaf = self.leaf_for_key(&mut arena, &mut source_tree.nodes, source_root, child)?;
             let inode = arena
                 .node(leaf)
@@ -1021,7 +1032,7 @@ impl<'tx> RawTx<'tx> {
             if let Some(node) = arena.node_mut(leaf) {
                 node.del(child);
             }
-            moved
+            (leaf, moved)
         };
         let dest_root = self.ensure_tree(&mut arena, &mut trees, dest)?;
         let dest_tree = trees.get_mut(dest).ok_or(Error::BucketNotFound)?;
@@ -1029,12 +1040,12 @@ impl<'tx> RawTx<'tx> {
             let leaf = self.leaf_for_key(&mut arena, &mut dest_tree.nodes, dest_root, child)?;
             if arena.node(leaf).and_then(|node| node.get(child)).is_some() {
                 // Restore the source namespace before reporting the conflict.
-                if let Some(node) = arena.node_mut(source_root) {
+                if let Some(node) = arena.node_mut(source_leaf) {
                     node.put(child, child, moved.value(), moved.pgid(), moved.flags());
                 }
                 return Err(Error::BucketExists);
             }
-            if let Some(node) = arena.node_mut(dest_root) {
+            if let Some(node) = arena.node_mut(leaf) {
                 node.put(child, child, moved.value(), moved.pgid(), moved.flags());
             }
         }
@@ -1081,7 +1092,7 @@ impl<'tx> RawTx<'tx> {
         pgid: PgId,
         descend_buckets: bool,
     ) -> crate::Result<()> {
-        if pgid < 2 {
+        if pgid < FIRST_DATA_PGID {
             return Ok(());
         }
         let node = db.load_node_from(snapshot, pgid)?;
@@ -1091,7 +1102,7 @@ impl<'tx> RawTx<'tx> {
         let hdr = db.read_range_from(snapshot, pgid * ps as u64, ps)?;
         let overflow = crate::common::page::PageHeader::from_bytes(&hdr)?.overflow();
         if let Some(fl) = &db.freelist {
-            fl.lock().free(txid, pgid, overflow);
+            fl.lock().free(txid, pgid, overflow)?;
         }
         if node.is_leaf {
             if descend_buckets {
@@ -1149,10 +1160,11 @@ impl<'tx> RawTx<'tx> {
         };
         let mut inodes = Vec::new();
         self.collect_tree_inodes(&mut arena, &mut cache, root, &mut inodes)?;
+
         if let Some(tree) = trees.get_mut(path) {
             tree.nodes = cache;
         }
-        let headers = inodes
+        let headers: Vec<Inode> = inodes
             .iter()
             .filter(|inode| inode.flags() & BUCKET_LEAF_FLAG != 0)
             .cloned()
@@ -1174,19 +1186,21 @@ impl<'tx> RawTx<'tx> {
             pgid: 0,
             inodes: inodes.to_vec(),
         };
-        data.serialized_size() <= page_size / 4
+        data.serialized_size() <= page_size / INLINE_BUCKET_THRESHOLD_DIVISOR
     }
 
     /// Build an inline bucket value from the live root payload.
     fn inline_bucket_value(inodes: &[Inode], sequence: u64) -> crate::Result<Vec<u8>> {
+        let mut sorted = inodes.to_vec();
+        sorted.sort_by(|left, right| left.key().cmp(right.key()));
         let data = NodeData {
             is_leaf: true,
             pgid: 0,
-            inodes: inodes.to_vec(),
+            inodes: sorted,
         };
-        let mut value = vec![0_u8; std::mem::size_of::<InBucket>() + data.serialized_size()];
-        value[..16].copy_from_slice(&InBucket::new(0, sequence).to_value());
-        data.write_to_buffer(&mut value[16..], 0, 0)?;
+        let mut value = vec![0_u8; BUCKET_HEADER_SIZE + data.serialized_size()];
+        value[..BUCKET_HEADER_SIZE].copy_from_slice(&InBucket::new(0, sequence).to_value());
+        data.write_to_buffer(&mut value[BUCKET_HEADER_SIZE..], 0, 0)?;
         Ok(value)
     }
 
@@ -1209,7 +1223,7 @@ impl<'tx> RawTx<'tx> {
                     self.mapping_snapshot.as_ref(),
                     meta.txid(),
                     child_header.root_page(),
-                    true,
+                    false,
                 )?;
                 Self::inline_bucket_value(&child_inodes, child_sequence)?
             } else {
@@ -1220,19 +1234,35 @@ impl<'tx> RawTx<'tx> {
         }
 
         // Apply changed child headers, rebalance this level, then spill only
-        // dirty live nodes (plus ancestors made dirty by those changes).
+        // dirty live nodes (plus ancestors made dirty by those changes). A
+        // bucket root can be a branch page, so headers must be written to the
+        // leaf that owns the child key rather than into the branch node.
+        let mut cache = {
+            let mut trees = self.trees.lock();
+            trees
+                .get_mut(path)
+                .map(|tree| std::mem::take(&mut tree.nodes))
+                .unwrap_or_default()
+        };
         let mut arena = self.node_arena.lock();
         if let Some(node) = arena.node_mut(root) {
             node.spilled = true;
         }
         for (name, value) in updated_headers {
-            if let Some(node) = arena.node_mut(root) {
+            let leaf = self.leaf_for_key(&mut arena, &mut cache, root, &name)?;
+            if let Some(node) = arena.node_mut(leaf) {
                 node.put(&name, &name, &value, 0, BUCKET_LEAF_FLAG);
             }
         }
-        arena.rebalance(root, page_size);
+        arena.rebalance_all(root, page_size);
         let mut sink = TxSpillSink { tx: self, meta };
-        arena.spill(root, page_size, DEFAULT_FILL_PERCENT, &mut sink)
+        let result = arena.spill(root, page_size, DEFAULT_FILL_PERCENT, &mut sink);
+        drop(arena);
+        let mut trees = self.trees.lock();
+        if let Some(tree) = trees.get_mut(path) {
+            tree.nodes = cache;
+        }
+        result
     }
 
     pub(crate) fn commit(&self) -> crate::Result<()> {
@@ -1295,10 +1325,10 @@ impl<'tx> RawTx<'tx> {
         for pid in self.deleted_roots.lock().iter() {
             Self::free_old_tree(db, self.mapping_snapshot.as_ref(), txid, *pid, true)?;
         }
-        if old_fl >= 2 && old_fl != crate::common::types::PGID_NO_FREELIST {
+        if old_fl >= FIRST_DATA_PGID && old_fl != crate::common::types::PGID_NO_FREELIST {
             let overflow = self.page_overflow(old_fl)?;
             if let Some(fl) = &db.freelist {
-                fl.lock().free(txid, old_fl, overflow);
+                fl.lock().free(txid, old_fl, overflow)?;
             }
         }
         let (root_id, _root_sequence, _root_inodes, headers) = self.bucket_snapshot(&[])?;
@@ -1316,7 +1346,7 @@ impl<'tx> RawTx<'tx> {
                     self.mapping_snapshot.as_ref(),
                     txid,
                     old_header.root_page(),
-                    true,
+                    false,
                 )?;
                 Self::inline_bucket_value(&bucket_inodes, sequence)?
             } else {
@@ -1325,19 +1355,33 @@ impl<'tx> RawTx<'tx> {
             };
             updated_headers.push((name, value));
         }
+        let mut cache = {
+            let mut trees = self.trees.lock();
+            trees
+                .get_mut(&Vec::new())
+                .map(|tree| std::mem::take(&mut tree.nodes))
+                .unwrap_or_default()
+        };
         let mut arena = self.node_arena.lock();
         for (name, value) in updated_headers {
-            if let Some(node) = arena.node_mut(root_id) {
+            let leaf = self.leaf_for_key(&mut arena, &mut cache, root_id, &name)?;
+            if let Some(node) = arena.node_mut(leaf) {
                 node.put(&name, &name, &value, 0, BUCKET_LEAF_FLAG);
             }
         }
         if let Some(node) = arena.node_mut(root_id) {
             node.spilled = true;
         }
-        arena.rebalance(root_id, ps);
+        arena.rebalance_all(root_id, ps);
         let mut sink = TxSpillSink { tx: self, meta };
         let root_pgid = arena.spill(root_id, ps, DEFAULT_FILL_PERCENT, &mut sink)?;
         drop(arena);
+        {
+            let mut trees = self.trees.lock();
+            if let Some(tree) = trees.get_mut(&Vec::new()) {
+                tree.nodes = cache;
+            }
+        }
         meta.set_root_bucket(InBucket::new(root_pgid, 0));
         self.stats
             .spill_time_ns
@@ -1535,16 +1579,17 @@ impl<'tx> Tx<'tx> {
         // write_to_buffer identifies the alternate slot by txid parity. Emit
         // the two buffers in physical page order so an odd current txid writes
         // page 1's image after page 0's image rather than overwriting slot 0.
-        if meta.txid() % 2 == 0 {
+        if meta_page_id(meta.txid()) == 0 {
             w.write_all(&previous)?;
             w.write_all(&current)?;
         } else {
             w.write_all(&current)?;
             w.write_all(&previous)?;
         }
-        let data_len = size.saturating_sub(2 * ps as u64);
+        let meta_bytes = META_SLOT_COUNT as u64 * ps as u64;
+        let data_len = size.saturating_sub(meta_bytes);
         if data_len > 0 {
-            let data = self.state.read_range(2 * ps as u64, data_len as usize)?;
+            let data = self.state.read_range(meta_bytes, data_len as usize)?;
             w.write_all(&data)?;
         }
         Ok(())

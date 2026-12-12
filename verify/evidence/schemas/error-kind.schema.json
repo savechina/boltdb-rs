@@ -9,7 +9,7 @@
     "op": {"type": "string"},
     "status": {"const": "ERROR"},
     "error_kind": {
-      "enum": ["Invalid", "VersionMismatch", "Checksum", "Timeout", "TxNotWritable", "TxClosed", "DatabaseReadOnly", "FreePagesNotLoaded", "BucketNotFound", "BucketExists", "BucketNameRequired", "KeyRequired", "KeyTooLarge", "ValueTooLarge", "IncompatibleValue", "SameBuckets", "DifferentDB", "UnsupportedPlatform", "Io", "ResizeFail", "DatabaseNotOpen", "InvalidMapping"]
+      "enum": ["Invalid", "VersionMismatch", "Checksum", "Timeout", "TxNotWritable", "TxClosed", "DatabaseReadOnly", "BucketNotFound", "BucketExists", "BucketNameRequired", "KeyRequired", "KeyTooLarge", "ValueTooLarge", "IncompatibleValue", "SameBuckets", "DifferentDB", "UnsupportedPlatform", "Io", "DatabaseNotOpen", "InvalidMapping"]
     }
   }
 }

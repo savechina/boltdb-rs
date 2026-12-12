@@ -1,0 +1,29 @@
+{
+  "schema_version": "1",
+  "generated_date": "2026-12-12",
+  "host": {
+    "uname": {
+      "system": "Darwin",
+      "node": "192.168.2.7",
+      "release": "25.6.0",
+      "version": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:17:26 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6041",
+      "machine": "arm64",
+      "processor": "arm"
+    },
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "allocation_probes": [
+    "zero_copy_read::mapped_point_get_makes_no_per_record_allocation_after_warmup",
+    "zero_copy_read::mapped_cursor_makes_no_per_record_allocation_after_setup"
+  ],
+  "lock_hold_probe": "benches/foundation.rs::reader_writer_churn",
+  "criterion_cases": [
+    "point_get",
+    "ordered_range_scan",
+    "update_commit",
+    "remap_churn",
+    "reader_writer_churn"
+  ],
+  "regression_budget": "5% same-host via scripts/check-performance-budget.sh",
+  "command": "scripts/run-performance-profile.sh"
+}
