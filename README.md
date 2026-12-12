@@ -214,4 +214,4 @@ optional zero-copy cargo feature and no file-read fallback.
 
 ## License
 
-MIT
+Apache License 2.0. See [LICENSE](LICENSE).
