@@ -9,8 +9,10 @@ use crate::errors::{Error, Result};
 
 use std::fmt::{self, Display, Formatter};
 
-/// Page header size: `pgid(u64) | flags(u16) | count(u16) | overflow(u32)`.
-pub(crate) const PAGE_HEADER_SIZE: usize = 16;
+pub(crate) use super::types::{
+    BRANCH_PAGE_ELEMENT_SIZE, BUCKET_LEAF_FLAG, LEAF_PAGE_ELEMENT_SIZE, PAGE_COUNT_SENTINEL,
+    PAGE_HEADER_SIZE, PGID_SIZE,
+};
 
 pub(crate) const PAGE_ID_OFFSET: usize = 0;
 pub(crate) const PAGE_FLAGS_OFFSET: usize = 8;
@@ -20,37 +22,35 @@ pub(crate) const U16_SIZE: usize = 2;
 pub(crate) const U32_SIZE: usize = 4;
 pub(crate) const U64_SIZE: usize = 8;
 
-/// `pos(u32) | ksize(u32) | pgid(u64)`.
-pub(crate) const BRANCH_PAGE_ELEMENT_SIZE: usize = 16;
-
 pub(crate) const BRANCH_ELEM_POS_OFFSET: usize = 0;
 pub(crate) const BRANCH_ELEM_KSIZE_OFFSET: usize = 4;
 pub(crate) const BRANCH_ELEM_PGID_OFFSET: usize = 8;
-
-/// `flags(u32) | pos(u32) | ksize(u32) | vsize(u32)`.
-pub(crate) const LEAF_PAGE_ELEMENT_SIZE: usize = 16;
 
 pub(crate) const LEAF_ELEM_FLAGS_OFFSET: usize = 0;
 pub(crate) const LEAF_ELEM_POS_OFFSET: usize = 4;
 pub(crate) const LEAF_ELEM_KSIZE_OFFSET: usize = 8;
 pub(crate) const LEAF_ELEM_VSIZE_OFFSET: usize = 12;
 
-/// PgId size
-pub(crate) const PGID_SIZE: usize = std::mem::size_of::<PgId>();
-
-/// Freelist page count sentinel; the real count is stored in the first slot.
-pub(crate) const PAGE_COUNT_SENTINEL: u16 = u16::MAX;
-
-const _: () = assert!(PAGE_HEADER_SIZE == U64_SIZE + U16_SIZE + U16_SIZE + U32_SIZE);
-const _: () = assert!(PAGE_ID_OFFSET + U64_SIZE == PAGE_FLAGS_OFFSET);
-const _: () = assert!(PAGE_FLAGS_OFFSET + U16_SIZE == PAGE_COUNT_OFFSET);
-const _: () = assert!(PAGE_COUNT_OFFSET + U16_SIZE == PAGE_OVERFLOW_OFFSET);
-const _: () = assert!(PAGE_OVERFLOW_OFFSET + U32_SIZE == PAGE_HEADER_SIZE);
-const _: () = assert!(BRANCH_PAGE_ELEMENT_SIZE == U32_SIZE + U32_SIZE + U64_SIZE);
-const _: () = assert!(LEAF_PAGE_ELEMENT_SIZE == U32_SIZE * 4);
-const _: () = assert!(PGID_SIZE == U64_SIZE);
+const _: () = ::core::assert!(PAGE_HEADER_SIZE == U64_SIZE + U16_SIZE + U16_SIZE + U32_SIZE);
+const _: () = ::core::assert!(PAGE_ID_OFFSET + U64_SIZE == PAGE_FLAGS_OFFSET);
+const _: () = ::core::assert!(PAGE_FLAGS_OFFSET + U16_SIZE == PAGE_COUNT_OFFSET);
+const _: () = ::core::assert!(PAGE_COUNT_OFFSET + U16_SIZE == PAGE_OVERFLOW_OFFSET);
+const _: () = ::core::assert!(PAGE_OVERFLOW_OFFSET + U32_SIZE == PAGE_HEADER_SIZE);
+const _: () = ::core::assert!(BRANCH_PAGE_ELEMENT_SIZE == U32_SIZE + U32_SIZE + U64_SIZE);
+const _: () = ::core::assert!(LEAF_PAGE_ELEMENT_SIZE == U32_SIZE * 4);
+const _: () = ::core::assert!(PGID_SIZE == U64_SIZE);
+const _: () = ::core::assert!(BRANCH_ELEM_POS_OFFSET + U32_SIZE == BRANCH_ELEM_KSIZE_OFFSET);
+const _: () = ::core::assert!(BRANCH_ELEM_KSIZE_OFFSET + U32_SIZE == BRANCH_ELEM_PGID_OFFSET);
+const _: () = ::core::assert!(BRANCH_ELEM_PGID_OFFSET + U64_SIZE == BRANCH_PAGE_ELEMENT_SIZE);
+const _: () = ::core::assert!(LEAF_ELEM_FLAGS_OFFSET + U32_SIZE == LEAF_ELEM_POS_OFFSET);
+const _: () = ::core::assert!(LEAF_ELEM_POS_OFFSET + U32_SIZE == LEAF_ELEM_KSIZE_OFFSET);
+const _: () = ::core::assert!(LEAF_ELEM_KSIZE_OFFSET + U32_SIZE == LEAF_ELEM_VSIZE_OFFSET);
+const _: () = ::core::assert!(LEAF_ELEM_VSIZE_OFFSET + U32_SIZE == LEAF_PAGE_ELEMENT_SIZE);
 
 bitflags::bitflags! {
+    /// Page kind flags stored in the page header's `flags` field, mirroring
+    /// bbolt v1.4.0 page flags (`internal/common/page.go`); exactly one of
+    /// branch, leaf, meta, or freelist is valid for a live page.
     #[derive(Debug, PartialEq, Eq, Clone, Copy)]
     pub struct PageFlags :u16 {
         const BRANCH_PAGE = 0x01;
@@ -65,9 +65,6 @@ impl Display for PageFlags {
         write!(f, "{:0x}", self)
     }
 }
-
-/// Bucket header flag used inside a leaf-page element.
-pub(crate) const BUCKET_LEAF_FLAG: u32 = 0x01;
 
 pub(crate) fn read_u16(buffer: &[u8], offset: usize) -> Result<u16> {
     let end = offset.checked_add(U16_SIZE).ok_or(Error::Invalid)?;
@@ -123,12 +120,23 @@ pub(crate) fn put_u64(buffer: &mut [u8], offset: usize, value: u64) -> Result<()
     Ok(())
 }
 
-/// Alignment-safe decoded page header used by every untrusted read path.
+/// Byte offset of `pgid` for a `page_size`-byte page, rejecting overflow.
+pub(crate) fn checked_page_offset(pgid: PgId, page_size: usize) -> Result<u64> {
+    pgid.checked_mul(page_size as u64).ok_or(Error::Invalid)
+}
+
+/// Alignment-safe decoded page header used by every untrusted read path,
+/// mirroring bbolt v1.4.0 `common.Page` (`internal/common/page.go`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PageHeader {
+    /// Page id identifying this page within the database file.
     id: PgId,
+    /// Validated page kind flags; exactly one known flag bit must be set.
     flags: PageFlags,
+    /// Branch/leaf element count or freelist entry count, in elements; the
+    /// freelist sentinel means the real count follows the header as a `u64`.
     count: u16,
+    /// Number of additional contiguous overflow pages following this page.
     overflow: u32,
 }
 
@@ -229,7 +237,10 @@ impl PageHeader {
 /// A checked view over one immutable page image (including overflow span).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MappedPage<'page> {
+    /// Complete page bytes borrowed from the mapping snapshot for `'page`,
+    /// including any overflow pages.
     bytes: &'page [u8],
+    /// Decoded and validated header for `bytes`.
     header: PageHeader,
 }
 
@@ -286,16 +297,61 @@ impl<'page> MappedPage<'page> {
         }
         MappedBranchElement::from_page_bytes(self.bytes, index)
     }
+
+    pub(crate) fn leaf_lower_bound(&self, key: &[u8]) -> Result<usize> {
+        if !self.header.is_leaf_page() {
+            return Err(Error::Invalid);
+        }
+        let count = self.header.count() as usize;
+        let mut low = 0;
+        let mut high = count;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            if self.leaf_element(mid)?.key()? < key {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        Ok(low)
+    }
+
+    pub(crate) fn branch_lower_bound(&self, key: &[u8]) -> Result<usize> {
+        if !self.header.is_branch_page() {
+            return Err(Error::Invalid);
+        }
+        let count = self.header.count() as usize;
+        let mut low = 0;
+        let mut high = count;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            if self.branch_element(mid)?.key()? < key {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        Ok(low)
+    }
 }
 
-/// Safe field view of one leaf element. `base` anchors its relative `pos`.
+/// Safe field view of one leaf element, mirroring bbolt v1.4.0
+/// `leafPageElement` (`internal/common/page.go`). `base` anchors its relative
+/// `pos`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MappedLeafElement<'page> {
+    /// Full page bytes borrowed from the mapping snapshot for `'page`.
     bytes: &'page [u8],
+    /// Absolute byte offset of this element header within `bytes`.
     base: usize,
+    /// Leaf entry flags; bit 0 (`BUCKET_LEAF_FLAG`) marks a nested bucket.
     flags: u32,
+    /// Byte offset of the key relative to `base`.
     pub(crate) pos: u32,
+    /// Key length in bytes.
     key_size: u32,
+    /// Value length in bytes; includes the bucket header/inline page for
+    /// nested-bucket entries.
     value_size: u32,
 }
 
@@ -358,13 +414,20 @@ impl<'page> MappedLeafElement<'page> {
     }
 }
 
-/// Safe field view of one branch element. `base` anchors its relative `pos`.
+/// Safe field view of one branch element, mirroring bbolt v1.4.0
+/// `branchPageElement` (`internal/common/page.go`). `base` anchors its relative
+/// `pos`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MappedBranchElement<'page> {
+    /// Full page bytes borrowed from the mapping snapshot for `'page`.
     bytes: &'page [u8],
+    /// Absolute byte offset of this element header within `bytes`.
     base: usize,
+    /// Byte offset of the separator key relative to `base`.
     pos: u32,
+    /// Separator key length in bytes.
     key_size: u32,
+    /// Page id of the child page referenced by this branch entry.
     pgid: PgId,
 }
 
@@ -403,6 +466,14 @@ impl<'page> MappedBranchElement<'page> {
         self.pgid
     }
 
+    pub(crate) fn pos(&self) -> u32 {
+        self.pos
+    }
+
+    pub(crate) fn key_size(&self) -> u32 {
+        self.key_size
+    }
+
     pub(crate) fn key(&self) -> Result<&'page [u8]> {
         let start = self
             .base
@@ -415,12 +486,16 @@ impl<'page> MappedBranchElement<'page> {
     }
 }
 
-/// Safe representation of a branch element used by byte-level codec tests.
+/// Safe representation of a branch element used by byte-level codec tests,
+/// mirroring bbolt v1.4.0 `branchPageElement` (`internal/common/page.go`).
 #[allow(dead_code)]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BranchPageElement {
+    /// Byte offset of the separator key relative to this element header.
     pub(crate) pos: u32,
+    /// Separator key length in bytes.
     pub(crate) key_size: u32,
+    /// Page id of the child page referenced by this branch entry.
     pub(crate) pgid: PgId,
 }
 
@@ -440,13 +515,19 @@ impl BranchPageElement {
     }
 }
 
-/// Safe representation of a leaf element used by byte-level codec tests.
+/// Safe representation of a leaf element used by byte-level codec tests,
+/// mirroring bbolt v1.4.0 `leafPageElement` (`internal/common/page.go`).
 #[allow(dead_code)]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LeafPageElement {
+    /// Leaf entry flags; bit 0 (`BUCKET_LEAF_FLAG`) marks a nested bucket.
     pub(crate) flags: u32,
+    /// Byte offset of the key relative to this element header.
     pub(crate) pos: u32,
+    /// Key length in bytes.
     pub(crate) key_size: u32,
+    /// Value length in bytes; includes the bucket header/inline page for
+    /// nested-bucket entries.
     pub(crate) value_size: u32,
 }
 
@@ -553,19 +634,15 @@ pub(crate) fn decode_freelist_page(buffer: &[u8], expected_id: PgId) -> Result<V
 /// Zero-initialized writable page image.
 #[derive(Clone, Debug)]
 pub(crate) struct OwnedPage {
-    bytes: Vec<u8>,
+    /// Mutable page-sized byte buffer owned by this page image.
+    bytes: super::types::PageBuf,
 }
 
 impl OwnedPage {
     pub(crate) fn new(size: usize) -> Self {
         Self {
-            bytes: vec![0_u8; size],
+            bytes: super::types::PageBuf::zeroed(size),
         }
-    }
-
-    #[allow(dead_code)] // exercised by owned-page reference tests
-    pub(crate) fn from_vec(bytes: Vec<u8>) -> Self {
-        Self { bytes }
     }
 
     pub(crate) fn buf(&self) -> &[u8] {
@@ -757,5 +834,70 @@ mod tests {
         assert!(matches!(result, Err(Error::Invalid)));
         put_u64(&mut buf, PAGE_HEADER_SIZE, u64::MAX).unwrap();
         assert!(matches!(decode_freelist_page(&buf, 3), Err(Error::Invalid)));
+    }
+
+    fn write_ordered_page(keys: &[&[u8]], branch: bool) -> Vec<u8> {
+        let mut buf = vec![0_u8; 256];
+        let flags = if branch {
+            PageFlags::BRANCH_PAGE
+        } else {
+            PageFlags::LEAF_PAGE
+        };
+        PageHeader::write_to_buffer(&mut buf, 3, flags, keys.len() as u16, 0).unwrap();
+        let data_start = PAGE_HEADER_SIZE + keys.len() * 16;
+        let mut off = data_start;
+        for (index, key) in keys.iter().enumerate() {
+            let base = PAGE_HEADER_SIZE + index * 16;
+            let pos = (off - base) as u32;
+            if branch {
+                BranchPageElement {
+                    pos,
+                    key_size: key.len() as u32,
+                    pgid: 10 + index as u64,
+                }
+                .write_at(&mut buf, base, pos)
+                .unwrap();
+            } else {
+                LeafPageElement {
+                    flags: 0,
+                    pos,
+                    key_size: key.len() as u32,
+                    value_size: 0,
+                }
+                .write_at(&mut buf, base, pos)
+                .unwrap();
+            }
+            buf[off..off + key.len()].copy_from_slice(key);
+            off += key.len();
+        }
+        buf
+    }
+
+    #[test]
+    fn mapped_binary_search_matches_linear_scan() {
+        let leaf = write_ordered_page(&[b"b", b"d", b"f"], false);
+        let leaf_page = MappedPage::from_bytes(&leaf, Some(3), PageFlags::LEAF_PAGE).unwrap();
+        for key in [b"a".as_slice(), b"b", b"c", b"d", b"e", b"f", b"g"] {
+            let expected = (0..3)
+                .find(|index| leaf_page.leaf_element(*index).unwrap().key().unwrap() >= key)
+                .unwrap_or(3);
+            assert_eq!(leaf_page.leaf_lower_bound(key).unwrap(), expected);
+        }
+        let empty = write_ordered_page(&[], false);
+        let empty_page = MappedPage::from_bytes(&empty, Some(3), PageFlags::LEAF_PAGE).unwrap();
+        assert_eq!(empty_page.leaf_lower_bound(b"a").unwrap(), 0);
+        let single = write_ordered_page(&[b"m"], false);
+        let single_page = MappedPage::from_bytes(&single, Some(3), PageFlags::LEAF_PAGE).unwrap();
+        for (key, expected) in [(b"a".as_slice(), 0), (b"m", 0), (b"z", 1)] {
+            assert_eq!(single_page.leaf_lower_bound(key).unwrap(), expected);
+        }
+        let branch = write_ordered_page(&[b"b", b"d", b"f"], true);
+        let branch_page = MappedPage::from_bytes(&branch, Some(3), PageFlags::BRANCH_PAGE).unwrap();
+        for key in [b"a".as_slice(), b"b", b"c", b"d", b"e", b"f", b"g"] {
+            let expected = (0..3)
+                .find(|index| branch_page.branch_element(*index).unwrap().key().unwrap() >= key)
+                .unwrap_or(3);
+            assert_eq!(branch_page.branch_lower_bound(key).unwrap(), expected);
+        }
     }
 }

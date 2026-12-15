@@ -14,17 +14,21 @@ The 2026-12-06 completion design adds an industrial conversion-equivalence progr
 
 The 2026-12-06 Kani design expands bounded formal coverage from the page-header sample to every Kani-eligible feature behavior. Harnesses live only at `verify/formal/kani/<feature>.rs`, are mounted into the production crate under `#[cfg(kani)]`, and are inventoried by `verify/formal/kani/harnesses.json`. `verify/formal/src/` remains Verus-only; there is no separate samples tree. The release/integrated gate pins Kani 0.68.0 with CBMC 6.11.0 and fails rather than skips when the toolchain is absent or mismatched; non-Kani I/O, mapping, locking, and concurrency behaviors remain owned by Verus, TLA+, fuzz, Shuttle/ffs, and integration tests.
 
+The 2026-12-14 remediation design answers the engineering review and cross-artifact audit findings ERF-001 to ERF-023 (section "Remediation Architecture" at the end of this file). It is decision-parametric: the common trunk (regression tests, one reference cursor, live-state bucket freeing, binary search, parity-free meta recovery, release-hook gating) is designed in full, and decisions ED2–ED10 are confirmed by the owner on 2026-12-14 (ED2–ED8 defaults; ED9 keep and actively wire `bytes`/`fnv`/non-derive `bytemuck` with zero `cargo-machete` ignores; ED10 Shape A common constants in `src/common/types.rs`). Phase 38 (`tasks.md` `T302`–`T337`) implements the remediation.
+
+The 2026-12-15 documentation coverage design implements FR-063/SC-033 (section "Documentation-Comment Coverage Architecture" at the end of this file): every exported public API item and every production struct/field under `src/`, including `pub(crate)`/private structs and fields, receives rustdoc, enforced by a zero-dependency source audit script and fixture contract tests in CI alongside the existing independent rustdoc warning gate.
+
 **2026-12-01 planning direction (user)**: reuse the sound parts of the current implementation rather than rewrite from zero; learn from established Rust port exemplars (redb, sled, heed) instead of transliterating Go; provide the external API exactly per `api-contract.md`; design internals Rust-natively (owned arenas, slice-based zero-copy views, iterators, RAII) rather than as a literal Go translation; achieve performance through design (locality, fewer allocations, small critical sections) within the correctness-first gate; and reuse open-source crates to eliminate hand-written `unsafe`. The concrete keep/repair/replace inventory is `api-contract.md §13`; the crate and design strategy is the "Reuse & Crate Strategy" section below.
 
 ## Technical Context
 
 **Language/Version**: Rust 2024; MSRV 1.85 (library, verified by `cargo +1.85 check --lib --all-features`); current development toolchain Rust 1.95.0. The full test suite requires Rust >= 1.87 because the Shuttle dev-dependency uses `unsigned_is_multiple_of`; CI enforces the library MSRV separately.
 
-**Primary Dependencies (2026-12-10; T248)**: retain `memmap2 0.9` as the sole mature writable-file mapping boundary under FR-045; keep safe little-endian field decoders for all codecs; retain `fs4` for locking, `parking_lot` for poison-free synchronization, `thiserror` for errors, `page_size`, `bitflags`, `bumpalo` for transaction byte-arena allocation, and `log` for internal diagnostics. The metadata FNV-1a checksum is local to `src/common/meta.rs`; `owned-page` buffers use `Vec<u8>`. `bytemuck`, `bytes`, and `fnv` are **retained by explicit user decision** as manual-code dependencies for future use; they are not on the active codec path (`bytemuck::Pod`/`Zeroable` derives remain prohibited). `Arc<Mmap>` snapshot ownership requires no new dependency. Justify each retained crate in research.md. `tempfile` + `cargo-nextest` remain test/dev tools. No new async/runtime, ORM, serialization, or storage dependency is introduced.
+**Primary Dependencies (updated 2026-12-14; ED9)**: retain `memmap2 0.9` as the sole mature writable-file mapping boundary under FR-045; keep safe little-endian field decoders for all durable wire codecs; retain `fs4` for locking, `parking_lot` for poison-free synchronization, `thiserror` for errors, `page_size`, `bitflags`, `bumpalo` for transaction byte-arena allocation, and `log` for internal diagnostics. Actively wire the three owner-retained verified crates: `fnv` (`fnv::FnvHasher` in `src/common/meta.rs::fnv1a64`), `bytes` (`common::types::{PageBuf, SharedBytes}` backing `OwnedPage` via `BytesMut::zeroed` and immutable `RawBucket::inline_page` via `Bytes`; committed reads remain zero-copy `&'tx [u8]`), and non-derive `bytemuck` (`bytemuck::fill_zeroes` for page/slot zeroing; drop `features = ["derive"]`; `Pod`/`Zeroable` derives and wire typed-casts remain prohibited by `scripts/check-allowlist.sh`). All declared production dependencies are actively used with zero `cargo-machete` ignores. `Arc<Mmap>` snapshot ownership requires no new dependency. `tempfile` + `cargo-nextest` remain test/dev tools.
 
 **Storage**: Local, single-file, page-structured database using the pinned bbolt on-disk layout, memory-mapped reads, ordered writes, and atomic metadata commits.
 
-**Testing**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, `cargo doc --no-deps`, an FR-045 unsafe-allowlist audit, fixture/model/recovery/concurrency integration tests, allocation-counting no-copy tests, remap-independence/failure tests, all direct and grouped `cargo run --example` targets, conversion-ledger/external-bundle checks, provenance audits, the `verification_contract` manifest test and pinned Kani release gate (`scripts/verify.sh kani`), and Criterion release-baseline gates after correctness. Go 1.25.5 is available locally for generating fixtures from the pinned reference.
+**Testing**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, `scripts/check-doc-comments.sh` and `tests/documentation_contract.rs` for FR-063/SC-033, an FR-045 unsafe-allowlist audit, fixture/model/recovery/concurrency integration tests, allocation-counting no-copy tests, remap-independence/failure tests, all direct and grouped `cargo run --example` targets, conversion-ledger/external-bundle checks, provenance audits, the `verification_contract` manifest test and pinned Kani release gate (`scripts/verify.sh kani`), and Criterion release-baseline gates after correctness. Go 1.25.5 is available locally for generating fixtures from the pinned reference.
 
 **Target Platform**: 64-bit little-endian Linux, macOS, and Windows hosts in this foundation. Big-endian and 32-bit targets are not compatibility-claimed.
 
@@ -48,7 +52,7 @@ The 2026-12-06 Kani design expands bounded formal coverage from the page-header 
 | IV. Architecture Quality | **FAIL (2026-12-02 audit)** | **PASS (this design)** | The shipped foundation used an ordered-map staging engine: `node` did not own in-memory tree changes and `cursor` did not traverse the tree (audit K1/K2). This plan restores the mandated architecture — a live page-oriented B+tree: `node` owns put/del/split/rebalance/deref, `cursor` owns page/node-stack traversal, `bucket` owns lazy materialization, with multi-level recursive spill. Locking/mapping/recovery/freelist/atomic-commit layers are retained. |
 | V. Test-First and Compatibility Verification | PASS | PASS | Interface/sample, model, format, recovery, and concurrency tests precede implementation acceptance; no test may be weakened to match current behavior. FR-062 adds a manifest-first Kani contract: harness inventory and release gate are defined before coverage expands, and proof count is never used as coverage evidence. |
 | VI. Rust Engineering Quality | PASS WITH MIGRATION | PASS WITH MIGRATION | Expected failures return errors; safe little-endian field decoding, `memmap2`, `fs4`, and `parking_lot` eliminate hand-written casting. The final gate is an unsafe allowlist audit with only documented mapping/arena findings; temporary unsafe boundaries remain private, documented, and tested. Performance follows correctness and uses a fixed baseline budget. |
-| VII. Documentation and Interface Examples | PASS | PASS | `api-contract.md` and `quickstart.md` require runnable examples for major workflows; public items require rustdoc before merge. |
+| VII. Documentation and Interface Examples | PASS | PASS | `api-contract.md` and `quickstart.md` require runnable examples for major workflows; public items require rustdoc before merge. FR-063/SC-033 extend this to every production struct and field under `src/`, enforced by `scripts/check-doc-comments.sh` and fixture contract tests alongside the independent rustdoc warning gate. |
 
 ## Project Structure
 
@@ -1210,23 +1214,6 @@ Summary: 94 requirements checked, 294 tasks, 78/94 traceability excluding the
 T274 enumeration task, 20 open tasks, 8 new convergence tasks. No new critical
 findings; the P1 close-wait and failure-injection gaps remain owned by T259/T260.
 
-## GSTACK REVIEW REPORT
-
-| Review | Trigger | Why | Runs | Status | Findings |
-|--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 1 | issues_open | mode: HOLD, 0 critical gaps |
-| Outside Review | Claude Code `/plan-ceo-review` | Independent 2nd opinion | 1 | unavailable | no frontier plan-review model configured |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | issues_open | 14 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | not applicable |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | issues_open | score: 4/10 → 4/10, TTHW: 15 min → 15 min |
-| Live DX Audit | `/devex-review` | Measured developer experience | 1 | issues_open | score: 2/10, TTHW: blocked, 5 tested/3 inferred |
-
-**OUTSIDE COVERAGE:** Claude Code, plan-review, unavailable, no findings; custom Anthropic endpoint lacks a frontier plan-review model.
-
-**VERDICT:** CEO + DX ISSUES OPEN; LIVE DX AUDIT 2/10 (CAP4: `DB::open` signals success on invalid input); ENG REVIEW REQUIRED — resolve the mapped implementation tasks before declaring the plan review clean.
-
-NO UNRESOLVED DECISIONS
-
 ---
 
 ## Complete B+tree Engine Architecture (2026-12-02, `$speckit-plan`)
@@ -1659,5 +1646,884 @@ native review only, recorded as missing coverage rather than clean.
 tasks (T259–T294); the slice closes the claim/accounting/documentation/evidence
 gaps and leaves the engine-failure, cross-process, TLA+, performance, DX, and
 convergence work explicit.
+
+NO UNRESOLVED DECISIONS
+
+---
+
+## Remediation Architecture: 2026-12-14 Engineering Review Findings (ERF-001–ERF-023) (2026-12-14, `$speckit-plan`)
+
+**Status: confirmed design (ED2–ED10 recorded 2026-12-14).** The source is `spec.md §Engineering Review Findings (2026-12-14)`. The owner confirmed ED2–ED8 ("confirm defaults") and ED9–ED10 (Shape A for `src/common/types.rs`; keep and wire verified `bytes`, `fnv`, and non-derive `bytemuck`) on 2026-12-14 ("Decision record" below), so Closure Gate 7 of the spec is met. This section designs the common trunk plus each confirmed decision ED2–ED10; alternatives stay recorded for traceability and are not implemented.
+
+**Oracle**: etcd-io/bbolt v1.4.0 @ `0d51685` (`node.go`, `cursor.go`, `bucket.go`, `tx.go`, `tx_check.go`). **Baseline**: commit `99b33dc`, default gate 379 of 380 (the failure is ERF-010). Every probe in the next table is red at that commit.
+
+### Measured baseline (inputs of the regression tests)
+
+| Probe | Workload | Result at `99b33dc` | Findings |
+|---|---|---|---|
+| R1 | `page_size(1024)`, 47-byte values. tx1: `k0000..k0059`. tx2: `get(k0059)`, delete `k0016..=k0020`. Reopen. | 53 of 55 records remain; `k0014` and `k0015` are unreachable. | ERF-001, ERF-004 |
+| R2 | Same seed. tx2: `get(k0003)`, delete `k0016..=k0028`. | 45 of 47 after reopen (`k0014`, `k0015` lost); a new cursor in the same transaction sees 16 of 47. | ERF-002, ERF-004, ERF-006 |
+| R3 | Same seed. tx2: `get(k0000)`, delete `k0012..=k0024`. | A cursor in the same transaction sees 12 of 47; 47 after reopen. | ERF-006 |
+| R4 | 100 records. `seek(key + "9")` for 99 keys, read-only and writable. | 13 of 99 report "not found" (the reference reports only the one past the last key). | ERF-005 |
+| R5 | tx1: 200 records of 70 bytes. tx2: prepend `a0000..a0499`. Reopen. | Root branch entry `a0465` points to page 0; the reference rejects the file; the bucket cannot be opened. | ERF-003 |
+| R6 | Parent `p` with 60 records and child `p/c` with 30, committed. One transaction: delete `c`, then delete `p`. | `Error::Invalid` (the same pages are freed twice). | ERF-007 |
+| R7 | Same seed. Move `p/c` to the root, then delete `p`. | `tx.bucket("c")` returns `None` inside the transaction; `Error::BucketNotFound`. | ERF-007 |
+| R8 | Same seed. Move the persisted `p/c` to the root. | `tx.bucket("c")` returns `None`; commit fails with `Error::BucketNotFound`. | ERF-007 |
+| R9 | Bucket `a` with 20 records and child `a/d`. Move `a` into `a/d`. | The move succeeds; after reopen `a` is gone; the reference check reports `page 4: unreachable unfreed`. | ERF-007 |
+| R10 | Single-record edit in a file with N top-level buckets of 5,000 records. | `tx_stats.page_count = N + 3`; 4.0 ms at N = 5, 15.9 ms at N = 20. | ERF-017 |
+
+### Root cause
+
+Seven deviations from the reference model produce the release-blocking findings. Each maps to state, transition, boundary, and verification before any structure is added.
+
+| # | Deviation | Where | Findings |
+|---|---|---|---|
+| V1 | Sibling position is read from `Node::children`, which is in first-access order and searched by identity. | `src/tx.rs:836-840`, `src/node.rs:316-321` | ERF-001 |
+| V2 | `spilled` doubles as the dirty flag and only `put`, `del`, and `split` set it, so a leaf that was only read is never rewritten after another leaf is merged into it. | `src/node.rs:588-591`, gate at `675-677` | ERF-002 |
+| V3 | A split publishes a separator with page id 0 before the page exists, then relies on a later overwrite and a de-duplication pass. | `src/node.rs:418, 452` | ERF-003 |
+| V4 | Nodes removed by a merge, a removal, or a root collapse are released without returning their pages; the split minimum and the rebalance threshold differ from the reference. | `src/node.rs:188, 529, 598, 371, 509` | ERF-004, ERF-011 |
+| V5 | Bucket delete and move free pages by walking the transaction-start snapshot instead of the transaction's live state, and a promoted bucket is not resolvable. | `src/tx.rs:491-509, 996-1122` | ERF-007 |
+| V6 | The cursor has two implementations (node-backed and mapped); neither applies the reference boundary rules for seek at leaf end, an emptied leaf, or an exhausted boundary. | `src/cursor.rs:201-203, 296-297, 375-379, 586-614` | ERF-005, ERF-006, ERF-018 |
+| V7 | Commit publishes metadata without a preceding data sync when the file does not grow; a reader pins its snapshot in a second, unsynchronized step. | `src/tx.rs:201-212, 1426`, `src/db.rs:813-834` | ERF-008, ERF-009 |
+
+The gates stayed green because no randomized gate reaches a second leaf (ERF-014), checklist items were ticked without evidence (ERF-013), and the TLA+ model does not represent these transitions (ERF-012). The remediation closes all three verification gaps in the same phase; fixing only the engine would leave the next defect equally invisible.
+
+### Common trunk (independent of ED2–ED8)
+
+The trunk is serial: `src/node.rs`, `src/cursor.rs`, `src/tx.rs`, `src/bucket.rs`, and `src/db.rs` have one owner (`AGENTS.md` parallel-work rule).
+
+**CT-1 — Regression tests first.** `tests/btree_rebalance.rs` (R1, R2, R5), `tests/bucket_namespace.rs` (R6–R9), and additions to `tests/cursor_contract.rs` (R3, R4). Each test asserts three outcomes: the view inside the transaction, the view after reopen, and — through the existing `go_check` helper — that the reference consistency check accepts the file. Every test is written and verified red locally against the unfixed code, then landed together with its fix in one green commit (matching `tasks.md` Phase 38 and `AGENTS.md`: no red test is committed alone) and must remain green after every later slice. The tests use only the public API.
+
+**CT-2 — One cursor, ported from `cursor.go`.** Replace the two implementations with one algorithm over the existing `ElemRef` enum (`Node` for a writable transaction, `Mapped` for a read-only one) with four frame operations: `is_leaf`, `count`, `child(index)`, and `leaf(index)`. Port the reference rules exactly:
+
+- `search` pushes one frame per level; a branch frame takes the first separator ≥ key, or the previous one when no separator equals the key; `nsearch` sets the leaf index to the lower bound.
+- `Seek`: when the leaf index equals the count, continue with `next` (ERF-005).
+- `First`: when the leaf is empty, continue with `next`. `Last`: while the leaf is empty and the stack has more than one frame, continue with `prev` (ERF-006, reference issues #450 and #733).
+- `next` and `prev` skip emptied leaves by looping; an exhausted boundary keeps the cursor at the last or first record so the opposite direction resumes there.
+- `delete` keeps the stack on the deleted slot; the following `next` returns the record that now occupies that slot (existing contract, `cursor_delete_preserves_position_for_next_and_prev`).
+- No per-step allocation on the mapped path beyond the existing scratch stack.
+
+**CT-3 — Binary search on committed pages (ERF-018, ERF-023).** `RawTx::mapped_find` and the mapped `seek` replace the linear scan with a lower-bound binary search over page elements (`leaf_element(i)` and `branch_element(i)` by index). Unit tests comparing binary search against a linear scan over synthetic ordered `MappedPage`s (empty, single element, key before first, between keys, past end) live inside `src/common/page.rs` (or `src/cursor.rs`) where `pub(crate)` `MappedPage` is accessible and runnable under Miri `--lib`; `tests/page_test.rs` holds public-API page-boundary regressions (replacing the legacy scratch stub).
+
+**CT-4 — Bucket namespace from live state (ERF-007).** Replace the snapshot walk (`deleted_roots`, `free_old_tree` for deleted buckets) with one operation, "free this bucket's tree", modeled on the reference `forEachPageNode`: a materialized node contributes its old page once (page id ≠ 0); a page that is not materialized contributes itself, its overflow span, and its on-disk children; a nested-bucket leaf entry contributes its subtree (an inline nested bucket has no pages). Pages go to `pending[txid]` when the delete happens, which rollback already discards. Consequences: deleting a child then its parent frees each page once; moving a bucket then deleting its source frees only the source's live pages. Bucket existence and header resolution for the root level read the live top-level tree, so a persisted nested bucket promoted to the root is found in the same transaction and after commit. Moving a bucket into itself or one of its descendants is rejected before any change with the existing `Error::SameBuckets` (the reference accepts the move and loses the bucket; recorded as a deliberate safety deviation in `api-contract.md §13`). The alternative variant is `Error::IncompatibleValue`; the slice review confirms the choice, which adds no public surface either way.
+
+**CT-5 — Parity notes measured against the reference (2026-12-14).** Cursor delete followed by `next`: with a page-backed leaf frame the reference visits the successor (`TestCursor_Delete` deletes 500 of 1,000 keys through `First`, `Delete`, `Next`); with a node-backed leaf frame it skips the successor (`Seek("b")`, `Delete`, `Next` returns `"d"` in a bucket created in the same transaction). The Rust rule in CT-2 is kept and recorded as a documented deviation in `contracts/engine-feature-map.md`; the differential protocol never compares that step.
+
+### ED3 — engine fix shape (recommended: port the reference mechanics)
+
+Applies to ERF-001 to ERF-004 and ERF-011. The cursor (CT-2) and bucket-namespace (CT-4) fixes are in the trunk and are required under either shape.
+
+**Recommended — port.** The arena keeps its generational slot design (`NodeId`, stale-handle invalidation, no `unsafe`); its mechanics become the reference mechanics:
+
+| Reference mechanic (`node.go`) | Arena today | Port |
+|---|---|---|
+| `node.key` is the parent's separator: the first inode key as read from the page, replaced by the first inode key after the page is written. | `key` and `parent_key` carry two conventions; rebalance picks one. | One `key` field with the reference invariant; `parent_key` is removed. A child materialized through a parent inode takes that inode's key as its `key`. |
+| `childIndex(child)` is the first parent inode with key ≥ `child.key`; siblings come from parent inode order through `childAt`. | `children` is in first-access order and searched by identity. | Siblings come from parent `inodes` order. `children` is kept only for spill tracking and is sorted by key before spill, as the reference does. |
+| `rebalance`: threshold `page_size × fill / 2` and more than `minKeys` entries; empty node: `parent.del(key)`, remove child, free, rebalance parent; merge with the key-adjacent sibling (`useNextSibling = childIndex == 0`), reparent materialized children, `left.inodes += right.inodes`, `parent.del(right.key)`, free right, rebalance parent; a root with one child collapses. | Threshold uses the default fill; the survivor is never marked for rewrite; removed nodes are released without their pages; the collapsed child's page leaks. | The reference rebalance, expressed as four arena operations: `merge_into(left, right)`, `remove_node(node)`, `collapse_root(root, source)` (materializing an untouched lone child via `NodeSource`), `split_node(node)`. Each marks its survivors for rewrite, calls `NodeSource::evict(pgid)` for removed/collapsed nodes so `RawBucket.nodes` never returns stale `NodeId`s (ERF-023), and returns the pages of removed nodes. |
+| `spill`: children first, then `split` (no split at `MinKeysPerPage × 2` entries or below one page; threshold `page_size × fill`); each split node frees its old page, allocates, writes, and only then inserts its parent separator; a new root is spilled last. | Split inserts a page-0 placeholder separator; spill overwrites it and de-duplicates equal keys. | The reference order; no placeholder exists, so the de-duplication pass is deleted. |
+| `free()` returns the node's old page when it is not zero. | `release()` drops the node. | Every removal path returns `Vec<PgId>`; the transaction passes them to `SpillSink::free`. |
+| Split minimum `MinKeysPerPage × 2` for leaves and branches; `fill_percent` parameter drives both split and rebalance (`src/tx.rs` passes `DEFAULT_FILL_PERCENT` because `Bucket.FillPercent` is excluded by `api-contract.md §10`). | Leaf minimum is 1 (a leaf splits above two entries); rebalance ignores `fill_percent`. | Reference constants from `src/common/types.rs` (ED10); one internal `fill_percent` parameter threads split and rebalance. |
+
+Sibling and child resolution goes through one small seam, a `NodeSource` (`materialize(parent, pgid)` checking `arena.contains(id)` + `evict(pgid)`) implemented by the transaction (node cache, then mapping snapshot), so rebalance never sees an unmaterialized sibling or a stale cached `NodeId` and the arena stays independent of transaction state. `T310`–`T311` also update `verify/formal/kani/node_arena.rs` (`adopt_fields` → `collapse_root`) and `src/formal_pin.rs` so Kani and congruence pins stay green (ERF-023).
+
+**Rewrite rule under the port.** The port keeps "a node is rewritten when it is dirty" instead of the reference rule "every node materialized in a writable transaction is rewritten". Reason: the commit driver materializes every page (ERF-017); the reference rule would rewrite the whole file on every commit until the ED8 slice lands. The deviation is safe only if structural changes mark their survivors inside the arena — the four operations above are the only code that may do so, and a mechanic test asserts after each operation that every surviving node is dirty. When ED8 replaces the driver, switching to the reference rule is optional, not required.
+
+**Mechanic tests (arena only, no file):** out-of-order materialization (last leaf first) then an underflow merges the key-adjacent pair; a read-only survivor is rewritten and contains the union; a removed node's page id is returned once; a root collapse returns the child's page; after any split every parent inode has a non-zero page id and equals its child's first key; a leaf with four entries does not split and one with five can; the rebalance threshold follows the fill percent.
+
+**Acceptance:** R1, R2, R5 pass with the reference consistency check; the page-graph checker (ED6) reports no page 0 reference, no leaked page, and no double reference on every file produced by the small-page regimes.
+
+**Alternative — minimal arena patch.** Keep the placeholder scheme and the dual key convention; sort `children` by key after every mutation, set a dirty flag on the merge survivor, collect page ids in `release`, and drop page-0 entries when a parent is written. It is smaller (one slice, no seam), but: the write-time filter turns any future unreplaced placeholder into a silently lost subtree; `children` order must be maintained at each of its mutation sites instead of being derived from `inodes`; the separator convention that caused ERF-001 and ERF-003 stays; ERF-011 stays open; and the result cannot be compared mechanic by mechanic with the reference. Not recommended.
+
+### ED4 — durability and reader pin (recommended: full parity)
+
+**ERF-008, ERF-019, ERF-020 (trunk + ED4).** Reference order (`tx.Commit`): data pages, including the freelist page, are written; `fdatasync`; the file may grow (growth sync routed through `sync_file()` with `Ordering::Acquire`); the metadata page is written; `fdatasync`; `datasz` advances and the mapping swaps only after `write_meta` succeeds (never before, closing `src/db.rs:805,819`). The port adds one data sync after the last data or freelist page write and before `publish_meta_with_mapping`, skipped only when `no_sync` is set (`NoGrowSync` affects the grow sync only, as in the reference). At open (`ERF-020`), `RawDB` decodes and caches both physical disk meta slots plus `active_meta_slot`, and `write_meta` always targets the non-active physical slot so a parity-free recovered file (e.g., odd `txid` in slot 0) never overwrites or zeroes the sole valid meta copy on commit or failure. `BOLTDB_TEST_MAPPING_FAILURE` (`ERF-019`, `src/db.rs:375-378,505-506`) is gated under `#[cfg(any(test, debug_assertions))]` alongside `BOLTDB_TEST_IO_FAILURE` and pinned in `tests/verification_contract.rs`. Tests: a test-only event trace in `src/db.rs` records `(write offset, sync)` in order (`tests/commit_order.rs`), `failed_meta_write_leaves_datasz_unchanged` in `src/db.rs`, and `parity_free_meta_recovery_does_not_overwrite_sole_valid_slot` in `tests/recovery.rs`. `docs/arch.md §4` and `contracts/btree-engine.md` state the same order.
+
+**ERF-009 (default only).** A read transaction takes its snapshot and registers its pin as one step: `RawDB` exposes a begin-read boundary that holds the mapping read lock across "clone snapshot, read meta, `add_readonly_txid`", and unpins under the same discipline on failure. No new lock is needed for the writer's `release_pending_pages`: metadata publication precedes the writer-lock handoff, so a reader that starts after publication sees the new generation and a reader that started before it is already pinned. This argument is written as an invariant comment and proven by a Shuttle schedule in `tests/deterministic_simulation.rs` (reader begin interleaved with writer commit and the next writer's pending release, thousands of schedules, every reader view intact).
+
+**Alternative — data sync only.** ERF-009 is recorded as a known issue in `contracts/main-scope-gap-analysis.md`. Not recommended: it is a snapshot-isolation violation (FR-007) with torn reads on reallocated pages.
+
+### ED2 — harness structure (recommended: extend the existing harness)
+
+One oracle (`tests/go/interop`), one replay driver, one entry script (`scripts/run-integrated-verification.sh`). New files live inside the existing tree; nothing is duplicated. This closes ERF-015: the differential run today compares end-state snapshots of single-operation transactions, skips cursor stops, rollback, multi-operation transactions, and bucket moves, and never runs the reference consistency check on the Rust file.
+
+**Replay protocol v2** (`tests/common/replay.rs`, shared by the differential test, the model-driven randomized tests, and the fuzz target):
+
+- Header: `{ page_size, value_size, seed }`. Operations, one JSON object per line: `begin_write`, `commit`, `rollback`, `create_bucket`, `create_bucket_if_not_exists`, `delete_bucket`, `move_bucket`, `put`, `delete`, `get`, `seek`, `first`, `last`, `next`, `prev`, `cursor_delete`, `for_each`, `next_sequence`. Existing single-op kinds (`tests/interop.rs` `DiffOp`) are the subset without transaction boundaries.
+- Step record: `{ step, kind, outcome }` where `outcome` is `ok` with `key`/`value`/`view` (hex) or `error` with the Rust variant name. Errors are compared by class through the inverse of `api-contract.md §8` (`classify_go_error`).
+- After each commit: a full logical snapshot (existing `snapshotRoot` shape). The reference consistency check runs after every commit in the extended run and once at the end in the default run.
+- Excluded from step comparison, by name: cursor `delete` followed by `next` (CT-5) and move-into-descendant (CT-4).
+
+**Reference side.** `tests/go/interop/main.go` gains a `replay` mode that reads the operation log, opens with the header's page size, and prints one step or snapshot record per line. Existing modes stay. The test helper rebuilds the binary as today.
+
+**Reduction and corpus.** On the first mismatch the Rust driver minimizes the operation list (delta debugging over operation boundaries while the mismatch persists) and writes `tests/corpus/differential/<id>.json`. `tests/differential_corpus.rs` replays every corpus file against the model and, when Go is available, against the reference. A corpus file is permanent.
+
+**Alternative — a new `tests-compat/` workspace.** Rejected by default: it would carry a second oracle program, a second replay driver, and a second entry script (Constitution I: one source of truth).
+
+### ED5 — TLA+ rework (recommended: two coupled models sharing one include)
+
+`Bolt.tla`/`Bolt.cfg` are replaced by three modules and two models:
+
+- `verify/specs/BoltCommon.tla` — shared definitions: key order, the generation record, the page set, `pending`/`free` rules, and `Release`.
+- `verify/specs/BoltCommit.tla` + `BoltCommit.cfg` — the commit protocol: the metadata slot alternates (`txid % 2` / non-active physical slot); at least three transactions and two readers; retains all `FR-049`/`B5` actions (`BeginRead`, `EndRead`, `CommitSuccess`, `CommitFailure` before/after metadata sync, `CommitResizeFailure`, `DataSyncLost` when data sync did not precede meta write, `Rollback`, `Remap`, `BatchQueue`, `BatchCommit`, `BatchRetry`, `ReleasePending`, `UseHandle`, `CloseDB`, `ReopenDB`) and invariants (`MetaNeverAheadOfData`, `PinWithSnapshot`, `SelectionHighestValid`, `NoReuseOfPinned`, `FixedLockOrder`, `CloseRequiresIdle`, `HandlePinned`, `ClosedHandlesDisabled`). `RepairTree` and the one-key redistribution are removed (ERF-012, ERF-023).
+- `verify/specs/BoltBtree.tla` + `BoltBtree.cfg` — `EXTENDS BoltCommon` and the commit state: nodes with level, ordered keys, parent, page, and dirty flag; actions `PutKey`, `DeleteKey`, `SplitNode`, `MergeNodes` (the key-adjacent pair; survivor is the union; the removed page goes to `pending`), `RemoveEmptyNode`, `CollapseRoot`, `SpillNode` (a dirty node gets a new page, its old page goes to `pending`), `PublishTree` (root page set becomes the generation's root; pages unreachable from it are exactly the freed ones). Removing `Bolt.tla`/`Bolt.cfg` in `T324` updates `tests/verification_contract.rs`, `verify/evidence/formal-coverage-ledger.json`, and `tests/hidden_state_inventory.rs` in the same slice (ERF-023).
+
+Invariants are named one per hidden-state row, for example `OrderedLeaves`, `SeparatorIsFirstChild`, `ReachableEqualsStaged`, `NoPageZeroReference`, `LiveFreeDisjoint`, `FreedExactlyOnce`, `MergedPairAdjacent`, `MetaNeverAheadOfData`, `PinWithSnapshot`.
+
+**Non-vacuity by construction.** Each model takes a `CONSTANT Defects` (a subset of `{SiblingByAccessOrder, SurvivorNotRewritten, PlaceholderSeparator, PagesDroppedOnRemove, FreeFromStaleSnapshot, NoDataSync, PinAfterSnapshot}`). A defective action variant is enabled only when its defect is selected. The gate runs every model twice per defect: with the defect enabled TLC must report a violation of the named invariant, and with no defect it must find none. The outcome matrix is declared in `verify/specs/outcomes.json` and asserted by `scripts/verify.sh tla`; `tests/formal_coverage_contract.rs` asserts that ERF-001 to ERF-009 each have a row. Bounds: at most 6 keys, 12 pages, two levels, `MaxTxid = 3`, two readers, and a stated budget of 10 minutes and 50 million states per run on the CI runner; keys drop to 5 if the budget is exceeded.
+
+**Alternative — one model extended in place.** Rejected by default: the commit model already has about twenty variables; adding node state makes the state space and the module unreadable, and the tree model needs different bounds.
+
+### ED6 — AI-code gates (recommended: all four)
+
+1. **Small-page regimes (ERF-014).** `tests/common/regime.rs` defines three shapes with fixed parameters: *merge* (1 KiB pages, 48-byte values, 60–240 keys, range deletes and re-inserts), *deep* (1 KiB pages, 200-byte values, 120–600 keys, depth ≥ 3 and branch splits), *prepend* (R5 shape). Every regime ends with reopen and asserts that it was effective: durable `BucketStats.depth ≥ 2` and `leaf_page_n ≥ 3` at the checkpoint, so the gate cannot silently fall back to one leaf. Consumers: `tests/btree_model.rs` (10,000 operations at the merge regime), `tests/property_verification.rs` (64–256 operations per case, transactions grouped by the protocol, default `PROPERTY_CASES = 48`, integrated `1024`), and the fuzz targets (structured corpus per regime). A revert of any ERF-001 to ERF-007 fix must fail at least one of them (checked once by the slice, then by mutation testing).
+2. **Page-graph invariant checker.** `tests/common/page_graph.rs` decodes the file image independently from `contracts/file-format.md` (little-endian layout, no engine code) and checks, from the selected metadata: no page-0 or out-of-range reference; no page referenced twice; reachable pages and free pages are disjoint; every unreachable page below the high-water mark is free (skipped for the no-freelist-sync sentinel); keys strictly increase within a node; each separator equals its child's first key; child ranges are ordered and disjoint. Its core is a pure function over a byte image with its own corrupt-image tests, so it runs under Miri.
+3. **Miri scope & CI/Kani guard hardening (ERF-016, ERF-021).** The nightly `miri` job drops global `-Zmiri-disable-isolation` for pure `--lib` tests, adds `node::engine_tests`, `freelist::tests`, `common::page::tests` (including `T305` mapped binary-search unit tests), and filters `tests/page_graph.rs` to pure unit tests (`pure_`) separate from its file-I/O fixture sweep. I/O-backed cursor and transaction tests stay outside Miri and are named as such in the job. In the same CI lane (`T337`), `.github/workflows/ci.yml` updates `push: branches: [master]`, adds `scripts/check-allowlist.sh` to the `lint` job, reorders `release-gate` so integrated/fuzz verification runs before finalizing report hashes with `--require-fuzz`, and raises `verify/formal/kani/node_arena.rs::split_index_is_bounded` from `count <= 4` to `count <= 5` so Kani verifies the split threshold branch.
+4. **Mutation testing.** `cargo-mutants` runs on a schedule (weekly, and on demand) over `src/node.rs`, `src/cursor.rs`, and `src/freelist.rs` with `cargo nextest run`. Budget, recorded in the workflow and in the job summary: at least 90 % of mutants caught in the rebalance, split, spill, seek, next, and prev functions and at least 85 % overall; a timeout counts as caught; the first run establishes the baseline and the budget is enforced from the second run on. `cargo-mutants` is a CI tool, not a crate dependency.
+
+**Alternative — regimes and checker only.** Cheaper per week; leaves ERF-016 open and keeps no measure of assertion strength.
+
+### ED7 — checklist remediation (recommended: correct and enforce)
+
+1. Un-tick the 17 contradicted items (`checklists/btree-engine.md` CHK013, CHK016, CHK020–CHK022, CHK026–CHK028, CHK034, CHK036; `checklists/foundation-quality.md` CHK014, CHK017, CHK018, CHK027; `checklists/api.md` CHK027, CHK029, CHK032) with the note `→ ERF-nnn; evidence required: <named test>`. Each is ticked again only when the named test exists and passes.
+2. Rewrite the two copied evidence rows in `checklists/api.md` (lines 99–100) with the evidence that actually exists.
+3. Make citations resolvable. `tests/hidden_state_inventory.rs` parses every "owning verification artifact" cell and rejects an identifier that does not exist: a TLA+ conjunct must match a definition in a `verify/specs/*.tla` module, a test must match a `fn` in `tests/` or `src/`, a Kani harness must appear in `verify/formal/kani/harnesses.json`. The three stale citations (`MetaParity`, `CurIsMax`, `NodeArena::adopt`) are replaced by real names.
+
+**Alternative — copied rows and stale citations only.** Leaves 17 ticked claims that the implementation contradicts.
+
+### ED8 — commit cost (recommended: defer one slice)
+
+**Now (with ED6):** R10 becomes `tests/commit_cost.rs`, which records the baseline in `verify/evidence/perf-baseline/commit-touch.json` (page writes and materialized nodes for a single-record edit at N = 5 and N = 20) without asserting a limit, and asserts only the correctness bound that holds today.
+
+**Fix (this slice, or inside the ED3 follow-up when the alternative is chosen):** the commit driver becomes the reference bucket recursion — `rebalance` visits the bucket's materialized nodes and its opened child buckets; `spill` spills opened children first (inline conversion, then the child's root), writes the header through a cursor seek on the parent's live tree, then spills the bucket's own root; `commit` is `root.rebalance()` then `root.spill()`. `bucket_snapshot` and the per-bucket full walk are deleted. Acceptance: for a single-record edit, `tx_stats.page_count` is independent of N (at most the edited path, the top-level path, and the freelist page), the page ids of untouched bucket roots are unchanged in the page graph, and R10's wall time at N = 20 no longer exceeds N = 5 by more than 20 % on the same host. Runs after the correctness gates.
+
+**Alternative — with ED3.** Lands the driver in the same slice as the node mechanics; larger blast radius, and the reference rewrite rule becomes available at the same time.
+
+### ERF-010 and closure
+
+### ED9 & ED10 — Verified-crate dependencies, Shape A common constants, and Rust hygiene (ERF-022)
+
+1. **Shape A common constants (`ED10`, `T335`)**: Define all cross-module format and engine constants once in `src/common/types.rs` (`MAGIC`, `VERSION`, `MAX_KEY_SIZE`, `MAX_VALUE_SIZE`, `MIN_KEYS_PER_PAGE`, `DEFAULT_FILL_PERCENT`, `MIN_FILL_PERCENT`, `MAX_FILL_PERCENT`, `REBALANCE_THRESHOLD_DIVISOR`, `PAGE_HEADER_SIZE`, `BRANCH_PAGE_ELEMENT_SIZE`, `LEAF_PAGE_ELEMENT_SIZE`, `BUCKET_HEADER_SIZE`, `META_PAGE_SIZE`, `META_SLOT_COUNT`, `PGID_SIZE`, `PAGE_COUNT_SENTINEL`, `BUCKET_LEAF_FLAG`, `PGID_NO_FREELIST`, `FIRST_DATA_PGID`, `INITIAL_*`, `INLINE_BUCKET_THRESHOLD_DIVISOR`, `MAX_MMAP_STEP`, `DEFAULT_MAX_BATCH_*`, `DEFAULT_ALLOC_SIZE`, `FLOCK_RETRY_INTERVAL`, `LINUX_MAP_POPULATE`), re-exporting public `MAX_KEY_SIZE`/`MAX_VALUE_SIZE` via `src/bucket.rs` and `src/lib.rs`. Codec-private wire field offsets (`*_OFFSET`) stay encapsulated in `src/common/{page,meta,bucket}.rs` and compile-time pinned to `types.rs`. Remove the 7 residual layout magic literals, share `meta_error_rank` (`src/common/meta.rs`) and `checked_page_offset` (`src/common/page.rs`), and replace brittle `include_str!` checks in `tests/format_constants.rs` with compiled value/layout assertions.
+2. **Verified-crate wiring & Rust hygiene (`ED9`, `T336`)**: Keep `bytes`, `fnv`, and non-derive `bytemuck` (drop `features = ["derive"]` in `Cargo.toml`) and wire them actively: `common::types::{PageBuf = bytes::BytesMut, SharedBytes = bytes::Bytes}` backing `OwnedPage` (`BytesMut::zeroed`) and `RawBucket::inline_page` (`Option<SharedBytes>`); `fnv::FnvHasher` backing `common::meta::fnv1a64` (zero-alloc, eliminates the manual `bytes[index]` loop); and `bytemuck::fill_zeroes` for page/slot zeroing, yielding zero `[package.metadata.cargo-machete]` ignores. Committed reads remain zero-copy `&'tx [u8]`; durable wire codecs stay safe little-endian; `scripts/check-allowlist.sh` continues prohibiting `Pod`/`Zeroable` derives, `zerocopy::`, and wire casts (`bytemuck::cast*`/`from_bytes*`/`pod_read_unaligned`). Simultaneously remove crate-wide `#![allow(clippy::mut_from_ref, ...)]` and legacy `extern crate` in `src/lib.rs`, move `#![cfg_attr(not(test), deny(...))]` out of the crate doc example fence, remove blanket `#![allow(dead_code)]` in `src/node.rs`, drop non-FFI `#[repr(C)]` from `Inode` and `BucketStats`, narrow `src/os.rs::MAX_MAP_SIZE` to `pub(crate)`, and replace unchecked `index as u32` / `pgid * ps` casts.
+
+### ERF-010 and closure
+
+The evidence bundle is regenerated at the checked-out revision only after ERF-001 to ERF-009 and ERF-019 to ERF-023 are fixed and the ED6 regimes are in place. Until then the default gate stays red on `verification_evidence_is_not_stale_for_the_checked_out_revision`, by decision. The closure slice updates `parity-matrix.md`, `contracts/engine-feature-map.md`, `hidden-state-inventory.md`, the deviation lists, and the spec's "Remediation status".
+
+### Delivery phases (for `$speckit-tasks`)
+
+Decision-dependent slices are marked with the decision they wait for. `$speckit-tasks` emits a marked slice only as a gated task: its first step is to obtain and record the owner's answer, and no design-dependent work starts while the decision is pending (`tasks.md` Phase 38 "Decision gates").
+
+| Slice | Lane | Depends on | Scope |
+|---|---|---|---|
+| 38.0 | Harness | — | Page-graph checker and its corrupt-image tests (ED6 item 2); `go_check` after every commit in the new suites |
+| 38.0b | Engine | — | Release-hook gating & parity-free meta recovery (`T334`), Shape A common constants (`T335`), verified-crate wiring & Rust hygiene (`T336`) |
+| 38.1 | Engine | 38.0, ED3 | Node mechanics port (ERF-001–004, ERF-011, ERF-023) with mechanic tests, `NodeSource::evict`, Kani/`formal_pin` sync, and R1, R2, R5 |
+| 38.2 | Engine | 38.1 | Cursor port (ERF-005, ERF-006, ERF-018) with R3, R4, unit binary-search tests in `src/common/page.rs`, and the boundary matrix |
+| 38.3 | Engine | 38.2 | Bucket namespace from live state (ERF-007) with R6–R9 |
+| 38.4 | Engine | 38.3, ED4 | Data sync before metadata (ERF-008), post-meta `datasz` & growth sync (ERF-020), snapshot+pin atomic (ERF-009); ordering trace and Shuttle schedule; `arch.md` |
+| 38.5 | Harness | 38.0, ED2 | Replay protocol v2, reference `replay` mode, differential v2, reduction, corpus (ERF-015) |
+| 38.6 | Harness | 38.0, ED6 | Small-page regimes in the model, property, and fuzz gates |
+| 38.7 | Formal | ED5 | `BoltCommon`, `BoltCommit` (retaining `FR-049`/`B5`), `BoltBtree`, `outcomes.json`, gate script, contract/ledger sync |
+| 38.8 | Formal | ED7, 38.1–38.4 names | Checklist un-tick and re-tick rules, copied rows, citation enforcement |
+| 38.9 | Gates | 38.6, ED6 | Miri isolation split & scope (`T328`), scheduled mutation run (`T329`), CI & Kani guard hardening (`T337`) |
+| 38.10 | Engine | ED8 | Commit cost baseline (with 38.6) and driver fix (after the correctness gates, or inside 38.1's follow-up) |
+| 38.11 | Closure | 38.1–38.10 | Evidence regeneration (ERF-010), parity and feature-map updates, spec and plan closure |
+
+Write sets: Engine = `src/node.rs`, `src/cursor.rs`, `src/tx.rs`, `src/bucket.rs`, `src/db.rs`, `src/testing.rs`, and the engine test files. Harness = `tests/common/*`, `tests/interop.rs`, new `tests/*_replay*.rs` and `tests/corpus/`, `tests/go/`, `fuzz/`, `scripts/`. Formal = `verify/specs/*`, `checklists/*`, `hidden-state-inventory.md`, `tests/hidden_state_inventory.rs`, `tests/verification_contract.rs`, `tests/formal_coverage_contract.rs`. The three lanes run in parallel; 38.0 precedes 38.1; 38.9 and 38.11 run last. Every slice closes with `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo nextest run`, the Go interop subset, and rustdoc where public text changes.
+
+### Structure additions (ED2 default)
+
+| Path | Purpose | Slice |
+|---|---|---|
+| `tests/common/replay.rs` | Replay protocol v2 types, generator, reducer, error classes | 38.5 |
+| `tests/common/regime.rs` | Small-page regime parameters and effectiveness assertions | 38.6 |
+| `tests/common/page_graph.rs` | Independent page-graph invariant checker | 38.0 |
+| `tests/btree_rebalance.rs`, `tests/bucket_namespace.rs`, `tests/commit_cost.rs`, `tests/differential_replay.rs`, `tests/differential_corpus.rs`, `tests/commit_order.rs` | Regression and gate suites named above | 38.1–38.6, 38.10 |
+| `tests/corpus/differential/*.json` | Minimized failing sequences | 38.5 |
+| `tests/go/interop/main.go` (`replay` mode) | Reference replay | 38.5 |
+| `verify/specs/BoltCommon.tla`, `BoltCommit.tla`/`.cfg`, `BoltBtree.tla`/`.cfg`, `outcomes.json` | Replaces `Bolt.tla`/`Bolt.cfg` | 38.7 |
+| `.github/workflows/ci.yml` (Miri and mutation jobs) | Gate wiring | 38.9 |
+| `verify/evidence/perf-baseline/commit-touch.json` | ERF-017 baseline | 38.10 |
+
+No new crate dependency, no new public type, function, or error variant.
+
+### Constitution post-design check
+
+| Principle | Result | Evidence |
+|---|---|---|
+| I. First-Principles Simplicity | PASS | Every new file is a verification artifact (checker, protocol, model); the port deletes `parent_key`, `deleted_roots`, the snapshot free walk, the placeholder de-duplication pass, and one of the two cursor implementations. |
+| II. Library API Compatibility | PASS | No public change. `Error::SameBuckets` is reused for the move rejection. |
+| III. bbolt File Format Compatibility | PASS | No layout change. Every engine slice proves the written file with the reference consistency check and the independent page-graph checker. |
+| IV. Architecture Quality | PASS | Restores the reference split, merge, rebalance, spill, cursor, bucket-free, and commit order inside the existing module ownership. |
+| V. Test-First and Compatibility Verification | PASS | CT-1 precedes every fix; each regression is red before and green after; the reference is the oracle. |
+| VI. Rust Engineering Quality | PASS | No new `unsafe`; no new panic path; the arena seam replaces caller-side flag discipline. |
+| VII. Documentation and Interface Examples | PASS | `arch.md §4`, `contracts/btree-engine.md`, `contracts/engine-feature-map.md`, and `verify/specs/README.md` change in the same slices. |
+
+### Decision record
+
+The owner answered "confirm defaults" on 2026-12-14. Each row records the confirmed default; the alternative remains in this section for traceability and is not implemented.
+
+| Decision | Status | Owner answer | Date |
+|---|---|---|---|
+| ED2 — harness structure | confirmed | Extend the existing harness (`tests/go/interop`, `tests/interop.rs`, `fuzz/`, `scripts/run-integrated-verification.sh`); no `tests-compat/` tree | 2026-12-14 |
+| ED3 — engine fix shape | confirmed | Port the reference mechanics into the arena (sibling by parent key order, merge survivor rewritten, page ids returned on release, separators only after the page exists, reference thresholds); cursor and bucket-namespace fixes included | 2026-12-14 |
+| ED4 — durability and reader pin | confirmed | Full parity: data sync before the metadata page, pin registered with the snapshot under one lock, ordering test and deterministic schedule, corrected architecture documentation | 2026-12-14 |
+| ED5 — TLA+ rework | confirmed | Two coupled models (`BoltCommit`, `BoltBtree`) sharing `BoltCommon.tla` | 2026-12-14 |
+| ED6 — AI-code gates | confirmed | All four: small-page regimes, page-graph checker, wider Miri scope, scheduled mutation testing with a stated budget | 2026-12-14 |
+| ED7 — checklist remediation | confirmed | Un-tick the contradicted items with a note per finding, rewrite copied rows, make cited invariant and test names checked | 2026-12-14 |
+| ED8 — commit cost | confirmed | Defer one slice: record the baseline now and fix after the correctness gates are green | 2026-12-14 |
+| ED9 — verified-crate dependencies | confirmed | Keep `bytes`, `fnv`, and non-derive `bytemuck`; actively wire `PageBuf`/`SharedBytes`, `FnvHasher`, and `bytemuck::fill_zeroes` with zero `cargo-machete` ignores; keep `Pod`/`Zeroable` derives and wire casts prohibited | 2026-12-14 |
+| ED10 — common constants layout | confirmed | Shape A: centralize cross-module constants in `src/common/types.rs` (`MAX_KEY_SIZE`/`MAX_VALUE_SIZE` re-exported via `bucket`/`lib`), keep codec-private wire byte offsets in `common/{page,meta,bucket}.rs` compile-time pinned to `types.rs` | 2026-12-14 |
+
+Phase 38 closure (`T333`): all ERF-001–ERF-023 tasks are complete, the spec
+closure gates are ticked with evidence, the regenerated evidence bundle names
+the checked-out revision, and the default/integrated gates are green.
+
+## Engineering Review (2026-12-15) — post-Phase-38 convergence audit (`$plan-eng-review`)
+
+Target: the Phase 38 implementation as it exists in the working tree at HEAD
+`99b33dc` (69 modified + ~30 untracked files, all of `T302`–`T337` ticked)
+against the north-star baseline — `spec.md`, `contracts/*`, and bbolt v1.4.0
+at `0d51685` — with the question "is this a full port or a partial one, and
+what remains before a pre-beta release?". Every gate was re-run fresh on the
+audited tree rather than trusted from the evidence bundle.
+
+### Measured gate results (2026-12-15, audited tree)
+
+| Gate | Result | Note |
+---|---|---|
+| `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` | PASS | — |
+| `cargo nextest run` | 422/422 PASS | includes `verification_evidence_is_not_stale_for_the_checked_out_revision` (ERF-010 closed) |
+| `cargo test --doc`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, `cargo +1.85 check --lib --all-features` | PASS | MSRV holds |
+| `scripts/check-allowlist.sh`, `scripts/check-panic-allowlist.sh`, `cargo machete` | PASS | 4 unsafe sites, 2 audited asserts, 0 unused deps |
+| `scripts/verify.sh verus` (forced fresh: sources touched, content changed) | 92 verified, 0 errors | the untouched run is a 0.3 s cargo replay, not evidence |
+| `scripts/verify.sh tla` | 16/16 declared outcomes | `BoltCommit` 8 + `BoltBtree` 8 runs, 2 min |
+| `scripts/verify.sh kani` | 162 checks, 0 failed | 6.6 min |
+| differential interop (16 seeds), replay (16 seeds), corpus, fuzz (256 runs), `validate-verification.py --strict --require-fuzz`, `verification_contract` (20/20), property (1024 cases), DST (4096 schedules) | PASS | — |
+
+### Scope Challenge
+
+The implementation is a full port of the standard engine surface (FR-010) and
+the durable format (FR-016): the Go oracle reads a Rust-written file as
+byte-for-byte equivalent in layout to its own (`Bucket.Stats` on both files
+report identical page counts, in-use bytes, and depth for the probe
+workloads), the ERF-001–ERF-007 regressions are deterministic and red-first,
+and the TLA+ defect matrix proves the model catches each ERF class. The
+partial parts are at the edges of two closures and in release engineering,
+not in the engine core.
+
+| Premise | Claim | Receipt | Verdict |
+|---|---|---|---|
+| P1 | ERF-009 is closed (pin registered with the snapshot under one lock) | `src/db.rs` `begin_read` holds `current_mapping.read()`; `src/tx.rs:1777-1781` releases pending under the writer lock only | **FALSE** — the two critical sections share no lock (CER-001) |
+| P2 | `Bucket::stats` is reference-equivalent | probe: same file, Go LeafPageN=20 vs Rust 9 | **FALSE** (CER-002) |
+| P3 | Evidence names the implementation revision | `manifest.json` → `99b33dc`; `git status` shows the implementation uncommitted | **FALSE** (CER-005) |
+| P4 | Default suite green at the audited tree | nextest 422/422 | verified |
+| P5 | Verus/TLA+/Kani green | 92/0, 16/16, 162/0 | verified (fresh runs) |
+| P6 | Engine layout parity with Go on insert/delete workloads | Go `Stats` identical on Go- and Rust-written files | verified |
+| P7 | ED6 mutation budget enforced | `ci.yml` `mutation` job writes a summary only | **FALSE** (CER-007) |
+
+`unverified=0`. Already-done: `git log origin/master --since=2026-12-14 -- src tests`
+shows nothing beyond `99b33dc`; no Phase 38 work has landed. Binding decisions:
+ED2–ED10 and D11 are honored by this review (no default is reintroduced;
+CER-004 asks only that the *rationale* match the post-T330 engine, not that the
+D6 exclusion be lifted). Deferred asks: none beyond Phase 39. `pr_count`: one
+wave, split into the lane commits of T346 (no extra PRs). Numbers below are
+`[measured: probe 2026-12-15]` unless marked estimated.
+
+REALITY: premise-table pass 7 premises, unverified=0 `plan.md §Scope Challenge`
+REALITY: already-done pass `git log origin/master --since=2026-12-14` → nothing landed
+REALITY: surface-check pass `cargo package --list`, `scripts/verify.sh {verus,tla,kani}` run
+REALITY: binding-decisions pass ED2–ED10/D11 honored `spec.md §Decision record`
+REALITY: numbers pass all counts re-measured `plan.md §Measured gate results`
+REALITY: deferred-asks pass no linked issue leaves a request out
+REALITY: pr-count pass one wave, lane commits only
+
+Complexity gate: 8+ files changed, so the structure question was asked.
+Auto-decided (recommended): **Original arrangement** — keep the arena
+engine and existing modules; every finding is a point fix inside them. A
+smaller arrangement (a separate `stats` module or a freelist/Meta split) would
+add moving parts without changing any approved contract. Scope accepted as-is.
+
+### 1. Architecture review
+
+Design-twice: the plan introduces no new module, service, or boundary — the
+Shape A constants (`src/common/types.rs`) and the `NodeSource`/`SpillSink`
+seams already exist — so no second shape is required.
+
+```text
+Critical path (write tx) after T330
+begin_writable ─ rwlock ─► release_pending_pages ─┬─(no shared lock with readers)─► ◄── CER-001
+                                                    ▼
+             RawTx::load ─ begin_mapping_meta(read) ─► inc txid ─► edits (arena) ─► commit
+                                                                                     │
+      rebalance_all(bucket) ─► spill children ─► inline or header ─► root ─► freelist page
+                                                                                     │
+                                            grow? ─► sync_file ─► publish_meta_with_mapping(write lock)
+read tx: begin_read ─ mapping.read() ─ snapshot ─ meta ─ pin ─ (mapping.read() held)
+```
+
+[CRITICAL] (confidence: 8/10) `src/tx.rs:1777-1781` — `release_pending_pages()`
+runs under `rwlock` only; `src/db.rs` `begin_read` holds `current_mapping.read()`
+across snapshot→pin. Motivating lines: `let guard = db.rwlock.clone().lock_arc();`
+then `fl.lock().release_pending_pages();`, versus `let guard = self.current_mapping.read();`
+… `fl.lock().add_readonly_txid(tid);`. bbolt closes this with one `metalock`
+held by `beginTx` across `init` + `AddReadonlyTXID` and by `beginRWTx` across
+`ReleasePendingPages` (`db.go:772-805`, `:828-847`). A reader preempted between
+`meta()` and `add_readonly_txid` across a full writer transaction can lose
+pages of its snapshot when the next `begin_writable` releases `pending[txid-1]`.
+The Shuttle test `reader_pin_is_atomic_with_snapshot_under_writer_release`
+completes `begin()` before the writer starts, so it cannot observe the window;
+`BoltCommit.tla` `BeginRead` is the atomic step the Rust code does not
+implement. → CER-001 / T338.
+
+[HIGH] (confidence: 9/10) `src/tx.rs:915-1016` — `bucket_stats` derives page
+statistics from `NodeData::leaf_groups` + `branch_capacity` (a fresh-spill
+model), not from the file. Motivating line: `let leaves = NodeData::leaf_groups(inodes, ps);`
+inside `local_bucket_stats`. Go (`bucket.go:614-693`) walks `forEachPage` and
+measures `used`/`overflow`/depth per real page. Measured on the same file:
+`b` LeafPageN 20→9, LeafAlloc 327680→147456, BranchInuse 483→232; `big`
+LeafPageN 5→3; `TestBucket_Stats` workload LeafPageN 3→2. `arch.md:156`
+claims it "reads the durable subtree". Information leakage (red flag 2): the
+page-packing policy now lives in both `spill` and `stats`. → CER-002/CER-003 /
+T339.
+
+[INFORMATIONAL] (confidence: 9/10) `src/tx.rs:1868-1893`, `arch.md:152-153` —
+`TxStats::split`/`rebalance`/`rebalance_time_ns` are never incremented; the
+"folded into spill" rationale contradicts `arch.md:85` (`rebalance → spill`)
+after T330. Split ownership of a counter between two docs. → CER-004 / T340.
+
+[INFORMATIONAL] (confidence: 9/10) `verify/evidence/manifest.json` pins
+`99b33dc` while the implementation is uncommitted; `tests/verification_contract.rs:362-422`
+compares `recorded` with `HEAD` and never inspects the dirty tree, so the
+bundle asserts a revision whose code still has ERF-001–ERF-009. Distribution
+check fails for the release artifact. → CER-005 / T341.
+
+### 2. Code quality review
+
+[MEDIUM] (confidence: 9/10) `scripts/run-fuzz.sh:21-25,160` — a run without
+`FUZZ_SEED` writes `seed: null` into `verify/evidence/fuzz/last-run.json`
+(current state), contradicting FR-052's deterministic-seed requirement.
+[MEDIUM] (confidence: 9/10) `.github/workflows/ci.yml` `mutation` job —
+no budget enforcement, no baseline artifact (ED6 "scheduled ≥90 %/≥85 %" is a
+comment, not a gate). [LOW] (confidence: 9/10) 29 `const _: () = assert!(…)`
+sites flagged by nightly rustc as a future incompatibility; vestigial
+`NodeArena::free`/`dereference` (`src/node.rs:694-733`). Shared-code rubric:
+the only extraction candidate (`page_walk` for stats) has one caller today, so
+it stays inside `RawTx` until a second caller exists. No error-handling gaps
+found: the error surface matches `internal/berrors` one-to-one plus the three
+documented additions.
+
+### 3. Test review
+
+```
+CODE PATHS                                                       VALUE
+[+] src/tx.rs write_committed (data sync → meta; non-active slot)  ★★★ commit_order.rs, recovery.rs, interop
+[+] src/node.rs split/rebalance/merge/remove/collapse_root        ★★★ btree_rebalance.rs, btree_regime.rs (small pages), TLA+ defects
+[+] src/cursor.rs seek/next/prev/delete                           ★★★ cursor_contract.rs boundary matrix
+[+] src/tx.rs free_bucket_tree/move_bucket                        ★★★ bucket_namespace.rs R6–R9
+[+] src/tx.rs load_writable: release_pending_pages ‖ begin_read   [GAP] ◄── window never scheduled (CER-001)
+[+] src/tx.rs bucket_stats on committed pages                    [GAP] ◄── only model-derived asserts (CER-002)
+[+] TxStats split/rebalance counters                             [GAP] ◄── no assert on values (CER-004)
+[+] manifest revision guard against a dirty tree                 [GAP] ◄── test passes on a false premise (CER-005)
+[+] mutation budget job                                          [GAP] ◄── no failing path (CER-007)
+LLM integration: none (no prompt/LLM surface)
+COVERAGE: 5/10 paths proven  |  GAPS: 5 (0 E2E)
+```
+
+Value cards — `scenario_pending_release_cannot_pass_an_unpinned_snapshot`:
+protects=snapshot pages are never recycled before the reader's pin is
+registered; fails_when=the `meta_lock` around `release_pending_pages` is
+removed; why_new=the existing DST scenario starts the writer after `begin()`
+returns; seam=none (Shuttle schedules `meta()`/`fl.lock()` yields);
+no_claim=proves the schedule class, not every timing on every OS.
+`bucket_stats_match_go_on_both_implementations_files`: protects=page
+statistics equal bbolt on the same bytes; fails_when=`stats` reverts to the
+re-packing model; why_new=no test compares statistics with the oracle today;
+seam=none; no_claim=writable-tx staged statistics remain a documented deviation.
+`tx_stats_count_rebalance_and_split_like_the_reference`: protects=split and
+rebalance counters are nonzero and ordered like `node.spill`/`node.rebalance`;
+fails_when=the increments are dropped; why_new=only field types are asserted
+today; seam=none. Regression rule: the stats rewrite (T339) changes a public
+observable — `writable_bucket_stats_include_staged_edits` and
+`bucket_stats_subtree` keep protecting the writable-tx behavior while the
+read-tx numbers move to the page walk; those tests are updated, not deleted.
+
+### 4. Performance review
+
+No new hot-path work. T330's commit driver now touches only dirty buckets
+(`dirty_bucket_paths`), so the ERF-017 write-amplification finding is closed;
+`tests/commit_cost.rs` pins `page_count` independence. The T339 page walk
+adds O(pages) work to `Bucket::stats`, the same order as Go's `forEachPage`.
+
+### Outside voice
+
+Outside voice unavailable on this host (custom provider without a frontier
+model; native fallback tool absent — prior learning
+`gstack-outside-voice-custom-provider`). Recorded as missing coverage, not
+clean. gstack upgrade `1.105.6.0 → 1.111.7.0` remains deferred by the owner.
+
+### Decision procedure
+
+The host exposes no question tool (`SESSION_KIND: interactive`, no
+`AskUserQuestion`); the owner's standing instruction is "confirm defaults"
+(2026-12-14). Every choice below was therefore auto-decided to the recommended
+option and is reversible by editing Phase 39. Comparison grid (current →
+chosen): reader pin lock: mapping read lock only → dedicated `meta_lock`
+(A: dedicated lock, recommended; B: reuse `current_mapping.write()`, rejected
+because readers would then block on the commit fsync); stats: re-pack model →
+real page walk (A: page walk for unmaterialized subtrees, recommended; B:
+document the deviation, rejected because SC-015 claims parity); counters:
+zero → counted like Go (A: count all three, recommended; B: keep D6 exclusion
+and fix wording only); evidence: stamp HEAD → dirty-tree guard + regenerate
+after landing (A, recommended; B: accept the stamp, rejected); mutation:
+summary → enforced budget (A, recommended); checklist: 17 open → re-certify
+(A, recommended; B: leave open and say so, rejected because Closure Gate 5 is
+ticked); packaging: none → metadata + include + CHANGELOG/SECURITY (A,
+recommended); commits: one mass → lane commits (A, recommended; B: land as
+one commit, rejected by AGENTS.md/Constitution V). Pending remedies: none.
+
+### NOT in scope
+
+- Lifting the D6 exclusion is not proposed; T340 only makes the counters real.
+- `Bucket::stats` for *writable* transactions keeps the documented staged-edit
+  deviation (Go reports the on-disk state there).
+- gstack upgrade, mdBook authoring, and any `main`-branch API parity.
+
+### What already exists
+
+- The page-graph checker (`tests/common/page_graph.rs`) and small-page regimes
+  are reused unchanged by T338/T339's tests.
+- `tests/go/interop` gains a `stats` mode (one file) instead of a new oracle.
+- The `tests/verification_contract.rs` staleness test is extended, not replaced.
+
+### Failure modes
+
+| Path | Production failure | Coverage | User sees |
+|---|---|---|---|
+| Reader begin between snapshot and pin | stale snapshot page overwritten after a writer's pending release | **none today** (CER-001) | silent wrong read — **critical gap 1** |
+| `Bucket::stats` on a Go-written file | monitoring/space planning reads wrong page counts | none against the oracle (CER-002) | wrong numbers — **critical gap 2** |
+| Release evidence stamped on a dirty tree | release bundle certifies code it never ran | none (CER-005) | false assurance |
+| Mutation job under budget | surviving mutants ship | none (CER-007) | silent |
+
+### Worktree parallelization strategy
+
+| Step | Modules touched | Depends on |
+|---|---|---|
+| T338 reader pin | `src/db.rs`, `src/tx.rs`, `tests/deterministic_simulation.rs`, `docs/arch.md` | — |
+| T339/T340 stats | `src/tx.rs`, `tests/go/interop`, `tests/interop.rs`, `tests/transaction.rs` | after T338 (same `src/tx.rs` owner) |
+| T342/T345 CI + packaging | `.github/workflows/ci.yml`, `Cargo.toml`, `CHANGELOG.md`, `SECURITY.md` | — |
+| T343/T344 artifacts | `checklists/*`, `spec.md`, `api-contract.md` | — |
+| T346 commits, T341 regeneration | git history, `verify/evidence/*` | after every lane |
+
+Lane A: T338 → T339 → T340 → T347. Lane B: T342, T345. Lane C: T343, T344.
+Then T346 → T341. Conflict flag: `tests/verification_contract.rs` is edited by
+T341, T342, and T345 — sequence those three edits inside lane B/C.
+
+### Implementation Tasks
+
+Synthesized into `tasks.md` **Phase 39: Convergence** (`T338`–`T347`) by
+`$speckit-converge` in the same session — one source of truth, no duplicate
+list here. Unresolved decisions: none (all auto-decided to the recommended
+option; see Decision procedure).
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is
+- Reality rows: 7/7 applicable rows emitted, 0 unverified premises
+- Architecture Review: 4 issues found (1 critical)
+- Code Quality Review: 3 issues found
+- Test Review: diagram produced, 5 gaps identified
+- Performance Review: 0 issues found
+- NOT in scope: written
+- What already exists: written
+- TODOS.md updates: 0 items proposed (no `TODOS.md` in repo; work lives in `tasks.md`)
+- Failure modes: 2 critical gaps flagged
+- Unresolved decisions: 0 in this review
+- Outside voice: unavailable (custom provider; no native fallback) — recorded as missing coverage
+- Parallelization: 3 lanes, 2 parallel / 1 sequential landing
+- Lake Score: N/A (auto-decided; no completeness-scored answers)
+
+## Documentation-Comment Coverage Architecture: FR-063/SC-033 (2026-12-15, `$speckit-plan`)
+
+**Status: design complete; no unresolved clarifications.** The source is
+`spec.md` Session 2026-12-15, `FR-063`, and `SC-033`. The normative acceptance
+rules are in `contracts/documentation-coverage.md`; research decisions are
+`research.md §23`; the audit model is `data-model.md` "Documentation-comment
+model"; validation is `quickstart.md` scenario 30. This feature is
+documentation-only: no public signature, behavior, file format, or dependency
+changes.
+
+**Planning baseline.** `src/` contains 17 `.rs` files; excluding the test-only
+`testing.rs` and `formal_pin.rs` modules leaves 15 production files subject to
+audit. A planning declaration scan found 37 production struct declarations
+across 10 files (including the `PageFlags` declaration inside `bitflags!`) after
+excluding `TestDb`, `TestNodeSource`, and `RecordingSink`. Existing exported
+methods/types largely carry `///` docs, but `Options` fields use ordinary `//`
+comments, `DB`'s tuple field is undocumented, and many private/internal struct
+fields lack rustdoc. The audit derives its own baseline and never pins an item
+count.
+
+### Scope and required-item classification
+
+| Item class | Required comment coverage | Exclusions / handling |
+|---|---|---|
+| Exported public API item | Exported types, enum variants, public inherent methods, free functions, constants/statics, type aliases, and exported traits/trait methods carry purpose plus observable behavior, errors, and transaction/lifetime/ownership/thread constraints where applicable. | Exports are derived from `src/lib.rs` `pub use` definitions (matching `tests/api_surface.rs`) plus public inherent methods/variants on exported types. `pub use` declarations themselves inherit the definition's docs. Standard-trait impl methods (`Clone`, `Display`, `Default`, etc.) inherit trait docs. |
+| Struct (all visibilities) | Every production struct under `src/`, including `pub(crate)` and private structs, has role, invariants, ownership/lifetime, and module/lock-order notes where applicable. | `src/testing.rs`, `src/formal_pin.rs`, and `#[cfg(test)]` helper structs are excluded. A source-visible `bitflags!` struct (`PageFlags`) requires a type-level comment. |
+| Struct field (all visibilities) | Every named and tuple field, including `pub(crate)`/private fields and test-free `#[cfg(...)]` fields, explains role, units/range, invariants, and ownership/lifetime/locking where applicable. | Fields generated entirely by macros (including `bitflags!` `bits` and flag constants) are not source struct fields. `Options.mapping_failure` and other `#[cfg(test)]` items are excluded with their test-only block. |
+| Non-exported non-struct items | Not required by FR-063. | Crate-private functions, constants, statics, type aliases, and enums are out of scope unless they are exported public API items. |
+
+The scope is the library crate's production source under `src/` only. Tests,
+examples, benches, fuzz targets, and formal-helper crates are excluded from the
+requirement and the audit.
+
+### Accepted documentation and content enforcement
+
+- Accepted outer rustdoc forms: `/// ...`, `/** ... */`, and non-empty
+  `#[doc = "..."]`, directly attached to the item (other attributes may be in
+  the same block). Ordinary `//`/`/* */` comments, empty `///`,
+  `#[doc = ""]`, and `#[doc(hidden)]` do not count.
+- Exported item content covers purpose, observable behavior, errors, and
+  transaction/lifetime/ownership/thread constraints where applicable; struct
+  and field content covers role, invariants, units, and ownership/lifetime
+  where applicable (FR-063).
+- The automated gate enforces presence and non-empty accepted doc form; semantic
+  completeness is reviewed against `contracts/documentation-coverage.md`.
+- Existing `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` and
+  `cargo test --doc` remain independent, unchanged gates; the source audit is
+  not a substitute for them and they are not a substitute for the audit.
+
+### Audit and CI design
+
+- Add `scripts/check-doc-comments.sh` (bash wrapper with embedded Python,
+  modeled on `scripts/check-panic-allowlist.sh`) with `--root <path>` for
+  fixture tests. It scans sorted `src/**/*.rs`, skips the contract exclusions
+  and `#[cfg(test)]` blocks, tokenizes comments/strings/attributes/braces,
+  derives export names from `src/lib.rs` `pub use` statements, classifies
+  required items, and exits nonzero with
+  `src/path.rs:<line>: missing documentation for <kind> <name>` on any gap.
+  There is no allowlist, suppression marker, hardcoded item count, or count
+  baseline.
+- Add `tests/documentation_contract.rs`: runs the script against the repository
+  and synthetic temporary roots covering documented exported items, missing
+  public methods/enum variants, missing private and `pub(crate)` struct fields,
+  ordinary-comment and empty-doc rejection, `#[doc = "..."]` acceptance,
+  `#[cfg(test)]` and excluded-file skipping, and `bitflags!` handling.
+- Wire the script into the CI `lint` job. Extend
+  `tests/verification_contract.rs::ci_workflow_is_single_per_step_pipeline` (or
+  its sibling source-audit pin) to require the script in `lint` while keeping
+  the existing `doc` job (`cargo doc --no-deps` with
+  `RUSTDOCFLAGS: "-D warnings"`) and `needs: [format, lint, msrv, test, doc, examples]`
+  pinned. No new CI job is added; `release-gate` already depends on `lint` and
+  `doc`.
+- No new crate dependency: no `syn`/`regex`/`tree-sitter` dev-dependency is
+  added. `missing_docs` is rejected as the sole mechanism because it cannot
+  cover private structs/fields.
+
+### Backfill and delivery phases (for `$speckit-tasks`)
+
+| Slice | Lane | Depends on | Scope |
+|---|---|---|---|
+| DOC-0 | Audit harness | — | Add `contracts/documentation-coverage.md` (already designed here), `scripts/check-doc-comments.sh`, and `tests/documentation_contract.rs` synthetic fixture tests. Capture the current missing-item baseline by running the script; do not enable a red CI gate yet. |
+| DOC-1 | Public facade docs | DOC-0 | Backfill rustdoc in `src/db.rs`, `src/tx.rs`, `src/bucket.rs`, `src/cursor.rs`, and `src/errors.rs`: exported items/methods/variants, public/private struct fields, `Options` field docs converted from `//` to `///`, `DB` tuple field, and internal structs/fields in those files. |
+| DOC-2 | Internal codec/tree docs | DOC-0 | Backfill rustdoc in `src/common/*.rs`, `src/node.rs`, `src/freelist.rs`, and `src/os.rs`: internal structs/fields, `PageFlags` type-level docs, invariants/units/lock-order/lifetime notes, and any exported constants in `common/types.rs`. |
+| DOC-3 | Gate closure | DOC-1, DOC-2 | Enable the repository audit test, wire `scripts/check-doc-comments.sh` into the CI `lint` job, extend `tests/verification_contract.rs` pins, add the `docs/verification.md` gate row, and record FR-063/SC-033 in the requirements traceability evidence if applicable. Run the full gate. |
+
+Write sets are disjoint across DOC-1 and DOC-2; DOC-0 creates only new
+audit/test/contract files, and DOC-3 owns CI/contract/verification closure.
+Every slice keeps `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+`cargo nextest run`, `cargo test --doc`, the rustdoc warning gate, and existing
+source audits green. Documentation-only slices do not change public API
+snapshots or runtime behavior.
+
+### Verification gates
+
+- `scripts/check-doc-comments.sh` exits 0 with zero missing required items and
+  reports a positive audited-item summary.
+- `cargo nextest run --test documentation_contract --test verification_contract`
+  passes; fixture cases prove missing required comments fail and exclusions do
+  not hide required production items.
+- `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` and `cargo test --doc` remain
+  green and independently pinned.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo nextest run`, existing allowlist/panic audits, and `cargo machete`
+  pass; no new dependency is introduced.
+
+### Structure additions
+
+| Path | Purpose | Slice |
+|---|---|---|
+| `contracts/documentation-coverage.md` | Normative FR-063/SC-033 scope, required-item classes, accepted doc forms, audit behavior, and CI contract | Design / DOC-0 |
+| `scripts/check-doc-comments.sh` | Zero-dependency production-source documentation audit | DOC-0 |
+| `tests/documentation_contract.rs` | Repository audit invocation and synthetic fixture proofs for the scanner | DOC-0 / DOC-3 |
+| `.github/workflows/ci.yml` | Adds the audit script to the `lint` job; keeps `doc` job independent | DOC-3 |
+| `tests/verification_contract.rs` | Pins the new lint script and existing rustdoc/doc job | DOC-3 |
+| `src/**/*.rs` | Rustdoc backfill for exported items and all production structs/fields | DOC-1, DOC-2 |
+
+No new crate dependency, public type, function, or error variant.
+
+### Constitution post-design check
+
+| Principle | Result | Evidence |
+|---|---|---|
+| I. First-Principles Simplicity | PASS | Reuses the existing bash/Python source-audit pattern and existing `lint` CI job; adds no dependency, public type, or parallel system. |
+| II. Library API Compatibility | PASS | Documentation-only change; exported inventory and signatures are unchanged and remain pinned by `tests/api_surface.rs`. |
+| III. bbolt File Format Compatibility | PASS | No on-disk layout, codec, or commit-order change. |
+| IV. Architecture Quality | PASS | Internal struct/field docs record module ownership, lock order, units, and invariants without altering module boundaries. |
+| V. Test-First and Compatibility Verification | PASS | Scanner fixture tests are written before the backfill gate; repository audit/test and independent rustdoc gate fail closed. |
+| VI. Rust Engineering Quality | PASS | No new `unsafe`, panic path, or dependency; rustdoc warnings remain denied. |
+| VII. Documentation and Interface Examples | PASS | Directly satisfies FR-063/SC-033 and retains all existing workflow examples and doctests. |
+
+## Remediation Architecture: 2026-12-15 Convergence and Release-Readiness Findings (CER-001–CER-013) (2026-12-15, `$speckit-plan`)
+
+Scope: `spec.md` "Convergence and Release-Readiness Findings (2026-12-15)"
+(CER-001–CER-013) and decisions CD-1 to CD-6 (confirmed 2026-12-15). Tasks
+already exist as Phase 39 of `tasks.md` (`T338`–`T347`, generated by
+`$speckit-converge`); this section is their design contract and a later
+`$speckit-tasks` refines wording only. Research: `research.md` §24. Model:
+`data-model.md` "Convergence and release-readiness model". Validation:
+`quickstart.md` scenarios 31–40.
+
+### Measured baseline (inputs of the regression tests)
+
+| Finding | Current behavior (audited tree, HEAD `99b33dc` + Phase 38 working tree) | Required behavior |
+|---|---|---|
+| CER-001 | `load_writable` (`src/tx.rs:1777-1781`) releases pending pages under the writer lock only; `begin_read` holds `current_mapping.read()` across snapshot→pin; the two share no lock. The Shuttle scenario cannot reach the window. | A reader between snapshot and pin blocks the writer's pending release; a deterministic child-process schedule proves it (quickstart §31). |
+| CER-002 | Same file, bucket `b` (1840 keys after range deletes): Go LeafPageN=20/LeafInuse=129332/LeafAlloc=327680/BranchInuse=483, Rust 9/129156/147456/232; `TestBucket_Stats` workload: Go 3/73/81920, Rust 2/67/65536. | Field-for-field equality with `Bucket.Stats()` on identical bytes, proven against the oracle on both implementations' files (quickstart §32). |
+| CER-003 | `DB::stats().freelist_inuse` = 16 on an empty freelist; reference 0. | 0 on empty sets; otherwise the implementation's estimate, recorded as a deviation. |
+| CER-004 | `TxStats::split`/`rebalance`/`rebalance_time_ns` stay 0 after splitting and deleting transactions. | Counted like `splitTwo`/`node.rebalance()`/`Commit` (quickstart §33). |
+| CER-005 | `manifest.json` pins `99b33dc` while the implementation is uncommitted; the staleness test passes on the dirty tree. | Evidence names a committed revision containing the verified sources; the test rejects a dirty tree at `HEAD` (quickstart §34). |
+| CER-006 | `last-run.json` records `seed: null` for all targets. | `seed: 20261208` (or the run's explicit seed) for all ten targets. |
+| CER-007 | The `mutation` job writes a summary only; no evidence file; nothing fails below budget. | `verify/evidence/mutation/last-run.json`, enforced ≥90 %/≥85 % (quickstart §35). |
+| CER-010 | `cargo package --list` = 463 files; no `description`/`license`/`repository`/`include`; no `CHANGELOG.md`/`SECURITY.md`. | Include-listed package only; complete metadata; dry run green (quickstart §38). |
+| CER-011 | 69 modified + ~30 untracked files in one uncommitted mass. | Lane-scoped green commits, evidence last (quickstart §39). |
+| CER-013 | Contract says 8 fuzz targets, SC-024 says 9, tree has 10. | One inventory pinned by the contract test. |
+
+### Root cause
+
+1. ERF-009 was closed on the reader side only: the snapshot and pin became
+   atomic under the mapping lock, but the writer's pending-page release never
+   received the same exclusion. bbolt uses one `metalock` for both
+   (`db.go:772-805`, `:828-847`).
+2. `Bucket::stats` was built on the arena's inode model, the right structure
+   for staged (writable-transaction) statistics, and then reused for
+   committed pages where the file is the only source of truth.
+3. Evidence was regenerated before the implementation was committed, and the
+   staleness guard compares revisions only.
+4. Release engineering (metadata, packaging, commit slicing, mutation
+   enforcement) was never a task.
+
+### Common trunk
+
+- Tests red first; one commit intent per slice; `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`,
+  `cargo test --doc`, rustdoc, allowlist, and machete gates green per slice.
+- No public API, error variant, or file-format change in any slice; the
+  public observable changes are the statistics values (CER-002–CER-004) and
+  the release package contents (CER-010).
+
+### CD-1 — reader-pin exclusion lock (slice 39.1, T338)
+
+```text
+reader begin : Idle ─meta_lock.read─► ─current_mapping.read─► snapshot ─meta()─► ─fl.lock(add_readonly_txid)─► Pinned ─drop─► Active
+writer begin : Idle ─rwlock─► ─meta_lock.write─► release_pending_pages ─RawTx::load─► Loaded ─drop meta_lock─► Active
+publish/close: current_mapping.write / meta0|meta1 locks only — never meta_lock
+```
+
+- Add `RawDB { meta_lock: RwLock<()> }` (parking_lot). `begin_read` takes the
+  read guard first (bbolt order: `metalock` → `mmaplock.RLock`), then the
+  mapping read guard, snapshot, `meta()`, and the pin; the guard drops when
+  `begin_read` returns. `load_writable` takes the write guard after `rwlock`
+  and holds it across `release_pending_pages()` and `RawTx::load(db, true)`
+  (bbolt `beginRWTx` holds `metalock` across `init`), dropping it before the
+  caller receives the transaction. `end_read`, `publish_meta_with_mapping`,
+  and `close` are unchanged.
+- Lock order (`docs/arch.md` §7a):
+  `rwlock → meta_lock → current_mapping → meta0/meta1 → freelist`. No path
+  takes `meta_lock` while holding a later lock, so no cycle: a reader holding
+  `meta_lock.read` waits only for `current_mapping.read`, whose writers are
+  `publish_meta_with_mapping` (same thread later) and `close` (which never
+  takes `meta_lock`); the writer holding `meta_lock.write` waits only for the
+  freelist lock, which readers take after `meta_lock`.
+- Test seam (CD-1a, `cfg(any(test, debug_assertions))`, the
+  `BOLTDB_TEST_IO_FAILURE` class): `BOLTDB_TEST_PARK_BEGIN_READ=before_pin`
+  parks `begin_read` after the snapshot and metadata read until the file
+  named by `BOLTDB_TEST_PARK_BEGIN_READ_RELEASE` exists (1 ms poll, 30 s
+  bound). `tests/deterministic_simulation.rs::pending_release_waits_for_an_in_flight_reader_begin`
+  re-executes itself through the `tests/commit_order.rs` `spawn_child`
+  pattern: the child parks a reader, calls `begin_writable()` under a 2 s
+  watchdog (must not complete), creates the release file, lets the reader
+  finish, and exits 0; before the fix the writer completes inside the
+  watchdog and the child exits with the "release passed an unpinned
+  snapshot" code. `scenario_pending_release_cannot_pass_an_unpinned_snapshot`
+  (Shuttle, registered under `reader_pin_is_atomic_with_snapshot_under_writer_release`)
+  seeds two generations so that `pending[txid-1]` holds pages reachable from
+  the reader's snapshot, frees and reallocates them from a writer begin, and
+  asserts the reader's records.
+- Artifacts in the same slice: `docs/arch.md` §4/§5/§7a, the pin row of
+  `hidden-state-inventory.md` with `tests/hidden_state_inventory.rs`, and the
+  `RawDB.meta_lock` row of `contracts/engine-feature-map.md`. The TLA+ model
+  is unchanged: `BoltCommit.tla` `BeginRead` is already the atomic step.
+
+### CD-2 — statistics source of truth (slice 39.2, T339)
+
+```text
+bucket_stats(path)
+  ├─ root == 0 → inline page: key_n, inline_bucket_n, inline_bucket_inuse (unchanged)
+  ├─ for each page reached from root:
+  │    pgid ∈ tree.nodes → Materialized: NodeData {page_count, serialized_size} (staged deviation)
+  │    else            → Committed: MappedPage walk
+  │         leaf   : key_n += count; used = HDR + ELEM×(count−1) + last.pos + k + v; leaf_page_n/overflow/inuse
+  │         branch : used = HDR + ELEM×(count−1) + last.pos + k;       branch_page_n/overflow/inuse
+  │         BUCKET_LEAF_FLAG element → subStats = bucket_stats(child path); depth = max(depth, d+1)
+  └─ depth += subStats.depth; alloc = (pages + overflow) × page_size
+```
+
+- Committed pages are measured from the transaction's `MappingSnapshot` with
+  the reference formulas (`bucket.go:614-693`); materialized pages substitute
+  the node's numbers so `writable_bucket_stats_include_staged_edits` and
+  `bucket_stats_subtree` keep protecting the documented deviation; read
+  transactions have an empty cache and therefore match the reference exactly.
+- Oracle: `tests/go/interop` mode `stats <db>` prints one JSON `BucketStats`
+  per bucket path (`a/b` joined with `/`) from `Bucket.Stats()` over
+  `tx.ForEach` + `Bucket.ForEachBucket`; `tests/interop.rs::bucket_stats_match_go_on_both_implementations_files`
+  compares it with `Bucket::stats()` on every Go-written fixture and on the
+  Rust-written merge/deep/prepend regime files (plus the CER-002 probe
+  workload). `tests/transaction.rs::bucket_stats_match_reference_table`
+  ports `TestBucket_Stats` at 4096 and 16384 byte pages.
+- CER-003: `freelist_inuse` is 0 when the free and pending sets are empty;
+  otherwise it stays the implementation's estimate, recorded in the parity
+  matrix as a deviation (Go reports Go heap accounting of its id sets).
+- Artifacts in the same slice: `contracts/engine-feature-map.md` rows
+  `DB.Stats`/`Bucket.Stats` (◐ → ✅ with the new tests), `parity-matrix.md`
+  rows 40–46, `docs/arch.md` §7b, `contracts/industrial-verification.md` §5
+  (`stats` mode).
+
+### CD-3 — statistics counters (slice 39.3, T340)
+
+| Counter | Reference site | Rust site |
+|---|---|---|
+| `split` | `IncSplit` in `splitTwo` (`node.go:263`) | `NodeArena::split_node_id` when it returns a right node → `SpillSink::split()` |
+| `rebalance` | `IncRebalance` for every unbalanced node before the threshold check (`node.go:372`) | `NodeArena::rebalance` when `unbalanced` was set → `SpillSink::rebalanced()` |
+| `rebalance_time_ns` | `IncRebalanceTime` in `Commit` when `rebalance > 0` (`tx.go:197`) | around `rebalance_all` in `rebalance_bucket_live` |
+
+- `SpillSink` gains the two default no-op methods so `RecordingSink` and the
+  test sinks are untouched; `TxSpillSink` forwards to `TxCounters`.
+  `tests/transaction.rs::tx_stats_count_rebalance_and_split_like_the_reference`
+  pins the three counters; `rebalance_statistics_remain_zero_as_documented`
+  is deleted. D6 is retired in `spec.md`, `api-contract.md`
+  (header, §8, §11), `arch.md` §7b, the `TxStats` rustdoc, and the
+  `engine-feature-map.md` rows.
+
+### CD-4 — evidence binding (slices 39.4 and 39.9, T341/T346)
+
+- `verification_evidence_is_not_stale_for_the_checked_out_revision`: when
+  `recorded == head`, fail if `git status --porcelain -- src tests examples
+  benches fuzz scripts verify Cargo.toml Cargo.lock` prints anything (the
+  `CARGO_GAMMA` skip stays).
+- `scripts/run-fuzz.sh`: `seed="${FUZZ_SEED:-20261208}"`; the evidence writer
+  exits 2 on an empty seed; `docs/verification.md` records the default.
+- Order: T346 lands the implementation → `FUZZ_SEED=20261208
+  scripts/run-integrated-verification.sh` → `scripts/build-verification-report.py`
+  → commit `verify/evidence/*` → `recorded` is an ancestor of `HEAD` with no
+  source diff → the integrated gate is the release evidence.
+
+### CD-5 — mutation gate and evidence inventory (slice 39.5, T342)
+
+```text
+cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist.rs --timeout 120 --output target/mutants
+  → mutants.out/{outcomes.json, mutants.json, caught.txt, missed.txt, timeout.txt, unviable.txt}
+  → scripts/mutation-budget.py → verify/evidence/mutation/last-run.json
+       named   : functions matching rebalance|merge|split|spill|seek|next|prev → caught+timeout ≥ 0.90
+       overall : (caught+timeout) / (total − unviable) ≥ 0.85
+       mode    : baseline (first run, exit 0) | enforced (fail below budget)
+```
+
+- CI pins `cargo install cargo-mutants --version 27.1.0 --locked` (today it
+  floats); `scripts/run-mutation-budget.sh` wraps the run. Schema
+  `verify/evidence/schemas/mutation-evidence.schema.json`;
+  `tests/verification_contract.rs::mutation_budget_evidence_is_recorded_and_enforced`
+  pins the script, the schema, the CI step, and both constants.
+- CER-013 rides in this slice: the same contract test fails when
+  `fuzz/fuzz_targets/`, the `contracts/industrial-verification.md` §5 table
+  (now ten rows), and SC-024 disagree.
+
+### CD-6 — release engineering (slices 39.8 and 39.9, T345/T346)
+
+| Slice | Change | Proof |
+|---|---|---|
+| T345 | `Cargo.toml`: `description`, `license = "Apache-2.0"`, `repository = "https://github.com/savechina/boltdb-rs"`, `documentation = "https://docs.rs/boltdb-rs"`, `readme = "README.md"`, `keywords = ["boltdb", "bbolt", "embedded-database", "key-value", "btree"]`, `categories = ["database-implementations"]`, `include = ["src/**", "examples/**", "LICENSE", "README.md", "Cargo.toml"]`; `CHANGELOG.md` (Keep a Changelog, `## [Unreleased]` section: v1.4.0 boundary, documented deviations; no heading names a version other than the `0.0.1` in `Cargo.toml`); `SECURITY.md` | `cargo package --allow-dirty --list` shows only include-listed files; `crate_manifest_metadata_and_package_include_are_complete` |
+| T346 | Lane commits in the order of `tasks.md` T346, evidence last; the version stays `0.0.1` — Phase 39 never bumps `Cargo.toml`'s `version` or README's `boltdb-rs = "0.0.1"`; any later release bump is a separate owner decision outside this phase | green gate per commit; `git log` shows one capability per subject |
+
+### Contract deltas (applied by the slices; the exclusion list and the feature-map status were updated by this plan run)
+
+| Contract | Delta | Slice |
+|---|---|---|
+| `api-contract.md` §10 | `DB.StrictMode`, `DB.String`, `DB.GoString` excluded (applied) | T344 verifies reachability |
+| `api-contract.md` header/§8/§11 | counters counted; D6 wording retired | T340 |
+| `contracts/engine-feature-map.md` | `Bucket.Stats`/`DB.Stats`/`Tx.Stats`/`TxStats` rows re-marked ◐ with the CER references (applied); ✅ with the new proofs; `RawDB.meta_lock` row | T338, T339, T340 |
+| `contracts/industrial-verification.md` §5 | ten fuzz targets, seed rule, interop `stats` mode, mutation evidence (applied) | T339, T341, T342 |
+| `parity-matrix.md` rows 40–46 | re-certified with the oracle differential and the ported table | T339, T343 |
+| `hidden-state-inventory.md` | pin row names `meta_lock` | T338 |
+| `contracts/file-format.md`, `contracts/btree-engine.md` | unchanged (no layout or tree-mechanics change) | — |
+
+### Delivery phases (for `$speckit-tasks`; Phase 39 already holds them)
+
+| Slice | Tasks | Depends on |
+|---|---|---|
+| 39.1 reader pin | T338 | — |
+| 39.2 statistics | T339 | 39.1 (same `src/tx.rs` owner) |
+| 39.3 counters | T340 | 39.2 |
+| 39.4 evidence binding | T341 | 39.9 |
+| 39.5 mutation gate | T342 | — |
+| 39.6 checklists | T343 | — |
+| 39.7 exclusions | T344 | — |
+| 39.8 packaging | T345 | — |
+| 39.9 lane commits | T346 | every engine/harness slice |
+| 39.10 hygiene | T347 | 39.3 |
+
+### Structure additions
+
+No new module or tree. Added: `RawDB.meta_lock` field, two `cfg(any(test,
+debug_assertions))` park hooks, `tests/go/interop` `stats` mode,
+`scripts/mutation-budget.py`, `scripts/run-mutation-budget.sh`,
+`verify/evidence/schemas/mutation-evidence.schema.json`,
+`verify/evidence/mutation/last-run.json`, `CHANGELOG.md`, `SECURITY.md`.
+
+### Constitution post-design check
+
+| Principle | Result | Evidence |
+|---|---|---|
+| I. First-Principles Simplicity | PASS | One lock with one meaning (bbolt `metalock` parity); the page walk is the reference algorithm; no new dependency |
+| II. Library API Compatibility | PASS | No public signature change; statistics become reference-correct |
+| III. bbolt File Format Compatibility | PASS | No layout or codec change; statistics only read pages |
+| IV. Architecture Quality | PASS | Lock order extended consistently; the file is the single source of truth for committed statistics |
+| V. Test-First and Compatibility Verification | PASS | Red-first per slice; oracle differential for statistics; deterministic schedule plus Shuttle for the pin; dirty-tree and inventory guards |
+| VI. Rust Engineering Quality | PASS | No `unsafe`; test-only hooks; `::core::assert!`; dead code removed; packageable crate |
+| VII. Documentation and Interface Examples | PASS | `arch.md`, `api-contract.md`, feature map, parity matrix, inventory, and quickstart change in the same slices |
+
+### Decision record
+
+CD-1 to CD-6 are recorded and confirmed in `spec.md` "Decision record
+(2026-12-15)"; this section implements the confirmed defaults. Phase 39
+closure (`T347` and the T341 regeneration commit) ticks the ten closure gates
+of the 2026-12-15 findings.
+
+## GSTACK REVIEW REPORT
+
+| Review | Trigger | Why | Runs | Status | Findings |
+|--------|---------|-----|------|--------|----------|
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
+| Outside Review | none | Independent 2nd opinion | 0 | unavailable | no external process started |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 5 | ISSUES OPEN | 13 issues (CER-001–CER-013), 2 critical gaps; Phase 39 T338–T347 appended; remediation architecture recorded 2026-12-15 (`$speckit-plan`) |
+| Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN | average 7.1/10; 6 friction findings |
+
+**OUTSIDE COVERAGE:** unavailable — no external reviewer process was started;
+native review only, recorded as missing coverage rather than clean.
+
+**VERDICT:** eng + DX reviews required — every Phase 38 finding is closed by a
+green gate on the audited tree except the two partial closures and the release
+items mapped to Phase 39 (T338–T347); ED2–ED10 are confirmed; the engine is a
+full port of the standard surface, pre-beta release readiness is not.
 
 NO UNRESOLVED DECISIONS

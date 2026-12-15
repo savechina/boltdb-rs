@@ -72,4 +72,8 @@ python3 scripts/build-verification-report.py \
 # The complete verification contract can pass only after the runner publishes
 # the report and updates the latest evidence in the ledger.
 cargo nextest run --test verification_contract 2>&1 | tee "$OUTPUT_DIR/verification-contract.log"
-python3 scripts/validate-verification.py --strict
+if [[ "$PROFILE" == "release" ]]; then
+  python3 scripts/validate-verification.py --strict --require-fuzz
+else
+  python3 scripts/validate-verification.py --strict
+fi

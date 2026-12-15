@@ -2,16 +2,23 @@ use crate::common::types::PgId;
 
 use super::types::{Key, Value};
 
-/// Inode 结构体
-/// Inode represents an internal node inside of a node.
-/// It can be used to point to elements in a page or point
-/// to an element which hasn't been added to a page yet.
+/// Internal node entry representing a leaf record, nested bucket, or branch
+/// child before it is written to a page, mirroring bbolt v1.4.0 `common.Inode`
+/// (`internal/common/inode.go`). Inodes hold owned key/value bytes so staged
+/// mutations stay valid until the tree is spilled.
 #[derive(Debug, Default, Clone, Eq, PartialEq)]
-#[repr(C)] // 确保 C 兼容的内存布局
 pub(crate) struct Inode {
+    /// Entry flags copied from a leaf element; bit 0
+    /// (`BUCKET_LEAF_FLAG`) marks a nested-bucket entry and is zero for
+    /// ordinary records and branch entries.
     flags: u32,
+    /// Page id associated with this entry: child page for branch entries,
+    /// root page for nested buckets, or zero when no page is assigned.
     pgid: PgId,
+    /// Ordered key bytes owned by this inode.
     key: Key,
+    /// Leaf value bytes owned by this inode; empty for branch entries and
+    /// bucket headers/inline pages for nested buckets.
     value: Value,
 }
 

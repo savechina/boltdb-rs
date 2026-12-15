@@ -123,6 +123,167 @@ impl Default for KvSession {
     }
 }
 
+#[derive(Debug, Arbitrary)]
+pub enum RegimeOp {
+    Put([u8; 3], [u8; 24]),
+    Delete([u8; 3]),
+    Reopen,
+}
+
+fn regime_key(index: u32) -> Vec<u8> {
+    index.to_be_bytes()[1..].to_vec()
+}
+
+fn regime_value(seed: u8, index: u32, size: usize) -> Vec<u8> {
+    let mut value = vec![0u8; size];
+    let mut state = (seed as u32).wrapping_mul(2_654_435_761).wrapping_add(index);
+    for byte in &mut value {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        *byte = (state >> 24) as u8;
+    }
+    value
+}
+
+pub fn run_regime_fuzz(regime: u8, seed: u8, operations: Vec<RegimeOp>) {
+    let dir = tempfile::tempdir().expect("create regime fuzz directory");
+    let path = dir.path().join("regime.db");
+    let options = Options::default().page_size(1024).no_sync(true);
+    let mut db = DB::open_with(&path, options.clone()).expect("open regime database");
+    db.update(|tx| {
+        tx.create_bucket(b"regime")?;
+        Ok(())
+    })
+    .expect("create prefill bucket");
+    let mut model = Model::new();
+
+    let prefill = |db: &DB, model: &mut Model, key: Vec<u8>, value: Vec<u8>| {
+        db.update(|tx| {
+            tx.bucket(b"regime")
+                .expect("prefill bucket")
+                .put(&key, &value)?;
+            Ok(())
+        })
+        .expect("prefill put");
+        model.insert(key, value);
+    };
+    match regime % 3 {
+        0 => {
+            for index in 0..80u32 {
+                prefill(
+                    &db,
+                    &mut model,
+                    regime_key(index),
+                    regime_value(seed, index, 47),
+                );
+            }
+            let mut removed = Vec::new();
+            for index in 20..40u32 {
+                let key = regime_key(index);
+                db.update(|tx| {
+                    tx.bucket(b"regime").expect("bucket").delete(&key)?;
+                    Ok(())
+                })
+                .expect("merge delete");
+                model.remove(&key);
+                removed.push(index);
+            }
+            for index in removed.into_iter().step_by(2) {
+                prefill(
+                    &db,
+                    &mut model,
+                    regime_key(index),
+                    regime_value(seed, index + 80, 47),
+                );
+            }
+        }
+        1 => {
+            for index in 0..120u32 {
+                prefill(
+                    &db,
+                    &mut model,
+                    regime_key(index),
+                    regime_value(seed, index, 200),
+                );
+            }
+        }
+        _ => {
+            for index in 500..700u32 {
+                prefill(
+                    &db,
+                    &mut model,
+                    regime_key(index),
+                    regime_value(seed, index, 70),
+                );
+            }
+            for index in 0..100u32 {
+                prefill(
+                    &db,
+                    &mut model,
+                    regime_key(index),
+                    regime_value(seed, index, 16),
+                );
+            }
+        }
+    }
+
+    for operation in operations.into_iter().take(256) {
+        match operation {
+            RegimeOp::Put(key, value) => {
+                let key = key.to_vec();
+                let value = value.to_vec();
+                db.update(|tx| {
+                    tx.bucket(b"regime")
+                        .expect("regime bucket")
+                        .put(&key, &value)?;
+                    Ok(())
+                })
+                .expect("regime put");
+                model.insert(key, value);
+            }
+            RegimeOp::Delete(key) => {
+                let key = key.to_vec();
+                db.update(|tx| {
+                    tx.bucket(b"regime")
+                        .expect("regime bucket")
+                        .delete(&key)?;
+                    Ok(())
+                })
+                .expect("regime delete");
+                model.remove(&key);
+            }
+            RegimeOp::Reopen => {
+                db.clone().close().expect("close regime db");
+                db = DB::open_with(&path, options.clone()).expect("reopen regime db");
+            }
+        }
+        assert_regime_model(&db, &model);
+    }
+    db.clone().close().expect("final close");
+}
+
+fn assert_regime_model(db: &DB, model: &Model) {
+    db.view(|tx| {
+        let bucket = tx.bucket(b"regime").expect("regime bucket");
+        let cursor = bucket.cursor();
+        let mut actual = Vec::new();
+        let mut entry = cursor.first();
+        while let Some(item) = entry {
+            actual.push((
+                item.key().to_vec(),
+                item.value().expect("record value").to_vec(),
+            ));
+            entry = cursor.next();
+        }
+        let expected: Vec<_> = model
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        assert_eq!(actual, expected, "regime fuzz model diverged");
+        Ok(())
+    })
+    .expect("regime model view");
+}
+
 pub fn assert_model(db: &DB, model: &Model) {
     db.view(|tx| {
         let cursor = tx.bucket(b"kv").expect("kv bucket").cursor();

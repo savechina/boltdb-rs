@@ -14,10 +14,11 @@ targets=(
   malformed_file_recovery
   meta_semantic_constraints
   durable_reopen
+  regime_model
 )
 
 runs="${FUZZ_RUNS:-256}"
-seed="${FUZZ_SEED:-}"
+seed="${FUZZ_SEED:-20261208}"
 regressions="fuzz/regressions"
 fuzz_extra=("-runs=$runs")
 if [[ -n "$seed" ]]; then
@@ -147,6 +148,9 @@ import sys
 
 records_path, runs, seed, sanitizer, cargo_fuzz, rustc = sys.argv[1:7]
 runs = int(runs)
+if not seed.strip():
+    print("fuzz evidence: FUZZ_SEED must be non-empty", file=sys.stderr)
+    sys.exit(2)
 records = []
 for line in pathlib.Path(records_path).read_text().splitlines():
     target, status = line.split("|", 1)
@@ -156,7 +160,7 @@ for line in pathlib.Path(records_path).read_text().splitlines():
     records.append(
         {
             "target": target,
-            "seed": seed or None,
+            "seed": seed,
             "run_limit": runs,
             "sanitizer": sanitizer,
             "status": status,

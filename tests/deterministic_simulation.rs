@@ -630,6 +630,241 @@ fn scenario_removal_preserves_pinned_snapshot(coverage: Arc<Coverage>) {
     (*db).clone().close().expect("close DST database");
 }
 
+fn scenario_reader_pin_is_atomic_with_snapshot_under_writer_release() {
+    let dir = tempfile::tempdir().expect("create DST directory");
+    let (_, db) = open(&dir, "reader_pin.db");
+    let seed_value = vec![SEED_BYTE; SEED_LEN];
+    seed(&db, &seed_value);
+
+    let (reader_ready_tx, reader_ready_rx) = channel::<()>();
+    let (writer_done_tx, writer_done_rx) = channel::<()>();
+    let (second_writer_tx, second_writer_rx) = channel::<()>();
+
+    let reader_db = Arc::clone(&db);
+    let reader_value = seed_value.clone();
+    let reader = thread::spawn(move || {
+        let tx = reader_db.begin().expect("begin reader");
+        let value = tx
+            .bucket(BUCKET)
+            .expect("reader bucket")
+            .get(KEY)
+            .expect("seed value")
+            .to_vec();
+        assert_tagged(&value, 0, KEY, &reader_value);
+        reader_ready_tx.send(()).expect("signal reader pin");
+        second_writer_rx.recv().expect("wait for second writer");
+        let again = tx
+            .bucket(BUCKET)
+            .expect("reader bucket")
+            .get(KEY)
+            .expect("pinned value");
+        assert_tagged(again, 0, KEY, &reader_value);
+        tx.rollback().expect("rollback reader");
+    });
+
+    let writer_db = Arc::clone(&db);
+    let writer = thread::spawn(move || {
+        reader_ready_rx.recv().expect("wait for reader pin");
+        writer_db
+            .update(|tx| {
+                tx.bucket(BUCKET)
+                    .expect("writer bucket")
+                    .put(KEY, &tag(1, KEY, &[NEW_BYTE; SEED_LEN]))?;
+                Ok(())
+            })
+            .expect("first writer commit");
+        let second = writer_db.begin_writable().expect("second writer begin");
+        second
+            .rollback()
+            .expect("second writer releases pending pages");
+        writer_done_tx.send(()).expect("signal first writer done");
+    });
+
+    writer_done_rx.recv().expect("wait for writer");
+    let second_db = Arc::clone(&db);
+    let second = thread::spawn(move || {
+        second_db
+            .update(|tx| {
+                tx.bucket(BUCKET)
+                    .expect("second writer bucket")
+                    .put(KEY, &tag(2, KEY, &[CHURN_BYTE; SEED_LEN]))?;
+                Ok(())
+            })
+            .expect("second writer commit");
+    });
+    second_writer_tx.send(()).expect("release reader");
+    reader.join().expect("reader schedule");
+    writer.join().expect("writer schedule");
+    second.join().expect("second writer schedule");
+    db.view(|tx| {
+        assert_tagged(
+            tx.bucket(BUCKET)
+                .expect("final bucket")
+                .get(KEY)
+                .expect("final value"),
+            2,
+            KEY,
+            &[CHURN_BYTE; SEED_LEN],
+        );
+        Ok(())
+    })
+    .expect("final view");
+    (*db).clone().close().expect("close DST database");
+}
+
+/// Two committed generations plus a concurrent reader-begin and writer
+/// pending-page release: the reader must still observe a consistent tagged
+/// record while the writer releases and reuses pages.
+fn scenario_pending_release_cannot_pass_an_unpinned_snapshot() {
+    let dir = tempfile::tempdir().expect("create DST directory");
+    let (_, db) = open(&dir, "pending_release_pin.db");
+    let seed_value = vec![SEED_BYTE; SEED_LEN];
+    seed(&db, &seed_value);
+    db.update(|tx| {
+        tx.bucket(BUCKET)
+            .expect("writer bucket")
+            .put(KEY, &tag(1, KEY, &[NEW_BYTE; SEED_LEN]))?;
+        Ok(())
+    })
+    .expect("second committed generation");
+
+    let (start_reader_tx, start_reader_rx) = channel::<()>();
+    let (start_writer_tx, start_writer_rx) = channel::<()>();
+    let reader_db = Arc::clone(&db);
+    let reader = thread::spawn(move || {
+        start_reader_rx.recv().expect("start reader");
+        let tx = reader_db.begin().expect("reader begin");
+        let value = tx
+            .bucket(BUCKET)
+            .expect("reader bucket")
+            .get(KEY)
+            .expect("reader value");
+        let (generation, key, payload) = decode(value).expect("reader value is tagged");
+        assert_eq!(key, KEY, "reader observed another key");
+        assert_eq!(payload.len(), SEED_LEN, "reader observed a torn payload");
+        assert!(
+            generation == 0 || generation == 1,
+            "unexpected generation {generation}"
+        );
+        tx.rollback().expect("rollback reader");
+    });
+    let writer_db = Arc::clone(&db);
+    let writer = thread::spawn(move || {
+        start_writer_rx.recv().expect("start writer");
+        let tx = writer_db
+            .begin_writable()
+            .expect("writer begin releases pending");
+        tx.rollback().expect("rollback writable");
+        let tx = writer_db.begin_writable().expect("second writer begin");
+        tx.bucket(BUCKET)
+            .expect("writer bucket")
+            .put(ADDED_KEY, b"reallocated")
+            .expect("write after release");
+        tx.commit().expect("writer commit");
+    });
+    start_reader_tx.send(()).expect("start reader");
+    start_writer_tx.send(()).expect("start writer");
+    reader.join().expect("reader schedule");
+    writer.join().expect("writer schedule");
+    db.view(|tx| {
+        assert_tagged(
+            tx.bucket(BUCKET)
+                .expect("final bucket")
+                .get(KEY)
+                .expect("final key"),
+            1,
+            KEY,
+            &[NEW_BYTE; SEED_LEN],
+        );
+        Ok(())
+    })
+    .expect("final view");
+    (*db).clone().close().expect("close DST database");
+}
+
+#[test]
+fn reader_pin_is_atomic_with_snapshot_under_writer_release() {
+    shuttle::check_random(
+        scenario_reader_pin_is_atomic_with_snapshot_under_writer_release,
+        128,
+    );
+    shuttle::check_random(
+        scenario_pending_release_cannot_pass_an_unpinned_snapshot,
+        128,
+    );
+}
+
+#[test]
+fn pending_release_waits_for_an_in_flight_reader_begin() {
+    let dir = tempfile::tempdir().expect("create park directory");
+    let db_path = dir.path().join("park.db");
+    {
+        let db = DB::open_with(&db_path, Options::default().page_size(1024)).expect("seed open");
+        seed(&db, &[SEED_BYTE; SEED_LEN]);
+    }
+    let release = dir.path().join("release");
+    let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args(["--exact", "pending_release_waits_child", "--nocapture"])
+        .env("BOLTDB_PARK_DB", &db_path)
+        .env("BOLTDB_TEST_PARK_BEGIN_READ", "before_pin")
+        .env("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE", &release)
+        .status()
+        .expect("spawn park child");
+    assert!(
+        status.success(),
+        "pending release child failed with status {status}"
+    );
+}
+
+#[test]
+fn pending_release_waits_child() {
+    let Ok(db_path) = std::env::var("BOLTDB_PARK_DB") else {
+        return;
+    };
+    let release = std::env::var("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE")
+        .expect("child requires release file path");
+    let db = Arc::new(
+        DB::open_with(&db_path, Options::default().page_size(1024)).expect("child open db"),
+    );
+    let reader_db = Arc::clone(&db);
+    let reader = std::thread::spawn(move || {
+        let tx = reader_db.begin().expect("reader begin while parked");
+        let value = tx
+            .bucket(BUCKET)
+            .expect("reader bucket")
+            .get(KEY)
+            .expect("reader value")
+            .to_vec();
+        assert_eq!(value.len(), 16 + KEY.len() + SEED_LEN);
+        tx.rollback().expect("reader rollback");
+    });
+    // Let the reader reach the deterministic park point before starting the
+    // writer begin that would otherwise release its snapshot pages.
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    let writer_db = Arc::clone(&db);
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        let result = writer_db.begin_writable();
+        let ok = result.is_ok();
+        if let Ok(tx) = result {
+            tx.rollback().expect("writer rollback");
+        }
+        done_tx.send(ok).expect("send writer begin result");
+    });
+    match done_rx.recv_timeout(std::time::Duration::from_secs(2)) {
+        Ok(_) => panic!("writer begin completed while the reader was unpinned"),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        Err(error) => panic!("writer watchdog channel failed: {error}"),
+    }
+    std::fs::write(&release, b"release").expect("create release file");
+    reader.join().expect("reader thread");
+    let ok = done_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("writer begin completes after release");
+    assert!(ok, "writer begin must succeed after the reader pins");
+    writer.join().expect("writer thread");
+}
+
 #[test]
 fn dst_reader_snapshot_survives_random_writer_schedules() {
     // A compact inline gate gives every cargo-test invocation broad coverage;

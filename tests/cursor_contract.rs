@@ -457,6 +457,136 @@ fn cursor_skips_empty_pages_after_prefix_and_suffix_deletes() {
 }
 
 #[test]
+fn seek_at_leaf_end_continues_to_next_leaf() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        for index in 0..100u32 {
+            let key = format!("k{index:03}");
+            b.put(key.as_bytes(), vec![index as u8; 40].as_slice())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    let verify = |cursor: &boltdb::Cursor<'_>| {
+        for index in 0..99u32 {
+            let seek = format!("k{index:03}9");
+            let found = cursor
+                .seek(seek.as_bytes())
+                .unwrap_or_else(|| panic!("seek {seek} must continue into the next leaf"));
+            assert_eq!(found.key(), format!("k{:03}", index + 1).as_bytes());
+        }
+        assert!(cursor.seek(b"k0999").is_none());
+    };
+    db.view(|tx| {
+        verify(&tx.bucket(b"b").unwrap().cursor());
+        Ok(())
+    })
+    .unwrap();
+    db.update(|tx| {
+        verify(&tx.bucket(b"b").unwrap().cursor());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn traversal_skips_leaves_emptied_in_the_transaction() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        for index in 0..60u32 {
+            b.put(format!("k{index:04}").as_bytes(), &[index as u8; 47][..])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    db.update(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        assert!(b.get(b"k0000").is_some());
+        for index in 12..=24u32 {
+            b.delete(format!("k{index:04}").as_bytes())?;
+        }
+        let expected = (0..60u32)
+            .filter(|index| !(12..=24).contains(index))
+            .map(|index| format!("k{index:04}").into_bytes())
+            .collect::<Vec<_>>();
+        let cursor = b.cursor();
+        let mut forward = Vec::new();
+        let mut entry = cursor.first();
+        while let Some(current) = entry {
+            forward.push(current.key().to_vec());
+            entry = cursor.next();
+        }
+        assert_eq!(forward, expected);
+        let mut reverse = Vec::new();
+        let mut entry = cursor.last();
+        while let Some(current) = entry {
+            reverse.push(current.key().to_vec());
+            entry = cursor.prev();
+        }
+        reverse.reverse();
+        assert_eq!(reverse, expected);
+        let count = b.cursor().first().map(|entry| entry.key().to_vec());
+        assert_eq!(count.as_deref(), Some(b"k0000".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn cursor_boundary_matrix() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"empty")?;
+        let b = tx.create_bucket(b"b")?;
+        for key in ["a", "b", "c"] {
+            b.put(key.as_bytes(), b"v")?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        let empty = tx.bucket(b"empty").unwrap();
+        let c = empty.cursor();
+        assert!(c.first().is_none());
+        assert!(c.last().is_none());
+        assert!(c.next().is_none());
+        assert!(c.prev().is_none());
+        assert!(c.seek(b"a").is_none());
+
+        let b = tx.bucket(b"b").unwrap();
+        let c = b.cursor();
+        assert_eq!(c.seek(b"0").unwrap().key(), b"a");
+        assert!(c.seek(b"z").is_none());
+        assert_eq!(c.last().unwrap().key(), b"c");
+        assert!(c.next().is_none());
+        assert_eq!(c.prev().unwrap().key(), b"b");
+        assert_eq!(c.first().unwrap().key(), b"a");
+        assert!(c.prev().is_none());
+        assert_eq!(c.next().unwrap().key(), b"b");
+        Ok(())
+    })
+    .unwrap();
+
+    db.update(|tx| {
+        let b = tx.bucket(b"b").unwrap();
+        let c = b.cursor();
+        assert_eq!(c.first().unwrap().key(), b"a");
+        c.delete()?;
+        assert_eq!(c.next().unwrap().key(), b"b");
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn cursor_buckets_only_forward_and_reverse() {
     let t = common::TempDb::new();
     let db = DB::open_with(t.path(), opts()).unwrap();

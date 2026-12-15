@@ -5,6 +5,9 @@
 
 pub mod fixture_manifest;
 pub mod ordered_model;
+pub mod page_graph;
+pub mod regime;
+pub mod replay;
 
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -50,4 +53,46 @@ pub fn assert_err<T>(r: boltdb::Result<T>, pred: impl FnOnce(&boltdb::Error) -> 
         Err(e) => assert!(pred(&e), "unexpected error variant: {e:?}"),
         Ok(_) => panic!("expected an error, got Ok"),
     }
+}
+
+pub fn interop_bin() -> &'static str {
+    static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let bin = root.join("tests/go/bin/interop");
+        let tmp = root.join(format!("tests/go/bin/interop.{}.tmp", std::process::id()));
+        let status = std::process::Command::new("go")
+            .args([
+                "build",
+                "-o",
+                tmp.to_str().expect("interop temp path is UTF-8"),
+                "./interop",
+            ])
+            .current_dir(root.join("tests/go"))
+            .status()
+            .expect("go build tests/go/interop");
+        assert!(status.success(), "go build tests/go/interop failed");
+        std::fs::rename(&tmp, &bin).expect("install tests/go/bin/interop");
+        bin.to_str().expect("interop path is UTF-8").to_string()
+    })
+}
+
+pub fn go_check(path: &std::path::Path) {
+    let bin = interop_bin();
+    let out = std::process::Command::new(bin)
+        .args(["check", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "go tx.Check failed for {}: stdout={} stderr={}",
+        path.display(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("\"ok\":true")
+    );
 }

@@ -750,6 +750,19 @@ fn writable_bucket_stats_include_staged_edits() {
 }
 
 #[test]
+fn db_stats_empty_freelist_inuse_is_zero() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let stats = db.stats();
+    assert_eq!(stats.free_page_n, 0);
+    assert_eq!(stats.pending_page_n, 0);
+    assert_eq!(
+        stats.freelist_inuse, 0,
+        "empty freelist must match Go MemUsed()=0"
+    );
+}
+
+#[test]
 fn db_accessors_and_close() {
     let t = common::TempDb::new();
     let db = DB::open_with(t.path(), opts()).unwrap();
@@ -1783,22 +1796,112 @@ fn next_sequence_wraps_at_u64_max_like_the_reference() {
 }
 
 #[test]
-fn rebalance_statistics_remain_zero_as_documented() {
-    // AF-011/D6: this engine folds rebalance into spill, so the reference
-    // rebalance counters are intentionally zero and are excluded from the
-    // statistics parity claim (SC-015). Pin the documented behavior so a
-    // future counter implementation must update the spec and this test.
+fn bucket_stats_match_reference_table() {
+    fn check(page_size: usize, expected: boltdb::BucketStats) {
+        let t = common::TempDb::new();
+        let db = DB::open_with(t.path(), Options::default().page_size(page_size)).unwrap();
+        let big_key = b"really-big-value";
+        let long_value = vec![b'*'; 10 * page_size + 17];
+        for index in 0..500u32 {
+            db.update(|tx| {
+                let bucket = tx.create_bucket_if_not_exists(b"woojits")?;
+                bucket.put(
+                    format!("{index:03}").as_bytes(),
+                    index.to_string().as_bytes(),
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        }
+        db.update(|tx| {
+            tx.bucket(b"woojits")
+                .unwrap()
+                .put(big_key, &long_value)
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+        db.view(|tx| {
+            let stats = tx.bucket(b"woojits").unwrap().stats();
+            assert_eq!(stats, expected, "page size {page_size}: {stats:?}");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    check(
+        4096,
+        boltdb::BucketStats {
+            branch_page_n: 1,
+            branch_overflow_n: 0,
+            leaf_page_n: 7,
+            leaf_overflow_n: 10,
+            key_n: 501,
+            depth: 2,
+            branch_alloc: 4096,
+            branch_inuse: 149,
+            leaf_alloc: 69632,
+            leaf_inuse: 52011,
+            bucket_n: 1,
+            inline_bucket_n: 0,
+            inline_bucket_inuse: 0,
+        },
+    );
+    check(
+        16384,
+        boltdb::BucketStats {
+            branch_page_n: 1,
+            branch_overflow_n: 0,
+            leaf_page_n: 3,
+            leaf_overflow_n: 10,
+            key_n: 501,
+            depth: 2,
+            branch_alloc: 16384,
+            branch_inuse: 73,
+            leaf_alloc: 212992,
+            leaf_inuse: 174827,
+            bucket_n: 1,
+            inline_bucket_n: 0,
+            inline_bucket_inuse: 0,
+        },
+    );
+}
+
+#[test]
+fn tx_stats_count_rebalance_and_split_like_the_reference() {
     let t = common::TempDb::new();
-    let db = DB::open_with(t.path(), opts()).unwrap();
+    let db = DB::open_with(t.path(), Options::default().page_size(1024)).unwrap();
+    let before_split = db.stats().tx_stats;
     db.update(|tx| {
         let b = tx.create_bucket(b"b")?;
-        for i in 0..64u32 {
-            b.put(&i.to_be_bytes(), b"value")?;
+        for i in 0..200u32 {
+            b.put(&i.to_be_bytes(), &[i as u8; 32][..])?;
         }
-        let stats = tx.stats();
-        assert_eq!(stats.rebalance, 0);
-        assert_eq!(stats.rebalance_time_ns, 0);
         Ok(())
     })
     .unwrap();
+    let after_split = db.stats().tx_stats;
+    assert!(
+        after_split.split - before_split.split >= 1,
+        "splitting transaction must count split: before={before_split:?} after={after_split:?}"
+    );
+
+    let before_delete = after_split;
+    db.update(|tx| {
+        let b = tx.bucket(b"b").expect("bucket");
+        for i in 0..180u32 {
+            b.delete(&i.to_be_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let after_delete = db.stats().tx_stats;
+    assert!(
+        after_delete.rebalance - before_delete.rebalance >= 1,
+        "deleting transaction must count rebalance: before={before_delete:?} after={after_delete:?}"
+    );
+    assert!(
+        after_delete.rebalance_time_ns - before_delete.rebalance_time_ns >= 0,
+        "rebalance time must be accumulated"
+    );
 }

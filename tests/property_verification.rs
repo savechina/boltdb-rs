@@ -12,19 +12,20 @@ use proptest::prelude::*;
 
 #[derive(Debug, Clone)]
 enum Operation {
-    Put([u8; 2], [u8; 4]),
-    Delete([u8; 2]),
+    Put([u8; 3], Vec<u8>),
+    Delete([u8; 3]),
 }
 
 fn operations() -> impl Strategy<Value = Vec<Operation>> {
-    proptest::collection::vec(
-        prop_oneof![
-            (any::<[u8; 2]>(), any::<[u8; 4]>())
-                .prop_map(|(key, value)| Operation::Put(key, value)),
-            any::<[u8; 2]>().prop_map(Operation::Delete),
-        ],
-        0..32,
-    )
+    let op = prop_oneof![
+        (
+            any::<[u8; 3]>(),
+            proptest::collection::vec(any::<u8>(), 12..=40)
+        )
+            .prop_map(|(key, value)| Operation::Put(key, value)),
+        any::<[u8; 3]>().prop_map(Operation::Delete),
+    ];
+    proptest::collection::vec(op, 64..=256)
 }
 
 fn assert_model(db: &DB, model: &OrderedModel) {
@@ -48,7 +49,7 @@ fn assert_model(db: &DB, model: &OrderedModel) {
 fn apply_operations(operations: &[Operation]) {
     let dir = tempfile::tempdir().expect("temporary directory");
     let path = dir.path().join("property.db");
-    let options = Options::default().page_size(4096).no_sync(true);
+    let options = Options::default().page_size(1024).no_sync(true);
     let db = DB::open_with(&path, options.clone()).expect("open database");
 
     db.update(|tx| {
@@ -58,27 +59,26 @@ fn apply_operations(operations: &[Operation]) {
     .expect("create bucket");
 
     let mut model = OrderedModel::new();
-    for operation in operations {
-        match *operation {
-            Operation::Put(key, value) => {
-                db.update(|tx| {
-                    tx.bucket(b"property")
-                        .expect("property bucket")
-                        .put(&key, &value)?;
-                    Ok(())
-                })
-                .expect("put succeeds");
-                model.put(&key, &value);
+    for chunk in operations.chunks(8) {
+        db.update(|tx| {
+            let bucket = tx.bucket(b"property").expect("property bucket");
+            for operation in chunk {
+                match operation {
+                    Operation::Put(key, value) => bucket.put(key, value)?,
+                    Operation::Delete(key) => bucket.delete(key)?,
+                }
             }
-            Operation::Delete(key) => {
-                db.update(|tx| {
-                    tx.bucket(b"property")
-                        .expect("property bucket")
-                        .delete(&key)?;
-                    Ok(())
-                })
-                .expect("delete succeeds");
-                model.delete(&key);
+            Ok(())
+        })
+        .expect("transaction succeeds");
+        for operation in chunk {
+            match operation {
+                Operation::Put(key, value) => {
+                    model.put(key, value);
+                }
+                Operation::Delete(key) => {
+                    model.delete(key);
+                }
             }
         }
         assert_model(&db, &model);

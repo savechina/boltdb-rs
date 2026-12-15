@@ -4,6 +4,7 @@
 mod common;
 
 use boltdb::{Bucket, DB, FreelistType, Options, Tx};
+use std::collections::BTreeMap;
 use std::process::Command;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -423,6 +424,140 @@ fn rust_stats_match_go_inline_fixture() {
         Ok(())
     })
     .unwrap();
+}
+
+fn rust_bucket_stats_map(db: &DB) -> BTreeMap<String, boltdb::BucketStats> {
+    fn walk(
+        prefix: &str,
+        bucket: &Bucket<'_>,
+        out: &mut BTreeMap<String, boltdb::BucketStats>,
+    ) -> boltdb::Result<()> {
+        out.insert(prefix.to_owned(), bucket.stats());
+        bucket.for_each_bucket(|name, child| {
+            let next = if prefix.is_empty() {
+                String::from_utf8_lossy(name).into_owned()
+            } else {
+                format!("{prefix}/{}", String::from_utf8_lossy(name))
+            };
+            walk(&next, child, out)
+        })
+    }
+    let mut out = BTreeMap::new();
+    db.view(|tx| {
+        tx.for_each(|name, bucket| {
+            let prefix = String::from_utf8_lossy(name).into_owned();
+            walk(&prefix, bucket, &mut out)
+        })
+    })
+    .expect("rust stats view");
+    out
+}
+
+fn go_bucket_stats_map(bin: &str, path: &std::path::Path) -> BTreeMap<String, boltdb::BucketStats> {
+    let out = Command::new(bin)
+        .args(["stats", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "go stats failed for {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|error| panic!("parse go stats JSON: {error}"));
+    let object = value.as_object().expect("go stats JSON object");
+    object
+        .iter()
+        .map(|(name, stats)| {
+            let field = |key: &str| {
+                stats
+                    .get(key)
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or_else(|| panic!("missing stats field {key} for {name}"))
+            };
+            (
+                name.clone(),
+                boltdb::BucketStats {
+                    branch_page_n: field("branch_page_n"),
+                    branch_overflow_n: field("branch_overflow_n"),
+                    leaf_page_n: field("leaf_page_n"),
+                    leaf_overflow_n: field("leaf_overflow_n"),
+                    key_n: field("key_n"),
+                    depth: field("depth"),
+                    branch_alloc: field("branch_alloc"),
+                    branch_inuse: field("branch_inuse"),
+                    leaf_alloc: field("leaf_alloc"),
+                    leaf_inuse: field("leaf_inuse"),
+                    bucket_n: field("bucket_n"),
+                    inline_bucket_n: field("inline_bucket_n"),
+                    inline_bucket_inuse: field("inline_bucket_inuse"),
+                },
+            )
+        })
+        .collect()
+}
+
+fn assert_go_rust_stats_match(bin: &str, path: &std::path::Path) {
+    let go = go_bucket_stats_map(bin, path);
+    let db = DB::open(path).unwrap_or_else(|error| panic!("open {}: {error}", path.display()));
+    let rust = rust_bucket_stats_map(&db);
+    assert_eq!(rust, go, "bucket stats diverged for {}", path.display());
+}
+
+#[test]
+fn bucket_stats_match_go_on_both_implementations_files() {
+    let bin = interop_bin();
+
+    let fixture_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bbolt/v1.4.0");
+    let mut fixtures = 0usize;
+    for entry in std::fs::read_dir(&fixture_dir).expect("read fixture directory") {
+        let path = entry.expect("fixture entry").path();
+        if path.extension().and_then(|extension| extension.to_str()) == Some("db") {
+            assert_go_rust_stats_match(bin, &path);
+            fixtures += 1;
+        }
+    }
+    assert!(
+        fixtures >= 3,
+        "expected pinned Go fixtures, found {fixtures}"
+    );
+
+    for kind in [
+        common::regime::Regime::Merge,
+        common::regime::Regime::Deep,
+        common::regime::Regime::Prepend,
+    ] {
+        let t = common::TempDb::new();
+        let path = t.path();
+        {
+            let db = common::regime::open(&path, kind).unwrap();
+            common::regime::fill(&db, kind, 7).unwrap();
+        }
+        assert_go_rust_stats_match(bin, &path);
+    }
+
+    // CER-002 probe shape: a multi-page bucket whose pages were shaped by
+    // range deletes before the statistics comparison.
+    let t = common::TempDb::new();
+    let path = t.path();
+    {
+        let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            let bucket = tx.create_bucket(b"b")?;
+            let value = [b'p'; 64];
+            for index in 0..2000u32 {
+                bucket.put(format!("k{index:04}").as_bytes(), &value)?;
+            }
+            for index in 100..260u32 {
+                bucket.delete(format!("k{index:04}").as_bytes())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+    assert_go_rust_stats_match(bin, &path);
 }
 
 #[test]

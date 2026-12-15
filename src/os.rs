@@ -8,16 +8,16 @@
     target_arch = "riscv64",
     target_arch = "s390x"
 ))]
-pub const MAX_MAP_SIZE: u64 = 0xFFFFFFFFFFFF; // 256TB
+pub(crate) const MAX_MAP_SIZE: u64 = 0xFFFFFFFFFFFF; // 256TB
 
 #[cfg(target_arch = "mips64")]
-pub const MAX_MAP_SIZE: u64 = 0x8000000000; // 512GB
+pub(crate) const MAX_MAP_SIZE: u64 = 0x8000000000; // 512GB
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "powerpc"))]
-pub const MAX_MAP_SIZE: u64 = 0x7FFFFFFF; // 2GB
+pub(crate) const MAX_MAP_SIZE: u64 = 0x7FFFFFFF; // 2GB
 
 #[cfg(target_arch = "mips")]
-pub const MAX_MAP_SIZE: u64 = 0x40000000; // 1GB
+pub(crate) const MAX_MAP_SIZE: u64 = 0x40000000; // 1GB
 
 #[cfg(test)]
 mod tests {

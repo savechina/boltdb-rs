@@ -58,7 +58,7 @@ for path in sorted((root / "src").rglob("*.rs")):
         if marker in line:
             marker_positions.add(pos)
         stripped = line.lstrip()
-        if stripped.startswith("//") or "const _: () = assert!" in line:
+        if stripped.startswith("//") or re.match(r"\s*const _: \(\) = (::core::)?assert!", line):
             continue
         if not assert_re.search(line):
             continue

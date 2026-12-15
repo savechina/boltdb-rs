@@ -123,7 +123,9 @@ fn cross_process_lock_child() {
     };
     let db = DB::open_with(&path, opts().timeout(Duration::from_secs(2))).unwrap();
     let mut stdout = std::io::stdout();
-    stdout.write_all(b"ready\n").unwrap();
+    // Start on a fresh line even when libtest has already printed a partial
+    // `test cross_process_lock_child ...` progress prefix.
+    stdout.write_all(b"\nready\n").unwrap();
     stdout.flush().unwrap();
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).unwrap();

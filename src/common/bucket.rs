@@ -2,23 +2,31 @@
 //!
 //!
 
-use crate::common::types::PgId;
+use crate::common::page::read_u64;
+use crate::common::types::{PGID_SIZE, PgId};
 
-// 使用 std::mem::size_of 函数获取 InBucket 结构体的字节大小
-pub(crate) const BUCKET_HEADER_SIZE: usize = std::mem::size_of::<InBucket>();
+pub(crate) use super::types::BUCKET_HEADER_SIZE;
 
-const _: () = assert!(BUCKET_HEADER_SIZE == 16);
-const _: () = assert!(std::mem::size_of::<InBucket>() == BUCKET_HEADER_SIZE);
+pub(crate) const BUCKET_ROOT_OFFSET: usize = 0;
+pub(crate) const BUCKET_SEQ_OFFSET: usize = PGID_SIZE;
 
-// InBucket represents the on-file representation of a bucket.
-// This is stored as the "value" of a bucket key. If the bucket is small enough,
-// then its root page can be stored inline in the "value", after the bucket
-// header. In the case of inline buckets, the "root" will be 0.
+const _: () = ::core::assert!(std::mem::size_of::<InBucket>() == BUCKET_HEADER_SIZE);
+const _: () = ::core::assert!(BUCKET_ROOT_OFFSET + PGID_SIZE == BUCKET_SEQ_OFFSET);
+const _: () = ::core::assert!(BUCKET_SEQ_OFFSET + PGID_SIZE == BUCKET_HEADER_SIZE);
+
+/// On-disk bucket header stored as a nested bucket's leaf value and inside the
+/// metadata root bucket, mirroring bbolt v1.4.0 `common.InBucket`
+/// (`internal/common/bucket.go`). Small buckets store their root page inline in
+/// the value after this header, in which case `root` is zero.
 #[derive(Debug, Default, Clone, Copy)]
-#[repr(C)] // 确保 C 兼容的内存布局
+#[repr(C)]
 pub(crate) struct InBucket {
-    root: PgId,    // page id of the bucket's root-level page
-    sequence: u64, // monotonically incrementing, used by NextSequence()
+    /// Page id of the bucket's root page, or zero when the bucket is inlined
+    /// in its parent leaf value.
+    root: PgId,
+    /// Monotonically increasing bucket sequence value used by
+    /// `next_sequence`; stored as a raw `u64` counter.
+    sequence: u64,
 }
 
 // 实现 InBucket 方法
@@ -41,10 +49,10 @@ impl InBucket {
 
     /// Serialize the 16-byte bucket header (root pgid + sequence, little-endian)
     /// without allocating. Hot checksum/page-write paths use this form.
-    pub(crate) fn to_array(&self) -> [u8; BUCKET_HEADER_SIZE] {
+    pub(crate) fn to_array(self) -> [u8; BUCKET_HEADER_SIZE] {
         let mut bytes = [0_u8; BUCKET_HEADER_SIZE];
-        bytes[0..8].copy_from_slice(&self.root.to_le_bytes());
-        bytes[8..16].copy_from_slice(&self.sequence.to_le_bytes());
+        bytes[BUCKET_ROOT_OFFSET..BUCKET_SEQ_OFFSET].copy_from_slice(&self.root.to_le_bytes());
+        bytes[BUCKET_SEQ_OFFSET..BUCKET_HEADER_SIZE].copy_from_slice(&self.sequence.to_le_bytes());
         bytes
     }
 
@@ -59,8 +67,8 @@ impl InBucket {
         if v.len() < BUCKET_HEADER_SIZE {
             return Err(crate::Error::Invalid);
         }
-        let root = crate::common::page::read_u64(v, 0)?;
-        let sequence = crate::common::page::read_u64(v, 8)?;
+        let root = read_u64(v, BUCKET_ROOT_OFFSET)?;
+        let sequence = read_u64(v, BUCKET_SEQ_OFFSET)?;
         Ok(Self { root, sequence })
     }
 }

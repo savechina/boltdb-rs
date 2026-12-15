@@ -2,10 +2,6 @@
 //! Put/get/delete and cursor traversal already use live nodes; the commit
 //! spill boundary still consumes staged ordered data until T097-T099 land.
 
-// The arena/split/rebalance API is the Phase-14 spill boundary; its mechanics
-// are unit-gated now and integrated by T097-T099.
-#![allow(dead_code)]
-
 use crate::common::PgId;
 use crate::common::bucket::BUCKET_HEADER_SIZE;
 use crate::common::inode::Inode;
@@ -20,11 +16,10 @@ use crate::common::page::{
     PageFlags, PageHeader, put_u16, put_u32, put_u64, read_u32, read_u64,
 };
 
-/// bbolt keeps at least two entries on each non-root page after a split.
-pub(crate) const MIN_KEYS_PER_PAGE: usize = 2;
-pub(crate) const DEFAULT_FILL_PERCENT: f32 = 0.5;
-const MIN_FILL_PERCENT: f32 = 0.1;
-const MAX_FILL_PERCENT: f32 = 1.0;
+pub(crate) use crate::common::types::{
+    DEFAULT_FILL_PERCENT, MAX_FILL_PERCENT, MIN_FILL_PERCENT, MIN_KEYS_PER_PAGE,
+    REBALANCE_THRESHOLD_DIVISOR,
+};
 
 /// Stable handle for a node stored in [`NodeArena`].
 ///
@@ -32,7 +27,10 @@ const MAX_FILL_PERCENT: f32 = 1.0;
 /// removed by rebalancing or root collapse.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct NodeId {
-    index: u32,
+    /// Index of the slot inside the owning [`NodeArena`].
+    index: usize,
+    /// Generation stamp for the slot; a different value identifies a stale
+    /// handle after the slot is reused.
     generation: u32,
 }
 
@@ -41,35 +39,61 @@ impl NodeId {
     /// bounds and stale-generation paths without exposing fields publicly.
     #[cfg(any(test, kani))]
     pub(crate) fn from_parts(index: u32, generation: u32) -> Self {
-        Self { index, generation }
+        Self {
+            index: index as usize,
+            generation,
+        }
     }
 }
 
+/// One arena slot holding an optional live node and the generation of its
+/// last occupant. Reusing a slot bumps the generation to invalidate old
+/// handles.
 #[derive(Debug)]
 struct NodeSlot {
+    /// Materialized node currently occupying the slot, or `None` when free.
     node: Option<Node>,
+    /// Generation stamp compared against [`NodeId::generation`] to detect
+    /// stale handles.
     generation: u32,
 }
 
-/// A mutable B+tree node whose parent/children are arena handles.
+/// A mutable B+tree node whose parent/children are arena handles, mirroring
+/// the fields of bbolt v1.4.0 `node` (`node.go`).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Node {
+    /// Whether this node holds leaf records (`true`) or branch child entries
+    /// (`false`).
     pub is_leaf: bool,
+    /// Page id this node is loaded from or will spill to; zero for a newly
+    /// allocated node with no page assignment yet.
     pub pgid: PgId,
+    /// First/separator key identifying this node to its parent; empty for the
+    /// root node.
     pub key: Vec<u8>,
-    /// Separator this node occupied in its parent when materialized/split.
-    pub parent_key: Vec<u8>,
+    /// Arena handle of the parent node, or `None` for the tree root.
     pub parent: Option<NodeId>,
+    /// Ordered arena handles of child nodes for a branch node; empty for a
+    /// leaf node.
     pub children: Vec<NodeId>,
+    /// Ordered entries owned by this node: records for a leaf, branch elements
+    /// for an internal node.
     pub inodes: Vec<Inode>,
+    /// Whether the node is below the rebalance threshold and must be merged
+    /// or rebalanced before spilling.
     pub unbalanced: bool,
+    /// Whether the node has already been written to a durable page during the
+    /// current spill pass.
     pub spilled: bool,
 }
 
 /// Generational slab backing a transaction-local B+tree.
 #[derive(Debug, Default)]
 pub(crate) struct NodeArena {
+    /// Slab storage indexed by [`NodeId::index`]; each slot owns an optional
+    /// node and generation stamp.
     node_slots: Vec<NodeSlot>,
+    /// Reusable free slot indices; reallocation bumps each slot's generation.
     free: Vec<usize>,
 }
 
@@ -80,6 +104,76 @@ pub(crate) trait SpillSink {
     fn allocate(&mut self, count: usize) -> PgId;
     fn write(&mut self, pgid: PgId, data: &NodeData) -> crate::Result<()>;
     fn free(&mut self, pgid: PgId) -> crate::Result<()>;
+    /// Account one split into a right sibling (default no-op for test sinks).
+    fn split(&mut self) {}
+    /// Account one rebalanced node (default no-op for test sinks).
+    fn rebalanced(&mut self) {}
+}
+
+pub(crate) trait NodeSource {
+    fn materialize(
+        &mut self,
+        arena: &mut NodeArena,
+        parent: NodeId,
+        pgid: PgId,
+    ) -> crate::Result<Option<NodeId>>;
+    fn evict(&mut self, pgid: PgId);
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct TestNodeSource {
+    pub(crate) map: HashMap<PgId, NodeId>,
+}
+
+#[cfg(test)]
+impl NodeSource for TestNodeSource {
+    fn materialize(
+        &mut self,
+        arena: &mut NodeArena,
+        _parent: NodeId,
+        pgid: PgId,
+    ) -> crate::Result<Option<NodeId>> {
+        Ok(self
+            .map
+            .get(&pgid)
+            .copied()
+            .filter(|id| arena.contains(*id)))
+    }
+
+    fn evict(&mut self, pgid: PgId) {
+        self.map.remove(&pgid);
+    }
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct RecordingSink {
+    pub(crate) freed: Vec<PgId>,
+    pub(crate) written: Vec<PgId>,
+    next: PgId,
+}
+
+#[cfg(test)]
+impl SpillSink for RecordingSink {
+    fn allocate(&mut self, count: usize) -> PgId {
+        if self.next == 0 {
+            self.next = 100;
+        }
+        let pgid = self.next;
+        self.next += count as PgId;
+        pgid
+    }
+
+    fn write(&mut self, pgid: PgId, _data: &NodeData) -> crate::Result<()> {
+        self.written.push(pgid);
+        Ok(())
+    }
+
+    fn free(&mut self, pgid: PgId) -> crate::Result<()> {
+        self.freed.push(pgid);
+        Ok(())
+    }
 }
 
 impl NodeArena {
@@ -87,6 +181,7 @@ impl NodeArena {
         Self::default()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn len(&self) -> usize {
         self.node_slots
             .iter()
@@ -94,6 +189,7 @@ impl NodeArena {
             .count()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -127,10 +223,7 @@ impl NodeArena {
             let node_slot = &mut self.node_slots[index];
             let generation = node_slot.generation;
             node_slot.node = Some(node);
-            return NodeId {
-                index: index as u32,
-                generation,
-            };
+            return NodeId { index, generation };
         }
 
         let index = self.node_slots.len();
@@ -139,12 +232,10 @@ impl NodeArena {
             node: Some(node),
             generation,
         });
-        NodeId {
-            index: index as u32,
-            generation,
-        }
+        NodeId { index, generation }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn contains(&self, id: NodeId) -> bool {
         self.slot(id)
             .map(|node_slot| node_slot.node.is_some())
@@ -153,7 +244,7 @@ impl NodeArena {
 
     fn slot(&self, id: NodeId) -> Option<&NodeSlot> {
         self.node_slots
-            .get(id.index as usize)
+            .get(id.index)
             .filter(|node_slot| node_slot.generation == id.generation)
     }
 
@@ -162,56 +253,24 @@ impl NodeArena {
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        let generation = self.node_slots.get(id.index as usize)?.generation;
+        let generation = self.node_slots.get(id.index)?.generation;
         if generation != id.generation {
             return None;
         }
-        self.node_slots[id.index as usize].node.as_mut()
+        self.node_slots[id.index].node.as_mut()
     }
 
     /// Clear a node's slot and invalidate every previously returned handle.
     pub(crate) fn release(&mut self, id: NodeId) -> Option<Node> {
-        let generation = self.node_slots.get(id.index as usize)?.generation;
+        let generation = self.node_slots.get(id.index)?.generation;
         if generation != id.generation {
             return None;
         }
-        let node_slot = &mut self.node_slots[id.index as usize];
+        let node_slot = &mut self.node_slots[id.index];
         let node = node_slot.node.take()?;
         node_slot.generation = node_slot.generation.wrapping_add(1);
-        self.free.push(id.index as usize);
+        self.free.push(id.index);
         Some(node)
-    }
-
-    /// Copy all fields of `child` into `target` and reparent the child's
-    /// children. This is the arena equivalent of bbolt's root collapse.
-    pub(crate) fn adopt_fields(&mut self, target: NodeId, child: NodeId) {
-        let Some(mut child_node) = self.release(child) else {
-            return;
-        };
-        let grandchildren = core::mem::take(&mut child_node.children);
-        let child_is_leaf = child_node.is_leaf;
-        let child_inodes = core::mem::take(&mut child_node.inodes);
-
-        let Some(node) = self.node_mut(target) else {
-            return;
-        };
-        node.is_leaf = child_is_leaf;
-        node.inodes = child_inodes;
-        node.children = grandchildren;
-        node.unbalanced = false;
-        // Collapsing a root changes the durable page payload. Mark it dirty so
-        // spill allocates a COW page instead of reusing the stale root.
-        node.spilled = true;
-
-        let targets = core::mem::take(&mut node.children);
-        for grandchild in &targets {
-            if let Some(grandchild_node) = self.node_mut(*grandchild) {
-                grandchild_node.parent = Some(target);
-            }
-        }
-        if let Some(node) = self.node_mut(target) {
-            node.children = targets;
-        }
     }
 }
 
@@ -257,7 +316,6 @@ impl Node {
         pgid: PgId,
         flags: u32,
     ) {
-        debug_assert!(!old_key.is_empty(), "put: zero-length old key");
         debug_assert!(!new_key.is_empty(), "put: zero-length new key");
         let index = self
             .inodes
@@ -295,6 +353,7 @@ impl Node {
             .map(|index| &self.inodes[index])
     }
 
+    #[allow(dead_code)]
     pub(crate) fn child_at(&self, children: &[NodeId], index: usize) -> Option<NodeId> {
         if self.is_leaf {
             return None;
@@ -302,41 +361,43 @@ impl Node {
         children.get(index).copied()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn child_index(&self, child_key: &[u8]) -> usize {
         self.inodes
             .partition_point(|inode| inode.key().as_slice() < child_key)
     }
 
+    #[allow(dead_code)]
     pub(crate) fn num_children(&self) -> usize {
         self.inodes.len()
     }
 }
 
 impl NodeArena {
-    fn child_position(&self, parent: NodeId, child: NodeId) -> Option<usize> {
-        self.node(parent)?
-            .children
-            .iter()
-            .position(|candidate| *candidate == child)
-    }
-
-    pub(crate) fn next_sibling(&self, id: NodeId) -> Option<NodeId> {
-        let parent = self.node(id)?.parent?;
-        let position = self.child_position(parent, id)?;
-        let parent_node = self.node(parent)?;
-        if position + 1 >= parent_node.children.len() {
-            return None;
+    fn child_at(
+        &mut self,
+        parent: NodeId,
+        index: usize,
+        source: &mut impl NodeSource,
+    ) -> crate::Result<Option<NodeId>> {
+        let (key, pgid) = {
+            let node = self.node(parent).ok_or(crate::Error::Invalid)?;
+            let inode = node.inodes.get(index).ok_or(crate::Error::Invalid)?;
+            (inode.key().clone(), inode.pgid())
+        };
+        let existing = self.node(parent).and_then(|node| {
+            node.children.iter().copied().find(|candidate| {
+                self.node(*candidate)
+                    .is_some_and(|candidate_node| candidate_node.key == key)
+            })
+        });
+        if let Some(existing) = existing {
+            return Ok(Some(existing));
         }
-        Some(parent_node.children[position + 1])
-    }
-
-    pub(crate) fn prev_sibling(&self, id: NodeId) -> Option<NodeId> {
-        let parent = self.node(id)?.parent?;
-        let position = self.child_position(parent, id)?;
-        if position == 0 {
-            return None;
+        if pgid == 0 {
+            return Ok(None);
         }
-        Some(self.node(parent)?.children[position - 1])
+        source.materialize(self, parent, pgid)
     }
 
     pub(crate) fn remove_child(&mut self, parent: NodeId, child: NodeId) -> bool {
@@ -363,59 +424,34 @@ impl NodeArena {
         id: NodeId,
         page_size: usize,
         fill_percent: f32,
+        on_split: &mut impl FnMut(),
     ) -> (NodeId, Option<NodeId>) {
         let node = self
             .node(id)
             .unwrap_or_else(|| panic!("split: stale node handle {id:?}"));
-        let min_keys = node.min_keys();
-        if node.inodes.len() <= min_keys * 2 || node.size_less_than(page_size) {
+        if node.inodes.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(page_size) {
             return (id, None);
         }
 
         let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
         let threshold = (page_size as f32 * fill) as usize;
-        let inode_count = self
-            .node(id)
-            .expect("split: node disappeared while splitting")
-            .inodes
-            .len();
-        let split_index = split_node_index(
-            self.node(id)
-                .expect("split: node disappeared while splitting"),
-            threshold,
+        let inode_count = node.inodes.len();
+        let split_index = split_node_index(node, threshold);
+        let split_index = split_index.clamp(
+            MIN_KEYS_PER_PAGE,
+            inode_count.saturating_sub(MIN_KEYS_PER_PAGE),
         );
-        let minimum = self
-            .node(id)
-            .map(|node| node.min_keys())
-            .unwrap_or(MIN_KEYS_PER_PAGE);
-        let split_index = split_index.clamp(minimum, inode_count.saturating_sub(minimum));
 
-        let parent = match self.node(id).expect("split: stale parent").parent {
+        let parent = match node.parent {
             Some(parent) => parent,
             None => {
                 let root = self.alloc(false, 0, Vec::new(), None);
                 if let Some(node) = self.node_mut(id) {
                     node.parent = Some(root);
                 }
-                let child_key = self
-                    .node(id)
-                    .map(|node| {
-                        if node.key.is_empty() {
-                            node.inodes
-                                .first()
-                                .map(|inode| inode.key().clone())
-                                .unwrap_or_default()
-                        } else {
-                            node.key.clone()
-                        }
-                    })
-                    .unwrap_or_default();
-                if let Some(node) = self.node_mut(id) {
-                    node.parent_key = child_key.clone();
-                }
                 if let Some(parent) = self.node_mut(root) {
                     parent.children.push(id);
-                    parent.put(&child_key, &child_key, &[], 0, 0);
+                    parent.spilled = true;
                 }
                 root
             }
@@ -428,29 +464,39 @@ impl NodeArena {
             .expect("split: stale node")
             .inodes
             .split_off(split_index);
-        let next_children = if is_leaf {
-            Vec::new()
-        } else {
-            self.node_mut(id)
-                .expect("split: stale node")
-                .children
-                .split_off(split_index)
-        };
-
         let next_key = next_inodes
             .first()
             .map(|inode| inode.key().clone())
             .unwrap_or_default();
+        let next_children = if is_leaf {
+            Vec::new()
+        } else {
+            let current = self
+                .node(id)
+                .map(|node| node.children.clone())
+                .unwrap_or_default();
+            let mut kept = Vec::new();
+            let mut moved = Vec::new();
+            for child in current {
+                let child_key = self
+                    .node(child)
+                    .map(|node| node.key.clone())
+                    .unwrap_or_default();
+                if child_key.as_slice() >= next_key.as_slice() {
+                    moved.push(child);
+                } else {
+                    kept.push(child);
+                }
+            }
+            if let Some(node) = self.node_mut(id) {
+                node.children = kept;
+            }
+            moved
+        };
         if let Some(next_node) = self.node_mut(next) {
             next_node.inodes = next_inodes;
-            next_node.key = next_key.clone();
-            next_node.parent_key = next_key.clone();
+            next_node.key = next_key;
             next_node.spilled = true;
-        }
-        if let Some(key) = self.node(next).map(|node| node.key.clone()) {
-            if let Some(parent_node) = self.node_mut(parent) {
-                parent_node.put(&key, &key, &[], 0, 0);
-            }
         }
         if let Some(node) = self.node_mut(id) {
             node.spilled = true;
@@ -470,182 +516,242 @@ impl NodeArena {
                 .position(|candidate| *candidate == id)
                 .unwrap_or(parent_node.children.len());
             parent_node.children.insert(position + 1, next);
+            parent_node.spilled = true;
         }
+        on_split();
         (id, Some(next))
     }
 
-    pub(crate) fn split(&mut self, id: NodeId, page_size: usize, fill_percent: f32) -> Vec<NodeId> {
+    fn split_with_hook(
+        &mut self,
+        id: NodeId,
+        page_size: usize,
+        fill_percent: f32,
+        on_split: &mut impl FnMut(),
+    ) -> Vec<NodeId> {
         let mut nodes = Vec::new();
         let mut current = Some(id);
         while let Some(node_id) = current {
-            let (left, right) = self.split_node_id(node_id, page_size, fill_percent);
+            let (left, right) = self.split_node_id(node_id, page_size, fill_percent, on_split);
             nodes.push(left);
             current = right;
-        }
-        if nodes.len() > 1 {
-            if let Some(parent) = self.node(id).and_then(|node| node.parent) {
-                if let Some(parent_node) = self.node_mut(parent) {
-                    parent_node.spilled = true;
-                }
-            }
         }
         nodes
     }
 
-    #[allow(clippy::expect_used)]
-    // INVARIANT: `rebalance` is called with a live parent that still contains
-    // the child; the sibling existence check below proves the later `expect`.
-    pub(crate) fn rebalance(&mut self, id: NodeId, page_size: usize) {
+    #[cfg(test)]
+    pub(crate) fn split(&mut self, id: NodeId, page_size: usize, fill_percent: f32) -> Vec<NodeId> {
+        self.split_with_hook(id, page_size, fill_percent, &mut || {})
+    }
+
+    fn split_with_sink(
+        &mut self,
+        id: NodeId,
+        page_size: usize,
+        fill_percent: f32,
+        sink: &mut impl SpillSink,
+    ) -> Vec<NodeId> {
+        self.split_with_hook(id, page_size, fill_percent, &mut || sink.split())
+    }
+
+    pub(crate) fn rebalance(
+        &mut self,
+        id: NodeId,
+        page_size: usize,
+        fill_percent: f32,
+        source: &mut impl NodeSource,
+        sink: &mut impl SpillSink,
+    ) -> crate::Result<()> {
         if !self.node(id).map(|node| node.unbalanced).unwrap_or(false) {
-            return;
+            return Ok(());
         }
         if let Some(node) = self.node_mut(id) {
             node.unbalanced = false;
         }
+        sink.rebalanced();
 
         let Some(node) = self.node(id) else {
-            return;
+            return Ok(());
         };
-        let threshold = (page_size as f32 * DEFAULT_FILL_PERCENT / 2.0) as usize;
+        let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
+        let threshold = (page_size as f32 * fill / REBALANCE_THRESHOLD_DIVISOR) as usize;
         if node.size() > threshold && node.inodes.len() > node.min_keys() {
-            return;
+            return Ok(());
         }
 
         let Some(parent) = node.parent else {
             if !node.is_leaf && node.inodes.len() == 1 {
-                let child = node.children[0];
-                self.adopt_fields(id, child);
+                self.collapse_root(id, source, sink)?;
             }
-            return;
+            return Ok(());
         };
 
         if node.inodes.is_empty() {
-            if let Some(node_key) = self.node(id).map(|node| node.key.clone()) {
-                if let Some(parent_node) = self.node_mut(parent) {
-                    parent_node.del(&node_key);
-                }
-            }
-            self.remove_child(parent, id);
-            self.release(id);
-            self.rebalance(parent, page_size);
-            return;
+            self.remove_node(id, source, sink)?;
+            return self.rebalance(parent, page_size, fill_percent, source, sink);
         }
 
-        debug_assert!(
-            self.node(parent)
-                .map(|parent| parent.children.len() > 1)
-                .unwrap_or(false),
-            "rebalance: parent must have at least two children"
-        );
-
-        let position = self
-            .child_position(parent, id)
-            .expect("rebalance: node missing from parent");
-        let sibling = if position == 0 {
-            self.next_sibling(id)
+        let child_key = node.key.clone();
+        let parent_node = self.node(parent).ok_or(crate::Error::Invalid)?;
+        let child_index = parent_node.child_index(&child_key);
+        let use_next_sibling = child_index == 0;
+        let sibling_index = if use_next_sibling {
+            child_index + 1
         } else {
-            self.prev_sibling(id)
+            child_index.saturating_sub(1)
         };
-        let Some(_) = sibling else {
-            return;
+        if sibling_index >= parent_node.inodes.len() {
+            return Ok(());
+        }
+        let Some(sibling) = self.child_at(parent, sibling_index, source)? else {
+            return Ok(());
         };
-        let (left, right) = if position == 0 {
-            (id, sibling.expect("checked above"))
+        let (left, right) = if use_next_sibling {
+            (id, sibling)
         } else {
-            (sibling.expect("checked above"), id)
+            (sibling, id)
         };
+        self.merge_into(left, right, source, sink)?;
+        self.rebalance(parent, page_size, fill_percent, source, sink)
+    }
 
-        let right_children = self
-            .node(right)
-            .map(|node| node.children.clone())
-            .unwrap_or_default();
+    pub(crate) fn merge_into(
+        &mut self,
+        left: NodeId,
+        right: NodeId,
+        source: &mut impl NodeSource,
+        sink: &mut impl SpillSink,
+    ) -> crate::Result<()> {
+        if left == right {
+            return Ok(());
+        }
+        let Some(right_node) = self.node(right) else {
+            return Ok(());
+        };
+        let parent = right_node.parent.ok_or(crate::Error::Invalid)?;
+        let right_key = right_node.key.clone();
+        let right_pgid = right_node.pgid;
+        let right_inodes = right_node.inodes.clone();
+        let right_children = right_node.children.clone();
+
         for child in right_children {
-            if let Some(Some(old_parent)) = self.node(child).map(|node| node.parent) {
-                self.remove_child(old_parent, child);
-            }
             if let Some(child_node) = self.node_mut(child) {
                 child_node.parent = Some(left);
             }
             if let Some(left_node) = self.node_mut(left) {
-                left_node.children.push(child);
+                if !left_node.children.contains(&child) {
+                    left_node.children.push(child);
+                }
             }
         }
-
-        let right_inodes = self
-            .node(right)
-            .map(|node| node.inodes.clone())
-            .unwrap_or_default();
-        // The parent separator is the node's key as read (its original first
-        // key), not the post-delete first inode. Deleting by the latter leaves
-        // a stale separator pointing at a released sibling.
-        let right_key = self.node(right).map(|node| {
-            if node.key.is_empty() {
-                node.parent_key.clone()
-            } else {
-                node.key.clone()
-            }
-        });
         if let Some(left_node) = self.node_mut(left) {
             left_node.inodes.extend(right_inodes);
-            left_node.unbalanced = true;
+            left_node.spilled = true;
         }
-        if let Some(right_key) = right_key {
-            if let Some(parent_node) = self.node_mut(parent) {
-                parent_node.del(&right_key);
-            }
+        if let Some(parent_node) = self.node_mut(parent) {
+            parent_node.del(&right_key);
+            parent_node.spilled = true;
         }
         self.remove_child(parent, right);
         self.release(right);
-        self.rebalance(parent, page_size);
+        if right_pgid != 0 {
+            source.evict(right_pgid);
+            sink.free(right_pgid)?;
+        }
+        Ok(())
     }
 
-    /// Recursively mark a node and its descendants free. Returns every
-    /// non-zero page id removed from the arena, without mutating a freelist.
-    pub(crate) fn free(&mut self, id: NodeId) -> Vec<PgId> {
-        let Some(node) = self.release(id) else {
-            return Vec::new();
+    pub(crate) fn remove_node(
+        &mut self,
+        id: NodeId,
+        source: &mut impl NodeSource,
+        sink: &mut impl SpillSink,
+    ) -> crate::Result<()> {
+        let Some(node) = self.node(id) else {
+            return Ok(());
         };
-        let mut freed = Vec::new();
-        if node.pgid != 0 {
-            freed.push(node.pgid);
+        let parent = node.parent.ok_or(crate::Error::Invalid)?;
+        let key = node.key.clone();
+        let pgid = node.pgid;
+        if let Some(parent_node) = self.node_mut(parent) {
+            parent_node.del(&key);
+            parent_node.spilled = true;
         }
-        for child in node.children {
-            freed.extend(self.free(child));
+        self.remove_child(parent, id);
+        self.release(id);
+        if pgid != 0 {
+            source.evict(pgid);
+            sink.free(pgid)?;
         }
-        freed
+        Ok(())
     }
 
-    /// Copy key/value bytes out of any page-backed reference. Inodes in this
-    /// arena are already owned, so this preserves bbolt's invariant without
-    /// depending on mmap lifetime.
-    pub(crate) fn dereference(&mut self, id: NodeId) {
-        let Some(node) = self.node_mut(id) else {
-            return;
+    pub(crate) fn collapse_root(
+        &mut self,
+        root: NodeId,
+        source: &mut impl NodeSource,
+        sink: &mut impl SpillSink,
+    ) -> crate::Result<()> {
+        let Some(root_node) = self.node(root) else {
+            return Ok(());
         };
-        node.key = node.key.clone();
-        let mut inodes = node.inodes.clone();
-        for inode in &mut inodes {
-            inode.set_key(inode.key().clone());
-            inode.set_value(inode.value().clone());
+        if root_node.is_leaf || root_node.inodes.len() != 1 {
+            return Ok(());
         }
-        if let Some(node) = self.node_mut(id) {
-            node.inodes = inodes;
-        }
-        let children = self.node(id).map(|node| node.children.clone());
-        if let Some(children) = children {
-            for child in children {
-                self.dereference(child);
+        let child_pgid = root_node.inodes[0].pgid();
+        let existing = root_node
+            .children
+            .iter()
+            .copied()
+            .find(|candidate| self.contains(*candidate))
+            .filter(|candidate| {
+                self.node(*candidate)
+                    .is_some_and(|node| root_node.inodes[0].key() == node.key.as_slice())
+            });
+        let child = match existing {
+            Some(child) => child,
+            None => source
+                .materialize(self, root, child_pgid)?
+                .ok_or(crate::Error::Invalid)?,
+        };
+        let Some(mut child_node) = self.release(child) else {
+            return Ok(());
+        };
+        let child_page = child_node.pgid;
+        let grandchildren = core::mem::take(&mut child_node.children);
+        let child_is_leaf = child_node.is_leaf;
+        let child_inodes = core::mem::take(&mut child_node.inodes);
+
+        let Some(root_node) = self.node_mut(root) else {
+            return Ok(());
+        };
+        root_node.is_leaf = child_is_leaf;
+        root_node.inodes = child_inodes;
+        root_node.children = grandchildren;
+        root_node.unbalanced = false;
+        root_node.spilled = true;
+        root_node.key.clear();
+        let targets = root_node.children.clone();
+        for grandchild in targets {
+            if let Some(grandchild_node) = self.node_mut(grandchild) {
+                grandchild_node.parent = Some(root);
             }
         }
+        if child_page != 0 {
+            source.evict(child_page);
+            sink.free(child_page)?;
+        }
+        Ok(())
     }
 
+    #[allow(dead_code)]
     pub(crate) fn parent_map(&self) -> HashMap<NodeId, NodeId> {
         self.node_slots
             .iter()
             .enumerate()
             .filter_map(|(index, node_slot)| {
                 let id = NodeId {
-                    index: index as u32,
+                    index,
                     generation: node_slot.generation,
                 };
                 node_slot
@@ -657,23 +763,19 @@ impl NodeArena {
             .collect()
     }
 
-    fn set_child_page(
-        &mut self,
-        parent: NodeId,
-        old_key: &[u8],
-        new_key: &[u8],
-        pgid: PgId,
-    ) -> bool {
-        let Some(parent_node) = self.node_mut(parent) else {
-            return false;
-        };
-        parent_node.put(old_key, new_key, &[], pgid, 0);
-        parent_node.spilled = true;
-        true
-    }
-
     fn is_dirty(&self, id: NodeId) -> bool {
         self.node(id).map(|node| node.spilled).unwrap_or(false)
+    }
+
+    fn first_key(&self, id: NodeId) -> Vec<u8> {
+        self.node(id)
+            .map(|node| {
+                node.inodes
+                    .first()
+                    .map(|inode| inode.key().clone())
+                    .unwrap_or_else(|| node.key.clone())
+            })
+            .unwrap_or_default()
     }
 
     fn write_dirty_node(
@@ -685,67 +787,44 @@ impl NodeArena {
         if let Some(node) = self.node_mut(id) {
             node.inodes
                 .sort_by(|left, right| left.key().cmp(right.key()));
-            // A split installs a zero-page placeholder in the parent before
-            // the child is written. If the same separator appears twice,
-            // collapse it onto the live child page.
-            let mut unique: Vec<Inode> = Vec::with_capacity(node.inodes.len());
-            for inode in node.inodes.drain(..) {
-                if let Some(previous) = unique.last_mut() {
-                    if previous.key() == inode.key() {
-                        if previous.pgid() == 0 && inode.pgid() != 0 {
-                            *previous = inode;
-                        }
-                        continue;
-                    }
-                }
-                unique.push(inode);
-            }
-            node.inodes = unique;
         }
         let Some(node) = self.node(id) else {
             return Ok(());
         };
         let old_pgid = node.pgid;
-        let data = NodeData {
+        let old_key = node.key.clone();
+        let first = node
+            .inodes
+            .first()
+            .map(|inode| inode.key().clone())
+            .unwrap_or_default();
+        let new_key = if first.is_empty() {
+            old_key.clone()
+        } else {
+            first
+        };
+        let mut data = NodeData {
             is_leaf: node.is_leaf,
             pgid: node.pgid,
             inodes: node.inodes.clone(),
         };
-
-        let new_pgid = sink.allocate(data.page_count(page_size));
-        if old_pgid != 0 && old_pgid != new_pgid {
+        if old_pgid != 0 {
             sink.free(old_pgid)?;
         }
+        let new_pgid = sink.allocate(data.page_count(page_size));
+        data.pgid = new_pgid;
         if let Some(node) = self.node_mut(id) {
             node.pgid = new_pgid;
             node.spilled = false;
         }
         sink.write(new_pgid, &data)?;
-
         if let Some(parent) = self.node(id).and_then(|node| node.parent) {
-            let (old_key, new_key) = self
-                .node(id)
-                .map(|node| {
-                    let first = node
-                        .inodes
-                        .first()
-                        .map(|inode| inode.key().clone())
-                        .unwrap_or_default();
-                    let old = if node.parent_key.is_empty() {
-                        first.clone()
-                    } else {
-                        node.parent_key.clone()
-                    };
-                    // An emptied leaf has no new separator; keep the parent's
-                    // existing key instead of writing a zero-length key.
-                    let new = if first.is_empty() { old.clone() } else { first };
-                    (old, new)
-                })
-                .unwrap_or_default();
-            self.set_child_page(parent, &old_key, &new_key, new_pgid);
+            if let Some(parent_node) = self.node_mut(parent) {
+                parent_node.put(&old_key, &new_key, &[], new_pgid, 0);
+                parent_node.spilled = true;
+            }
             if let Some(node) = self.node_mut(id) {
-                node.key = new_key.clone();
-                node.parent_key = new_key;
+                node.key = new_key;
             }
         }
         Ok(())
@@ -758,9 +837,10 @@ impl NodeArena {
         root: NodeId,
         page_size: usize,
         fill_percent: f32,
+        source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<PgId> {
-        self.spill_node(root, page_size, fill_percent, sink)?;
+        self.spill_node(root, page_size, fill_percent, source, sink)?;
 
         // A root split can create one or more ancestors. The durable bucket
         // header must point to the topmost node after spill, not the original
@@ -776,19 +856,27 @@ impl NodeArena {
 
     /// Rebalance every live node bottom-up, matching bbolt's
     /// `tx.root.rebalance()` pass before spill.
-    pub(crate) fn rebalance_all(&mut self, id: NodeId, page_size: usize) {
+    pub(crate) fn rebalance_all(
+        &mut self,
+        id: NodeId,
+        page_size: usize,
+        fill_percent: f32,
+        source: &mut impl NodeSource,
+        sink: &mut impl SpillSink,
+    ) -> crate::Result<()> {
         let children = match self.node(id) {
             Some(node) => node.children.clone(),
-            None => return,
+            None => return Ok(()),
         };
         for child in children {
             if self.node(child).is_some() {
-                self.rebalance_all(child, page_size);
+                self.rebalance_all(child, page_size, fill_percent, source, sink)?;
             }
         }
         if self.node(id).is_some() {
-            self.rebalance(id, page_size);
+            self.rebalance(id, page_size, fill_percent, source, sink)?;
         }
+        Ok(())
     }
 
     fn spill_node(
@@ -796,20 +884,24 @@ impl NodeArena {
         id: NodeId,
         page_size: usize,
         fill_percent: f32,
+        source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<()> {
-        let children = self
+        let mut children = self
             .node(id)
             .map(|node| node.children.clone())
             .unwrap_or_default();
+        children.sort_by_key(|child| self.first_key(*child));
         for child in children {
-            self.spill_node(child, page_size, fill_percent, sink)?;
+            if self.node(child).is_some() {
+                self.spill_node(child, page_size, fill_percent, source, sink)?;
+            }
         }
 
         // Deletions mark leaves unbalanced; resolve merges/removals before
         // deciding whether this node still exists and needs writing.
         if self.node(id).map(|node| node.unbalanced).unwrap_or(false) {
-            self.rebalance(id, page_size);
+            self.rebalance(id, page_size, fill_percent, source, sink)?;
             if self.node(id).is_none() {
                 return Ok(());
             }
@@ -820,7 +912,7 @@ impl NodeArena {
                 .node(id)
                 .map(|node| node.parent.is_some())
                 .unwrap_or(false);
-            let split_ids = self.split(id, page_size, fill_percent);
+            let split_ids = self.split_with_sink(id, page_size, fill_percent, sink);
             for split_id in split_ids {
                 self.write_dirty_node(split_id, sink, page_size)?;
             }
@@ -830,7 +922,7 @@ impl NodeArena {
             // into multiple branch pages and create a deeper root.
             if !had_parent {
                 if let Some(parent) = self.node(id).and_then(|node| node.parent) {
-                    self.spill_node(parent, page_size, fill_percent, sink)?;
+                    self.spill_node(parent, page_size, fill_percent, source, sink)?;
                 }
             }
         }
@@ -839,7 +931,7 @@ impl NodeArena {
 
     /// Build a fresh multi-level tree from page-sized leaf payloads. Nodes stay
     /// dirty so the normal spill path allocates and writes every page.
-    #[allow(clippy::expect_used)]
+    #[allow(clippy::expect_used, dead_code)]
     // INVARIANT: callers pass at least one leaf, so every level is non-empty.
     pub(crate) fn build_tree(
         &mut self,
@@ -914,11 +1006,15 @@ pub(crate) fn split_node_index(node: &Node, threshold: usize) -> usize {
 }
 
 /// Owned in-memory node payload (data-model.md): leaf/branch flag, page id,
-/// and ordered inodes. Structure (parent/child) lives in the tx staging map.
+/// and ordered inodes, mirroring bbolt v1.4.0 `node` payload fields (`node.go`).
+/// Structure (parent/child) lives in the tx staging map.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NodeData {
+    /// Whether the payload is a leaf node (`true`) or branch node (`false`).
     pub is_leaf: bool,
+    /// Page id of the page containing this payload; zero when not yet spilled.
     pub pgid: PgId,
+    /// Ordered leaf records or branch child entries serialized for this node.
     pub inodes: Vec<Inode>,
 }
 
@@ -1294,30 +1390,17 @@ mod engine_tests {
         assert_eq!(parent_node.children.first(), Some(&root));
         assert_eq!(parent_node.children.len(), nodes.len());
         assert!(!original.inodes.is_empty());
-
-        let last_parent_key = parent_node
-            .inodes
-            .last()
-            .map(|inode| inode.key().clone())
-            .expect("split parent has sibling keys");
-        let sibling = *nodes
-            .iter()
-            .find(|node_id| {
-                arena
-                    .node(**node_id)
-                    .map(|node| node.key == last_parent_key)
-                    .unwrap_or(false)
-            })
-            .expect("parent points to a split sibling");
+        assert_eq!(parent_node.children, nodes);
+        assert!(
+            parent_node.inodes.is_empty(),
+            "separators are inserted only after each split part is written"
+        );
+        let sibling = *nodes.last().expect("at least one split sibling");
         let sibling_node = arena.node(sibling).expect("sibling node");
         assert_eq!(sibling_node.parent, Some(parent));
         assert!(
             original.inodes[0].key() < sibling_node.inodes[0].key(),
             "split preserves entry order"
-        );
-        assert_eq!(
-            parent_node.inodes.last().map(|inode| inode.key().clone()),
-            Some(sibling_node.key.clone())
         );
     }
 
@@ -1379,7 +1462,11 @@ mod engine_tests {
         branch.children = vec![left, right];
 
         arena.node_mut(left).unwrap().unbalanced = true;
-        arena.rebalance(left, 512);
+        let mut source = TestNodeSource::default();
+        let mut sink = RecordingSink::default();
+        arena
+            .rebalance(left, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+            .unwrap();
 
         assert!(!arena.contains(left));
         assert!(!arena.contains(right));
@@ -1403,7 +1490,11 @@ mod engine_tests {
 
         arena.node_mut(right).unwrap().unbalanced = true;
         arena.node_mut(right).unwrap().inodes.clear();
-        arena.rebalance(right, 512);
+        let mut source = TestNodeSource::default();
+        let mut sink = RecordingSink::default();
+        arena
+            .rebalance(right, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+            .unwrap();
 
         assert!(!arena.contains(right));
         let root_node = arena.node(root).expect("root");
@@ -1444,7 +1535,181 @@ mod engine_tests {
         assert_eq!(node.pgid, 60);
         assert_eq!(node.key, b"apple");
         assert_eq!(node.get(b"banana").expect("banana").value(), b"yellow");
-        arena.dereference(reader);
+    }
+}
+
+#[cfg(test)]
+mod remediation_tests {
+    use super::*;
+
+    fn leaf(arena: &mut NodeArena, pgid: PgId, keys: &[&[u8]]) -> NodeId {
+        let id = arena.alloc(
+            true,
+            pgid,
+            keys.first().copied().unwrap_or(&[]).to_vec(),
+            None,
+        );
+        arena.node_mut(id).unwrap().inodes = keys
+            .iter()
+            .map(|key| Inode::new(0, 0, key.to_vec(), vec![b'v'; 16]))
+            .collect();
+        id
+    }
+
+    fn branch(arena: &mut NodeArena, children: &[NodeId]) -> NodeId {
+        let root = arena.alloc(false, 1, Vec::new(), None);
+        let mut entries: Vec<_> = children
+            .iter()
+            .map(|child| {
+                let node = arena.node(*child).unwrap();
+                let key = node
+                    .inodes
+                    .first()
+                    .map(|inode| inode.key().to_vec())
+                    .unwrap_or_else(|| node.key.clone());
+                Inode::new(0, node.pgid, key, Vec::new())
+            })
+            .collect();
+        entries.sort_by(|left, right| left.key().cmp(right.key()));
+        let root_node = arena.node_mut(root).unwrap();
+        root_node.inodes = entries;
+        root_node.children = children.to_vec();
+        for child in children {
+            arena.node_mut(*child).unwrap().parent = Some(root);
+        }
+        root
+    }
+
+    #[test]
+    fn merge_selects_key_adjacent_sibling_after_out_of_order_materialization() {
+        let mut arena = NodeArena::new();
+        let left = leaf(&mut arena, 40, &[b"a", b"b"]);
+        let middle = leaf(&mut arena, 41, &[b"c", b"d"]);
+        let right = leaf(&mut arena, 42, &[b"e", b"f"]);
+        let root = branch(&mut arena, &[right, middle, left]);
+        arena.node_mut(left).unwrap().key = b"a".to_vec();
+        arena.node_mut(middle).unwrap().key = b"c".to_vec();
+        arena.node_mut(right).unwrap().key = b"e".to_vec();
+        arena.node_mut(middle).unwrap().unbalanced = true;
+        let mut source = TestNodeSource::default();
+        let mut sink = RecordingSink::default();
+        arena
+            .rebalance(middle, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+            .unwrap();
+        assert!(!arena.contains(middle));
+        assert!(arena.contains(left));
+        assert!(arena.contains(right));
+        assert_eq!(
+            arena
+                .node(left)
+                .unwrap()
+                .inodes
+                .iter()
+                .map(|i| i.key().to_vec())
+                .collect::<Vec<_>>(),
+            vec![b"a".to_vec(), b"b".to_vec(), b"c".to_vec(), b"d".to_vec()]
+        );
+        let parent = arena.node(root).unwrap();
+        assert_eq!(
+            parent
+                .inodes
+                .iter()
+                .map(|i| i.key().to_vec())
+                .collect::<Vec<_>>(),
+            vec![b"a".to_vec(), b"e".to_vec()]
+        );
+    }
+
+    #[test]
+    fn merge_survivor_is_marked_for_rewrite_and_removed_page_returned_once() {
+        let mut arena = NodeArena::new();
+        let left = leaf(&mut arena, 40, &[b"a"]);
+        let right = leaf(&mut arena, 41, &[b"c"]);
+        let third = leaf(&mut arena, 42, &[b"e"]);
+        let root = branch(&mut arena, &[left, right, third]);
+        arena.node_mut(left).unwrap().key = b"a".to_vec();
+        arena.node_mut(right).unwrap().key = b"c".to_vec();
+        arena.node_mut(third).unwrap().key = b"e".to_vec();
+        arena.node_mut(left).unwrap().spilled = false;
+        arena.node_mut(left).unwrap().unbalanced = true;
+        let mut source = TestNodeSource::default();
+        let mut sink = RecordingSink::default();
+        arena
+            .rebalance(left, 1024, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+            .unwrap();
+        assert!(arena.node(left).unwrap().spilled);
+        assert_eq!(sink.freed, vec![41]);
+        assert!(!arena.contains(right));
+        assert!(arena.contains(root));
+    }
+
+    #[test]
+    fn root_collapse_returns_child_page_and_materializes_unsaved_child() {
+        let mut arena = NodeArena::new();
+        let root = arena.alloc(false, 30, Vec::new(), None);
+        let child = leaf(&mut arena, 31, &[b"a"]);
+        arena.node_mut(root).unwrap().inodes = vec![Inode::new(0, 31, b"a".to_vec(), Vec::new())];
+        let mut source = TestNodeSource::default();
+        source.map.insert(31, child);
+        let mut sink = RecordingSink::default();
+        arena.collapse_root(root, &mut source, &mut sink).unwrap();
+        assert!(arena.node(root).unwrap().is_leaf);
+        assert_eq!(arena.node(root).unwrap().key, Vec::<u8>::new());
+        assert_eq!(sink.freed, vec![31]);
+        assert!(!source.map.contains_key(&31));
+        assert!(!arena.contains(child));
+    }
+
+    #[test]
+    fn split_leaves_no_page_zero_separator_and_thresholds_match_fill() {
+        let mut arena = NodeArena::new();
+        let root = arena.alloc(true, 7, Vec::new(), None);
+        arena.node_mut(root).unwrap().inodes = (0..10)
+            .map(|index| Inode::new(0, 0, format!("key-{index:03}").into_bytes(), vec![b'v'; 64]))
+            .collect();
+        let ids = arena.split(root, 256, DEFAULT_FILL_PERCENT);
+        assert!(ids.len() >= 2);
+        let mut sink = RecordingSink::default();
+        for id in &ids {
+            arena.write_dirty_node(*id, &mut sink, 256).unwrap();
+        }
+        let parent = arena.node(root).unwrap().parent.unwrap();
+        let parent_node = arena.node(parent).unwrap();
+        assert!(!parent_node.inodes.is_empty());
+        for inode in &parent_node.inodes {
+            assert_ne!(inode.pgid(), 0);
+        }
+
+        let four = leaf(&mut arena, 60, &[b"a", b"b", b"c", b"d"]);
+        assert_eq!(arena.split(four, 1024, DEFAULT_FILL_PERCENT), vec![four]);
+
+        let make_case = |fill: f32| {
+            let mut arena = NodeArena::new();
+            let left = leaf(&mut arena, 40, &[b"a"]);
+            let right = leaf(&mut arena, 41, &[b"z"]);
+            let left_inodes = (0..12)
+                .map(|index| Inode::new(0, 0, format!("k{index:02}").into_bytes(), vec![b'v'; 20]))
+                .collect::<Vec<_>>();
+            arena.node_mut(left).unwrap().inodes = left_inodes;
+            let root = branch(&mut arena, &[left, right]);
+            arena.node_mut(left).unwrap().key = b"k00".to_vec();
+            arena.node_mut(left).unwrap().unbalanced = true;
+            let mut source = TestNodeSource::default();
+            let mut sink = RecordingSink::default();
+            arena
+                .rebalance(left, 1024, fill, &mut source, &mut sink)
+                .unwrap();
+            (
+                arena.contains(right),
+                arena.contains(left),
+                arena.contains(root),
+            )
+        };
+        let (low_right_survives, _, _) = make_case(0.1);
+        let (high_right_survives, _, root_still) = make_case(1.0);
+        assert!(low_right_survives);
+        assert!(!high_right_survives);
+        assert!(root_still);
     }
 }
 

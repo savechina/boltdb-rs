@@ -177,6 +177,55 @@ func dumpSnapshot(db *bolt.DB) (snapshotRoot, error) {
 	return out, err
 }
 
+type bucketStatsJSON struct {
+	BranchPageN       int `json:"branch_page_n"`
+	BranchOverflowN   int `json:"branch_overflow_n"`
+	LeafPageN         int `json:"leaf_page_n"`
+	LeafOverflowN     int `json:"leaf_overflow_n"`
+	KeyN              int `json:"key_n"`
+	Depth             int `json:"depth"`
+	BranchAlloc       int `json:"branch_alloc"`
+	BranchInuse       int `json:"branch_inuse"`
+	LeafAlloc         int `json:"leaf_alloc"`
+	LeafInuse         int `json:"leaf_inuse"`
+	BucketN           int `json:"bucket_n"`
+	InlineBucketN     int `json:"inline_bucket_n"`
+	InlineBucketInuse int `json:"inline_bucket_inuse"`
+}
+
+func toStatsJSON(s bolt.BucketStats) bucketStatsJSON {
+	return bucketStatsJSON{
+		BranchPageN:       s.BranchPageN,
+		BranchOverflowN:   s.BranchOverflowN,
+		LeafPageN:         s.LeafPageN,
+		LeafOverflowN:     s.LeafOverflowN,
+		KeyN:              s.KeyN,
+		Depth:             s.Depth,
+		BranchAlloc:       s.BranchAlloc,
+		BranchInuse:       s.BranchInuse,
+		LeafAlloc:         s.LeafAlloc,
+		LeafInuse:         s.LeafInuse,
+		BucketN:           s.BucketN,
+		InlineBucketN:     s.InlineBucketN,
+		InlineBucketInuse: s.InlineBucketInuse,
+	}
+}
+
+func collectBucketStats(prefix string, b *bolt.Bucket, out map[string]bucketStatsJSON) error {
+	out[prefix] = toStatsJSON(b.Stats())
+	return b.ForEachBucket(func(name []byte) error {
+		child := b.Bucket(name)
+		if child == nil {
+			return fmt.Errorf("missing child bucket %q under %q", name, prefix)
+		}
+		next := string(name)
+		if prefix != "" {
+			next = prefix + "/" + next
+		}
+		return collectBucketStats(next, child, out)
+	})
+}
+
 func main() {
 	mode, path := os.Args[1], os.Args[2]
 	switch mode {
@@ -198,6 +247,8 @@ func main() {
 			return nil
 		}))
 		must(db.Close())
+	case "replay":
+		runReplay(path, os.Args[3])
 	case "diff":
 		raw, err := os.ReadFile(os.Args[3])
 		must(err)
@@ -227,6 +278,18 @@ func main() {
 		}))
 		must(db.Close())
 		fmt.Println(`{"ok":true}`)
+	case "stats":
+		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
+		must(err)
+		out := map[string]bucketStatsJSON{}
+		must(db.View(func(tx *bolt.Tx) error {
+			return tx.ForEach(func(name []byte, b *bolt.Bucket) error {
+				return collectBucketStats(string(name), b, out)
+			})
+		}))
+		must(db.Close())
+		enc, _ := json.Marshal(out)
+		fmt.Println(string(enc))
 	case "read":
 		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
 		must(err)

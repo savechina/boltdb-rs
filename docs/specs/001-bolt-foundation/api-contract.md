@@ -6,7 +6,7 @@
 
 This contract is the public source of truth for exports, signatures, ownership, errors, and sample shapes. No functional implementation slice is accepted while an affected entry is undefined.
 
-> **Compatibility boundary (2026-12-11)**: this contract targets bbolt v1.4.0 only. It does not claim parity with bbolt `main`, later releases, or unreleased API. `Bucket::move_bucket`, `Bucket.Root`, `Bucket.FillPercent`, `Bucket.Inspect`, `DB.Info`, `Tx.Check`, `Tx.Page`, pluggable logging, and compaction/CLI/repair surfaces are intentionally excluded. `TxStats::rebalance`/`rebalance_time_ns` remain zero under the implicit re-spill design and are excluded from the statistics parity claim.
+> **Compatibility boundary (2026-12-11; counters updated 2026-12-16)**: this contract targets bbolt v1.4.0 only. It does not claim parity with bbolt `main`, later releases, or unreleased API. `Bucket::move_bucket`, `Bucket.Root`, `Bucket.FillPercent`, `Bucket.Inspect`, `DB.Info`, `DB.Logger`, `DB.StrictMode`, `DB.String`, `DB.GoString`, custom `OpenFile`, `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Tx.Copy`, pluggable logging, and compaction/CLI/repair surfaces are intentionally excluded. `TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the reference (CD-3, T340).
 
 > **2026-12-01 design simplification (FR-034/FR-040, research §16)**: the public form is **concrete structs with inherent methods** (the bbolt-rs sealed-trait adoption was reverted as over-engineering for the single-backend foundation). The concrete-struct signatures in §§1–6 below are therefore the authoritative public form again. Read-only enforcement is a runtime check; one private backend seam internally; `bumpalo`/type-state deferred.
 
@@ -358,7 +358,7 @@ Empty bucket names, empty record keys, oversized keys/values, wrong bucket-kind 
 
 ## 10. Excluded reference surface
 
-Do not publicly expose `DB.Info`, `DB.Logger`, custom `OpenFile`, `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Bucket.Root`, `Bucket.FillPercent`, `Bucket.Inspect`, page wrappers, deprecated `Tx.Copy`, compaction, surgery, repair, or command-line workflows. Additions require a new spec-reviewed compatibility decision.
+Do not publicly expose `DB.Info`, `DB.Logger`, `DB.StrictMode` (it only configures the excluded `Tx.Check`), `DB.String`, `DB.GoString`, custom `OpenFile`, `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Bucket.Root`, `Bucket.FillPercent`, `Bucket.Inspect`, page wrappers, deprecated `Tx.Copy`, compaction, surgery, repair, or command-line workflows (CER-009, CD-6). Additions require a new spec-reviewed compatibility decision.
 
 ## 11. Sample shapes
 
@@ -436,6 +436,8 @@ db.sync()?;
 
 - The exports and signatures above compile as public API.
 - Every signature has rustdoc covering behavior, errors, transaction requirements, lifetime, and thread constraints.
+- Every exported public item and every production struct under `src/` (including `pub(crate)`/private structs) and each field carries the documentation required by FR-063: exported items cover purpose plus observable behavior, errors, and transaction/lifetime/ownership/thread constraints where applicable; structs and fields cover role, invariants, units, and ownership/lifetime where applicable.
+- `scripts/check-doc-comments.sh` and `tests/documentation_contract.rs` fail CI when any required documentation comment is missing, independently of the `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` warning gate (SC-033; see [contracts/documentation-coverage.md](contracts/documentation-coverage.md)).
 - Every excluded item is unreachable from external crates.
 - Any internal storage/tree trait remains private, is limited to one future-backend seam, and cannot be implemented or named by external crates.
 - Every major workflow has a compiling doctest or example.
@@ -452,7 +454,8 @@ below; no historical row may be used to justify present behavior.
 
 | Deviation | Boundary | Rationale |
 |---|---|---|
-| Rebalance is folded into the dirty spill/commit path. | Public `rebalance`/`rebalance_time_ns` statistics remain zero; split/rebalance/spill correctness is proven by FR-026 tests. | Avoids a separate traversal while preserving bbolt tree behavior. |
+| Writable-transaction `Bucket::stats` reflects staged edits. | Read transactions and untouched writable buckets walk committed pages like bbolt `Bucket.Stats`; a writable transaction with materialized/staged edits keeps live-node accounting, recorded in the parity matrix. | Preserves observable staged statistics without adding a second durable source of truth. |
+| `DB::stats().freelist_inuse` is an implementation estimate when non-empty. | 0 matches Go `MemUsed()` on an empty freelist; non-empty values are the implementation's serialized freelist estimate and are recorded as a parity-matrix deviation. | Go reports heap accounting of its id sets; the Rust estimator is deterministic and allocation-free. |
 | Open validates meta `root`/`freelist` page ids against the high-water mark and reserved pages. | Valid bbolt files are unaffected; a checksum-valid crafted file with out-of-range ids returns `Error::Invalid` instead of reaching a later update panic. | FR-015 requires expected malformed-file failures to be actionable errors; this is a bounded deviation from bbolt's metadata-only validation. |
 | Lock timeout polling uses `FLOCK_RETRY_INTERVAL` = 5 ms. | Same `Timeout` result and lock semantics; a short timeout may observe more retries than bbolt's 50 ms `flockRetryTimeout`. | Finer polling reduces latency for short lock waits; bounded timing deviation recorded by D11. |
 | `mmap_flags` exposes `MAP_POPULATE` through the portable mapping abstraction; other raw host flags are accepted but best-effort ignored. | Supported behavior is measurable: `MAP_POPULATE` is accepted on Linux, all documented option paths remain panic-free, and no unsupported flag changes the file format. | `memmap2` is the audited writable-mapping boundary and intentionally does not leak every host flag. |
@@ -548,10 +551,13 @@ closed the remaining behavioral deviations (tasks T069–T075):
   counters; `BucketStats` is i64 with bbolt subtree semantics (`KeyN` counts
   bucket elements); `DB::stats` reports real gauges and tx accounting.
 
-Documented intentional deviations: `rebalance`/`rebalance_time_ns` are always 0
-(rebalance is folded into dirty spill). Inline buckets below the reference
-threshold are produced and reported. `BucketStats` reads durable subtree pages
-and reflects this engine's serialized sizes.
+Documented intentional deviations: `DB::stats().freelist_inuse` is an implementation
+estimate when non-empty (0 on an empty freelist), and writable-transaction
+`Bucket::stats` reflects staged edits until commit. `TxStats::split`,
+`rebalance`, and `rebalance_time_ns` are counted like the reference. Inline
+buckets below the reference threshold are produced and reported. `BucketStats`
+walks durable subtree pages like bbolt `Bucket.Stats` and reflects this engine's
+serialized sizes.
 `BucketNode` (unused inspection struct outside §1 exports) was removed per
 FR-010/Occam. See docs/arch.md §7b for the statistics mapping.
 

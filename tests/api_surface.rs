@@ -91,6 +91,140 @@ const METHOD_NAMES: &[&str] = &[
     "write_to",
 ];
 
+const EXCLUDED_MEMBERS: &[&str] = &[
+    "info",
+    "logger",
+    "strict_mode",
+    "string",
+    "go_string",
+    "open_file",
+    "check",
+    "page",
+    "inspect",
+    "root",
+    "fill_percent",
+    "copy",
+];
+
+fn newest_boltdb_rlib() -> std::path::PathBuf {
+    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
+    let mut candidates: Vec<_> = std::fs::read_dir(&deps)
+        .unwrap_or_else(|error| panic!("read {}: {error}", deps.display()))
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("libboltdb-") && name.ends_with(".rlib"))
+        })
+        .collect();
+    candidates.sort_by_key(|path| {
+        std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    });
+    candidates
+        .pop()
+        .unwrap_or_else(|| panic!("no libboltdb rlib under {}", deps.display()))
+}
+
+fn assert_external_compile_fails(snippet: &str, expected_fragment: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = dir.path().join("probe.rs");
+    std::fs::write(&source, snippet).expect("write compile-fail probe");
+    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
+    let rlib = newest_boltdb_rlib();
+    let output = std::process::Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "--crate-type=bin",
+            "--emit=metadata",
+            "-L",
+            &format!("dependency={}", deps.display()),
+            "--extern",
+            &format!("boltdb={}", rlib.display()),
+        ])
+        .arg(&source)
+        .output()
+        .expect("run rustc compile-fail probe");
+    assert!(
+        !output.status.success(),
+        "probe unexpectedly compiled: {snippet}"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(expected_fragment),
+        "probe `{snippet}` failed for the wrong reason (wanted {expected_fragment:?}):\n{stderr}"
+    );
+}
+
+#[test]
+fn excluded_surface_is_unreachable_from_external_crates() {
+    let contract = include_str!("../docs/specs/001-bolt-foundation/api-contract.md");
+    for item in [
+        "`DB.Info`",
+        "`DB.Logger`",
+        "`DB.StrictMode`",
+        "`DB.String`",
+        "`DB.GoString`",
+        "`Tx.Check`",
+        "`Tx.Page`",
+        "`Tx.Inspect`",
+        "`Bucket.Root`",
+        "`Bucket.FillPercent`",
+        "`Bucket.Inspect`",
+        "`Tx.Copy`",
+    ] {
+        assert!(
+            contract.contains(item),
+            "api-contract §10 does not list excluded item {item}"
+        );
+    }
+    for name in EXCLUDED_MEMBERS {
+        assert!(
+            !METHOD_NAMES.contains(name),
+            "excluded member {name} leaked into METHOD_NAMES"
+        );
+    }
+    for (method, receiver) in [
+        ("info", "db"),
+        ("logger", "db"),
+        ("strict_mode", "db"),
+        ("string", "db"),
+        ("go_string", "db"),
+        ("open_file", "db"),
+        ("check", "tx"),
+        ("page", "tx"),
+        ("inspect", "tx"),
+        ("copy", "tx"),
+        ("root", "bucket"),
+        ("fill_percent", "bucket"),
+        ("inspect", "bucket"),
+    ] {
+        let ty = match receiver {
+            "db" => "boltdb::DB",
+            "tx" => "boltdb::Tx<'static>",
+            "bucket" => "boltdb::Bucket<'static>",
+            _ => unreachable!(),
+        };
+        let snippet = format!(
+            "extern crate boltdb;\nfn probe({receiver}: {ty}) {{ let _ = {receiver}.{method}(); }}\nfn main() {{}}\n"
+        );
+        assert_external_compile_fails(&snippet, "error[E0599]");
+    }
+    for path in [
+        "boltdb::Page",
+        "boltdb::Logger",
+        "boltdb::Info",
+        "boltdb::Compact",
+        "boltdb::Surgery",
+        "boltdb::Repair",
+        "boltdb::Command",
+    ] {
+        let snippet = format!("extern crate boltdb;\nuse {path};\nfn main() {{}}\n");
+        assert_external_compile_fails(&snippet, "error[E0432]");
+    }
+}
+
 #[test]
 fn public_export_inventory_is_stable() {
     let source = include_str!("../src/lib.rs");

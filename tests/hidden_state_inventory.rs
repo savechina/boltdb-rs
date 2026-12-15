@@ -77,7 +77,9 @@ const ARTIFACT_PATTERNS: &[&str] = &[
     "src/node.rs",
     "src/db.rs:",
     "src/tx.rs:",
-    "Bolt.tla",
+    "BoltCommon.tla",
+    "BoltCommit.tla",
+    "BoltBtree.tla",
 ];
 
 #[test]
@@ -113,6 +115,7 @@ fn hidden_state_inventory_rows_are_valid() {
         "no table rows found in hidden-state inventory"
     );
 
+    resolve_verification_citations(Path::new(env!("CARGO_MANIFEST_DIR")), &content);
     let mut seen_ids = std::collections::HashSet::new();
 
     for (row_idx, row) in table_rows.iter().enumerate() {
@@ -194,6 +197,217 @@ fn hidden_state_inventory_rows_are_valid() {
         assert!(
             has_artifact,
             "row {id} does not name any existing executable/proof/TLA artifact"
+        );
+    }
+}
+
+fn collect_identifiers(
+    root: &Path,
+) -> (
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+) {
+    fn walk_rs(dir: &Path, out: &mut std::collections::BTreeSet<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk_rs(&path, out);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                if let Ok(text) = fs::read_to_string(&path) {
+                    for line in text.lines() {
+                        let mut rest = line.trim_start();
+                        if rest.starts_with("pub(crate) ") {
+                            rest = &rest[11..];
+                        }
+                        if rest.starts_with("pub ") {
+                            rest = &rest[4..];
+                        }
+                        if rest.starts_with("async ") {
+                            rest = &rest[6..];
+                        }
+                        if let Some(after) = rest.strip_prefix("fn ") {
+                            let name: String = after
+                                .chars()
+                                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                                .collect();
+                            if !name.is_empty() {
+                                out.insert(name);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut fns = std::collections::BTreeSet::new();
+    walk_rs(&root.join("tests"), &mut fns);
+    walk_rs(&root.join("src"), &mut fns);
+    let mut tla = std::collections::BTreeSet::new();
+    if let Ok(entries) = fs::read_dir(root.join("verify/specs")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("tla") {
+                if let Ok(text) = fs::read_to_string(&path) {
+                    for line in text.lines() {
+                        let line = line.trim();
+                        if line.starts_with("----")
+                            || line.starts_with("====")
+                            || line.starts_with("\\*")
+                        {
+                            continue;
+                        }
+                        if let Some(head) = line.split("==").next() {
+                            let name: String = head
+                                .trim()
+                                .chars()
+                                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                                .collect();
+                            if !name.is_empty() && !name.contains(' ') {
+                                tla.insert(name);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut kani = std::collections::BTreeSet::new();
+    if let Ok(text) = fs::read_to_string(root.join("verify/formal/kani/harnesses.json")) {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(rows) = value.get("harnesses").and_then(|v| v.as_array()) {
+                for row in rows {
+                    if let Some(proofs) = row.get("proofs").and_then(|v| v.as_array()) {
+                        for proof in proofs {
+                            if let Some(name) = proof.as_str() {
+                                kani.insert(name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (fns, tla, kani)
+}
+
+fn resolve_verification_citations(root: &Path, content: &str) {
+    let (fns, tla, kani) = collect_identifiers(root);
+    let generic = [
+        "NodeId",
+        "RawBucket",
+        "TxClosed",
+        "Error",
+        "Invalid",
+        "FR",
+        "SC",
+        "TLA",
+        "Kani",
+        "Verus",
+        "Bolt",
+        "Node",
+        "Meta",
+        "Freelist",
+        "RawTx",
+        "TxState",
+        "RawDB",
+        "MappingSnapshot",
+        "TxPending",
+        "FreelistSnapshot",
+        "Inode",
+        "InBucket",
+        "OwnedPage",
+        "PageBuf",
+        "SharedBytes",
+    ];
+    for (row_idx, row) in extract_table_rows(content).iter().enumerate() {
+        let cells = parse_table_row(row);
+        if cells.len() < 9 {
+            continue;
+        }
+        let field = cells[7];
+        let mut parts = field.split('`');
+        while let Some(_) = parts.next() {
+            let Some(span) = parts.next() else {
+                break;
+            };
+            let span = span.trim();
+            if span.is_empty() {
+                continue;
+            }
+            if let Some((left, right)) = span.split_once(':') {
+                if left.contains('/') {
+                    assert!(
+                        root.join(left).is_file(),
+                        "row {row_idx} cites missing artifact file {left}"
+                    );
+                    let ident = right
+                        .trim()
+                        .trim_end_matches("()")
+                        .split('(')
+                        .next()
+                        .unwrap_or("")
+                        .trim();
+                    if !ident.is_empty() && !generic.contains(&ident) {
+                        assert!(
+                            fns.contains(ident) || tla.contains(ident) || kani.contains(ident),
+                            "row {row_idx} cites unresolved symbol {ident} from {span}"
+                        );
+                    }
+                    continue;
+                }
+            }
+            if span.contains('/') && !span.contains(' ') {
+                let path = span.trim_end_matches("()");
+                if path.ends_with(".rs") || path.ends_with(".tla") || path.ends_with(".cfg") {
+                    assert!(
+                        root.join(path).is_file(),
+                        "row {row_idx} cites missing file {path}"
+                    );
+                }
+                continue;
+            }
+            if span.contains("::") && !span.contains('{') {
+                let ident = span
+                    .rsplit("::")
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches("()")
+                    .trim();
+                if !ident.is_empty() && !generic.contains(&ident) {
+                    assert!(
+                        fns.contains(ident) || tla.contains(ident) || kani.contains(ident),
+                        "row {row_idx} cites unresolved symbol {span}"
+                    );
+                }
+                continue;
+            }
+            if span.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                let ident = span.trim_end_matches("()");
+                if ident.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                    && ident.len() > 3
+                    && !generic.contains(&ident)
+                {
+                    assert!(
+                        tla.contains(ident) || kani.contains(ident) || fns.contains(ident),
+                        "row {row_idx} cites unresolved identifier {ident}"
+                    );
+                }
+            }
+        }
+    }
+    for stale in [
+        "MetaParity",
+        "CurIsMax",
+        "NodeArena::adopt",
+        "live_handle_adopt_releases_child",
+    ] {
+        assert!(
+            !content.contains(stale),
+            "hidden-state inventory cites stale symbol {stale}"
         );
     }
 }

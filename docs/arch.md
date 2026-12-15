@@ -75,28 +75,28 @@ All durable structs are plain `#[repr(C)]` value types without `Pod` trait imple
 
 States: `ActiveReadOnly`, `ActiveWritable`, `Committing`, `Committed`, `RolledBack`, `Failed`.
 
-- `begin` selects a metadata generation snapshot and **pins its txid in the freelist before loading pages** (bbolt `AddReadonlyTXID`); `begin_writable` rejects read-only databases (`DatabaseReadOnly`), acquires the serialized writer, releases reader-unreferenced pending pages (`release_pending_pages`, bbolt `beginRWTx`), and increments txid at begin (bbolt `tx.init`).
+- `begin` acquires `RawDB.meta_lock.read()` first and holds it across the mapping read guard, metadata snapshot, and txid pin (`add_readonly_txid`, bbolt `metalock` + `AddReadonlyTXID`); `begin_writable` rejects read-only databases (`DatabaseReadOnly`), acquires the serialized writer, takes `meta_lock.write()` across `release_pending_pages` (bbolt `beginRWTx`) and `RawTx::load`, and drops it before returning the transaction; txid increments at begin (bbolt `tx.init`).
 - `TxState` rolls back on `Drop` when the last handle disappears unclosed (FR-039): unpin, merge stats, release the writer lock. `commit(self)`/`rollback(self)` consume the handle; bucket/cursor handles are Arc-shared and become stale (`TxClosed`) after the tx ends.
 
 Normal commit order (durability enabled):
 
 1. Snapshot the freelist state (failure recovery point).
-2. Free deleted-bucket subtrees, the old top-level root tree, and the old freelist page (with on-disk overflow spans) into `pending[txid]`.
-3. Re-spill dirty live nodes children-first (`root.rebalance → root.spill`), inline eligible child buckets, then free each replaced page into `pending[txid]`. Clean subtrees retain their old page identity; allocation reuses freed pages before extending the high-water mark.
+2. Free deleted-bucket trees from the transaction's live state at delete time into `pending[txid]`; at commit free the old freelist page with its on-disk overflow span.
+3. Spill opened/dirty buckets deepest-first (`rebalance → spill`, children first), inline eligible child buckets, update only touched parent headers, then free each replaced page into `pending[txid]`. Untouched buckets keep their root page id and are not rewritten; dirty nodes still spill incrementally.
 4. Allocate and write the fresh freelist page (free+pending ids, overflow-count encoding); set `meta.freelist`.
-5. Publish the new file size (`datasz`).
-6. Create the replacement mapping if the high-water mark outgrows the mapping (file work before metadata publication); a mapping failure aborts before metadata publication.
-7. Write the alternate metadata page (txid parity selects slot 0/1) and fsync.
-8. Atomically swap the already-created mapping into `current_mapping`.
+5. Create the replacement mapping if the high-water mark outgrows the mapping; growth sync routes through `sync_file()` with acquire ordering. A mapping failure aborts before metadata publication.
+6. Sync data and freelist writes (`sync_file`, skipped only under `no_sync`) before metadata publication.
+7. Write the non-active physical metadata slot (tracked at open, not merely txid parity), encode that physical slot in the page header, and fsync unless `no_sync`.
+8. Advance `datasz` only after `write_meta` succeeds, then atomically swap the already-created mapping into `current_mapping`.
 9. Close (unpin/accounting/release writer); invoke commit callbacks.
 
-Any failure before the meta write restores the pre-commit freelist snapshot (bbolt physical rollback), so the prior generation remains fully intact (FR-019). Interruption before metadata sync reopens the prior generation; after, the new generation. No-sync options skip syncs but preserve ordering and atomic meta selection.
+Any failure before the meta write restores the pre-commit freelist snapshot (bbolt physical rollback), so the prior generation remains fully intact (FR-019). Interruption before metadata sync reopens the prior generation; after, the new generation. No-sync options skip syncs but preserve ordering and atomic meta selection. Failed metadata publication leaves `datasz` and the mapping unchanged; both physical meta slots are cached at open so a parity-free recovered file keeps its sole valid copy.
 
 ## 5. Page allocation, freelist & recovery
 
 - `Freelist` is an enum backend (`Array`/`HashMap`) tracking free + pending page IDs plus open-reader pins (`readonly_txids`), mirroring bbolt `internal/freelist/shared.go`.
-- **Release model (T069/T070/T071)**: commit frees whole old trees into `pending[txid]` but releases nothing; the *next* writable begin calls `release_pending_pages`, which releases pending extents older than the earliest open reader and allocation extents between/after reader ids. A long-lived read tx therefore pins its generation's pages (needed by `write_to`/`copy_file`, which re-read the file), while arena-served reads are already snapshot-stable.
-- Commit frees every replaced page exactly once: bucket data trees via `write_bucket` recursion, deleted-bucket subtrees via `deleted_roots` (recorded at delete, freed at commit so rollback is trivially safe), the top-level root tree, and the old freelist page. New buckets start with root 0; moved buckets keep their original root. Overflow spans come from the on-disk header, not recomputed sizes (reference files may pack differently).
+- **Release model (T069/T070/T071)**: commit frees whole old trees into `pending[txid]` but releases nothing; the *next* writable begin calls `release_pending_pages`, which releases pending extents older than the earliest open reader and allocation extents between/after reader ids. `meta_lock` excludes that release from a reader's snapshot-to-pin window, so a long-lived read tx pins its generation's pages (needed by `write_to`/`copy_file`, which re-read the file), while arena-served reads are already snapshot-stable.
+- Commit frees every replaced page exactly once: dirty bucket trees via incremental spill, deleted-bucket subtrees from the transaction's live state at delete time (materialized nodes contribute their old page once; unmaterialized pages contribute their overflow span, children, and nested bucket headers), and the old freelist page. Untouched buckets keep their root pages and are skipped. New buckets start with root 0; moved buckets keep their original root. Overflow spans come from the on-disk header, not recomputed sizes (reference files may pack differently).
 - **No-sync / preload (T077)**: with `no_freelist_sync`, commit records the sentinel `u64::MAX` freelist pgid and skips the freelist page (in-memory free/pending tracking still drives allocation). Open reconstructs the free set by scanning reachability from the root (`scan_freepages`, bbolt `freepages`): mark root/branch/leaf/overflow/nested-bucket pages, free = `[2, hwm)` minus reachable. Writable mode always preloads; read-only preloads only with `pre_load_freelist`. Opening a no-sync file with sync enabled runs an empty commit to flush a synced freelist page (bbolt Open transition).
 - Open selects the highest valid txid whose magic/version/page-identity/checksum validate and whose high-water mark fits the real file; one valid copy suffices. Both invalid → `Err(Error::Invalid)` without file mutation.
 - Live and pending pages are never allocated simultaneously; free pages are unreachable from live buckets.
@@ -121,16 +121,20 @@ Internal locks are acquired in a fixed order to prevent deadlock:
 
 ```
 writer (RawDB.rwlock, parking_lot)   ← held for the whole writable tx
-  → trees (RawTx.trees, parking_lot Mutex)
-    → node_arena (RawTx.node_arena, parking_lot Mutex)
-      → meta (RawTx.meta, parking_lot Mutex)
-      → freelist / dataref / file / stats  ← leaf locks, brief holds
-file work → dataref snapshot swap           ← remap publication
+  → meta_lock (RawDB.meta_lock, parking_lot RwLock)
+    → current_mapping (dataref RwLock) → meta0/meta1 → freelist
+      ↑ OR writer → trees → node_arena → meta → {freelist, dataref, file, stats}
+file work → dataref snapshot swap           ← remap publication, never meta_lock
 ```
 
 Rules:
 - The writer lock is acquired by `update`/`begin_writable`/`batch` and released
   on commit/rollback/drop; readers never take it.
+- `meta_lock` is acquired read-side by `begin_read` across snapshot, `meta()`,
+  and the page pin; write-side by `load_writable` across pending-page release
+  and `RawTx::load`, then dropped before the transaction returns. No path takes
+  `meta_lock` while holding a later lock; `begin_mapping_meta`, `end_read`,
+  `publish_meta_with_mapping`, and `close` never take it.
 - The freelist lock is taken briefly for `free`/`allocate`/`release`/pins; it is
   never held across `alloc_pgid` or another locking method (no nested freelist
   locks).
@@ -148,17 +152,22 @@ Rules:
   (api-contract §7); `difference` is signed and never saturates (FR-038).
 - `TxCounters` (internal atomics) accrue: page count/bytes at allocation, cursor
   count at `Cursor::new`, node count/deref at page materialization during load,
-  split/spill/spill-time during commit re-spill, write/write-time per physical
-  write. Closed-tx snapshots merge into `RawDB.stats` (bbolt `removeTx`).
-- `rebalance`/`rebalance_time_ns` remain 0 because rebalance is folded into the
-  dirty-spill pass; `split`/`spill` report the real live-node work.
-- `BucketStats` reads the durable subtree once a bucket owns a root page and
-  aggregates child buckets with bbolt semantics (`key_n` counts bucket-header
-  elements; depth is the local page height plus nested-bucket depth). Buckets
-  below the inline threshold report `inline_bucket_n`/`inline_bucket_inuse`.
+  `split` when `NodeArena::split` produces a right node, `rebalance` once per
+  unbalanced node and `rebalance_time_ns` around `rebalance_all` in
+  `rebalance_bucket_live`, `spill`/`spill_time_ns` during commit spill, and
+  `write`/`write_time_ns` per physical write. Closed-tx snapshots merge into
+  `RawDB.stats` (bbolt `removeTx`).
+- `BucketStats` walks the committed pages of every unmaterialized subtree from
+  the transaction's `MappingSnapshot` through `MappedPage`, mirroring bbolt
+  `Bucket.forEachPage` (`key_n`, page/overflow counts, used bytes, depth,
+  nested/inline accounting); materialized writable nodes keep the documented
+  staged-edits deviation, while read transactions match the reference exactly.
+  Buckets below the inline threshold report `inline_bucket_n`/`inline_bucket_inuse`.
 - `DB::stats` gauges: `free_page_n`/`pending_page_n` from the freelist,
-  `free_alloc = (free+pending) * page_size`, `freelist_inuse` = estimated
-  serialized freelist size, `tx_n`/`open_tx_n` from tx accounting.
+  `free_alloc = (free+pending) * page_size`, `freelist_inuse = 0` when free and
+  pending sets are empty (Go `MemUsed()`) and otherwise the implementation's
+  estimated serialized size (recorded parity deviation), `tx_n`/`open_tx_n`
+  from tx accounting.
 
 ## 8. Crate-backed unsafe boundary & port patterns
 

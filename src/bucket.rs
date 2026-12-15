@@ -7,16 +7,20 @@ use std::sync::Arc;
 use crate::cursor::Cursor;
 use crate::tx::RawTx;
 
-/// Maximum key length in bytes (bbolt `MaxKeySize`).
-pub const MAX_KEY_SIZE: usize = 32768;
-/// Maximum value length in bytes (bbolt `MaxValueSize`).
-pub const MAX_VALUE_SIZE: usize = (1 << 31) - 2;
+pub use crate::common::types::{MAX_KEY_SIZE, MAX_VALUE_SIZE};
 
-/// A bucket handle within a transaction, identified by its path from the root.
+/// A handle to a collection of key/value pairs inside the database, identified
+/// by its path from the root. Nested buckets are independent sub-namespaces;
+/// the handle is obtained from a transaction and valid for its lifetime. This
+/// contract corresponds to bbolt v1.4.0 `Bucket` (`bucket.go`).
 #[derive(Clone)]
 pub struct Bucket<'tx> {
+    /// Shared transaction state holding the owning transaction's arena, tree
+    /// cache, mapping snapshot, and writer lock for `'tx`.
     state: Arc<RawTx<'tx>>,
+    /// Ordered bucket name components from the root bucket to this bucket.
     path: Vec<Vec<u8>>,
+    /// Binds this handle to the transaction arena and prevents outliving `'tx`.
     _lt: PhantomData<&'tx ()>,
 }
 
@@ -192,10 +196,11 @@ impl<'tx> Bucket<'tx> {
     }
 }
 
-/// Snapshot of one bucket's page, tree, and inline storage statistics
-/// (api-contract §7). Values are signed and copied at observation time.
+/// Records statistics about the resources used by a bucket: page counts,
+/// B+tree depth and key count, bytes allocated/in use, and nested/inline bucket
+/// totals (api-contract §7). Values are signed and copied at observation time,
+/// corresponding to bbolt v1.4.0 `BucketStats` (`bucket.go`).
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
-#[repr(C)]
 pub struct BucketStats {
     // Page count statistics.
     // #[serde(rename = "branchPageN")]

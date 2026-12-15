@@ -17,11 +17,72 @@ pub(crate) const VERSION: u32 = 2;
 // Magic represents a marker value to indicate that a file is a Bolt DB.
 pub(crate) const MAGIC: u32 = 0xED0CDAED;
 
+/// Maximum key length in bytes (bbolt `MaxKeySize`), re-exported publicly via
+/// the bucket module and the crate root.
+pub const MAX_KEY_SIZE: usize = 32768;
+
+/// Maximum value length in bytes (bbolt `MaxValueSize`), re-exported publicly.
+pub const MAX_VALUE_SIZE: usize = (1 << 31) - 2;
+
+/// bbolt keeps at least two entries on each non-root page after a split.
+pub(crate) const MIN_KEYS_PER_PAGE: usize = 2;
+
+/// Default split fill percentage (bbolt `DefaultFillPercent`).
+pub(crate) const DEFAULT_FILL_PERCENT: f32 = 0.5;
+
+/// Lower clamp for an explicit fill percentage.
+pub(crate) const MIN_FILL_PERCENT: f32 = 0.1;
+
+/// Upper clamp for an explicit fill percentage.
+pub(crate) const MAX_FILL_PERCENT: f32 = 1.0;
+
+/// Rebalance triggers below `page_size * DEFAULT_FILL_PERCENT / divisor`.
+pub(crate) const REBALANCE_THRESHOLD_DIVISOR: f32 = 2.0;
+
+/// Page header size: `pgid(u64) | flags(u16) | count(u16) | overflow(u32)`.
+pub(crate) const PAGE_HEADER_SIZE: usize = 16;
+
+/// `pos(u32) | ksize(u32) | pgid(u64)`.
+pub(crate) const BRANCH_PAGE_ELEMENT_SIZE: usize = 16;
+
+/// `flags(u32) | pos(u32) | ksize(u32) | vsize(u32)`.
+pub(crate) const LEAF_PAGE_ELEMENT_SIZE: usize = 16;
+
+/// Freelist page count sentinel; the real count is stored in the first slot.
+pub(crate) const PAGE_COUNT_SENTINEL: u16 = u16::MAX;
+
+/// Bucket header flag used inside a leaf-page element.
+pub(crate) const BUCKET_LEAF_FLAG: u32 = 0x01;
+
+/// PgId width in bytes.
+pub(crate) const PGID_SIZE: usize = std::mem::size_of::<PgId>();
+
+/// On-disk bucket header size: `root(u64) | sequence(u64)`.
+pub(crate) const BUCKET_HEADER_SIZE: usize = 2 * PGID_SIZE;
+
+/// Reserved metadata page size (bbolt `Meta` body).
+pub(crate) const META_PAGE_SIZE: usize = 64;
+
+/// Number of reserved metadata slots (pages 0 and 1).
+pub(crate) const META_SLOT_COUNT: usize = 2;
+
+/// Initial freelist page id.
+pub(crate) const INITIAL_FREELIST_PGID: PgId = 2;
+
+/// Initial root bucket page id.
+pub(crate) const INITIAL_ROOT_PGID: PgId = 3;
+
+/// Initial high-water mark page id.
+pub(crate) const INITIAL_HWM_PGID: PgId = 4;
+
+/// Initial page count written by `DB.init`: two meta slots, freelist, root.
+pub(crate) const INITIAL_PAGE_COUNT: usize = 4;
+
 // 表示没有空闲列表的页面组 ID
 pub(crate) const PGID_NO_FREELIST: PgId = 0xFFFFFFFFFFFFFFFF;
 
 /// First data page id; pages 0 and 1 are reserved for the two meta slots.
-pub(crate) const FIRST_DATA_PGID: PgId = 2;
+pub(crate) const FIRST_DATA_PGID: PgId = INITIAL_FREELIST_PGID;
 
 /// Inline buckets may use at most one quarter of a page.
 pub(crate) const INLINE_BUCKET_THRESHOLD_DIVISOR: usize = 4;
@@ -33,6 +94,19 @@ pub(crate) const DEFAULT_MAX_BATCH_SIZE: usize = 1000;
 pub(crate) const DEFAULT_MAX_BATCH_DELAY: Duration = Duration::from_millis(10);
 
 pub(crate) const DEFAULT_ALLOC_SIZE: usize = 16 * 1024 * 1024;
+
+/// Delay between file-lock acquisition retries.
+pub(crate) const FLOCK_RETRY_INTERVAL: Duration = Duration::from_millis(5);
+
+/// Linux `MAP_POPULATE` flag exposed through `Options::mmap_flags`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const LINUX_MAP_POPULATE: i32 = 0x8000;
+
+/// Zero-initialized writable page storage backed by `bytes::BytesMut`.
+pub(crate) type PageBuf = bytes::BytesMut;
+
+/// Immutable shared page/value bytes backed by `bytes::Bytes` (zero-copy clone).
+pub(crate) type SharedBytes = bytes::Bytes;
 
 // 默认页面大小
 // DefaultPageSize is the default page size for db which is set to the OS page size.

@@ -15,7 +15,8 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo nextest run
 cargo test --doc
-cargo doc --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+scripts/check-doc-comments.sh
 ```
 
 Release/integrated verification additionally runs:
@@ -202,3 +203,212 @@ cargo nextest run --test verification_contract
 - Expect: every harness registered in `verify/formal/kani/harnesses.json` exists under `verify/formal/kani/<feature>.rs`, proves its named bounded property, and passes; no Kani file exists under `verify/formal/src/`; no separate `samples/` tree exists; and no unregistered, duplicate, or retired harness remains.
 - Expect: `scripts/verify.sh kani` fails when Kani is absent or does not match the pin during release/integrated verification; a local skip is allowed only outside release evidence.
 - Failure expectation: a missing manifest row, unregistered proof, duplicate proof name, or version mismatch blocks release just like a failing proof.
+
+## Remediation validation (2026-12-14 review findings)
+
+Validates Phase 38 (`plan.md` "Remediation Architecture"). Prerequisite: Go toolchain for the interop checks (`tests/interop.rs` builds `tests/go/bin/interop`). Decisions ED2–ED10 were confirmed on 2026-12-14; a scenario marked with one uses the confirmed decision. Each scenario is written and verified red locally before its fix, then landed with its fix in one green commit.
+
+### 22. Engine regressions at a small page size (ERF-001, ERF-002, ERF-003, ERF-004, ERF-005, ERF-006, ERF-007, ERF-011, ERF-017, ERF-018; slices 38.1–38.4, 38.10)
+
+```sh
+cargo nextest run --test btree_rebalance --test bucket_namespace --test cursor_contract --test page_test --test commit_cost
+```
+
+- Expect after the fix: every test passes, each file written by a test is accepted by the reference check (`go_check`), and no test uses `no_sync` to hide the commit order.
+- Failure expectation before the fix: R1 and R2 lose `k0014` and `k0015`; R3 sees 12 of 47 records in the transaction; R4 reports 13 of 99 seeks missing; R5 writes a page-0 separator; R6 returns `Invalid`; R7 and R8 return `BucketNotFound`; R9 loses bucket `a`.
+- Regression names per finding: ERF-002 `merge_survivor_is_rewritten` (R2), ERF-003 `prepend_split_writes_no_page_zero_separator` (R5), ERF-005 `seek_at_leaf_end_continues_to_next_leaf` (R4), ERF-006 `traversal_skips_leaves_emptied_in_the_transaction` (R3).
+- Also covers: ERF-011 (`leaf_with_four_entries_does_not_split`, `rebalance_threshold_follows_fill_percent`), ERF-018 (`mapped_binary_search_matches_linear_scan` in `src/common/page.rs`), and ERF-017 (`tests/commit_cost.rs` records the `page_count = N + 3` baseline before T330 and asserts `page_count` independent of N after it).
+
+### 23. Page-graph invariant checker (ERF-004, ED6; slice 38.0)
+
+```sh
+cargo nextest run --test page_graph
+```
+
+- Expect: on every fixture and on every file produced by scenario 22 the checker reports no violation: no page-0 or out-of-range reference, no double reference, reachable and free pages disjoint, no unreachable unfreed page (except with the no-freelist-sync sentinel), keys strictly ordered, each separator equal to its child's first key. Its corrupt-image unit tests fail for each seeded defect (a page-0 reference, a leaked page, a double reference, a misordered leaf).
+- Failure expectation: the R1 file at `99b33dc` reports `unreachable unfreed` and a misordered leaf.
+
+### 24. Commit order and reader pin (ERF-008, ERF-009; slice 38.4; ED4)
+
+```sh
+cargo nextest run --test commit_order --test deterministic_simulation --test recovery
+```
+
+- Expect: the recorded `(write, sync)` trace of a commit that does not grow the file shows a data sync after the last data or freelist page write and before the metadata write; growth syncs route through `sync_file()` and appear in the trace; an injected failure at data sync or meta write leaves the previous state openable and `datasz` unchanged; a parity-free recovered file (odd txid in slot 0) commits to the non-active slot without overwriting or zeroing the sole valid meta copy (ERF-020); `BOLTDB_TEST_MAPPING_FAILURE` is inert in release builds (ERF-019); the Shuttle schedule that interleaves a reader begin with a writer commit and the next writer's pending release keeps every reader view intact over `DST_ITERATIONS` schedules.
+- Failure expectation before the fix: no data sync appears between the last data write and the metadata write.
+
+### 25. Small-page regimes in the randomized gates (ERF-014, ED6; slice 38.6)
+
+```sh
+cargo nextest run --test property_verification --test btree_model
+PROPERTY_CASES=1024 cargo test --test property_verification put_delete_operations_match_btree_map_across_reopen -- --exact
+scripts/run-fuzz.sh
+```
+
+- Expect: every case ends with reopen and the model comparison; each regime's effectiveness assertion holds (`depth ≥ 2`, `leaf_page_n ≥ 3` after reopen); the default run stays under 60 seconds and the integrated run under 10 minutes.
+- Failure expectation: reverting the fix for any of ERF-001 to ERF-007 makes at least one of these gates fail.
+
+### 26. Differential replay against the reference (ERF-015, ED2; slice 38.5)
+
+```sh
+DIFF_CASES=16 cargo nextest run --test differential_replay --test differential_corpus
+```
+
+- Expect: for every seed, every step record and every post-commit snapshot are equal in Rust and in the reference, errors compared by class; the reference consistency check accepts the Rust file; the two excluded steps (cursor `delete` then `next`, move into a descendant) are named in the report; every file in `tests/corpus/differential/` replays with the same result.
+- Failure expectation: a mismatch is reduced to a minimized operation list and saved as a corpus file; the test prints the file name.
+
+### 27. Formal models, checklists, and AI-code gates (ERF-012, ERF-013, ERF-016; slices 38.7–38.9; ED5–ED7)
+
+```sh
+scripts/verify.sh tla
+scripts/verify.sh kani
+cargo nextest run --test formal_coverage_contract --test hidden_state_inventory
+cargo +nightly miri test --lib common::page::tests
+cargo +nightly miri test --lib common::bucket::tests
+cargo +nightly miri test --lib node::nodedata_tests
+cargo +nightly miri test --lib node::engine_tests
+cargo +nightly miri test --lib freelist::tests
+cargo +nightly miri test --test page_graph pure_
+```
+
+- Expect: TLC finds no violation for `BoltCommit` (retaining `FR-049`/`B5` batch, resize-failure, stale-handle, close-wait, and lock-order invariants) and `BoltBtree` without defects, and a violation of the named invariant for each entry of `verify/specs/outcomes.json`; the outcome matrix names ERF-001 to ERF-009; Kani `split_index_is_bounded` exercises `count <= 5` (threshold branch reachable) and `collapse_root` passes; no checklist item contradicted by a finding is ticked; every cited invariant, proof, and test name resolves; pure Miri suites pass under strict Miri isolation (no global `-Zmiri-disable-isolation`) separately from file-I/O fixture sweeps.
+- Scheduled (`ci.yml` `mutation` job): the mutation summary meets the stated budget (at least 90 % caught in the named rebalance, split, spill, seek, next, and prev functions and at least 85 % overall); a surviving mutant in a named function fails the job.
+
+### 28. Shape A constants, verified crates, and Rust hygiene (ERF-021, ERF-022; ED9, ED10; slices 38.0b–38.9)
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test --doc
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+scripts/check-allowlist.sh
+scripts/check-panic-allowlist.sh
+cargo machete
+cargo nextest run --test format_constants --test verification_contract
+```
+
+- Expect: all cross-module constants live in `src/common/types.rs` (Shape A), public `MAX_KEY_SIZE`/`MAX_VALUE_SIZE` remain exported, `bytes`/`fnv`/non-derive `bytemuck` are actively wired with zero `cargo-machete` ignores, crate-wide `#![allow(clippy::mut_from_ref, ...)]` and `src/node.rs` `#![allow(dead_code)]` are gone, `ci.yml` targets `master` and runs `check-allowlist.sh` in `lint` and fuzz/integrated verification before report validation in `release-gate`.
+
+### 29. Evidence and closure (ERF-010; slice 38.11)
+
+```sh
+scripts/run-integrated-verification.sh
+cargo nextest run
+```
+
+- Expect: the evidence bundle names the checked-out revision, `verification_evidence_is_not_stale_for_the_checked_out_revision` passes, and the default gate is fully green. Until ERF-001 to ERF-009 and ERF-019 to ERF-023 are fixed, that one test stays red by decision and the bundle is not regenerated.
+- Closure (T333): ERF-001 to ERF-023 are fixed and the evidence bundle is regenerated at the checked-out revision; scenarios 22–29 are the executable regression, formal, differential, gate, and closure record.
+
+## Documentation-comment validation (FR-063/SC-033)
+
+### 30. Exported-item and struct/field documentation audit
+
+```sh
+scripts/check-doc-comments.sh
+cargo nextest run --test documentation_contract --test verification_contract
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+```
+
+- Expect: `scripts/check-doc-comments.sh` exits 0 and prints a summary with zero missing required items; every exported public API item and every production struct/field under `src/` has a non-empty outer rustdoc comment covering the required content; synthetic fixtures prove missing public items, enum variants, private struct fields, ordinary comments, and empty docs fail, while `#[doc = "..."]`, `#[cfg(test)]`, and excluded test-only files behave as specified; the rustdoc warning gate remains independently green.
+- Scope: library production source under `src/` only; tests, examples, benches, fuzz targets, formal-helper crates, `src/testing.rs`, `src/formal_pin.rs`, and `#[cfg(test)]` blocks/items are excluded. Contract: [contracts/documentation-coverage.md](contracts/documentation-coverage.md).
+
+## Convergence and release-readiness validation (2026-12-15 review findings)
+
+Validates `plan.md` "Remediation Architecture: 2026-12-15 Convergence and Release-Readiness Findings". Prerequisites: Go toolchain (the interop tests build `tests/go/bin/interop` from source and fail closed when it cannot be built), `cargo-mutants 27.1.0` for scenario 35.
+
+### 31. Reader pin excludes the writer's pending release (CER-001; slice 39.1; CD-1)
+
+```sh
+cargo nextest run --test deterministic_simulation --test hidden_state_inventory
+```
+
+- Expect: the child-process schedule `pending_release_waits_for_an_in_flight_reader_begin` parks a reader between its snapshot and its pin (`BOLTDB_TEST_PARK_BEGIN_READ=before_pin`), observes that `begin_writable()` does not complete within the watchdog, creates the release file, and then sees the writer proceed and the reader read its snapshot; the Shuttle scenario `scenario_pending_release_cannot_pass_an_unpinned_snapshot` keeps the reader's records intact over `DST_ITERATIONS` schedules while a writer frees and reallocates pages of an unpinned snapshot; `tests/hidden_state_inventory.rs` names the `meta_lock` row and `docs/arch.md` §7a lists the lock order `rwlock → meta_lock → current_mapping → meta0/meta1 → freelist`.
+- Failure expectation before the fix: the child observes `begin_writable()` completing while the reader is parked and exits with the "release passed an unpinned snapshot" code.
+
+### 32. Reference-equivalent bucket statistics (CER-002, CER-003; slice 39.2; CD-2)
+
+```sh
+cargo nextest run --test interop --test transaction --test api_parity
+```
+
+- Expect: `bucket_stats_match_go_on_both_implementations_files` compares the JSON `BucketStats` of every bucket path from `tests/go/bin/interop stats <db>` with `Bucket::stats()` on every Go-written fixture and on the Rust-written merge/deep/prepend regime files, field by field; `bucket_stats_match_reference_table` reproduces the `TestBucket_Stats` expectations at 4096 and 16384 byte pages (LeafPageN 7/3, LeafOverflowN 10, KeyN 501, Depth 2, BranchInuse 149/73, LeafInuse formula); `freelist_inuse` is 0 on an empty freelist; `writable_bucket_stats_include_staged_edits` and `bucket_stats_subtree` still pass (documented staged deviation); `parity-matrix.md` rows 40–46 cite these tests.
+- Failure expectation before the fix: the differential reports LeafPageN 20→9 and LeafAlloc 327680→147456 for the probe bucket, and the reference table fails at both page sizes.
+
+### 33. Transaction counters (CER-004; slice 39.3; CD-3)
+
+```sh
+cargo nextest run --test transaction --test verification_contract
+```
+
+- Expect: `tx_stats_count_rebalance_and_split_like_the_reference` reports `split ≥ 1` after a splitting transaction and `rebalance ≥ 1`, `rebalance_time_ns ≥ 0` after a deleting transaction; `rebalance_statistics_remain_zero_as_documented` is removed; `api-contract.md` and `docs/arch.md` §7b describe counted counters and no longer cite D6.
+- Failure expectation before the fix: `split` and `rebalance` stay 0 after both transactions.
+
+### 34. Evidence bound to a committed implementation (CER-005, CER-006; slices 39.4, 39.9)
+
+```sh
+FUZZ_SEED=20261208 scripts/run-integrated-verification.sh
+cargo nextest run --test verification_contract
+```
+
+- Expect: with a dirty `src`/`tests`/`examples`/`benches`/`fuzz`/`scripts`/`verify` tree and evidence recorded at `HEAD`, `verification_evidence_is_not_stale_for_the_checked_out_revision` fails with the dirty-tree message; after the implementation commits land and the bundle is regenerated, the same test passes with `recorded` equal to the implementation commit; `verify/evidence/fuzz/last-run.json` records `seed: 20261208` for all ten targets; `manifest.json` names a commit that contains the Phase 38 sources.
+- Failure expectation before the fix: the staleness test passes on the dirty tree and `last-run.json` records `seed: null`.
+
+### 35. Mutation budget gate (CER-007; slice 39.5; CD-5)
+
+```sh
+cargo mutants --version            # 27.1.0
+scripts/run-mutation-budget.sh     # wraps cargo mutants + scripts/mutation-budget.py
+cargo nextest run --test verification_contract
+```
+
+- Expect: the first run writes `verify/evidence/mutation/last-run.json` with `mode: baseline` and exits 0; a later run with `named.ratio < 0.90` or `overall.ratio < 0.85` exits non-zero and the CI `mutation` job fails; `mutation_budget_evidence_is_recorded_and_enforced` pins the schema, the CI step, and the two constants; `contracts/industrial-verification.md` §5 lists ten fuzz targets and the mutation evidence.
+- Failure expectation before the fix: the job only writes a step summary and no evidence file exists.
+
+### 36. Checklist re-certification (CER-008; slice 39.6)
+
+```sh
+scripts/check-allowlist.sh && scripts/check-panic-allowlist.sh && scripts/check-doc-comments.sh
+grep -c '^- \[ \]' docs/specs/001-bolt-foundation/checklists/*.md
+```
+
+- Expect: the 17 ERF-013 items are ticked with their passing test names (or remain open with a stated reason), the spec's 2026-12-14 remediation status records the re-certification, and every citation check still passes.
+- Failure expectation before the fix: 17 unticked rows name existing tests as "evidence required".
+
+### 37. Excluded surface complete (CER-009; slice 39.7)
+
+```sh
+cargo nextest run --test api_surface
+grep -n 'StrictMode\|GoString' docs/specs/001-bolt-foundation/api-contract.md
+```
+
+- Expect: `api-contract.md` §10 lists `DB.StrictMode`, `DB.String`, and `DB.GoString`; `tests/api_surface.rs` still proves every excluded item unreachable from external crates.
+
+### 38. Packageable crate (CER-010; slice 39.8; CD-6)
+
+```sh
+cargo package --allow-dirty --list
+cargo package --allow-dirty           # dry run; cargo publish --dry-run at release time
+cargo nextest run --test verification_contract
+```
+
+- Expect: the list contains only `src/**`, `examples/**`, `Cargo.toml`, `LICENSE`, `README.md` (plus the generated `Cargo.lock`); the manifest carries `description`, `license`, `repository`, `documentation`, `readme`, `keywords`, `categories`, and `include`; `CHANGELOG.md` holds an `## [Unreleased]` entry with the v1.4.0 boundary and documented deviations and names no version beyond `0.0.1`; `Cargo.toml` `version` and README's `boltdb-rs = "0.0.1"` are unchanged; `SECURITY.md` exists; `crate_manifest_metadata_and_package_include_are_complete` passes.
+- Failure expectation before the fix: 463 packaged files including `verify/`, `tests/`, `docs/`, and `scripts/`.
+
+### 39. Lane-scoped landing (CER-011; slice 39.9)
+
+```sh
+git log --oneline origin/master..HEAD
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo test --doc
+```
+
+- Expect: the Phase 38 and Phase 39 work lands in the order test(btree) → fix(db)/refactor(common) → fix(cursor|bucket|node|tx) → fix(tx) sync+pin → perf(tx) → test harness → verify models/evidence → docs (including the mdBook tree `README.md` links), each commit green on the full gate and named by user-visible capability; the evidence commit follows the last implementation commit.
+- Failure expectation before the fix: one uncommitted mass of 69 modified and ~30 untracked files.
+
+### 40. Hygiene follow-ups (CER-012; slice 39.10)
+
+```sh
+grep -rn 'const _: () = assert!' src | wc -l     # 0
+cargo +nightly kani --version && scripts/verify.sh kani
+```
+
+- Expect: every const assertion uses `::core::assert!`, the nightly rustc future-incompatibility report for `src/common/*` disappears from the Kani run, and `NodeArena::free`/`dereference` are gone with `cargo clippy --all-targets -- -D warnings` clean.

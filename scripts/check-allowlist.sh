@@ -10,10 +10,10 @@ cd "$root"
 allow_pattern='^src/db\.rs:[0-9]+:.*(SAFETY\(FR-045\)|std::mem::transmute|map_opts\.map|memmap2::Mmap::map)|^src/tx\.rs:[0-9]+:.*(SAFETY\(FR-045\)|std::mem::transmute)'
 
 # Literal `unsafe` is not the only source-level way to introduce unsafe code:
-# derive/proc-macro attributes can expand to `unsafe impl` or unchecked casts.
-# Reject every known source-visible unsafe-generating trait/derive. This closes
-# the bytemuck Pod/Zeroable hole that a literal-token grep cannot see.
-generated_pattern='bytemuck::|zerocopy::|derive\([^)]*(Pod|Zeroable|AnyBitPattern|CheckedBitPattern|TransparentWrapper)'
+# derive/proc-macro attributes can expand to `unsafe impl` or unchecked casts,
+# and bytemuck wire casts reinterpret untrusted bytes. Ban those plus zerocopy,
+# while allowing the safe zeroing helper `bytemuck::fill_zeroes`.
+generated_pattern='zerocopy::|derive\([^)]*(Pod|Zeroable|AnyBitPattern|CheckedBitPattern|TransparentWrapper)|bytemuck::(cast[a-zA-Z0-9_]*|try_cast[a-zA-Z0-9_]*|from_bytes[a-zA-Z0-9_]*|try_from_bytes[a-zA-Z0-9_]*|pod_read_unaligned)'
 
 violations="$(grep -RInE '\bunsafe\b' src tests examples benches --exclude-dir=target || true)"
 generated="$(grep -RInE "$generated_pattern" src tests examples benches --exclude-dir=target || true)"

@@ -46,7 +46,8 @@ use crate::common::bucket::InBucket;
 use crate::common::inode::Inode;
 use crate::common::page::{MappedPage, PAGE_HEADER_SIZE, PageFlags, PageHeader};
 use crate::node::{
-    DEFAULT_FILL_PERCENT, MIN_KEYS_PER_PAGE, Node, NodeArena, NodeId, split_node_index,
+    DEFAULT_FILL_PERCENT, MIN_KEYS_PER_PAGE, Node, NodeArena, NodeId, RecordingSink,
+    TestNodeSource, split_node_index,
 };
 use crate::{Error, testing::TestDb};
 
@@ -397,8 +398,11 @@ fn btree_merge_mirror_matches_production_rebalance() {
         branch.children = std::vec![left, right];
     }
     arena.node_mut(left).expect("left leaf").unbalanced = true;
-
-    arena.rebalance(left, 512);
+    let mut source = TestNodeSource::default();
+    let mut sink = RecordingSink::default();
+    arena
+        .rebalance(left, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+        .expect("rebalance");
 
     assert!(!arena.contains(right), "merged sibling must be released");
     let actual = arena
@@ -534,8 +538,11 @@ fn btree_merge_parent_separator_matches_production_rebalance() {
         branch.children = std::vec![left, middle, right];
     }
     arena.node_mut(middle).expect("middle leaf").unbalanced = true;
-
-    arena.rebalance(middle, 512);
+    let mut source = TestNodeSource::default();
+    let mut sink = RecordingSink::default();
+    arena
+        .rebalance(middle, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+        .expect("rebalance");
 
     assert!(!arena.contains(middle), "merged sibling must be released");
     let root_node = arena.node(root).expect("root survives");

@@ -25,7 +25,7 @@ verify/              Verification: formal crate, models, and evidence bundle
       kani.json      Kani/CBMC/Rust pin
       harnesses.json Named harness inventory
       <feature>.rs   One bounded feature harness; no separate samples tree
-  specs/             TLA+/PlusCal state-machine models (Bolt.tla, Bolt.cfg)
+  specs/             TLA+/PlusCal state-machine models (BoltCommon.tla, BoltCommit.tla/.cfg, BoltBtree.tla/.cfg, outcomes.json)
   evidence/          Dataset/schema/ledger/report equivalence bundle
 scripts/             Re-entry points for examples, fuzz, formal, benchmarks, and the integrated gate
 docs/                Getting-started, architecture, and feature specifications
@@ -43,7 +43,7 @@ production `PageHeader`/`InBucket`, `MappedPage` boundaries,
 mounted into the root crate only under `cfg(kani)` (Kani cannot be a Verus
 module). `verify/formal/src/` contains no Kani proofs, and there is no separate
 `verify/formal/kani/samples/` tree. `verify/specs/` holds the TLA+
-commit-protocol model (`Bolt.tla`). This formal tree is validated from the
+commit and B+tree models (`BoltCommit.tla`, `BoltBtree.tla`). This formal tree is validated from the
 `tests/` integration crate by `tests/verification_contract.rs`; release and
 integrated verification additionally run the fail-closed
 `scripts/verify.sh kani` gate against the pinned toolchain and manifest.

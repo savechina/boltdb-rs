@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boltdb-rs.dev/schemas/mutation-evidence.schema.json",
+  "title": "Mutation budget evidence",
+  "description": "Machine-readable result of one cargo-mutants run over the ED6 scope. Baseline is written by the first run; enforced runs fail below the named and overall budgets (CD-5, CER-007).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_date",
+    "tool",
+    "scope",
+    "budget",
+    "summary",
+    "named",
+    "overall",
+    "missed",
+    "mode"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "generated_date": { "type": "string", "format": "date" },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cargo_mutants", "rustc"],
+      "properties": {
+        "cargo_mutants": { "const": "27.1.0" },
+        "rustc": { "type": "string" }
+      }
+    },
+    "scope": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["named_ratio", "overall_ratio"],
+      "properties": {
+        "named_ratio": { "const": 0.90 },
+        "overall_ratio": { "const": 0.85 }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "caught", "missed", "timeout", "unviable"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "caught": { "type": "integer", "minimum": 0 },
+        "missed": { "type": "integer", "minimum": 0 },
+        "timeout": { "type": "integer", "minimum": 0 },
+        "unviable": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["functions", "caught", "total", "ratio"],
+      "properties": {
+        "functions": { "type": "array", "items": { "type": "string" } },
+        "caught": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 },
+        "ratio": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "overall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["caught", "total", "ratio"],
+      "properties": {
+        "caught": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 },
+        "ratio": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "missed": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "function", "name", "line"],
+        "properties": {
+          "file": { "type": "string" },
+          "function": { "type": "string" },
+          "name": { "type": "string" },
+          "line": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    "mode": { "enum": ["baseline", "enforced"] }
+  }
+}

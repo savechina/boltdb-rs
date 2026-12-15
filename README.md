@@ -33,6 +33,7 @@ library MSRV separately.
 
 ## Documentation
 
+- [mdBook guide](docs/src/introduction.md) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, and troubleshooting. Read it locally with `mdbook serve docs`.
 - [Getting started](docs/getting-started.md) — synced quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
 - [Architecture](docs/arch.md) — storage engine, transaction lifecycle, lock ordering, and verification boundaries.
 - [Project layout](docs/project-layout.md) — source tree and generated-state rules.
@@ -116,9 +117,9 @@ Pinned reference: etcd-io/bbolt **v1.4.0**, commit
 standard-engine surface. It is not a claim against bbolt `main`, later
 releases, or unreleased API. Administrative, diagnostic, surgery, compaction,
 CLI, deep-inspection, page-level, repair, and pluggable-logging workflows are
-excluded by design. `TxStats::rebalance`/`rebalance_time_ns` remain zero under
-the implicit re-spill design and are excluded from the 100% statistics claim;
-bounded workload deviations are annotated in the parity matrix. Main-only API
+excluded by design. `TxStats::split`, `rebalance`, and `rebalance_time_ns` are
+counted like the reference; bounded workload deviations are annotated in the
+parity matrix. Main-only API
 and behavior are inventoried in
 [`docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`](docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md).
 
@@ -163,10 +164,15 @@ scripts/run-integrated-verification.sh  # formal + wide property/DST + fuzz + co
 scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
 scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
 scripts/verify.sh kani                  # fail-closed Kani gate (29 harnesses; release fails when absent/mismatched)
-scripts/run-fuzz.sh                     # 8 structured public-API fuzz targets
+scripts/run-fuzz.sh                     # 10 structured public-API fuzz targets (including regime_model)
 scripts/run-fuzz.sh cov kv_model           # coverage after run-fuzz seeds fuzz/corpus/
+DIFF_CASES=16 cargo nextest run --test differential_replay --test differential_corpus  # replay differential + corpus
 cargo bench --bench foundation -- --quick   # bounded Criterion smoke
 ```
+
+CI also runs `scripts/check-allowlist.sh` in lint, strict Miri suites without
+global isolation, and the weekly/manual mutation budget in the `mutation` job
+of `.github/workflows/ci.yml`.
 
 `scripts/verify.sh verus` resolves the pinned Verus release under `~/.verus`
 (override with `VERUS_HOME`) and rejects a version that differs from

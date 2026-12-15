@@ -7,10 +7,11 @@ Run gates in order. Correctness and compatibility precede performance.
 | Format | `cargo fmt --check` | exit 0 | Source formatting; no semantic evidence. |
 | Lint | `cargo clippy --all-targets -- -D warnings` | exit 0 | Type-aware lint; panic lints for the non-test library. |
 | Panic inventory | `scripts/check-panic-allowlist.sh` | `panic allowlist ok` | Every production `assert!` is audited; stale allowances fail. |
+| Documentation coverage | `scripts/check-doc-comments.sh` | `documentation comments ok` | Every exported public API item and production struct/field under `src/` has non-empty required rustdoc; fixture/repository tests pin behavior. |
 | Fast tests | `cargo nextest run` | all tests pass | Unit, integration, recovery, B+tree model, concurrency, durability, Go interop. |
 | Docs | `cargo test --doc` | all doctests pass | Public examples and rustdoc snippets. |
-| Docs build | `cargo doc --no-deps` | exit 0 | API documentation links and warnings. |
-| TLA+ | `scripts/verify.sh tla` | TLC reports no error | Commit protocol, close wait, publication/resize failure, batch retry. |
+| Docs build | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | exit 0 | API documentation links and warnings; independent of the coverage audit. |
+| TLA+ | `scripts/verify.sh tla` | TLC reports no error clean and the declared violation for each defect | Coupled `BoltCommit`/`BoltBtree` models via `BoltCommon`, defect matrix in `outcomes.json`. |
 | Kani | `scripts/verify.sh kani` | all registered harnesses verify | Bounded page/meta/bucket/freelist/arena/tx-state proofs. |
 | Verus | `scripts/verify.sh verus` | all proofs verify | Page/bucket/freelist/arena transition contracts. |
 | Fuzz | `scripts/run-fuzz.sh` | all targets `DONE`, no artifacts | Public-API malformed input, model, cursor, transaction, durability, freelist, writer. |
@@ -25,20 +26,26 @@ Run gates in order. Correctness and compatibility precede performance.
 - Kani: version pinned by `verify/formal/kani/kani.json`; manifest is `verify/formal/kani/harnesses.json`.
 - Verus: version pinned by `verify/formal/verus.json`; resolved from `VERUS_HOME` or `~/.verus`.
 - Fuzz: `cargo fuzz` with nightly address sanitizer when available; stable fallback uses `--sanitizer none`.
-- Evidence: `verify/evidence/`; strict audit is `python3 scripts/validate-verification.py --strict`.
+- Evidence: `verify/evidence/`; strict audit is `python3 scripts/validate-verification.py --strict`; release requires `--strict --require-fuzz`.
+- Miri: pure `node::engine_tests`, `freelist::tests`, `common::page::tests`, `common::bucket::tests`, `node::nodedata_tests`, and `page_graph pure_` run without global `-Zmiri-disable-isolation`; I/O-backed cursor/transaction/interop suites stay outside Miri.
+- Mutation: the `mutation` job in `.github/workflows/ci.yml` pins `cargo-mutants 27.1.0` and runs `scripts/run-mutation-budget.sh` over `src/node.rs`, `src/cursor.rs`, `src/freelist.rs` with the 90% named-function / 85% overall budget (timeouts count as caught). `scripts/mutation-budget.py` writes `verify/evidence/mutation/last-run.json` (`baseline` on the first run, `enforced` afterwards, failing below budget) validated by `verify/evidence/schemas/mutation-evidence.schema.json`.
+- Fuzz seed: `scripts/run-fuzz.sh` defaults `FUZZ_SEED` to the CI seed `20261208`, passes it as `-seed`, and the evidence writer exits 2 if the seed is empty; `verify/evidence/fuzz/last-run.json` records the seed for every target.
 
 ## Invariant ownership
 
 | Invariant | Primary gate |
 |---|---|
 | Page/meta/bucket byte layout and bounds | Kani format harnesses, `tests/format_constants.rs`, `tests/file_format.rs` |
-| Transaction state and commit publication | Kani tx-state harness, TLA+ `Bolt.tla`, `tests/transaction.rs` |
-| B+tree split/merge/rebalance | Verus tree contracts, Kani arena harness, `tests/btree_engine.rs`, model tests |
-| Recovery and metadata selection | `tests/recovery.rs`, Kani meta harness, TLA+ selection invariants |
-| Freelist spans and reuse | Kani freelist harness, `tests/transaction.rs`, `tests/durability_parity.rs` |
-| Zero-copy snapshot lifetime | `tests/zero_copy_read.rs`, `tests/verification_contract.rs` |
-| Go/Rust file compatibility | `tests/interop.rs`, fixtures, external verification report |
+| Transaction state and commit publication | Kani tx-state harness, TLA+ `BoltCommit.tla`/`BoltBtree.tla`, `tests/transaction.rs`, `tests/commit_order.rs` |
+| B+tree split/merge/rebalance | Verus tree contracts, Kani arena harness, `tests/btree_engine.rs`, `tests/btree_rebalance.rs`, `tests/btree_regime.rs`, model tests |
+| Recovery and metadata selection | `tests/recovery.rs`, Kani meta harness, TLA+ `SelectionHighestValid`/`MetaSlotFollowsParity` |
+| Freelist spans and reuse | Kani freelist harness, `tests/transaction.rs`, `tests/durability_parity.rs`, `tests/bucket_namespace.rs`, page-graph checker |
+| Zero-copy snapshot lifetime | `tests/zero_copy_read.rs`, `tests/deterministic_simulation.rs`, `tests/verification_contract.rs` |
+| Go/Rust file compatibility | `tests/interop.rs`, `tests/differential_replay.rs`, fixtures, external verification report |
 | Panic-free public failure paths | panic lint, `scripts/check-panic-allowlist.sh`, recovery/fuzz gates |
+| API and internal type documentation | `scripts/check-doc-comments.sh`, `tests/documentation_contract.rs`, `tests/verification_contract.rs` |
+| Reader snapshot/pin exclusion and locked order | `tests/deterministic_simulation.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, `tests/hidden_state_inventory.rs` |
+| Reference-equivalent statistics and counters | `tests/interop.rs:bucket_stats_match_go_on_both_implementations_files`, `tests/transaction.rs:bucket_stats_match_reference_table`, `tests/transaction.rs:tx_stats_count_rebalance_and_split_like_the_reference` |
 | Performance budget | `benches/foundation.rs`, `scripts/check-performance-budget.sh` |
 
 A gate that cannot run must fail release rather than report a pass. Local skips

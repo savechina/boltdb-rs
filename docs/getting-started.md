@@ -1,5 +1,8 @@
 # Getting Started
 
+For the tutorial-first, chapter-by-chapter version, read the
+[mdBook guide](src/introduction.md) with `mdbook serve docs`.
+
 This guide mirrors the quick start in [`README.md`](../README.md), documents the
 public API patterns used by the runnable examples, and catalogs every example
 target. The architecture and file-format details live in

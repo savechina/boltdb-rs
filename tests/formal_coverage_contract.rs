@@ -312,3 +312,16 @@ fn formal_ledger_external_contract_assumptions_are_named() {
         );
     }
 }
+
+#[test]
+fn formal_outcomes_name_erf_001_to_009() {
+    let outcomes = read_json(root().join("verify/specs/outcomes.json"));
+    let findings = outcomes.get("findings").expect("findings");
+    for index in 1..=9 {
+        let id = format!("ERF-{index:03}");
+        assert!(
+            findings.get(&id).is_some(),
+            "outcomes.json findings lacks {id}"
+        );
+    }
+}

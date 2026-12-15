@@ -1,0 +1,12 @@
+[book]
+authors = ["RenYan Wei"]
+description = "A fast, hands-on guide to the boltdb-rs embedded key/value store."
+language = "en"
+src = "src"
+title = "boltdb-rs Guide"
+
+[output.html]
+default-theme = "rust"
+
+[rust]
+edition = "2024"

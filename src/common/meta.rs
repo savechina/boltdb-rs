@@ -1,9 +1,10 @@
-use crate::common::bucket::InBucket;
+use crate::common::bucket::{BUCKET_HEADER_SIZE, InBucket};
 use crate::common::types::PgId;
 use crate::common::types::{MAGIC, TxId, VERSION};
 use crate::errors::Error;
 use crate::errors::Result;
-use std::{fmt, mem};
+use std::fmt;
+use std::hash::Hasher;
 
 use super::page::{
     PAGE_COUNT_OFFSET, PAGE_FLAGS_OFFSET, PAGE_HEADER_SIZE, PAGE_ID_OFFSET, PAGE_OVERFLOW_OFFSET,
@@ -11,9 +12,10 @@ use super::page::{
 };
 use super::types::PGID_NO_FREELIST;
 
-///Meta Page Size
-#[allow(dead_code)] // via byte_size reference tests
-pub(crate) const META_PAGE_SIZE: usize = mem::size_of::<Meta>();
+pub(crate) use super::types::{
+    INITIAL_FREELIST_PGID, INITIAL_HWM_PGID, INITIAL_PAGE_COUNT, INITIAL_ROOT_PGID, META_PAGE_SIZE,
+    META_SLOT_COUNT,
+};
 
 pub(crate) const META_MAGIC_OFFSET: usize = 0;
 pub(crate) const META_VERSION_OFFSET: usize = 4;
@@ -25,32 +27,30 @@ pub(crate) const META_PGID_OFFSET: usize = 40;
 pub(crate) const META_TXID_OFFSET: usize = 48;
 pub(crate) const META_CHECKSUM_OFFSET: usize = 56;
 pub(crate) const META_CHECKSUM_PAYLOAD_SIZE: usize = META_CHECKSUM_OFFSET;
-pub(crate) const META_SLOT_COUNT: usize = 2;
 
-pub(crate) const INITIAL_FREELIST_PGID: PgId = 2;
-pub(crate) const INITIAL_ROOT_PGID: PgId = 3;
-pub(crate) const INITIAL_HWM_PGID: PgId = 4;
-pub(crate) const INITIAL_PAGE_COUNT: usize = 4;
-
-const _: () = assert!(META_PAGE_SIZE == 64);
-const _: () = assert!(META_MAGIC_OFFSET + U32_SIZE == META_VERSION_OFFSET);
-const _: () = assert!(META_VERSION_OFFSET + U32_SIZE == META_PAGE_SIZE_OFFSET);
-const _: () = assert!(META_PAGE_SIZE_OFFSET + U32_SIZE == META_FLAGS_OFFSET);
-const _: () = assert!(META_FLAGS_OFFSET + U32_SIZE == META_ROOT_OFFSET);
-const _: () = assert!(META_ROOT_OFFSET + 16 == META_FREELIST_OFFSET);
-const _: () = assert!(META_FREELIST_OFFSET + U64_SIZE == META_PGID_OFFSET);
-const _: () = assert!(META_PGID_OFFSET + U64_SIZE == META_TXID_OFFSET);
-const _: () = assert!(META_TXID_OFFSET + U64_SIZE == META_CHECKSUM_OFFSET);
-const _: () = assert!(META_CHECKSUM_OFFSET + U64_SIZE == META_PAGE_SIZE);
-const _: () = assert!(META_CHECKSUM_PAYLOAD_SIZE == META_CHECKSUM_OFFSET);
+const _: () = ::core::assert!(META_PAGE_SIZE == 64);
+const _: () = ::core::assert!(META_MAGIC_OFFSET + U32_SIZE == META_VERSION_OFFSET);
+const _: () = ::core::assert!(META_VERSION_OFFSET + U32_SIZE == META_PAGE_SIZE_OFFSET);
+const _: () = ::core::assert!(META_PAGE_SIZE_OFFSET + U32_SIZE == META_FLAGS_OFFSET);
+const _: () = ::core::assert!(META_FLAGS_OFFSET + U32_SIZE == META_ROOT_OFFSET);
+const _: () = ::core::assert!(META_ROOT_OFFSET + BUCKET_HEADER_SIZE == META_FREELIST_OFFSET);
+const _: () = ::core::assert!(META_FREELIST_OFFSET + U64_SIZE == META_PGID_OFFSET);
+const _: () = ::core::assert!(META_PGID_OFFSET + U64_SIZE == META_TXID_OFFSET);
+const _: () = ::core::assert!(META_TXID_OFFSET + U64_SIZE == META_CHECKSUM_OFFSET);
+const _: () = ::core::assert!(META_CHECKSUM_OFFSET + U64_SIZE == META_PAGE_SIZE);
+const _: () = ::core::assert!(META_CHECKSUM_PAYLOAD_SIZE == META_CHECKSUM_OFFSET);
 
 pub(crate) fn meta_page_id(txid: TxId) -> PgId {
     txid % META_SLOT_COUNT as u64
 }
 
-// 定义 Meta 结构体
+/// On-disk Bolt metadata page body, mirroring bbolt v1.4.0 `common.Meta`
+/// (`internal/common/meta.go`): format magic/version, page size, flags, root
+/// bucket header, freelist id, high-water page id, transaction id, and FNV-1a
+/// checksum. Two meta slots exist; recovery selects the highest valid
+/// transaction id.
 #[derive(Debug, Default, Clone, Copy)]
-#[repr(C)] // 确保 C 兼容的内存布局
+#[repr(C)]
 pub(crate) struct Meta {
     /// database mime header
     magic: u32,
@@ -74,18 +74,20 @@ pub(crate) struct Meta {
     checksum: u64,
 }
 
-const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
-
 pub(crate) fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut hash = FNV1A_OFFSET_BASIS;
-    let mut index = 0;
-    while index < bytes.len() {
-        hash ^= bytes[index] as u64;
-        hash = hash.wrapping_mul(FNV1A_PRIME);
-        index += 1;
+    let mut hasher = fnv::FnvHasher::default();
+    hasher.write(bytes);
+    hasher.finish()
+}
+
+/// Preference order used when both metadata copies are rejected:
+/// version mismatch (2) > checksum (1) > generic invalid (0).
+pub(crate) fn meta_error_rank(error: &Error) -> u8 {
+    match error {
+        Error::VersionMismatch => 2,
+        Error::Checksum => 1,
+        _ => 0,
     }
-    hash
 }
 
 impl Meta {
@@ -512,6 +514,23 @@ pub(crate) fn select_meta(buf: &[u8], page_size: usize) -> Result<Meta> {
     select_highest_valid_slot(lower, upper, invalid_reason)
 }
 
+/// Decode both fixed meta slots independently so recovery can cache every
+/// valid on-disk copy even when a transaction id does not match its physical
+/// slot (ERF-020).
+pub(crate) fn decode_meta_slots(buf: &[u8], page_size: usize) -> (Option<Meta>, Option<Meta>) {
+    let total = match page_size.checked_mul(META_SLOT_COUNT) {
+        Some(total) => total,
+        None => return (None, None),
+    };
+    let lower = buf
+        .get(..page_size)
+        .and_then(|slot| decode_meta_slot(slot, page_size).ok());
+    let upper = buf
+        .get(page_size..total)
+        .and_then(|slot| decode_meta_slot(slot, page_size).ok());
+    (lower, upper)
+}
+
 fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
     let meta = Meta::from_page_body(buffer)?;
     if meta.page_size() != page_size as u32 {
@@ -545,12 +564,7 @@ pub(crate) fn select_highest_valid_slot(
 /// Keep the most reference-specific validation failure when both metadata
 /// generations are rejected. Identity/decode failures remain `Invalid`.
 fn retain_specific_meta_error(current: Error, next: Error) -> Error {
-    let rank = |error: &Error| match error {
-        Error::VersionMismatch => 2,
-        Error::Checksum => 1,
-        _ => 0,
-    };
-    if rank(&next) > rank(&current) {
+    if meta_error_rank(&next) > meta_error_rank(&current) {
         next
     } else {
         current

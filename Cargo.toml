@@ -4,6 +4,14 @@ version = "0.0.1"
 authors = ["魏仁言 <weirenyan@yahoo.com>"]
 edition = "2024"
 rust-version = "1.85"
+description = "Pure-Rust port of etcd-io/bbolt (BoltDB): an embedded ACID key-value store with byte-compatible files, nested buckets, and ordered cursors."
+license = "Apache-2.0"
+repository = "https://github.com/savechina/boltdb-rs"
+documentation = "https://docs.rs/boltdb-rs"
+readme = "README.md"
+keywords = ["boltdb", "bbolt", "embedded-database", "key-value", "btree"]
+categories = ["database-implementations"]
+include = ["/src/**", "/examples/**", "/LICENSE", "/README.md", "/Cargo.toml"]
 
 [lib]
 name = "boltdb"
@@ -17,11 +25,10 @@ default = []
 [dependencies]
 bitflags = "2.4.2"
 bumpalo = "3.16"
-# T248: user-approved manual-code dependencies retained for future use. They
-# are not on the active codec path: page/meta codecs remain safe little-endian,
-# `bytemuck::Pod`/`Zeroable` derives are prohibited, `bytes` does not own page
-# buffers, and the metadata checksum uses the local FNV-1a function.
-bytemuck = { version = "1.24.0", features = ["derive"] }
+# ED9: `bytes` owns writable page storage and inline bucket bytes, `fnv`
+# backs the metadata checksum, and non-derive `bytemuck` zeroes page/slot
+# buffers. Derive-based `Pod`/`Zeroable` and typed wire casts stay prohibited.
+bytemuck = "1.24.0"
 bytes = "1.10.0"
 fnv = "1.0.7"
 fs4 = "0.13.1"
@@ -30,9 +37,6 @@ memmap2 = "0.9.5"
 page_size = "0.6.0"
 parking_lot = { version = "0.12.3", features = ["send_guard", "arc_lock"] }
 thiserror = "1.0.57"
-
-[package.metadata.cargo-machete]
-ignored = ["bytemuck", "bytes", "fnv"]
 
 [dev-dependencies]
 criterion = "0.5"

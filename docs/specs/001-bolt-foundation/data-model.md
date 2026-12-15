@@ -366,6 +366,115 @@ current implementation uses the names documented above.
 - Non-Kani features MUST name their owning layer and executable artifact; “Kani can’t do it” without an owner is invalid.
 - The release gate MUST fail when Kani is absent or mismatched; a local skip is not release evidence.
 
+## Remediation model (2026-12-14, `$speckit-plan`)
+
+Covers the 2026-12-14 engineering review findings (ERF-001–ERF-023): merge/survivor/page-freeing mechanics (ERF-001–ERF-004, ERF-011), cursor boundaries (ERF-005, ERF-006), bucket namespace (ERF-007), commit order and reader pin (ERF-008, ERF-009), replay/differential records (ERF-015), TLA+ defect names (ERF-012), page-graph report (ERF-004, ERF-016), and the release-hook, slot-tracking, and constants entities (ERF-019–ERF-022). Public handles, durable structs, and the file format are unchanged. The node, cursor, bucket-namespace, buffer/type-alias, and commit-order rules below supersede the corresponding rows of the 2026-12-02 model where they differ. Items marked **ED3**/**ED9**/**ED10** apply under the owner-confirmed decisions of 2026-12-14.
+
+### Entities
+
+| Entity | Fields (change only) | Relationships | Owner / lifetime |
+|---|---|---|---|
+| `Node` (ED3) | `key: Vec<u8>` is the separator this node occupies in its parent (equals the first inode key in reference-written files); `parent_key` is removed; `children` is spill tracking only, sorted by key before spill | parent by `NodeId`; children resolved through parent `inodes[i].pgid` | arena slot |
+| `NodeSource` (ED3, ERF-023) | `materialize(parent, pgid) -> Option<NodeId>` (verifies `arena.contains(id)` before returning a cached handle) and `evict(pgid)` (deletes released/collapsed pages from `RawBucket.nodes`) | implemented by `RawTx` (node cache, then mapping snapshot) | borrowed by one arena operation |
+| `ElemRef` | `Node { node, index }` or `Mapped { page, index }` with `is_leaf`, `count`, `child(i)`, `leaf(i)` | one cursor stack frame; both variants follow one algorithm | cursor |
+| `RawTx` pin state | `pin: Option<TxId>` registered in the same critical section as the snapshot | snapshot and pin become atomic relative to pending release | `RawTx::load`, `close` |
+| `RawDB` meta slot state (ERF-020) | `meta0`, `meta1` hold both decoded disk slots at open; `active_meta_slot: AtomicU8` tracks the selected physical slot (`0` or `1`) | commit always writes the non-active physical slot (`active ^ 1`), preserving parity-free recovery and backup slots | `RawDB` |
+| `common::types` aliases & constants (ED9, ED10) | `PageBuf = bytes::BytesMut` (backs `OwnedPage`), `SharedBytes = bytes::Bytes` (backs immutable `RawBucket::inline_page`), `Byte = u8`, `Key`/`Value = Vec<Byte>`; owns all cross-module format/engine constants (Shape A) | public `MAX_KEY_SIZE`/`MAX_VALUE_SIZE` re-exported via `bucket`/`lib`; codec-private `*_OFFSET` stay local to `common/{page,meta,bucket}.rs` | crate-internal `src/common/types.rs` |
+| Replay operation | `kind`, `path`, `key`, `value`, `sequence` (JSON line) | consumed in order by the Rust driver and the reference `replay` mode | test only |
+| Replay step record | `step`, `kind`, `outcome` (`ok` with `key`, `value`, `view`, or `error` with the variant name) | one per operation; a snapshot record follows each commit | test only |
+| Page-graph report | `references: Vec<(pgid, referrer)>`, `reachable`, `free`, `violations: Vec<String>` | built from a file image by the independent checker | test only |
+
+### State transitions
+
+1. **Materialize & Evict (ED3, ERF-023)**: `NodeSource::materialize(parent, pgid)` checks `RawBucket.nodes` AND `arena.contains(id)` before returning a cached `NodeId`; otherwise it reads the page into the arena with `key` = the parent inode's key, links the parent, and registers `(pgid, id)`. `NodeSource::evict(pgid)` removes released or collapsed pages from `RawBucket.nodes` so stale `NodeId`s cannot be returned.
+2. **Structural operations (ED3, ERF-023)** — the only code that marks survivors for rewrite: `merge_into(left, right)` moves `right.inodes` and materialized children to `left`, marks `left`, evicts `right.pgid`, and returns `right`'s page; `remove_node(node)` unlinks it from its parent, deletes the parent separator, marks the parent, evicts `node.pgid`, and returns the page; `collapse_root(root, source)` materializes the lone remaining child through `NodeSource` if untouched, adopts its inodes and children, marks `root`, evicts `child.pgid`, and returns `child`'s page; `split_node(node)` divides the inodes at the reference index, marks both halves and the parent, and creates no parent separator.
+3. **Rebalance (ED3)**: `unbalanced` and below `page_size × fill / 2` entries or at the minimum key count → empty node takes path 2; otherwise merge with the key-adjacent sibling (`childIndex == 0` selects the next sibling, else the previous); a root with one child takes path 2; repeat on the parent.
+4. **Spill (ED3)**: children first → split → for each part: free the old page to `pending`, allocate, write, then insert or replace the parent separator with the page id → a new root is spilled last. No separator with page id 0 exists at any point.
+5. **Cursor**: `search` sets frame indices down to a leaf; `First`/`Last` descend to an edge and continue with `next`/`prev` when that leaf is empty; `Seek` continues with `next` when the leaf index equals the count; `next`/`prev` skip empty leaves and keep the edge position when exhausted; `delete` removes the positioned record and leaves the stack in place.
+6. **Bucket delete**: the subtree's pages go to `pending[txid]` from the live state at delete time (materialized nodes give their old page, unmaterialized pages give themselves and their children, nested headers give their subtree); the header inode is removed from the parent leaf; the namespace and its descendants leave the registry.
+7. **Bucket move**: validated first (source exists, destination free or same kind, destination is not the moved bucket or one of its descendants), then the header inode moves from the source leaf to the destination leaf; no page changes owner; registry paths are rewritten.
+8. **Commit order (ERF-008, ERF-020)**: data and freelist pages written → data sync (unless `no_sync`) → mapping replacement if grown (growth sync routed through `sync_file()` with `Ordering::Acquire`) → non-active metadata slot written → metadata sync → `publish_datasz` + mapping swap + `active_meta_slot` flip. A failure before or during the metadata write restores the freelist snapshot and leaves `datasz` and the active metadata slot untouched.
+9. **Reader begin**: under the mapping read lock: clone the snapshot, read the metadata, register the pin; on any failure unregister before releasing the lock.
+
+### Validation rules
+
+- A parent inode's key equals its child's first inode key after every spill (reference separator convention); a parent inode never holds page id 0.
+- A page removed from the live tree appears in exactly one `pending` entry and nowhere else; after commit, the free set equals the pages unreachable from the published root (checked by the page-graph checker and the reference consistency check).
+- A cursor in a writable transaction sees every record of its transaction's view regardless of earlier deletes in that transaction.
+- A read transaction's pin txid equals its snapshot's txid, established before any page release can observe the snapshot.
+- A committed file contains no page referenced twice, no page both reachable and free, and strictly ordered keys in every node.
+- A replay step is equal when its kind, outcome class, key, value, and view match; error classes follow `api-contract.md §8`. Two steps are excluded by name (cursor `delete` then `next`; move into a descendant).
+
+### Synchronization
+
+Unchanged lock order. The reader-begin critical section uses the existing mapping read lock; it adds no lock and is held only for the snapshot clone, the metadata copy, and the pin registration.
+
+## Documentation-comment model (FR-063/SC-033, 2026-12-15, `$speckit-plan`)
+
+### Entities
+
+| Entity | Key fields / state | Owner | Invariants |
+|---|---|---|---|
+| ProductionSourceFile | path under `src/`, included/excluded flag, exclusion reason | repository source tree | included unless `src/testing.rs`, `src/formal_pin.rs`, or an item/field guarded only by `#[cfg(test)]`; tests/examples/benches/fuzz/formal helpers are outside scope |
+| ItemClass | exported public item, struct, struct field, or excluded helper/trait-impl/macro-generated item | `contracts/documentation-coverage.md` | every production struct and every field is required regardless of visibility; exported public items are derived from `src/lib.rs` `pub use` definitions and inherent public methods on exported types |
+| DocumentedItem | path, line, kind, name, visibility/export status, attached doc state (`documented`/`missing`) | source declaration | required items must have a directly attached non-empty outer doc form (`///`, `/** ... */`, or `#[doc = "..."]`); ordinary `//` comments, empty docs, and `#[doc(hidden)]` do not count |
+| DocumentationAuditRun | root, scanned files, required item count, missing items, diagnostics, exit status | `scripts/check-doc-comments.sh` | sorts source paths; skips only the contract exclusions; rejects missing items with `path:line: missing documentation for <kind> <name>`; no allowlist or count pin can bypass it |
+| DocumentationGate | audit script, fixture/repository test, CI `lint` wiring, independent rustdoc warning gate | `tests/documentation_contract.rs`, `tests/verification_contract.rs`, `.github/workflows/ci.yml` | audit fails CI on any missing required comment; the `doc` job with `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` remains independently green and unchanged |
+
+### States and transitions
+
+1. **Scan**: enumerate production `src/**/*.rs` files and skip the contract exclusions.
+2. **Classify**: identify structs (all visibilities), all named/tuple fields, and exported public API items (including exported enum variants and public inherent methods); classify non-exported crate-private functions/constants/type aliases and standard-trait impl methods as excluded.
+3. **Evaluate**: attach the preceding attribute/comment block to each item and mark it `documented` only when a non-empty accepted doc form is present.
+4. **Report**: exit `0` with the audited item summary when `missing` is empty; otherwise exit nonzero with one diagnostic per missing item.
+5. **Drift response**: any missing required comment, false-negative suppression, or removal of the CI/rustdoc wiring blocks acceptance; adding a comment moves the item to `documented` without changing any signature or behavior.
+
+### Validation rules
+
+- Every production struct under `src/` is required regardless of visibility; every named and tuple field is required, including `pub(crate)` and private fields.
+- Exported public API items cover purpose plus observable behavior, errors, and transaction/lifetime/ownership/thread constraints where applicable; structs and fields cover role, invariants, units, and ownership/lifetime where applicable.
+- `src/testing.rs`, `src/formal_pin.rs`, `#[cfg(test)]` blocks/items/fields, tests, examples, benches, fuzz targets, and formal-helper crates are excluded from the audit.
+- `bitflags!` struct declarations are in scope for the type-level comment; generated `bits` and flag-associated constants are not struct fields.
+- No item-count baseline is pinned; a planning inventory is not acceptance evidence.
+- No public API signature, behavior, or on-disk format changes are part of this feature.
+
+## Convergence and release-readiness model (CER-001–CER-012, 2026-12-15, `$speckit-plan`)
+
+### Entities
+
+| Entity | Fields | Owner | Role |
+|---|---|---|---|
+| `RawDB.meta_lock` | `RwLock<()>` (parking_lot) | `src/db.rs` | bbolt `metalock` equivalent: excludes the writer's pending-page release from a reader's snapshot→pin window (CD-1). Not a data container; the guard is the state. |
+| Reader-begin state | `Idle → MetaLocked → SnapshotTaken → MetaRead → Pinned → Active` | `RawDB::begin_read`, `RawTx::load` | Transition `SnapshotTaken → Pinned` happens under the `meta_lock` read guard; `Pinned` registers `txid` in the freelist's `readonly_txids`. |
+| Writer-begin state | `Idle → WriterLocked → MetaLocked → PendingReleased → Loaded` | `tx::load_writable` | `PendingReleased` (`freelist.release_pending_pages`) happens under the `meta_lock` write guard; the guard drops when `RawTx::load` returns. |
+| `BucketStats` source | per page: `Committed(pgid)` \| `Materialized(NodeId)` \| `Inline(page bytes)` | `RawTx::bucket_stats` | `Committed` pages are measured from the mapping snapshot (used bytes, overflow, depth) like `Bucket.forEachPage`; `Materialized` pages substitute the node's `NodeData` numbers (writable-transaction staged deviation); `Inline` keeps `inline_bucket_n`/`inline_bucket_inuse` (CD-2). |
+| `MutationEvidence` | `schema_version`, `generated_date`, `tool{cargo_mutants, rustc}`, `scope[]`, `budget{named_ratio, overall_ratio}`, `summary{total, caught, missed, timeout, unviable}`, `named{functions[], caught, total, ratio}`, `overall{caught, total, ratio}`, `missed[]{file, function, name, line}`, `mode: baseline\|enforced` | `verify/evidence/mutation/last-run.json` | Scheduled mutation run result; `baseline` is written by the first run, `enforced` by every later one and fails below budget (CD-5). |
+| `PackageManifest` | `[package]` metadata keys + `include[]` | `Cargo.toml` | crates.io identity and the packaged file allow-list; the contract test pins both (CD-6). |
+
+### States and transitions
+
+```text
+reader begin   : Idle ──meta_lock.read──► MetaLocked ──mapping.read──► SnapshotTaken
+                 ──meta()──► MetaRead ──fl.lock(add_readonly_txid)──► Pinned ──drop meta_lock──► Active
+writer begin   : Idle ──rwlock──► WriterLocked ──meta_lock.write──► MetaLocked
+                 ──release_pending_pages──► PendingReleased ──RawTx::load──► Loaded ──drop meta_lock──► Active
+stats per page : root==0 → Inline ; pgid ∈ nodes cache → Materialized ; else → Committed (page walk)
+evidence       : Absent → baseline(first run) → enforced ; Recorded(clean) ✓ | Recorded(dirty tree at HEAD) ✗
+```
+
+### Validation rules
+
+- `meta_lock` is never taken while holding `current_mapping`, a meta-slot lock, or the freelist lock; the writer lock precedes it; `publish_meta_with_mapping` and `close` never take it.
+- A reader in `SnapshotTaken`/`MetaRead` blocks `PendingReleased`; a reader in `Active` is visible to `release_pending_pages` through `readonly_txids`.
+- `BucketStats` on a read transaction equals the reference on identical bytes; `leaf_alloc = (leaf_page_n + leaf_overflow_n) × page_size`, `branch_alloc` likewise; `depth = local depth + max child depth`.
+- `MutationEvidence.mode == enforced` requires `named.ratio ≥ 0.90` and `overall.ratio ≥ 0.85`; `missed[]` is bounded to 200 rows.
+- `PackageManifest` requires `description`, `license`, `repository`, `documentation`, `readme`, `keywords` (≤ 5), `categories`, and `include`; `cargo package --list` emits no path outside `include`.
+
+### Synchronization
+
+- Lock order (`docs/arch.md` §7a): `rwlock → meta_lock → current_mapping → meta0/meta1 → freelist`. Readers and the writer-begin path share the order; no cycle exists because no path acquires `meta_lock` while holding a later lock.
+- The page walk reads only the transaction's `MappingSnapshot`; materialized pages are read under the `node_arena` lock as today.
+
 ## Cross-references
 
 - [`hidden-state-inventory.md`](hidden-state-inventory.md) — FR-047/SC-021

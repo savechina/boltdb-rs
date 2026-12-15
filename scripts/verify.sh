@@ -58,9 +58,85 @@ run_tla() {
     echo "got  $actual" >&2
     exit 2
   fi
-  java -cp "$jar" tlc2.TLC -nowarning \
-    -config verify/specs/Bolt.cfg \
-    verify/specs/Bolt.tla
+
+  # Defect matrix (T322-T324): run both models clean and once per enabled
+  # defect. A defective run must violate exactly the invariant declared in
+  # verify/specs/outcomes.json; a clean or inert run must find no violation.
+  python3 - "$jar" "verify/specs" "verify/specs/outcomes.json" <<'PY'
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+jar, specs_dir, outcomes_path = sys.argv[1], sys.argv[2], sys.argv[3]
+outcomes = json.load(open(outcomes_path, encoding="utf-8"))
+budget = outcomes.get("budget", {})
+timeout_s = int(budget.get("minutes_per_run", 10)) * 60
+
+
+def run_tlc(model, cfg_path, workdir):
+    cmd = [
+        "java", "-cp", jar, "tlc2.TLC", "-nowarning",
+        "-metadir", workdir, "-config", cfg_path,
+        os.path.join(specs_dir, f"{model}.tla"),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        return "", ["timeout after {}s".format(timeout_s)]
+    return proc.stdout + proc.stderr, []
+
+
+failures = []
+for run in outcomes.get("runs", []):
+    model = run["model"]
+    defects = run.get("defects", [])
+    expect = run.get("expect", "no_violation")
+    want = run.get("invariant")
+    base_cfg = open(os.path.join(specs_dir, f"{model}.cfg"), encoding="utf-8").read()
+    defect_line = "Defects = " + ("{" + ", ".join(f'"{d}"' for d in defects) + "}" if defects else "{}")
+    patched, n = re.subn(r"Defects\s*=.*", defect_line, base_cfg)
+    if n != 1:
+        failures.append(f"{model}.cfg must declare exactly one Defects constant line")
+        continue
+    label = f"{model} defects={{{', '.join(defects)}}}"
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg_path = os.path.join(tmp, f"{model}.cfg")
+        with open(cfg_path, "w", encoding="utf-8") as handle:
+            handle.write(patched)
+        out, errors = run_tlc(model, cfg_path, os.path.join(tmp, "states"))
+    if errors:
+        failures.append(f"{label}: {errors[0]}")
+        continue
+    completed = "Model checking completed. No error has been found." in out
+    violated = re.findall(r"Invariant (\w+) is violated", out)
+    if expect == "no_violation":
+        if violated or not completed:
+            failures.append(
+                f"{label}: expected a clean run, found violations={sorted(set(violated))}, "
+                f"completed={completed}"
+            )
+        else:
+            print(f"PASS {label}: no violation")
+    else:
+        if want and want in violated:
+            print(f"PASS {label}: {want} violated as declared")
+        elif violated and not want:
+            print(f"PASS {label}: violated {sorted(set(violated))}")
+        else:
+            failures.append(
+                f"{label}: expected a violation of {want}, found={sorted(set(violated))}, "
+                f"completed={completed}"
+            )
+
+if failures:
+    for failure in failures:
+        print(f"FAIL {failure}")
+    sys.exit(1)
+print("TLA+ defect matrix: all declared outcomes matched")
+PY
 }
 
 run_kani() {

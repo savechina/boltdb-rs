@@ -1,0 +1,257 @@
+{
+  "schema_version": 1,
+  "description": "Declared outcome of every scripts/verify.sh tla run: each model is checked clean and once per enabled defect. A defective run must violate exactly the invariant named here; a clean or inert run must find none (T324 / ERF-012, ERF-013, ERF-023).",
+  "budget": {
+    "minutes_per_run": 10,
+    "states_per_run": 50000000,
+    "fallback": "reduce Keys below the declared cfg bound if the budget is exceeded"
+  },
+  "bounds": {
+    "max_keys": 6,
+    "max_pages": 12,
+    "levels": 2,
+    "max_txid": 3,
+    "readers": 2
+  },
+  "defects": [
+    "SiblingByAccessOrder",
+    "SurvivorNotRewritten",
+    "PlaceholderSeparator",
+    "PagesDroppedOnRemove",
+    "FreeFromStaleSnapshot",
+    "NoDataSync",
+    "PinAfterSnapshot"
+  ],
+  "runs": [
+    {
+      "model": "BoltCommit",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "SiblingByAccessOrder"
+      ],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": [
+        "ERF-001"
+      ],
+      "note": "tree-structure defects are inert in the commit model; the owning model is BoltBtree"
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "SurvivorNotRewritten"
+      ],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": [
+        "ERF-002"
+      ],
+      "note": "tree-structure defects are inert in the commit model; the owning model is BoltBtree"
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "PlaceholderSeparator"
+      ],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": [
+        "ERF-003"
+      ],
+      "note": "tree-structure defects are inert in the commit model; the owning model is BoltBtree"
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "PagesDroppedOnRemove"
+      ],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": [
+        "ERF-004"
+      ],
+      "note": "tree-structure defects are inert in the commit model; the owning model is BoltBtree"
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "FreeFromStaleSnapshot"
+      ],
+      "expect": "violation",
+      "invariant": "NoReuseOfPinned",
+      "erf": [
+        "ERF-007"
+      ]
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "NoDataSync"
+      ],
+      "expect": "violation",
+      "invariant": "MetaNeverAheadOfData",
+      "erf": [
+        "ERF-008"
+      ]
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "PinAfterSnapshot"
+      ],
+      "expect": "violation",
+      "invariant": "PinWithSnapshot",
+      "erf": [
+        "ERF-009"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "SiblingByAccessOrder"
+      ],
+      "expect": "violation",
+      "invariant": "SeparatorIsFirstChild",
+      "erf": [
+        "ERF-001"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "SurvivorNotRewritten"
+      ],
+      "expect": "violation",
+      "invariant": "ReachableEqualsStaged",
+      "erf": [
+        "ERF-002"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "PlaceholderSeparator"
+      ],
+      "expect": "violation",
+      "invariant": "NoPageZeroReference",
+      "erf": [
+        "ERF-003"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "PagesDroppedOnRemove"
+      ],
+      "expect": "violation",
+      "invariant": "FreedExactlyOnce",
+      "erf": [
+        "ERF-004"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "FreeFromStaleSnapshot"
+      ],
+      "expect": "violation",
+      "invariant": "NoReuseOfPinned",
+      "erf": [
+        "ERF-007"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "NoDataSync"
+      ],
+      "expect": "violation",
+      "invariant": "MetaNeverAheadOfData",
+      "erf": [
+        "ERF-008"
+      ]
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "PinAfterSnapshot"
+      ],
+      "expect": "violation",
+      "invariant": "PinWithSnapshot",
+      "erf": [
+        "ERF-009"
+      ]
+    }
+  ],
+  "findings": {
+    "ERF-001": {
+      "defect": "SiblingByAccessOrder",
+      "model": "BoltBtree",
+      "invariant": "SeparatorIsFirstChild",
+      "regression": "tests/btree_rebalance.rs: sibling_merge_uses_key_order_after_out_of_order_reads"
+    },
+    "ERF-002": {
+      "defect": "SurvivorNotRewritten",
+      "model": "BoltBtree",
+      "invariant": "ReachableEqualsStaged",
+      "regression": "tests/btree_rebalance.rs: merge_survivor_is_rewritten"
+    },
+    "ERF-003": {
+      "defect": "PlaceholderSeparator",
+      "model": "BoltBtree",
+      "invariant": "NoPageZeroReference",
+      "regression": "tests/btree_rebalance.rs: prepend_split_writes_no_page_zero_separator"
+    },
+    "ERF-004": {
+      "defect": "PagesDroppedOnRemove",
+      "model": "BoltBtree",
+      "invariant": "FreedExactlyOnce",
+      "regression": "tests/btree_rebalance.rs + tests/bucket_namespace.rs: removed_node_pages_are_returned_once, delete_child_then_parent_frees_each_page_once"
+    },
+    "ERF-005": {
+      "defect": null,
+      "model": null,
+      "invariant": null,
+      "regression": "tests/cursor_contract.rs: seek_at_leaf_end_continues_to_next_leaf",
+      "note": "cursor seek defect: not expressible in the page/commit models; owned by the named dynamic regression (T304)"
+    },
+    "ERF-006": {
+      "defect": null,
+      "model": null,
+      "invariant": null,
+      "regression": "tests/cursor_contract.rs: traversal_skips_leaves_emptied_in_the_transaction",
+      "note": "cursor traversal defect: not expressible in the page/commit models; owned by the named dynamic regression (T304)"
+    },
+    "ERF-007": {
+      "defect": "FreeFromStaleSnapshot",
+      "model": "BoltCommit + BoltBtree",
+      "invariant": "NoReuseOfPinned",
+      "regression": "tests/bucket_namespace.rs: delete_child_then_parent_frees_each_page_once, moved_bucket_then_deleted_source_keeps_live_pages"
+    },
+    "ERF-008": {
+      "defect": "NoDataSync",
+      "model": "BoltCommit + BoltBtree",
+      "invariant": "MetaNeverAheadOfData",
+      "regression": "tests/commit_order.rs: non_growing_commit_syncs_data_before_meta, data_sync_failure_keeps_previous_state"
+    },
+    "ERF-009": {
+      "defect": "PinAfterSnapshot",
+      "model": "BoltCommit + BoltBtree",
+      "invariant": "PinWithSnapshot",
+      "regression": "tests/deterministic_simulation.rs: reader_pin_is_atomic_with_snapshot_under_writer_release"
+    }
+  }
+}

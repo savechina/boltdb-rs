@@ -59,4 +59,5 @@ states/
 # cargo kani list discovery output
 /kani-list.json
 
-
+mutants.out/
+mutants.out.old

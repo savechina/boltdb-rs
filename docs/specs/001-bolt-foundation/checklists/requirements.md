@@ -1,6 +1,8 @@
 # Specification Quality Checklist: Bolt Foundation Port
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
+
+**Tick Rule**: Tick an item only when its cited test or artifact exists and passes; evidence notes must name the passing test (ERF-013).
 **Created**: 2026-11-30
 **Feature**: [spec.md](../spec.md)
 

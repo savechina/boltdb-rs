@@ -10,19 +10,32 @@ use crate::common::{PgId, TxId};
 use crate::db::FreelistType;
 use crate::errors::{Error, Result};
 
-/// Pages freed by a transaction, awaiting release once no reader needs them.
+/// Pages freed by a transaction, awaiting release once no reader needs them,
+/// mirroring bbolt v1.4.0 `freelist.txPending`
+/// (`internal/freelist/shared.go`).
 #[derive(Debug, Default, Clone)]
 pub(crate) struct TxPending {
+    /// Page ids freed by this pending entry, including overflow extents;
+    /// they become reusable only after reader-pin release.
     pub ids: Vec<PgId>,
+    /// Transaction id that originally allocated each parallel `ids` entry
+    /// (zero when ownership predates tracking), used by rollback and range
+    /// release.
     pub alloctx: Vec<TxId>,
+    /// Last range-release begin txid applied to this entry, keeping repeated
+    /// `release_range` calls for the same begin idempotent.
     pub last_release_begin: TxId,
 }
 
 /// Pre-commit freelist state used to recover from a failed commit (T071).
 #[derive(Clone)]
 pub(crate) struct FreelistSnapshot {
+    /// Sorted reusable free page ids captured before the commit attempt.
     free_ids: Vec<PgId>,
+    /// Pending frees keyed by freeing transaction id, copied for rollback.
     pending: HashMap<TxId, TxPending>,
+    /// Allocation ownership map from page id to allocating transaction id,
+    /// copied for rollback restoration.
     allocs: HashMap<PgId, TxId>,
 }
 
@@ -38,13 +51,24 @@ enum Backend {
     },
 }
 
-/// A freelist with a selectable backend and shared pending/alloc/cache state.
+/// A freelist with a selectable backend and shared pending/alloc/cache state,
+/// mirroring bbolt v1.4.0 `freelist.shared`
+/// (`internal/freelist/shared.go`) with Rust enum-backed storage.
 pub(crate) struct Freelist {
+    /// Selected free-page storage backend (`Array` or `HashMap`) that owns
+    /// the reusable page set.
     backend: Backend,
+    /// Pending frees keyed by freeing transaction id; withheld until no
+    /// reader can reference the pages.
     pending: HashMap<TxId, TxPending>,
+    /// Allocation ownership map from page id to the transaction id that
+    /// allocated it, used by rollback and range release.
     allocs: HashMap<PgId, TxId>,
+    /// Membership set of currently free and pending page ids, used to reject
+    /// double frees and answer `freed` checks quickly.
     cache: HashSet<PgId>,
-    /// Open read-transaction ids pinning pending pages (bbolt shared.readonlyTXIDs).
+    /// Open read-transaction ids pinning pending pages; removed when readers
+    /// close so `release_pending_pages` can reclaim their snapshots.
     readonly_txids: Vec<TxId>,
 }
 

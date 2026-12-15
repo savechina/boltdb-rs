@@ -51,6 +51,7 @@ TRACEABILITY_IDS = {
     "FR-029",
     "FR-030",
     "FR-034",
+    "FR-063",
     "SC-001",
     "SC-002",
     "SC-004",
@@ -60,6 +61,7 @@ TRACEABILITY_IDS = {
     "SC-009",
     "SC-010",
     "SC-030",
+    "SC-033",
 }
 
 
@@ -184,6 +186,29 @@ def check_evidence_revision(manifest: dict[str, Any]) -> None:
     except (OSError, subprocess.CalledProcessError) as error:
         fail(f"cannot verify evidence revision without a git checkout: {error}")
     if recorded == head:
+        dirty = subprocess.check_output(
+            [
+                "git",
+                "status",
+                "--porcelain",
+                "--",
+                "src",
+                "tests",
+                "examples",
+                "benches",
+                "fuzz",
+                "scripts",
+                "verify",
+                "Cargo.toml",
+                "Cargo.lock",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        require(
+            not dirty.strip(),
+            "verification evidence is recorded at HEAD with a dirty implementation/verification tree: commit the implementation and regenerate evidence",
+        )
         return
     ancestor = subprocess.run(
         ["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT
@@ -208,6 +233,7 @@ def check_evidence_revision(manifest: dict[str, Any]) -> None:
             "verify",
             "Cargo.toml",
             "Cargo.lock",
+            ":(exclude)verify/evidence",
         ],
         cwd=ROOT,
     )
@@ -346,7 +372,26 @@ FUZZ_TARGETS = {
     "malformed_file_recovery",
     "meta_semantic_constraints",
     "durable_reopen",
+    "regime_model",
 }
+
+
+def check_replay_corpus() -> None:
+    directory = ROOT / "tests/corpus/differential"
+    require(directory.is_dir(), "missing replay corpus directory tests/corpus/differential")
+    require((directory / "README.md").is_file(), "missing replay corpus README.md")
+    for path in sorted(directory.glob("*.jsonl")):
+        lines = [line for line in path.read_text().splitlines() if line.strip()]
+        require(lines, f"empty replay corpus file: {path.name}")
+        try:
+            header = json.loads(lines[0])
+        except Exception as error:
+            fail(f"invalid replay corpus header {path.name}: {error}")
+        require(
+            isinstance(header, dict)
+            and all(key in header for key in ("page_size", "value_size", "seed")),
+            f"replay corpus header missing fields: {path.name}",
+        )
 
 
 def check_fuzz_evidence(required: bool) -> None:
@@ -393,6 +438,7 @@ def main() -> int:
     ledger = check_ledger()
     check_report(ledger, strict)
     check_fuzz_evidence(require_fuzz)
+    check_replay_corpus()
     print("verification artifacts valid")
     return 0
 

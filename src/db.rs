@@ -13,7 +13,8 @@ use crate::Tx;
 use crate::common::PgId;
 use crate::common::bucket::InBucket;
 use crate::common::meta::Meta;
-use crate::common::page::BUCKET_LEAF_FLAG;
+use crate::common::page::{BUCKET_LEAF_FLAG, PAGE_ID_OFFSET, checked_page_offset, put_u64};
+use crate::common::types::FLOCK_RETRY_INTERVAL;
 use crate::common::types::default_page_size;
 use crate::freelist::Freelist;
 use crate::tx::TxStats;
@@ -25,11 +26,17 @@ use crate::tx::TxStats;
 // the array backend. This crate keeps both variants and the `Array` default
 // because FR-016/FR-028 and `api-contract.md` pin bbolt v1.4.0 parity.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-/// Backend used to track reusable pages.
+/// Selects the freelist backend. This corresponds to bbolt v1.4.0
+/// `FreelistType` (`db.go`), where the array backend is simple but can degrade
+/// sharply when large databases are fragmented, while the hashmap backend is
+/// faster in most fragmented workloads without guaranteeing the smallest
+/// available page id.
 pub enum FreelistType {
-    /// Sorted contiguous-range allocator; compact and predictable.
+    /// Array backend: a sorted page-id set that allocates contiguous runs and
+    /// favors compact, predictable page reuse.
     Array,
-    /// Hash-map allocator; faster under heavy fragmentation.
+    /// Hashmap backend: span indexes by size, start, and end; faster under
+    /// fragmentation but does not guarantee the smallest available page id.
     HashMap,
 }
 
@@ -39,7 +46,11 @@ pub enum FreelistType {
 /// the cached length prevents a reader from consulting a newer `datasz` value.
 #[derive(Clone)]
 pub(crate) struct MappingSnapshot {
+    /// Shared read-only memory map for this generation; `Arc` lets cursors and
+    /// transactions retain the mapping after a writer swaps the current one.
     mapping: Arc<memmap2::Mmap>,
+    /// Mapping length in bytes captured when this generation was created,
+    /// bounding all slice reads regardless of later file growth.
     len: usize,
 }
 
@@ -90,116 +101,113 @@ impl Display for FreelistType {
     }
 }
 
-// DB represents a collection of buckets persisted to a file on disk.
-// All data access is performed through transactions which can be obtained through the DB.
-// All the functions on DB will return a ErrDatabaseNotOpen if accessed before Open() is called.
+/// Shared database state behind [`DB`] clones: file/mapping ownership, meta
+/// slots, writer serialization, transactions, freelist, batch aggregation, and
+/// statistics. Mirrors bbolt v1.4.0 `DB` (`db.go`) state adapted to `Arc` and
+/// Rust lock ownership. Lock order is writer lock, then tree/node locks, then
+/// metadata, then freelist/data-size/file/statistics locks.
 pub(crate) struct RawDB {
-    // Put `stats` at the first field to ensure it's 64-bit aligned. Note that
-    // the first word in an allocated struct can be relied upon to be 64-bit
-    // aligned. Refer to https://pkg.go.dev/sync/atomic#pkg-note-BUG. Also
-    // refer to discussion in https://github.com/etcd-io/bbolt/issues/577.
-    stats: Arc<Mutex<Stats>>, // Thread-safe access to statistics
+    /// Shared database statistics guarded by a mutex and updated as
+    /// transactions close; kept first for 64-bit alignment.
+    stats: Arc<Mutex<Stats>>,
 
-    // When enabled, the database will perform a Check() after every commit.
-    // A panic is issued if the database is in an inconsistent state. This
-    // flag has a large performance impact so it should only be used for
-    // debugging purposes.
-    // Flags with explicit defaults
-
-    // Setting the NoSync flag will cause the database to skip fsync()
-    // calls after each commit. This can be useful when bulk loading data
-    // into a database and you can restart the bulk load in the event of
-    // a system failure or database corruption. Do not set this flag for
-    // normal use.
-    //
-    // If the package global IgnoreNoSync constant is true, this value is
-    // ignored.  See the comment on that constant for more details.
-    //
-    // THIS IS UNSAFE. PLEASE USE WITH CAUTION.
+    /// Atomic switch skipping fsync after commits; dangerous for normal use
+    /// because acknowledged commits may be lost on system failure.
     no_sync: AtomicBool,
 
-    // When true, skips syncing freelist to disk. This improves the database
-    // write performance under normal operation, but requires a full database
-    // re-sync during recovery.
+    /// Skip persisting the freelist page when true; recovery must scan the
+    /// file to rebuild free pages.
     pub(crate) no_freelist_sync: bool,
 
-    // FreelistType sets the backend freelist type. There are two options. Array which is simple but endures
-    // dramatic performance degradation if database is large and fragmentation in freelist is common.
-    // The alternative one is using hashmap, it is faster in almost all circumstances
-    // but it doesn't guarantee that it offers the smallest page id available. In normal case it is safe.
-    // The default type is array
-
-    // When true, skips the truncate call when growing the database.
-    // Setting this to true is only safe on non-ext3/ext4 systems.
-    // Skipping truncation avoids preallocation of hard drive space and
-    // bypasses a truncate() and fsync() syscall on remapping.
-    //
-    // https://github.com/boltdb/bolt/issues/284
+    /// Skip the truncate sync when growing the file; only safe on systems
+    /// where omitting preallocation/truncate is acceptable.
     no_grow_sync: bool,
 
-    // When `true`, bbolt will always load the free pages when opening the DB.
-    // When opening db in write mode, this flag will always automatically
-    // set to `true`.
-
-    // If you want to read the entire database fast, you can set MmapFlag to
-    // syscall.MAP_POPULATE on Linux 2.6.23+ for sequential read-ahead.
-
-    // Configuration options
-    // MaxBatchSize is the maximum size of a batch. Default value is
-    // copied from DefaultMaxBatchSize in Open.
-    //
-    // If <=0, disables batching.
-    //
-    // Do not change concurrently with calls to Batch.
+    /// Maximum number of calls coalesced into one batch; values `<= 0` disable
+    /// batching. Mutable through the batch configuration methods.
     max_batch_size: AtomicIsize,
 
-    // MaxBatchDelay is the maximum delay before a batch starts.
-    // Default value is copied from DefaultMaxBatchDelay in Open.
-    //
-    // If <=0, effectively disables batching.
-    //
-    // Do not change concurrently with calls to Batch.
+    /// Maximum delay before starting a pending batch, in wall-clock time;
+    /// values `<= 0` effectively disable batching.
     max_batch_delay: Mutex<Duration>,
 
-    // AllocSize is the amount of space allocated when the database
-    // needs to create new pages. This is done to amortize the cost
-    // of truncate() and fsync() when growing the data file.
+    /// Minimum file-size growth allocation in bytes, amortizing truncate and
+    /// fsync work across new pages.
     alloc_size: AtomicUsize,
 
-    // Mlock locks database file in memory when set to true.
-    // It prevents major page faults, however used memory can't be reclaimed.
-    //
-    // Supported only on Unix via mlock/munlock syscalls.
+    /// Whether the database mapping is locked into physical memory via
+    /// `mlock` (Unix only); prevents major page faults but pins reclaimed
+    /// memory.
     mlock: bool,
 
-    // logger: Option<Logger>, // Optional logger
+    /// Database file path shared by clones; used by open/close/error
+    /// reporting and file operations.
     path: Arc<PathBuf>,
-    // The inner option lets close release the OS file even while clones keep
-    // the shared RawDB alive.
+
+    /// Shared OS file handle; the inner `Option` lets `close` release the file
+    /// even while clones keep the shared `RawDB` alive.
     file: Option<Arc<Mutex<Option<File>>>>,
 
-    // Current committed mapping generation (FR-033). The lock protects only
-    // snapshot clone/swap; read transactions retain an independent snapshot.
+    /// Current committed mapping generation (FR-033). The read-write lock
+    /// protects only snapshot cloning and replacement; each read transaction
+    /// retains its own immutable snapshot.
     pub(crate) current_mapping: Arc<parking_lot::RwLock<Option<MappingSnapshot>>>,
-    datasz: AtomicUsize,             // Real file size (bounds check for reads)
-    meta0: Option<Arc<Mutex<Meta>>>, // Thread-safe meta page 0
-    meta1: Option<Arc<Mutex<Meta>>>, // Thread-safe meta page 1
-    page_size: usize,                // Page size for the database
-    opened: AtomicBool,              // Whether the database is open or not
 
+    /// Published data-file size in bytes used as the upper bound for reads;
+    /// advanced with `fetch_max` before new metadata becomes visible.
+    datasz: AtomicUsize,
+
+    /// Metadata slot 0 guarded by its own mutex; `None` only for default/test
+    /// handles without an on-disk metadata slot.
+    meta0: Option<Arc<Mutex<Meta>>>,
+
+    /// Metadata slot 1 guarded by its own mutex; `None` only for default/test
+    /// handles without an on-disk metadata slot.
+    meta1: Option<Arc<Mutex<Meta>>>,
+
+    /// Index (`0` or `1`) of the most recently published metadata slot.
+    active_meta_slot: AtomicUsize,
+
+    /// Database page size in bytes; page ids multiply by this value to form
+    /// file offsets.
+    page_size: usize,
+
+    /// Atomic open/closed state checked before each database or transaction
+    /// operation.
+    opened: AtomicBool,
+
+    /// Number of open transactions (readers and writer) used to detect an idle
+    /// database during close and writer handoff.
     tx_active: Mutex<usize>,
+
+    /// Condition variable notified whenever `tx_active` reaches zero.
     tx_idle: Condvar,
 
-    pub(crate) freelist: Option<Arc<Mutex<Freelist>>>, // Thread-safe freelist access
+    /// Optional shared freelist state guarded by a mutex; lock order places it
+    /// after metadata locks.
+    pub(crate) freelist: Option<Arc<Mutex<Freelist>>>,
 
-    batch_mu: Mutex<Option<Batch>>, // Mutex for batch operations
-    next_batch_id: AtomicU64,       // Batch generation counter (FR-037 cap)
+    /// Mutex guarding the optional active batch and its flush/join state.
+    batch_mu: Mutex<Option<Batch>>,
+
+    /// Monotonic batch generation counter used to bound/identify batch work
+    /// (FR-037 cap).
+    next_batch_id: AtomicU64,
 
     /// Arc ownership lets a writable transaction hold a lifetime-free
     /// `ArcMutexGuard` while all callers share the same mutex.
     pub(crate) rwlock: Arc<parking_lot::Mutex<()>>,
 
-    pub(crate) read_only: bool, // Read-only mode flag
+    /// Dedicated reader-begin/writer-begin exclusion lock mirroring bbolt's
+    /// `metalock`: readers hold it shared across snapshot, metadata read, and
+    /// pin; writable begins hold it exclusive across pending-page release and
+    /// transaction load. Lock order is `rwlock -> meta_lock -> current_mapping
+    /// -> meta0/meta1 -> freelist`.
+    pub(crate) meta_lock: parking_lot::RwLock<()>,
+
+    /// Whether the database was opened read-only and must reject write
+    /// transactions and mutations.
+    pub(crate) read_only: bool,
 
     /// Test-only evidence for durability-policy boundaries; production
     /// durability remains the OS `sync_all` call itself.
@@ -228,12 +236,14 @@ impl Default for RawDB {
             mlock: false,
             page_size: default_page_size(),
             rwlock: Arc::new(parking_lot::Mutex::new(())),
+            meta_lock: parking_lot::RwLock::new(()),
             path: Arc::new(PathBuf::from("test.db")),
             file: None,
             current_mapping: Arc::new(parking_lot::RwLock::new(None)),
             datasz: AtomicUsize::new(2048),
             meta0: Some(Arc::new(Mutex::new(Meta::default()))),
             meta1: Some(Arc::new(Mutex::new(Meta::default()))),
+            active_meta_slot: AtomicUsize::new(1),
             opened: AtomicBool::new(true),
             tx_active: Mutex::new(0),
             tx_idle: Condvar::new(),
@@ -264,16 +274,14 @@ fn mmap_size(size: usize) -> usize {
     sz
 }
 
-pub(crate) const FLOCK_RETRY_INTERVAL: Duration = Duration::from_millis(5);
-
 /// Acquire a file lock, honoring `timeout` (zero waits indefinitely).
 fn lock_with_timeout(file: &File, timeout: Duration, shared: bool) -> crate::Result<()> {
     use fs4::fs_std::FileExt;
     if timeout.is_zero() {
         if shared {
-            <File as FileExt>::lock_shared(&file)?;
+            <File as FileExt>::lock_shared(file)?;
         } else {
-            <File as FileExt>::lock_exclusive(&file)?;
+            <File as FileExt>::lock_exclusive(file)?;
         }
         return Ok(());
     }
@@ -321,19 +329,16 @@ fn discover_meta(
     candidates.retain(|size| *size > 0);
     candidates.sort_unstable();
     candidates.dedup();
-    let read_len = datasz.min(candidates.last().copied().unwrap_or(0) * 2);
+    let read_len =
+        datasz.min(candidates.last().copied().unwrap_or(0) * crate::common::meta::META_SLOT_COUNT);
     let mut head = vec![0u8; read_len];
     file.seek(SeekFrom::Start(0))?;
     file.read_exact(&mut head)?;
 
     let mut specific_error = None;
-    let rank = |error: &crate::Error| match error {
-        crate::Error::VersionMismatch => 2,
-        crate::Error::Checksum => 1,
-        _ => 0,
-    };
+    let rank = crate::common::meta::meta_error_rank;
     for page_size in candidates {
-        if read_len >= page_size * 2 {
+        if read_len >= page_size * crate::common::meta::META_SLOT_COUNT {
             match crate::common::meta::select_meta(&head, page_size) {
                 Ok(meta) => return Ok((meta, page_size)),
                 Err(error @ crate::Error::VersionMismatch | error @ crate::Error::Checksum) => {
@@ -367,14 +372,17 @@ impl RawDB {
         self.mapping_failure_injected.load(Ordering::Acquire)
     }
 
-    #[cfg(not(test))]
-    fn mapping_failure_injected(&self) -> bool {
-        false
-    }
-
     fn test_mapping_failure(&self, phase: &str) -> bool {
-        self.mapping_failure_injected()
-            || std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok(phase)
+        #[cfg(test)]
+        if self.mapping_failure_injected() {
+            return true;
+        }
+        #[cfg(any(test, debug_assertions))]
+        if std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok(phase) {
+            return true;
+        }
+        let _ = phase;
+        false
     }
 
     #[cfg(test)]
@@ -419,7 +427,7 @@ impl RawDB {
 
     fn new(path: &Path, options: Options) -> crate::Result<RawDB> {
         use std::fs::OpenOptions;
-        use std::io::{Seek, SeekFrom, Write};
+        use std::io::{Read, Seek, SeekFrom, Write};
 
         let page_size = if options.page_size == 0 {
             default_page_size()
@@ -464,6 +472,18 @@ impl RawDB {
 
         let datasz = file.metadata()?.len() as usize;
         let (active_meta, page_size) = discover_meta(&mut file, datasz, page_size)?;
+        let mut meta_slots = vec![0_u8; page_size * crate::common::meta::META_SLOT_COUNT];
+        file.seek(SeekFrom::Start(0))?;
+        file.read_exact(&mut meta_slots)?;
+        let (meta0, meta1) = crate::common::meta::decode_meta_slots(&meta_slots, page_size);
+        let active_meta_slot = if meta0
+            .as_ref()
+            .is_some_and(|meta| meta.txid() == active_meta.txid())
+        {
+            0
+        } else {
+            1
+        };
         if options.initial_mmap_size != 0 && options.initial_mmap_size % page_size as u64 != 0 {
             return Err(crate::Error::Invalid);
         }
@@ -490,7 +510,7 @@ impl RawDB {
         // MAP_POPULATE (Linux) is the one raw host flag memmap2 exposes; other
         // raw flags are best-effort ignored (documented in api-contract §3).
         #[cfg(target_os = "linux")]
-        if options.mmap_flags & 0x8000 != 0 {
+        if options.mmap_flags & crate::common::types::LINUX_MAP_POPULATE != 0 {
             map_opts.populate();
         }
         // SAFETY(FR-045): this is a regular writable-file mapping accepted by
@@ -499,11 +519,20 @@ impl RawDB {
         // is bounds-checked against committed length; COW keeps pages reachable
         // from an old metadata generation immutable. memmap2 0.9 deliberately
         // leaves this OS ownership contract to the caller.
-        #[cfg(test)]
-        let injected = options.mapping_failure
-            || std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok("open");
-        #[cfg(not(test))]
-        let injected = std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok("open");
+        #[cfg(any(test, debug_assertions))]
+        let injected = {
+            #[cfg(test)]
+            {
+                options.mapping_failure
+                    || std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok("open")
+            }
+            #[cfg(not(test))]
+            {
+                std::env::var("BOLTDB_TEST_MAPPING_FAILURE").as_deref() == Ok("open")
+            }
+        };
+        #[cfg(not(any(test, debug_assertions)))]
+        let injected = false;
         if injected {
             return Err(crate::Error::Io(std::io::Error::other(
                 "injected mapping construction failure",
@@ -527,18 +556,9 @@ impl RawDB {
             file: Some(Arc::new(Mutex::new(Some(file)))),
             current_mapping: Arc::new(parking_lot::RwLock::new(Some(MappingSnapshot::new(mmap)))),
             datasz: AtomicUsize::new(datasz),
-            // Cache the selected generation in its parity slot; the other slot
-            // starts invalid and is replaced on the next alternate commit.
-            meta0: Some(Arc::new(Mutex::new(if active_meta.txid() % 2 == 0 {
-                active_meta
-            } else {
-                Meta::default()
-            }))),
-            meta1: Some(Arc::new(Mutex::new(if active_meta.txid() % 2 == 1 {
-                active_meta
-            } else {
-                Meta::default()
-            }))),
+            meta0: meta0.map(|meta| Arc::new(Mutex::new(meta))),
+            meta1: meta1.map(|meta| Arc::new(Mutex::new(meta))),
+            active_meta_slot: AtomicUsize::new(active_meta_slot),
             page_size,
             opened: AtomicBool::new(true),
             no_grow_sync: options.no_grow_sync,
@@ -580,11 +600,13 @@ impl RawDB {
                 }
             }
         }
-        let mut free: Vec<PgId> = (2..meta.pgid())
+        let mut free: Vec<PgId> = (crate::common::types::FIRST_DATA_PGID..meta.pgid())
             .filter(|p| !reachable.contains(p))
             .collect();
         let fl_pgid = meta.freelist();
-        if fl_pgid >= 2 && fl_pgid != crate::common::types::PGID_NO_FREELIST {
+        if fl_pgid >= crate::common::types::FIRST_DATA_PGID
+            && fl_pgid != crate::common::types::PGID_NO_FREELIST
+        {
             let end = fl_pgid.saturating_add(self.page_overflow(fl_pgid).unwrap_or(0) as PgId);
             free.retain(|p| *p < fl_pgid || *p > end);
         }
@@ -608,10 +630,34 @@ impl RawDB {
         let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
         f.seek(SeekFrom::Start(off))?;
         f.write_all(data)?;
+        #[cfg(any(test, debug_assertions))]
+        self.trace_io("write", off, data.len() as u64);
         Ok(())
     }
 
+    #[cfg(any(test, debug_assertions))]
+    fn trace_io(&self, event: &str, offset: u64, length: u64) {
+        use std::io::Write;
+        let Ok(path) = std::env::var("BOLTDB_TEST_IO_TRACE") else {
+            return;
+        };
+        if path.is_empty() {
+            return;
+        }
+        if let Ok(mut trace) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(trace, "{event} {offset} {length}");
+        }
+    }
+
     /// fsync the data file.
+    pub(crate) fn no_sync_enabled(&self) -> bool {
+        self.no_sync.load(Ordering::Acquire)
+    }
+
     pub(crate) fn sync_file(&self) -> crate::Result<()> {
         self.inject_io_failure("fsync")?;
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
@@ -620,6 +666,8 @@ impl RawDB {
         #[cfg(test)]
         self.sync_calls.fetch_add(1, Ordering::Relaxed);
         f.sync_all()?;
+        #[cfg(any(test, debug_assertions))]
+        self.trace_io("sync", 0, 0);
         Ok(())
     }
 
@@ -642,7 +690,7 @@ impl RawDB {
         let count = node.page_count(ps);
         let mut owned = crate::common::page::OwnedPage::new(count * ps);
         node.write_to_buffer(owned.buf_mut(), pgid, (count - 1) as u32)?;
-        self.write_bytes_at(pgid * ps as u64, owned.buf())
+        self.write_bytes_at(checked_page_offset(pgid, ps)?, owned.buf())
     }
 
     /// Write a meta page to its slot and fsync it at the commit boundary
@@ -653,11 +701,13 @@ impl RawDB {
         let mut owned = crate::common::page::OwnedPage::new(ps);
         let mut mm = *m;
         mm.write_to_buffer(owned.buf_mut(), !self.no_freelist_sync)?;
-        let slot = mm.txid() % 2;
+        let slot = 1 - self.active_meta_slot.load(Ordering::Acquire);
+        put_u64(owned.buf_mut(), PAGE_ID_OFFSET, slot as u64)?;
         let cache = if slot == 0 { &self.meta0 } else { &self.meta1 };
         let previous = cache.as_ref().map(|c| *c.lock());
 
-        if let Err(error) = self.write_bytes_at(slot * ps as u64, owned.buf()) {
+        if let Err(error) = self.write_bytes_at(checked_page_offset(slot as PgId, ps)?, owned.buf())
+        {
             self.restore_meta_slot(slot, previous.as_ref());
             return Err(error);
         }
@@ -670,25 +720,32 @@ impl RawDB {
         if let Some(c) = cache {
             *c.lock() = mm;
         }
+        self.active_meta_slot.store(slot, Ordering::Release);
         Ok(())
     }
 
-    fn restore_meta_slot(&self, slot: u64, previous: Option<&Meta>) {
+    fn restore_meta_slot(&self, slot: usize, previous: Option<&Meta>) {
         let Some(previous) = previous else {
             return;
         };
         let ps = self.page_size;
+        let Some(off) = checked_page_offset(slot as PgId, ps).ok() else {
+            return;
+        };
         let mut owned = crate::common::page::OwnedPage::new(ps);
         if previous.validate().is_ok() {
             let mut old = *previous;
             if old
                 .write_to_buffer(owned.buf_mut(), !self.no_freelist_sync)
                 .is_ok()
+                && put_u64(owned.buf_mut(), PAGE_ID_OFFSET, slot as u64).is_ok()
             {
-                let _ = self.write_bytes_at_unchecked(slot * ps as u64, owned.buf());
+                let _ = self.write_bytes_at_unchecked(off, owned.buf());
             }
         } else {
-            let _ = self.write_bytes_at_unchecked(slot * ps as u64, &vec![0u8; ps]);
+            let mut zeros = vec![0u8; ps];
+            bytemuck::fill_zeroes(&mut zeros);
+            let _ = self.write_bytes_at_unchecked(off, &zeros);
         }
     }
 
@@ -731,7 +788,7 @@ impl RawDB {
         pgid: PgId,
     ) -> crate::Result<crate::node::NodeData> {
         let ps = self.page_size;
-        let off = pgid * ps as u64;
+        let off = checked_page_offset(pgid, ps)?;
         let hdr = self.read_range_from(snapshot, off, ps)?;
         let overflow = crate::common::page::PageHeader::from_bytes(&hdr)?.overflow() as usize;
         let span = overflow
@@ -783,14 +840,21 @@ impl RawDB {
             )));
         }
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
+        let grew = {
+            let mut f = file.lock();
+            let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
+            if (f.metadata()?.len() as usize) < new_len {
+                f.set_len(new_len as u64)?;
+                true
+            } else {
+                false
+            }
+        };
+        if grew && !self.no_grow_sync && !self.no_sync.load(Ordering::Acquire) {
+            self.sync_file()?;
+        }
         let mut f = file.lock();
         let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
-        if (f.metadata()?.len() as usize) < new_len {
-            f.set_len(new_len as u64)?;
-            if !self.no_grow_sync && !self.no_sync.load(Ordering::Relaxed) {
-                f.sync_all()?;
-            }
-        }
         // SAFETY(FR-045): the writer lock and cross-process file lock exclude
         // database writers during construction, the file descriptor was checked
         // to be at least `new_len`, and mapping access remains bounded. COW and
@@ -802,7 +866,6 @@ impl RawDB {
             #[cfg(unix)]
             mapping.lock()?;
         }
-        self.datasz.fetch_max(mapping.len(), Ordering::AcqRel);
         Ok(MappingSnapshot::new(mapping))
     }
 
@@ -816,8 +879,10 @@ impl RawDB {
         meta: &Meta,
     ) -> crate::Result<()> {
         let mut guard = self.current_mapping.write();
-        self.publish_datasz(meta.pgid() as usize * self.page_size);
         self.write_meta(meta)?;
+        let datasz = usize::try_from(checked_page_offset(meta.pgid(), self.page_size)?)
+            .map_err(|_| crate::Error::Invalid)?;
+        self.publish_datasz(datasz);
         if let Some(snapshot) = snapshot {
             *guard = Some(snapshot);
         }
@@ -833,10 +898,60 @@ impl RawDB {
         Ok((snapshot.clone(), meta))
     }
 
+    pub(crate) fn begin_read(
+        &self,
+    ) -> crate::Result<(MappingSnapshot, Meta, Option<crate::common::TxId>)> {
+        // Keep the meta/read-pin critical section mutually exclusive with
+        // writer begin's pending-page release (bbolt `metalock`).
+        let _meta_guard = self.meta_lock.read();
+        let guard = self.current_mapping.read();
+        let snapshot = guard.as_ref().ok_or(crate::Error::InvalidMapping)?;
+        let meta = self.meta()?;
+        #[cfg(any(test, debug_assertions))]
+        self.park_begin_read_before_pin()?;
+        let tid = meta.txid();
+        if let Some(fl) = &self.freelist {
+            fl.lock().add_readonly_txid(tid);
+        }
+        Ok((snapshot.clone(), meta, Some(tid)))
+    }
+
+    /// Deterministic test seam for the snapshot-to-pin window. When
+    /// `BOLTDB_TEST_PARK_BEGIN_READ=before_pin` is set, this parks after the
+    /// snapshot and metadata read until the file named by
+    /// `BOLTDB_TEST_PARK_BEGIN_READ_RELEASE` exists (1 ms poll, 30 s bound).
+    #[cfg(any(test, debug_assertions))]
+    fn park_begin_read_before_pin(&self) -> crate::Result<()> {
+        if std::env::var("BOLTDB_TEST_PARK_BEGIN_READ").as_deref() != Ok("before_pin") {
+            return Ok(());
+        }
+        let release = std::env::var("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE")
+            .map_err(|_| crate::Error::Invalid)?;
+        let release = PathBuf::from(release);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !release.exists() {
+            if std::time::Instant::now() >= deadline {
+                return Err(crate::Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "begin_read park timed out waiting for release file",
+                )));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn end_read(&self, tid: crate::common::TxId) {
+        let _guard = self.current_mapping.read();
+        if let Some(fl) = &self.freelist {
+            fl.lock().remove_readonly_txid(tid);
+        }
+    }
+
     /// On-disk overflow count of a page header (authoritative span, T071).
     pub(crate) fn page_overflow(&self, pgid: PgId) -> crate::Result<u32> {
         let ps = self.page_size;
-        let hdr = self.read_range(pgid * ps as u64, ps)?;
+        let hdr = self.read_range(checked_page_offset(pgid, ps)?, ps)?;
         Ok(crate::common::page::PageHeader::from_bytes(&hdr)?.overflow())
     }
 
@@ -915,12 +1030,20 @@ impl RawDB {
 // DB represents a collection of buckets persisted to a file on disk.
 // All data access is performed through transactions which can be obtained through the DB.
 // All the functions on DB will return a ErrDatabaseNotOpen if accessed before Open() is called.
-/// A cloneable handle to an opened Bolt database.
+/// A cloneable handle to an opened Bolt database: a collection of buckets
+/// persisted to a file on disk. All data access is performed through
+/// transactions obtained from this handle; operations return
+/// [`crate::Error::DatabaseNotOpen`] before opening or after closing.
 ///
 /// Clones share the same file, mapping, locks, and statistics. After
-/// [`DB::close`], every clone returns [`crate::Error::DatabaseNotOpen`].
+/// [`DB::close`], every clone returns [`crate::Error::DatabaseNotOpen`]. The
+/// transaction/lifecycle contract corresponds to bbolt v1.4.0 `DB` (`db.go`).
 #[derive(Clone)]
-pub struct DB(pub(crate) Arc<RawDB>);
+pub struct DB(
+    /// Shared database state; clones use the same file, mapping, locks, and
+    /// statistics and observe close through this shared state.
+    pub(crate) Arc<RawDB>,
+);
 
 impl fmt::Debug for DB {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -942,9 +1065,15 @@ impl DB {
         let mut s = self.0.stats.lock().clone();
         if let Some(fl) = &self.0.freelist {
             let fl = fl.lock();
-            s.free_page_n = fl.free_count() as i64;
-            s.pending_page_n = fl.pending_count() as i64;
-            s.freelist_inuse = fl.estimated_write_page_size() as i64;
+            let free = fl.free_count();
+            let pending = fl.pending_count();
+            s.free_page_n = free as i64;
+            s.pending_page_n = pending as i64;
+            s.freelist_inuse = if free == 0 && pending == 0 {
+                0
+            } else {
+                fl.estimated_write_page_size() as i64
+            };
         }
         s.free_alloc = (s.free_page_n + s.pending_page_n) * self.0.page_size as i64;
         s
@@ -1164,8 +1293,10 @@ impl DB {
             return Err(crate::Error::Invalid);
         };
         let mut fl = freelist.lock();
-        if fl_pgid >= 2 && fl_pgid != crate::common::types::PGID_NO_FREELIST {
-            let off = fl_pgid * ps as u64;
+        if fl_pgid >= crate::common::types::FIRST_DATA_PGID
+            && fl_pgid != crate::common::types::PGID_NO_FREELIST
+        {
+            let off = checked_page_offset(fl_pgid, ps)?;
             let hdr = self.0.read_range(off, ps)?;
             let overflow = crate::common::page::PageHeader::from_bytes(&hdr)?.overflow() as usize;
             let span = overflow
@@ -1277,9 +1408,10 @@ impl DB {
     }
 }
 
-// Options represents the options that can be set when opening a database.
-/// Options controlling database open, mapping, locking, batching, and
-/// durability. Build with the chainable methods in [`Options`].
+/// Options that can be set when opening a database, controlling open,
+/// mapping, locking, batching, and durability. Field defaults and observable
+/// semantics correspond to bbolt v1.4.0 `Options` (`db.go`); build them with
+/// the chainable methods in [`Options`].
 ///
 /// ```
 /// use boltdb::{Options, FreelistType};
@@ -1291,64 +1423,52 @@ impl DB {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Options {
-    // Timeout is the amount of time to wait to obtain a file lock.
-    // When set to zero it will wait indefinitely.
+    /// Maximum time to wait for the cross-process file lock; zero waits
+    /// indefinitely.
     timeout: Duration,
 
-    // Sets the DB.NoGrowSync flag before memory mapping the file.
+    /// Skip the truncate sync when growing the database file.
     no_grow_sync: bool,
 
-    // Do not sync freelist to disk. This improves the database write performance
-    // under normal operation, but requires a full database re-sync during recovery.
+    /// Skip syncing the freelist page on commit; recovery rebuilds it by
+    /// scanning the file.
     no_freelist_sync: bool,
 
-    // PreLoadFreelist sets whether to load the free pages when opening
-    // the db file. Note when opening db in write mode, bbolt will always
-    // load the free pages.
+    /// Load free pages eagerly when opening; writable opens always preload the
+    /// freelist regardless of this flag.
     pre_load_freelist: bool,
 
-    // FreelistType sets the backend freelist type. There are two options. Array which is simple but endures
-    // dramatic performance degradation if database is large and fragmentation in freelist is common.
-    // The alternative one is using hashmap, it is faster in almost all circumstances
-    // but it doesn't guarantee that it offers the smallest page id available. In normal case it is safe.
-    // The default type is array
+    /// Freelist allocator backend (`Array` or `HashMap`); `Array` is the
+    /// default and `HashMap` favors speed over choosing the smallest page id.
     freelist_type: FreelistType,
 
-    // Open database in read-only mode. Uses flock(..., LOCK_SH |LOCK_NB) to
-    // grab a shared lock (UNIX).
+    /// Open the database read-only with a shared file lock, rejecting write
+    /// transactions and mutations.
     read_only: bool,
 
-    // Sets the DB.MmapFlags flag before memory mapping the file.
+    /// Host mmap flags passed when mapping the database (for example Linux
+    /// `MAP_POPULATE`).
     mmap_flags: i32,
 
-    // InitialMmapSize is the initial mmap size of the database
-    // in bytes. Read transactions won't block write transaction
-    // if the InitialMmapSize is large enough to hold database mmap
-    // size. (See DB.Begin for more information)
-    //
-    // If <=0, the initial map size is 0.
-    // If initialMmapSize is smaller than the previous database size,
-    // it takes no effect.
+    /// Initial mmap reservation in bytes; zero uses the default lazy mapping
+    /// and values smaller than the existing file are ignored. A reservation
+    /// large enough for the file prevents remaps from blocking readers.
     initial_mmap_size: u64,
 
-    // PageSize overrides the default OS page size.
+    /// Page size override in bytes; defaults to the operating-system page size.
     page_size: usize,
 
-    // NoSync sets the initial value of DB.NoSync. Normally this can just be
-    // set directly on the DB itself when returned from Open(), but this option
-    // is useful in APIs which expose Options but not the underlying DB.
+    /// Initial value of the database `no_sync` flag, skipping commit fsync for
+    /// bulk-load use cases where acknowledged durability is not required.
     no_sync: bool,
 
-    // Mlock locks database file in memory when set to true.
-    // It prevents potential page faults, however
-    // used memory can't be reclaimed. (UNIX only)
+    /// Lock the database mapping into physical memory with `mlock` on supported
+    /// Unix hosts; locks memory at the cost of preventing reclaim.
     mlock: bool,
 
     /// Test-only construction seam (never public API).
     #[cfg(test)]
     mapping_failure: bool,
-    // Logger is the logger used for bbolt.
-    // logger: Option<Box<dyn Logger>>,
 }
 
 impl Options {
@@ -1438,13 +1558,22 @@ impl Default for Options {
 
 type BatchCall = Box<dyn for<'a> FnMut(&Tx<'a>) -> crate::Result<()> + Send>;
 
+/// One pending batch grouping caller closures into a shared writable
+/// transaction, with a per-caller channel for the commit/rollback result.
 struct Batch {
+    /// Monotonic batch generation identifier used to cap and distinguish batch
+    /// work.
     id: u64,
+    /// Queued closures and their result senders; each closure runs inside the
+    /// same transaction and receives that transaction's outcome.
     calls: Vec<(BatchCall, std::sync::mpsc::Sender<crate::Result<()>>)>,
 }
 
 // Stats represents statistics about the database.
-/// Snapshot of database-wide statistics (api-contract §7).
+/// Statistics about the database: global transaction counters, free/pending
+/// freelist pages and bytes, and active read-transaction gauges. Values are
+/// copied at observation time (api-contract §7), corresponding to bbolt
+/// v1.4.0 `Stats` (`db.go`).
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Stats {
     // Put `TxStats` at the first field to ensure it's 64-bit aligned. Note
@@ -1531,12 +1660,14 @@ mod tests {
             mlock: false,
             page_size: 4096,
             rwlock: Arc::new(parking_lot::Mutex::new(())),
+            meta_lock: parking_lot::RwLock::new(()),
             path: Arc::new(PathBuf::from("test.db")),
             file: None,
             current_mapping: Arc::new(parking_lot::RwLock::new(None)),
             datasz: AtomicUsize::new(2048),
             meta0: Some(Arc::new(Mutex::new(Meta::default()))),
             meta1: Some(Arc::new(Mutex::new(Meta::default()))),
+            active_meta_slot: AtomicUsize::new(1),
             opened: AtomicBool::new(true),
             tx_active: Mutex::new(0),
             tx_idle: Condvar::new(),
@@ -1699,6 +1830,35 @@ mod tests {
     }
 
     #[test]
+    fn failed_meta_write_leaves_datasz_unchanged() {
+        use std::sync::atomic::Ordering;
+        let t = crate::testing::temp_file().unwrap();
+        let db = DB::open_with(t.path(), Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+        let before = db.0.datasz.load(Ordering::Acquire);
+        db.0.set_io_failure_for_test("meta_write");
+        let result = db.update(|tx| {
+            tx.bucket(b"b")
+                .unwrap()
+                .put(b"grow", vec![b'x'; 2 * 1024 * 1024].as_slice())?;
+            Ok(())
+        });
+        db.0.set_io_failure_for_test("");
+        assert!(matches!(result, Err(Error::Io(_))));
+        assert_eq!(db.0.datasz.load(Ordering::Acquire), before);
+        db.view(|tx| {
+            assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+            assert_eq!(tx.bucket(b"b").unwrap().get(b"grow"), None);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
     fn failed_resize_preserves_last_committed_state() {
         assert_injected_commit_preserves_state("resize");
     }
@@ -1803,8 +1963,8 @@ mod tests {
         .unwrap();
         assert_eq!(
             db.0.sync_calls.load(Ordering::Relaxed),
-            2,
-            "normal commit resumes fsync"
+            3,
+            "normal commit syncs data then metadata"
         );
     }
 

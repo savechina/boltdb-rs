@@ -17,18 +17,6 @@
 //! # Example
 //!
 //! ```
-
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::unreachable,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
 //! use boltdb::{DB, Options};
 //!
 //! let dir = tempfile::tempdir().unwrap();
@@ -61,16 +49,17 @@
 //! mapping snapshot; the database mapping lock is used only for clone/swap
 //! and the short coherent replacement-publication boundary.
 
-// #![allow(dead_code)] // TEMP: audit wiring
-#![allow(
-    clippy::mut_from_ref,
-    clippy::needless_borrow,
-    clippy::wrong_self_convention,
-    clippy::to_string_trait_impl
-)] // legacy internal codec conventions
-
-extern crate bitflags;
-extern crate page_size;
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
 
 mod bucket;
 mod common;

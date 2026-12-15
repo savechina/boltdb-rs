@@ -1,12 +1,46 @@
+use crate::common::PgId;
 use crate::common::inode::Inode;
-use crate::node::{MIN_KEYS_PER_PAGE, Node, NodeArena, NodeId, split_node_index};
+use crate::node::{
+    MIN_KEYS_PER_PAGE, Node, NodeArena, NodeData, NodeId, NodeSource, SpillSink, split_node_index,
+};
+
+struct KaniSource;
+
+impl NodeSource for KaniSource {
+    fn materialize(
+        &mut self,
+        _arena: &mut NodeArena,
+        _parent: NodeId,
+        _pgid: PgId,
+    ) -> crate::Result<Option<NodeId>> {
+        Ok(None)
+    }
+
+    fn evict(&mut self, _pgid: PgId) {}
+}
+
+struct KaniSink;
+
+impl SpillSink for KaniSink {
+    fn allocate(&mut self, _count: usize) -> PgId {
+        0
+    }
+
+    fn write(&mut self, _pgid: PgId, _data: &NodeData) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn free(&mut self, _pgid: PgId) -> crate::Result<()> {
+        Ok(())
+    }
+}
 
 #[kani::proof]
 #[kani::unwind(8)]
 fn split_index_is_bounded() {
     let count: u8 = kani::any();
     let threshold: usize = kani::any();
-    kani::assume(count <= 4);
+    kani::assume(count <= 5);
     kani::assume(threshold <= 128);
 
     let mut inodes = Vec::new();
@@ -56,19 +90,25 @@ fn out_of_bounds_handle_is_rejected() {
     core::mem::forget(arena);
 }
 
-/// A live target plus a live child is enough for root collapse: the child is
-/// released and the target remains live. Grandchild reparenting is exercised
-/// by the node unit tests; the nested-vector path exceeds Kani's memory bound.
+/// A live branch target plus a lone child is enough for root collapse: the
+/// child is released and the target becomes the collapsed root.
 #[kani::proof]
 #[kani::unwind(4)]
-fn live_handle_adopt_releases_child() {
+fn live_handle_collapse_releases_child() {
     let mut arena = NodeArena::new();
-    let target = arena.alloc(true, 1, Vec::<u8>::new(), None);
-    let child = arena.alloc(true, 2, Vec::<u8>::new(), Some(target));
+    let target = arena.alloc(false, 1, Vec::<u8>::new(), None);
+    let child = arena.alloc(true, 2, b"a".to_vec(), Some(target));
+    if let Some(target_node) = arena.node_mut(target) {
+        target_node.inodes = vec![Inode::new(0, 2, b"a".to_vec(), Vec::new())];
+        target_node.children = vec![child];
+    }
+    let mut source = KaniSource;
+    let mut sink = KaniSink;
 
-    arena.adopt_fields(target, child);
+    assert!(arena.collapse_root(target, &mut source, &mut sink).is_ok());
 
     assert!(arena.contains(target));
+    assert!(arena.node(target).is_some_and(|node| node.is_leaf));
     assert!(!arena.contains(child));
     core::mem::forget(arena);
 }

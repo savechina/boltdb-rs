@@ -13,9 +13,14 @@ use crate::common::page::MappedPage;
 use crate::node::{NodeArena, NodeId};
 use crate::tx::RawTx;
 
-/// A key/value entry returned by a cursor.
+/// A cursor result pairing a key with an optional value; nested-bucket entries
+/// carry `None` as their value. Borrowed bytes remain valid only for the
+/// transaction lifetime `'tx`, matching bbolt cursor result semantics
+/// (`cursor.go`).
 pub struct Entry<'tx> {
+    /// Key bytes borrowed from the transaction arena/mapping for `'tx`.
     key: &'tx [u8],
+    /// Record value bytes for `'tx`, or `None` when this entry is a nested bucket.
     value: Option<&'tx [u8]>,
 }
 
@@ -30,9 +35,18 @@ impl<'tx> Entry<'tx> {
     }
 }
 
-/// A positioned cursor over one bucket. Movement borrows the transaction arena.
+/// An iterator that traverses all key/value pairs in a bucket in
+/// lexicographical order. Cursors see nested buckets with value `None`, can be
+/// obtained from a transaction or bucket, and are valid while the transaction
+/// is open; returned keys and values live only for that transaction lifetime.
+/// Changing data while traversing may invalidate a cursor or yield unexpected
+/// entries, so reposition after mutating data. This contract corresponds to
+/// bbolt v1.4.0 `Cursor` (`cursor.go`).
 pub struct Cursor<'tx> {
+    /// Shared storage-backed cursor state; `Arc` keeps cursor operations and
+    /// clones tied to one transaction snapshot for the lifetime of the handle.
     state: Arc<RawCursor<'tx>>,
+    /// Binds the cursor handle to the transaction arena for `'tx`.
     _lt: PhantomData<&'tx ()>,
 }
 
@@ -53,10 +67,18 @@ impl<'tx> Clone for Cursor<'tx> {
 
 /// Crate-private storage-backed cursor state behind [`Cursor`].
 pub(crate) struct RawCursor<'tx> {
+    /// Shared transaction state and arena backing cursor reads for `'tx`.
     pub(crate) state: Arc<RawTx<'tx>>,
+    /// Ordered bucket path traversed by this cursor, from the root bucket.
     pub(crate) path: Vec<Vec<u8>>,
+    /// Cached descent stack for the current position; `None` forces the next
+    /// movement to materialize a fresh path from the bucket root.
     pub(crate) stack: parking_lot::Mutex<Option<Vec<ElemRef<'tx>>>>,
+    /// Reusable stack storage protected by the same mutex discipline as
+    /// `stack`, avoiding repeated allocations during cursor movement.
     scratch: parking_lot::Mutex<Vec<ElemRef<'tx>>>,
+    /// Set when the positioned entry was deleted so the next movement resumes
+    /// at the correct successor instead of re-reading a removed key.
     deleted: AtomicBool,
 }
 
@@ -199,7 +221,7 @@ impl<'tx> RawCursor<'tx> {
                 index,
             });
             if is_leaf {
-                return if count == 0 { None } else { Some(()) };
+                return Some(());
             }
             let pgid = if last {
                 arena.node(current)?.inodes.last()?.pgid()
@@ -241,7 +263,7 @@ impl<'tx> RawCursor<'tx> {
         })?;
         let entry = self.inode_at(&stack);
         *self.stack.lock() = Some(stack);
-        entry
+        if entry.is_none() { self.next() } else { entry }
     }
 
     pub(crate) fn last(&self) -> Option<Entry<'tx>> {
@@ -257,7 +279,7 @@ impl<'tx> RawCursor<'tx> {
         })?;
         let entry = self.inode_at(&stack);
         *self.stack.lock() = Some(stack);
-        entry
+        if entry.is_none() { self.prev() } else { entry }
     }
 
     pub(crate) fn next(&self) -> Option<Entry<'tx>> {
@@ -270,12 +292,11 @@ impl<'tx> RawCursor<'tx> {
             return self.first();
         }
         if deleted {
-            // After deletion the stack slot now names the successor. The first
-            // `next` returns that successor; a later `next` advances normally.
             let stack = self.stack.lock().clone()?;
-            let entry = self.inode_at(&stack);
-            *self.stack.lock() = Some(stack);
-            return entry;
+            if let Some(entry) = self.inode_at(&stack) {
+                *self.stack.lock() = Some(stack);
+                return Some(entry);
+            }
         }
         let stack = self.with_root(|arena, cache, _root| {
             let mut stack = self.stack.lock().clone()?;
@@ -293,8 +314,16 @@ impl<'tx> RawCursor<'tx> {
                     let pgid = arena.node(*node)?.inodes[*index].pgid();
                     let parent = *node;
                     let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
-                    return Self::descend_edge(arena, cache, &self.state, &mut stack, child, false)
-                        .map(|_| stack);
+                    Self::descend_edge(arena, cache, &self.state, &mut stack, child, false)?;
+                    if stack.last().is_some_and(|top| match top {
+                        ElemRef::Node { node, .. } => arena
+                            .node(*node)
+                            .is_some_and(|node| node.is_leaf && !node.inodes.is_empty()),
+                        ElemRef::Mapped { .. } => false,
+                    }) {
+                        return Some(stack);
+                    }
+                    continue;
                 }
                 stack.pop();
             }
@@ -328,8 +357,16 @@ impl<'tx> RawCursor<'tx> {
                     let pgid = arena.node(*node)?.inodes[*index].pgid();
                     let parent = *node;
                     let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
-                    return Self::descend_edge(arena, cache, &self.state, &mut stack, child, true)
-                        .map(|_| stack);
+                    Self::descend_edge(arena, cache, &self.state, &mut stack, child, true)?;
+                    if stack.last().is_some_and(|top| match top {
+                        ElemRef::Node { node, .. } => arena
+                            .node(*node)
+                            .is_some_and(|node| node.is_leaf && !node.inodes.is_empty()),
+                        ElemRef::Mapped { .. } => false,
+                    }) {
+                        return Some(stack);
+                    }
+                    continue;
                 }
                 stack.pop();
             }
@@ -372,17 +409,13 @@ impl<'tx> RawCursor<'tx> {
                         node: current,
                         index,
                     });
-                    return if index == node.inodes.len() {
-                        None
-                    } else {
-                        Some(stack)
-                    };
+                    return Some(stack);
                 }
             }
         })?;
         let entry = self.inode_at(&stack);
         *self.stack.lock() = Some(stack);
-        entry
+        if entry.is_none() { self.next() } else { entry }
     }
     /// Delete the positioned record. Rejects a positioned nested bucket and
     /// read-only transactions, and keeps the stack positioned at the deleted
@@ -451,14 +484,6 @@ impl<'tx> RawCursor<'tx> {
         }
     }
 
-    fn mapped_key<'page>(page: &MappedPage<'page>, index: usize) -> Option<&'page [u8]> {
-        if page.header().is_leaf_page() {
-            page.leaf_element(index).ok()?.key().ok()
-        } else {
-            page.branch_element(index).ok()?.key().ok()
-        }
-    }
-
     fn mapped_child(page: &MappedPage<'tx>, index: usize) -> Option<PgId> {
         page.branch_element(index)
             .ok()
@@ -485,7 +510,7 @@ impl<'tx> RawCursor<'tx> {
                 index,
             });
             if current.header().is_leaf_page() {
-                return if count == 0 { None } else { Some(()) };
+                return Some(());
             }
             let pgid = Self::mapped_child(&current, index)?;
             current = self.state.mapped_page(pgid).ok()?;
@@ -498,7 +523,11 @@ impl<'tx> RawCursor<'tx> {
         self.mapped_descend_edge(root, false, &mut stack)?;
         let entry = self.mapped_inode_at(&stack);
         *self.stack.lock() = Some(stack);
-        entry
+        if entry.is_none() {
+            self.mapped_advance(false)
+        } else {
+            entry
+        }
     }
 
     fn mapped_last(&self) -> Option<Entry<'tx>> {
@@ -507,7 +536,11 @@ impl<'tx> RawCursor<'tx> {
         self.mapped_descend_edge(root, true, &mut stack)?;
         let entry = self.mapped_inode_at(&stack);
         *self.stack.lock() = Some(stack);
-        entry
+        if entry.is_none() {
+            self.mapped_advance(true)
+        } else {
+            entry
+        }
     }
 
     fn mapped_advance(&self, last: bool) -> Option<Entry<'tx>> {
@@ -518,11 +551,6 @@ impl<'tx> RawCursor<'tx> {
         scratch.extend_from_slice(stack);
         loop {
             let Some(top) = stack.last_mut() else {
-                // bbolt keeps the cursor positioned at the last/first entry
-                // when Next/Prev is called again at an exhausted boundary, so
-                // the opposite direction can resume immediately (upstream
-                // TestCursor_RepeatOperations). Rebuild the edge in place to
-                // avoid a per-step stack allocation on the zero-copy path.
                 stack.clear();
                 stack.extend_from_slice(&scratch);
                 return None;
@@ -539,7 +567,12 @@ impl<'tx> RawCursor<'tx> {
                 let pgid = Self::mapped_child(page, *index)?;
                 let child = self.state.mapped_page(pgid).ok()?;
                 self.mapped_descend_edge(child, false, stack)?;
-                break;
+                if stack.last().is_some_and(
+                    |top| matches!(top, ElemRef::Mapped { page, .. } if page.header().count() > 0),
+                ) {
+                    break;
+                }
+                continue;
             }
             if last && *index > 0 {
                 *index -= 1;
@@ -549,7 +582,12 @@ impl<'tx> RawCursor<'tx> {
                 let pgid = Self::mapped_child(page, *index)?;
                 let child = self.state.mapped_page(pgid).ok()?;
                 self.mapped_descend_edge(child, true, stack)?;
-                break;
+                if stack.last().is_some_and(
+                    |top| matches!(top, ElemRef::Mapped { page, .. } if page.header().count() > 0),
+                ) {
+                    break;
+                }
+                continue;
             }
             stack.pop();
         }
@@ -564,9 +602,10 @@ impl<'tx> RawCursor<'tx> {
         }
         if deleted {
             let stack = self.stack.lock().clone()?;
-            let entry = self.mapped_inode_at(&stack);
-            *self.stack.lock() = Some(stack);
-            return entry;
+            if let Some(entry) = self.mapped_inode_at(&stack) {
+                *self.stack.lock() = Some(stack);
+                return Some(entry);
+            }
         }
         self.mapped_advance(false)
     }
@@ -583,14 +622,9 @@ impl<'tx> RawCursor<'tx> {
         let mut stack = Vec::new();
         loop {
             let count = current.header().count() as usize;
-            let mut index = (0..count)
-                .take_while(|index| {
-                    Self::mapped_key(&current, *index).is_some_and(|entry_key| entry_key < key)
-                })
-                .count();
             if current.header().is_branch_page() {
-                let exact = index < count
-                    && Self::mapped_key(&current, index).is_some_and(|entry_key| entry_key == key);
+                let mut index = current.branch_lower_bound(key).ok()?;
+                let exact = index < count && current.branch_element(index).ok()?.key().ok()? == key;
                 if !exact {
                     index = index.saturating_sub(1);
                 }
@@ -602,21 +636,21 @@ impl<'tx> RawCursor<'tx> {
                 });
                 current = self.state.mapped_page(pgid).ok()?;
             } else {
-                index = index.min(count);
+                let index = current.leaf_lower_bound(key).ok()?;
                 stack.push(ElemRef::Mapped {
                     page: current,
                     index,
                 });
-                if index == count {
-                    *self.stack.lock() = Some(stack);
-                    return None;
-                }
                 break;
             }
         }
         let entry = self.mapped_inode_at(&stack);
         *self.stack.lock() = Some(stack);
-        entry
+        if entry.is_none() {
+            self.mapped_advance(false)
+        } else {
+            entry
+        }
     }
 
     fn mapped_inode_at(&self, stack: &[ElemRef<'tx>]) -> Option<Entry<'tx>> {

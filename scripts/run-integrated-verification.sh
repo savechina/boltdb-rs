@@ -25,6 +25,11 @@ echo "== integrated verification: Go differential (${DIFF_CASES:-16} seeds) =="
 DIFF_CASES="${DIFF_CASES:-16}" cargo test --test interop \
   differential_same_operation_sequence_matches_go_bbolt -- --exact
 
+echo "== integrated verification: replay differential (${DIFF_CASES:-16} seeds) =="
+DIFF_CASES="${DIFF_CASES:-16}" cargo test --test differential_replay \
+  differential_replay_matches_go_and_writes_corpus_on_mismatch -- --exact
+cargo test --test differential_corpus -- --exact
+
 echo "== integrated verification: structured fuzz targets =="
 FUZZ_RUNS="${FUZZ_RUNS:-256}" scripts/run-fuzz.sh
 

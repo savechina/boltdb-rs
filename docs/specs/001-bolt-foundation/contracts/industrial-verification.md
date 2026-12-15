@@ -100,7 +100,8 @@ cargo bench --bench foundation -- --quick
 
 Release/integrated verification MUST run the canonical Kani harness set and MUST fail when Kani is absent or does not match `verify/formal/kani/kani.json`. A local developer may skip Kani with an explicit reason, but that skip is not release evidence and must not appear as a passing ledger/report row. The canonical manifest and enforcement rules are in [kani-coverage.md](kani-coverage.md).
 
-`run-fuzz.sh` owns eight structured public-API targets and uses `cargo fuzz`:
+`run-fuzz.sh` owns ten structured public-API targets and uses `cargo fuzz`
+(the count follows `fuzz/fuzz_targets/`; CER-013 corrected the former "eight"):
 nightly builds use the address sanitizer; stable builds use `--sanitizer none`,
 which still instruments coverage and links weak stubs for libFuzzer's optional
 sanitizer hooks so the no-sanitizer startup is warning-free. A direct binary
@@ -116,6 +117,8 @@ replay is the last resort when cargo-fuzz is unavailable.
 | `writer_serialization` | Concurrent writers never lose an increment |
 | `malformed_file_recovery` | Malformed candidate input either errors or exposes bounded state without panic |
 | `durable_reopen` | Random operation sequences survive close/reopen |
+| `meta_semantic_constraints` | Malformed or contradictory metadata is rejected or recovers from the valid slot without exposing records |
+| `regime_model` | Small-page regimes (merge, deep, prepend) keep the model, the page-graph checker, and the reference consistent |
 
 Every fuzz run MUST emit machine-readable evidence under `verify/evidence/fuzz/`
 recording the target name, seed, run limit, instrumentation/sanitizer mode,
@@ -126,6 +129,21 @@ reader/writer schedules and the property model for 1,024 cases; every ordinary `
 run includes a 512-schedule DST smoke and 48 property cases. The DST invariant is
 that a read transaction pinned before a writer remap retains its exact
 generation, while writer publication and post-commit state remain visible.
+
+The seed is never optional in evidence: `scripts/run-fuzz.sh` passes
+`FUZZ_SEED` (default `20261208`, the CI seed) as `-seed` and the evidence
+writer refuses an empty seed (CER-006, CD-4). The Go oracle
+`tests/go/bin/interop` exposes a `stats <db>` mode that prints one JSON
+`BucketStats` object per bucket path from `Bucket.Stats()`; the Rust side
+prints the same shape from `Bucket::stats()` and
+`tests/interop.rs::bucket_stats_match_go_on_both_implementations_files`
+compares them field by field on Go-written and Rust-written files (CER-002,
+CD-2). Mutation evidence follows the same fail-closed rule:
+`scripts/mutation-budget.py` reads `target/mutants/mutants.out/outcomes.json`
+and `mutants.json`, writes `verify/evidence/mutation/last-run.json`
+(`mode: baseline` on the first scheduled run, `enforced` afterwards), and
+fails below ≥90 % caught+timeout for the named rebalance/split/spill/seek/
+next/prev functions or ≥85 % overall (CER-007, CD-5).
 
 The stable-toolchain property gate lives in `tests/property_verification.rs` and
 is included by ordinary `cargo test`. Proptest applies random put/delete

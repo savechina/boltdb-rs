@@ -30,11 +30,15 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 
 fn refresh_meta_checksums(buf: &mut [u8]) {
     for slot in 0..2 {
-        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
-        let checksum = fnv1a64(&buf[base..base + META_HASH_LEN]);
-        buf[base + META_CHECKSUM_OFFSET..base + META_CHECKSUM_OFFSET + 8]
-            .copy_from_slice(&checksum.to_le_bytes());
+        refresh_meta_checksum(buf, slot);
     }
+}
+
+fn refresh_meta_checksum(buf: &mut [u8], slot: usize) {
+    let base = slot * PAGE_SIZE + META_BODY_OFFSET;
+    let checksum = fnv1a64(&buf[base..base + META_HASH_LEN]);
+    buf[base + META_CHECKSUM_OFFSET..base + META_CHECKSUM_OFFSET + 8]
+        .copy_from_slice(&checksum.to_le_bytes());
 }
 
 fn write_two_commit_database(t: &common::TempDb) {
@@ -46,6 +50,57 @@ fn write_two_commit_database(t: &common::TempDb) {
     .unwrap();
     db.update(|tx| {
         tx.bucket(b"b").unwrap().put(b"k2", b"v2")?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn parity_free_meta_recovery_does_not_overwrite_sole_valid_slot() {
+    let t = common::TempDb::new();
+    write_two_commit_database(&t);
+    let mut buf = std::fs::read(t.path()).unwrap();
+    let slot0_txid = META_BODY_OFFSET + META_TXID_OFFSET;
+    buf[slot0_txid..slot0_txid + 8].copy_from_slice(&3_u64.to_le_bytes());
+    refresh_meta_checksum(&mut buf, 0);
+    let slot1_checksum = PAGE_SIZE + META_BODY_OFFSET + META_CHECKSUM_OFFSET;
+    buf[slot1_checksum] ^= 0xFF;
+    std::fs::write(t.path(), &buf).unwrap();
+    let slot0_before = buf[..PAGE_SIZE].to_vec();
+
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.bucket(b"b").unwrap().put(b"parity", b"free")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let buf = std::fs::read(t.path()).unwrap();
+    assert_eq!(
+        &buf[..PAGE_SIZE],
+        slot0_before.as_slice(),
+        "the commit must preserve the sole valid parity-free meta slot"
+    );
+    let slot1_txid = PAGE_SIZE + META_BODY_OFFSET + META_TXID_OFFSET;
+    assert_eq!(
+        u64::from_le_bytes(buf[slot1_txid..slot1_txid + 8].try_into().unwrap()),
+        4,
+        "the new generation must be written to the non-active slot"
+    );
+    assert_eq!(
+        u64::from_le_bytes(buf[PAGE_SIZE..PAGE_SIZE + 8].try_into().unwrap()),
+        1,
+        "the physical slot must be encoded in the meta page header"
+    );
+
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"parity"),
+            Some(b"free".as_slice())
+        );
         Ok(())
     })
     .unwrap();

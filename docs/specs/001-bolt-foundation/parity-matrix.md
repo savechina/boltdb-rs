@@ -55,13 +55,13 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 37 | `TestBucket_Put_EmptyKey` | `bucket_test.go` | Test | Existing | transaction.rs:empty_key_rejected |
 | 38 | `TestBucket_Put_KeyTooLarge` | `bucket_test.go` | Test | Existing | bucket.rs:limits_match_reference |
 | 39 | `TestBucket_Put_ValueTooLarge` | `bucket_test.go` | Test | Existing | bucket.rs:limits_match_reference |
-| 40 | `TestBucket_Stats` | `bucket_test.go` | Test | Existing | transaction.rs:stats_snapshot; transaction.rs:bucket_stats_subtree |
-| 41 | `TestBucket_Stats_RandomFill` | `bucket_test.go` | Test | Existing — bounded deviation: 5,000 keys; exact Go page counts not asserted (AF-010, T250) | transaction.rs:bucket_stats_random_fill_reports_multipage_tree; transaction.rs:writable_bucket_stats_include_staged_edits |
-| 42 | `TestBucket_Stats_Small` | `bucket_test.go` | Test | Existing | transaction.rs:stats_snapshot |
-| 43 | `TestBucket_Stats_EmptyBucket` | `bucket_test.go` | Test | Existing | transaction.rs:stats_snapshot |
-| 44 | `TestBucket_Stats_Nested` | `bucket_test.go` | Test | Existing | transaction.rs:bucket_stats_subtree |
+| 40 | `TestBucket_Stats` | `bucket_test.go` | Test | Existing — re-certified against the ported reference table (CD-2, T339) | transaction.rs:bucket_stats_match_reference_table; interop.rs:bucket_stats_match_go_on_both_implementations_files |
+| 41 | `TestBucket_Stats_RandomFill` | `bucket_test.go` | Test | Existing — bounded workload (5,000 keys; AF-010, T250) with Go↔Rust page-walk differential (T339) | transaction.rs:bucket_stats_random_fill_reports_multipage_tree; transaction.rs:writable_bucket_stats_include_staged_edits; interop.rs:bucket_stats_match_go_on_both_implementations_files |
+| 42 | `TestBucket_Stats_Small` | `bucket_test.go` | Test | Existing — re-certified via Go↔Rust page-walk differential (T339) | transaction.rs:bucket_stats_match_reference_table; interop.rs:bucket_stats_match_go_on_both_implementations_files |
+| 43 | `TestBucket_Stats_EmptyBucket` | `bucket_test.go` | Test | Existing — re-certified via page-walk differential (T339) | transaction.rs:bucket_stats_subtree; interop.rs:bucket_stats_match_go_on_both_implementations_files |
+| 44 | `TestBucket_Stats_Nested` | `bucket_test.go` | Test | Existing — re-certified via nested page-walk differential (T339) | transaction.rs:bucket_stats_subtree; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 45 | `TestBucket_Inspect` | `bucket_test.go` | Test | Excluded — public bucket inspection/diagnostic surface (FR-010) | No Bucket::inspect API in foundation |
-| 46 | `TestBucket_Stats_Large` | `bucket_test.go` | Test | Existing | transaction.rs:bucket_stats_subtree |
+| 46 | `TestBucket_Stats_Large` | `bucket_test.go` | Test | Existing — re-certified via large-bucket page-walk differential (T339) | transaction.rs:bucket_stats_match_reference_table; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 47 | `TestBucket_Put_Single` | `bucket_test.go` | Test | Existing | transaction.rs:update_put_commit_reopen_view_get |
 | 48 | `TestBucket_Put_Multiple` | `bucket_test.go` | Test | Existing | model_test.rs:ordered_model_put_get_delete_order |
 | 49 | `TestBucket_Delete_Quick` | `bucket_test.go` | Test | Existing | file_format.rs:deleted_space_is_reused |
@@ -303,6 +303,9 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 
 - In-scope Rust validation coverage: **230** entry points — 10 direct public-example rows and 220 represented test/benchmark rows. Zero rows carry the former close-wait gap (AF-003/T259); bounded deviations remain documented on the stats, freelist-recovery, freelist-panic, and many-DB workload rows. These annotations qualify, rather than inflate, the coverage claim.
 - Lock timeout polling is a bounded timing deviation: `FLOCK_RETRY_INTERVAL` is 5 ms versus bbolt's 50 ms `flockRetryTimeout`; the `Timeout` outcome and lock semantics are unchanged (D11/T301).
+- Rewrite rule deviation (documented): the Rust arena rewrites a node when it is dirty (plus structural survivors), rather than rewriting every node materialized in a writable transaction; this preserves correctness while commit work stays proportional to touched paths.
+- Cursor delete-then-next deviation (CT-5): the Rust cursor returns the record occupying the deleted slot on `next`, while bbolt's node-backed leaf path may skip one record; the differential protocol excludes this step by name.
+- Move-into-descendant deviation (CT-4): `Tx::move_bucket` rejects moving a bucket into itself or its descendant with `Error::SameBuckets` before any change, whereas bbolt v1.4.0 accepts the move and loses the bucket; the safe rejection is intercepted in `tests/bucket_namespace.rs`.
 - Required new compact parity coverage: **0** entry points.
 - Direct public-example rows: **10**; grouped companion workflows: **4** (bucket, cursor, DB transaction forms, transaction durability). Grouped workflows supplement rather than replace direct example rows.
 - Explicitly excluded non-foundation surface: **52** entry points; every excluded decision cites FR-010.

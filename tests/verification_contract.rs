@@ -6,9 +6,9 @@ use std::process::Command;
 
 const BBOLT_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
 
-const TRACEABILITY_IDS: [&str; 16] = [
-    "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "SC-001", "SC-002",
-    "SC-004", "SC-006", "SC-007", "SC-008", "SC-009", "SC-010", "SC-030",
+const TRACEABILITY_IDS: [&str; 18] = [
+    "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "FR-063", "SC-001",
+    "SC-002", "SC-004", "SC-006", "SC-007", "SC-008", "SC-009", "SC-010", "SC-030", "SC-033",
 ];
 
 const DIRECT_LEDGER_IDS: [&str; 10] = [
@@ -151,6 +151,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "\n  fuzz:\n",
         "\n  miri:\n",
         "\n  sanitizers:\n",
+        "\n  mutation:\n",
         "\n  release-gate:\n",
     ] {
         assert!(ci.contains(job), "CI workflow missing job: {job}");
@@ -159,6 +160,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "cargo fmt --check",
         "cargo clippy --all-targets -- -D warnings",
         "scripts/check-panic-allowlist.sh",
+        "scripts/check-doc-comments.sh",
         "cargo check --lib --all-features",
         "cargo nextest run",
         "cargo test --doc",
@@ -168,12 +170,28 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "scripts/run-fuzz.sh",
         "scripts/run-integrated-verification.sh",
         "scripts/run-verification.sh",
+        "scripts/run-mutation-budget.sh",
     ] {
         assert!(
             ci.contains(command),
             "CI workflow missing command: {command}"
         );
     }
+    let lint_start = ci.find("\n  lint:\n").expect("lint job start");
+    let lint_end = ci.find("\n  msrv:\n").expect("lint job end");
+    let lint_job = &ci[lint_start..lint_end];
+    assert!(
+        lint_job.contains("- run: scripts/check-doc-comments.sh"),
+        "documentation-comment audit must run in the lint job"
+    );
+    let doc_start = ci.find("\n  doc:\n").expect("doc job start");
+    let doc_end = ci.find("\n  examples:\n").expect("doc job end");
+    let doc_job = &ci[doc_start..doc_end];
+    assert!(
+        doc_job.contains("cargo doc --no-deps")
+            && doc_job.contains("RUSTDOCFLAGS: \"-D warnings\""),
+        "the independent rustdoc warning gate must remain in the doc job"
+    );
     for platform in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         assert!(
             ci.contains(platform),
@@ -184,7 +202,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         ci.contains("needs: [format, lint, msrv, test, doc, examples]"),
         "release gate must depend on the MSRV and rustdoc gates"
     );
-    for retired in ["fuzz.yml", "release-verification.yml"] {
+    for retired in ["fuzz.yml", "release-verification.yml", "mutation.yml"] {
         assert!(
             !root().join(".github/workflows").join(retired).exists(),
             "separate workflow must be merged into ci.yml: {retired}"
@@ -358,6 +376,11 @@ fn verification_manifest_pins_both_implementations_and_report_contract() {
 
 #[test]
 fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
+    // cargo-gamma runs tests in an instrumented scratch workspace rather than
+    // the real checkout; evidence freshness belongs to the source checkout gates.
+    if std::env::var_os("CARGO_GAMMA").is_some() {
+        return;
+    }
     let manifest = read_json(root().join("verify/evidence/manifest.json"));
     let package = manifest.get("package").expect("manifest package");
     let recorded = require_string(package, "revision");
@@ -380,6 +403,33 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
         .trim()
         .to_owned();
     if recorded == head {
+        let dirty = Command::new("git")
+            .args([
+                "status",
+                "--porcelain",
+                "--",
+                "src",
+                "tests",
+                "examples",
+                "benches",
+                "fuzz",
+                "scripts",
+                "verify",
+                "Cargo.toml",
+                "Cargo.lock",
+            ])
+            .current_dir(root())
+            .output()
+            .expect("run git status");
+        assert!(
+            dirty.status.success(),
+            "verification evidence dirty-tree guard requires git status"
+        );
+        assert!(
+            dirty.stdout.is_empty(),
+            "verification evidence is recorded at HEAD {head} with a dirty implementation/verification tree:\n{}\ncommit the implementation and regenerate evidence",
+            String::from_utf8_lossy(&dirty.stdout)
+        );
         return;
     }
 
@@ -416,6 +466,7 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
             "verify",
             "Cargo.toml",
             "Cargo.lock",
+            ":(exclude)verify/evidence",
         ])
         .current_dir(root())
         .status()
@@ -674,6 +725,119 @@ fn llm_assisted_rows_have_complete_provenance() {
 }
 
 #[test]
+fn crate_manifest_metadata_and_package_include_are_complete() {
+    let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");
+    for needle in [
+        "name = \"boltdb-rs\"",
+        "version = \"0.0.1\"",
+        "[lib]",
+        "name = \"boltdb\"",
+        "description = ",
+        "license = \"Apache-2.0\"",
+        "repository = \"https://github.com/savechina/boltdb-rs\"",
+        "documentation = \"https://docs.rs/boltdb-rs\"",
+        "readme = \"README.md\"",
+        "keywords = [\"boltdb\", \"bbolt\", \"embedded-database\", \"key-value\", \"btree\"]",
+        "categories = [\"database-implementations\"]",
+        "include = [\"/src/**\", \"/examples/**\", \"/LICENSE\", \"/README.md\", \"/Cargo.toml\"]",
+    ] {
+        assert!(
+            manifest.contains(needle),
+            "Cargo.toml lacks required package metadata: {needle}"
+        );
+    }
+    let readme = fs::read_to_string(root().join("README.md")).expect("read README");
+    assert!(
+        readme.contains("boltdb-rs = \"0.0.1\""),
+        "README dependency example must stay at 0.0.1 in Phase 39"
+    );
+    let changelog = fs::read_to_string(root().join("CHANGELOG.md")).expect("read CHANGELOG.md");
+    assert!(
+        changelog.contains("## [Unreleased]"),
+        "CHANGELOG needs Unreleased"
+    );
+    assert!(
+        changelog.contains("v1.4.0"),
+        "CHANGELOG names the bbolt boundary"
+    );
+    assert!(changelog.to_lowercase().contains("compatibility boundary"));
+    let security = fs::read_to_string(root().join("SECURITY.md")).expect("read SECURITY.md");
+    assert!(
+        security.contains("7 days"),
+        "SECURITY.md names response target"
+    );
+
+    let listed = Command::new("cargo")
+        .args(["package", "--allow-dirty", "--list"])
+        .current_dir(root())
+        .output()
+        .expect("run cargo package --list");
+    assert!(
+        listed.status.success(),
+        "cargo package --list failed: {}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    let stdout = String::from_utf8(listed.stdout).expect("package list UTF-8");
+    let files: Vec<&str> = stdout
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert!(!files.is_empty(), "cargo package --list returned no files");
+    for file in &files {
+        let allowed = *file == "Cargo.lock"
+            || *file == "Cargo.toml.orig"
+            || *file == ".cargo_vcs_info.json"
+            || *file == "Cargo.toml"
+            || *file == "LICENSE"
+            || *file == "README.md"
+            || file.starts_with("src/")
+            || file.starts_with("examples/");
+        assert!(
+            allowed,
+            "cargo package --list includes a file outside the package allow-list: {file}"
+        );
+    }
+    for required in [
+        "src/lib.rs",
+        "examples/bucket_put.rs",
+        "LICENSE",
+        "README.md",
+        "Cargo.toml",
+        "Cargo.lock",
+    ] {
+        assert!(
+            files.contains(&required),
+            "cargo package --list is missing {required}"
+        );
+    }
+    for forbidden in [
+        ".opencode/",
+        "verify/",
+        "docs/",
+        "tests/",
+        "scripts/",
+        "fuzz/",
+    ] {
+        assert!(
+            files.iter().all(|file| !file.starts_with(forbidden)),
+            "cargo package --list leaks {forbidden}"
+        );
+    }
+
+    let dry_run = Command::new("cargo")
+        .args(["package", "--allow-dirty", "--no-verify"])
+        .current_dir(root())
+        .output()
+        .expect("run cargo package dry run");
+    assert!(
+        dry_run.status.success(),
+        "cargo package dry run failed: {}",
+        String::from_utf8_lossy(&dry_run.stderr)
+    );
+}
+
+#[test]
 fn continuous_verification_harness_layout_is_complete() {
     let manifest =
         fs::read_to_string(root().join("fuzz/Cargo.toml")).expect("read fuzz Cargo.toml");
@@ -720,8 +884,12 @@ fn continuous_verification_harness_layout_is_complete() {
         "verify/formal/kani/harnesses.json",
         "verify/formal/kani/page_format.rs",
         "verify/specs/README.md",
-        "verify/specs/Bolt.tla",
-        "verify/specs/Bolt.cfg",
+        "verify/specs/BoltCommon.tla",
+        "verify/specs/BoltCommit.tla",
+        "verify/specs/BoltCommit.cfg",
+        "verify/specs/BoltBtree.tla",
+        "verify/specs/BoltBtree.cfg",
+        "verify/specs/outcomes.json",
         "src/formal_pin.rs",
     ] {
         assert!(
@@ -786,7 +954,7 @@ fn continuous_verification_harness_layout_is_complete() {
         "verify/formal/",
         "verify/formal/kani/",
         "verify/specs/",
-        "Bolt.tla",
+        "BoltCommit.tla",
         "benches/",
         "fuzz/",
         "verify/evidence/",
@@ -797,11 +965,152 @@ fn continuous_verification_harness_layout_is_complete() {
 }
 
 #[test]
+fn mutation_budget_evidence_is_recorded_and_enforced() {
+    for path in [
+        "scripts/mutation-budget.py",
+        "scripts/run-mutation-budget.sh",
+        "verify/evidence/schemas/mutation-evidence.schema.json",
+    ] {
+        assert!(
+            root().join(path).is_file(),
+            "mutation budget artifact is missing: {path}"
+        );
+    }
+    let budget_script = fs::read_to_string(root().join("scripts/mutation-budget.py"))
+        .expect("read mutation budget");
+    for needle in [
+        "NAMED_BUDGET = 0.90",
+        "OVERALL_BUDGET = 0.85",
+        "rebalance|merge|split|spill|seek|next|prev",
+        "verify/evidence/mutation/last-run.json",
+        "outcomes.json",
+        "mutants.json",
+        "caught.txt",
+        "missed.txt",
+        "timeout.txt",
+        "unviable.txt",
+        "mode = \"enforced\" if existing else \"baseline\"",
+    ] {
+        assert!(
+            budget_script.contains(needle),
+            "mutation budget script lacks {needle}"
+        );
+    }
+    let runner = fs::read_to_string(root().join("scripts/run-mutation-budget.sh"))
+        .expect("read mutation runner");
+    for needle in [
+        "--file src/node.rs",
+        "--file src/cursor.rs",
+        "--file src/freelist.rs",
+        "--timeout 120",
+        "--output target/mutants",
+        "cargo nextest run",
+        "scripts/mutation-budget.py",
+    ] {
+        assert!(runner.contains(needle), "mutation runner lacks {needle}");
+    }
+    let schema = read_json(root().join("verify/evidence/schemas/mutation-evidence.schema.json"));
+    assert_eq!(require_string(&schema, "title"), "Mutation budget evidence");
+    let properties = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .expect("mutation schema properties");
+    let budget = properties
+        .get("budget")
+        .and_then(|value| value.get("properties"))
+        .expect("mutation schema budget properties");
+    assert_eq!(
+        budget
+            .get("named_ratio")
+            .and_then(|value| value.get("const"))
+            .and_then(Value::as_f64),
+        Some(0.90)
+    );
+    assert_eq!(
+        budget
+            .get("overall_ratio")
+            .and_then(|value| value.get("const"))
+            .and_then(Value::as_f64),
+        Some(0.85)
+    );
+
+    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
+    let mutation_start = ci.find("\n  mutation:\n").expect("mutation job start");
+    let mutation_end = ci.find("\n  release-gate:\n").expect("mutation job end");
+    let mutation_job = &ci[mutation_start..mutation_end];
+    for needle in [
+        "cargo install cargo-mutants --version 27.1.0 --locked",
+        "run: scripts/run-mutation-budget.sh",
+    ] {
+        assert!(mutation_job.contains(needle), "mutation job lacks {needle}");
+    }
+    assert!(
+        !mutation_job.contains("Baseline run is the first scheduled run"),
+        "mutation job must enforce the budget instead of only summarizing it"
+    );
+
+    // CER-013: fuzz target inventory, the industrial contract table, and SC-024
+    // must name the same ten targets.
+    let mut targets = BTreeSet::new();
+    for entry in fs::read_dir(root().join("fuzz/fuzz_targets")).expect("read fuzz targets") {
+        let path = entry.expect("fuzz target entry").path();
+        if path.extension().and_then(|extension| extension.to_str()) == Some("rs") {
+            targets.insert(
+                path.file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .expect("fuzz target stem")
+                    .to_owned(),
+            );
+        }
+    }
+    assert_eq!(
+        targets.len(),
+        10,
+        "fuzz target inventory drifted: {targets:?}"
+    );
+    let contract = fs::read_to_string(
+        root().join("docs/specs/001-bolt-foundation/contracts/industrial-verification.md"),
+    )
+    .expect("read industrial verification contract");
+    let section = contract
+        .split("## 5. Continuous dynamic, fuzz, and DST harnesses")
+        .nth(1)
+        .and_then(|text| text.split("## 6.").next())
+        .expect("industrial verification section 5");
+    let mut table_targets = BTreeSet::new();
+    for line in section.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("| `") {
+            if let Some(name) = rest.split('`').next() {
+                table_targets.insert(name.to_owned());
+            }
+        }
+    }
+    assert_eq!(
+        table_targets, targets,
+        "industrial verification §5 table must match fuzz/fuzz_targets"
+    );
+    let spec = fs::read_to_string(root().join("docs/specs/001-bolt-foundation/spec.md"))
+        .expect("read spec");
+    let sc024 = spec
+        .lines()
+        .find(|line| line.contains("**SC-024**"))
+        .expect("SC-024 line");
+    assert!(sc024.contains("All 10"), "SC-024 must name ten targets");
+    for target in &targets {
+        assert!(
+            sc024.contains(&format!("`{target}`")),
+            "SC-024 does not name fuzz target {target}"
+        );
+    }
+}
+
+#[test]
 fn fuzz_is_separate_workspace_wired_to_published_library() {
     let manifest_path = root().join("fuzz/Cargo.toml");
     let manifest = fs::read_to_string(&manifest_path).expect("read fuzz Cargo.toml");
     assert!(
-        manifest.contains(r#"boltdb-rs = { path = ".." }"#),
+        manifest.contains(r#"package = "boltdb-rs", path = "..""#),
         "fuzz workspace must test the root boltdb-rs package"
     );
     assert!(
@@ -862,8 +1171,17 @@ fn fuzz_is_separate_workspace_wired_to_published_library() {
 
 #[test]
 fn tla_model_pin_and_fail_closed_wiring_contract() {
-    let model = fs::read_to_string(root().join("verify/specs/Bolt.tla")).expect("read Bolt.tla");
-    let cfg = fs::read_to_string(root().join("verify/specs/Bolt.cfg")).expect("read Bolt.cfg");
+    let common = fs::read_to_string(root().join("verify/specs/BoltCommon.tla"))
+        .expect("read BoltCommon.tla");
+    let commit = fs::read_to_string(root().join("verify/specs/BoltCommit.tla"))
+        .expect("read BoltCommit.tla");
+    let commit_cfg = fs::read_to_string(root().join("verify/specs/BoltCommit.cfg"))
+        .expect("read BoltCommit.cfg");
+    let btree =
+        fs::read_to_string(root().join("verify/specs/BoltBtree.tla")).expect("read BoltBtree.tla");
+    let btree_cfg =
+        fs::read_to_string(root().join("verify/specs/BoltBtree.cfg")).expect("read BoltBtree.cfg");
+    let outcomes = read_json(root().join("verify/specs/outcomes.json"));
     let pin = read_json(root().join("verify/specs/tla2tools.json"));
     let verify = fs::read_to_string(root().join("scripts/verify.sh")).expect("read verify.sh");
     let integrated = fs::read_to_string(root().join("scripts/run-integrated-verification.sh"))
@@ -877,6 +1195,7 @@ fn tla_model_pin_and_fail_closed_wiring_contract() {
         "CommitSuccess",
         "CommitFailure",
         "CommitResizeFailure",
+        "DataSyncLost",
         "Rollback",
         "Remap",
         "BatchQueue",
@@ -886,23 +1205,61 @@ fn tla_model_pin_and_fail_closed_wiring_contract() {
         "UseHandle",
         "CloseDB",
         "ReopenDB",
-        "SplitLeaf",
-        "MergeLeaf",
-        "RebalanceLeaf",
-        "SpillLeaf",
-        "RepairTree",
         "SelectionHighestValid",
+        "PinWithSnapshot",
         "NoReuseOfPinned",
         "FixedLockOrder",
-        "RepairedAtRest",
         "CloseRequiresIdle",
+        "HandlePinned",
+        "ClosedHandlesDisabled",
+        "MetaNeverAheadOfData",
     ] {
-        assert!(model.contains(needle), "Bolt.tla lacks {needle}");
+        assert!(commit.contains(needle), "BoltCommit.tla lacks {needle}");
     }
+    for needle in [
+        "PutKey",
+        "DeleteKey",
+        "SplitNode",
+        "MergeNodes",
+        "RemoveEmptyNode",
+        "CollapseRoot",
+        "SpillNode",
+        "PublishTree",
+        "OrderedLeaves",
+        "SeparatorIsFirstChild",
+        "ReachableEqualsStaged",
+        "NoPageZeroReference",
+        "LiveFreeDisjoint",
+        "FreedExactlyOnce",
+        "MergedPairAdjacent",
+    ] {
+        assert!(btree.contains(needle), "BoltBtree.tla lacks {needle}");
+    }
+    assert!(common.contains("AllDefects"));
     assert!(
-        !model.contains("MetaParity"),
-        "Bolt.tla must not require physical-slot parity"
+        !commit.contains("MetaParity"),
+        "BoltCommit.tla must not require physical-slot parity"
     );
+    for defect in [
+        "SiblingByAccessOrder",
+        "SurvivorNotRewritten",
+        "PlaceholderSeparator",
+        "PagesDroppedOnRemove",
+        "FreeFromStaleSnapshot",
+        "NoDataSync",
+        "PinAfterSnapshot",
+    ] {
+        assert!(
+            outcomes.to_string().contains(defect),
+            "outcomes.json lacks defect {defect}"
+        );
+    }
+    for erf in 1..=9 {
+        assert!(
+            outcomes.to_string().contains(&format!("ERF-{erf:03}")),
+            "outcomes.json lacks ERF-{erf:03}"
+        );
+    }
     assert!(
         !verify.contains("releases/latest"),
         "TLA+ gate must not use releases/latest"
@@ -924,11 +1281,34 @@ fn tla_model_pin_and_fail_closed_wiring_contract() {
         require_string(&pin, "sha256"),
         "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
     );
-    assert!(cfg.contains("CONSTRAINT StateConstraint"));
-    assert!(cfg.contains("INVARIANTS"));
-    assert!(cfg.contains("Safety"));
-    assert!(cfg.contains("MaxBatchCommits = 1"));
-    assert!(cfg.contains("MaxBatchRetries = 1"));
+    assert!(commit_cfg.contains("CONSTRAINT StateConstraint"));
+    assert!(commit_cfg.contains("INVARIANTS"));
+    assert!(commit.contains("Safety =="));
+    assert!(commit_cfg.contains("MaxBatchCommits = 1"));
+    assert!(commit_cfg.contains("MaxBatchRetries = 1"));
+    assert!(commit_cfg.contains("MaxTxid = 3"));
+    assert!(btree_cfg.contains("CONSTRAINT StateConstraint"));
+    assert!(btree_cfg.contains("OrderedLeaves"));
+    assert!(btree_cfg.contains("MaxTxid = 3"));
+    assert!(btree_cfg.contains("Keys ="));
+}
+
+#[test]
+fn release_build_disables_mapping_failure_env_hook() {
+    let source = fs::read_to_string(root().join("src/db.rs")).unwrap();
+    let lines = source.lines().collect::<Vec<_>>();
+    for (index, line) in lines.iter().enumerate() {
+        if !line.contains("BOLTDB_TEST_MAPPING_FAILURE") {
+            continue;
+        }
+        let start = index.saturating_sub(12);
+        let end = (index + 4).min(lines.len());
+        let context = lines[start..end].join("\n");
+        assert!(
+            context.contains("#[cfg(any(test, debug_assertions))]"),
+            "BOLTDB_TEST_MAPPING_FAILURE must be gated out of release builds:\n{context}"
+        );
+    }
 }
 
 #[test]
@@ -1003,8 +1383,20 @@ fn migration_verification_and_performance_evidence_are_wired() {
         );
     }
     let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");
-    assert!(manifest.contains("[package.metadata.cargo-machete]"));
-    assert!(manifest.contains("ignored = [\"bytemuck\", \"bytes\", \"fnv\"]"));
+    assert!(
+        !manifest.contains("[package.metadata.cargo-machete]"),
+        "verified crates must be wired, not ignored by cargo-machete"
+    );
+    assert!(
+        !manifest.contains("features = [\"derive\"]"),
+        "bytemuck derives stay prohibited; only safe zeroing is wired"
+    );
+    for dependency in ["bytemuck =", "bytes =", "fnv ="] {
+        assert!(
+            manifest.contains(dependency),
+            "missing actively wired verified crate: {dependency}"
+        );
+    }
     let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
     assert!(ci.contains("cargo install cargo-machete --version 0.7.0 --locked"));
 }
