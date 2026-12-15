@@ -22,7 +22,7 @@ fn edit_and_measure(path: &std::path::Path, buckets: usize) -> (i64, i64, u128) 
     let mut best = u128::MAX;
     let mut page_count = 0;
     let mut write = 0;
-    for iteration in 0..7 {
+    for iteration in 0..21 {
         let before = db.stats().tx_stats;
         let value = format!("edited-value-{iteration:03}");
         let start = Instant::now();
@@ -45,7 +45,7 @@ fn edit_and_measure(path: &std::path::Path, buckets: usize) -> (i64, i64, u128) 
     db.view(|tx| {
         assert_eq!(
             tx.bucket(b"b00").unwrap().get(b"k00000"),
-            Some(b"edited-value-006".as_slice())
+            Some(b"edited-value-020".as_slice())
         );
         for bucket in 1..buckets {
             let name = format!("b{bucket:02}");
@@ -147,7 +147,7 @@ fn commit_touch_baseline_is_recorded_and_edit_is_correct() {
         .view(|tx| {
             assert_eq!(
                 tx.bucket(b"b00").unwrap().get(b"k00000"),
-                Some(b"edited-value-006".as_slice())
+                Some(b"edited-value-020".as_slice())
             );
             Ok(())
         })
