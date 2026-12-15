@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "verdict": "FAIL",
+  "verdict": "PASS",
   "reference": {
     "repository": "etcd-io/bbolt",
     "version": "v1.4.0",
@@ -19,7 +19,7 @@
   },
   "inputs": {
     "manifest_sha256": "sha256:95bad0008aa33209aa2599cd728a989cc2e3670e274e803fa4c3c8bc7ffd7876",
-    "ledger_sha256": "sha256:f94a64e209de44cf1d1943e0ba020c96b46e4947cad0671757223b41f0130361",
+    "ledger_sha256": "sha256:fbe56819c8f7e26335374ad7ef27f4e9dc81ad1540d5bf222f6fd2796b6cdc5c",
     "dataset_sha256": "sha256:54f2264313eabdbd071ae35f2f3982e5d33dc28bbc3e2b1000b6bb349ddba824"
   },
   "rows": [
@@ -12244,7 +12244,7 @@
     {
       "id": "module-boundary-reader-writer-remap",
       "scope": "release",
-      "status": "FAIL",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
@@ -12261,7 +12261,7 @@
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "FAIL",
+        "rust": "PASS",
         "go_suite": {
           "suite": "pinned-short-root-internal",
           "log": "go.log",
@@ -12277,7 +12277,7 @@
         "expected_sha256": "sha256:6000e8fb16710d5742c405d98fee5a658d3d6a6eeb9ee1a0d16185fd1a8e9f12",
         "actual_sha256": "sha256:6000e8fb16710d5742c405d98fee5a658d3d6a6eeb9ee1a0d16185fd1a8e9f12",
         "match": true,
-        "executable": "FAIL"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
@@ -12414,8 +12414,6 @@
       "reproduction": "cargo nextest run -E 'test(=copy_file_preserves_unix_mode_and_replaces_existing_destination)'"
     }
   ],
-  "failures": [
-    "module-boundary-reader-writer-remap"
-  ],
+  "failures": [],
   "generated_date": "2026-12-16"
 }

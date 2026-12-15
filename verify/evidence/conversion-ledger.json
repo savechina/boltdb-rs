@@ -15010,7 +15010,7 @@
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "failed",
+        "latest": "pass",
         "command": "cargo nextest run -E 'test(=old_read_snapshot_survives_multiple_remaps_and_exports_itself)'",
         "evidence": "verify/evidence/verification-report.json"
       },
