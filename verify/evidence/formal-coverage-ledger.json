@@ -49,8 +49,16 @@
     ]
   },
   "tla_model": {
-    "path": "verify/specs/Bolt.tla",
-    "config": "verify/specs/Bolt.cfg",
+    "path": "verify/specs/BoltCommon.tla",
+    "models": [
+      "verify/specs/BoltCommit.tla",
+      "verify/specs/BoltBtree.tla"
+    ],
+    "configs": [
+      "verify/specs/BoltCommit.cfg",
+      "verify/specs/BoltBtree.cfg"
+    ],
+    "outcomes": "verify/specs/outcomes.json",
     "dispatcher": "scripts/verify.sh tla"
   },
   "congruence_pins": {
@@ -134,7 +142,7 @@
       "name": "meta-page selection and publication",
       "artifacts": [
         "verify/formal/kani/meta_format.rs: meta_select_highest_valid_slot",
-        "verify/specs/Bolt.tla: meta publication"
+        "verify/specs/BoltCommit.tla: meta publication"
       ],
       "evidence_kind": "kani_bounded + tla_model",
       "proof_status": "bounded_proven"
@@ -199,7 +207,7 @@
       "name": "mapping snapshot immutability and non-blocking remap",
       "artifacts": [
         "verify/formal/src/unsafe_boundary_verify.rs: snapshot_branding_wf, lemma_snapshot_branding_safe",
-        "verify/specs/Bolt.tla: mapping snapshot",
+        "verify/specs/BoltCommit.tla: mapping snapshot",
         "tests/zero_copy_read.rs: mapped_cursor_makes_no_per_record_allocation_after_setup",
         "tests/concurrency.rs: reader/writer snapshot suites"
       ],
@@ -221,7 +229,7 @@
       "id": "inv-lock-order",
       "name": "fixed lock order prevents deadlock",
       "artifacts": [
-        "verify/specs/Bolt.tla: lock order",
+        "verify/specs/BoltCommit.tla: lock order",
         "tests/concurrency.rs: mixed_bucket_lifecycle_and_record_writes_do_not_deadlock",
         "docs/arch.md: lock acquisition order"
       ],
@@ -350,5 +358,19 @@
       "artifact": "verify/formal/src/node_arena_verify.rs",
       "limit": "unbounded int model; u32 wrap is documented and tested by advance_generation congruence pin"
     }
-  ]
+  ],
+  "erf_outcomes": {
+    "matrix": "verify/specs/outcomes.json",
+    "findings": [
+      "ERF-001",
+      "ERF-002",
+      "ERF-003",
+      "ERF-004",
+      "ERF-005",
+      "ERF-006",
+      "ERF-007",
+      "ERF-008",
+      "ERF-009"
+    ]
+  }
 }

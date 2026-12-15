@@ -6242,10 +6242,12 @@
       },
       "coverage": "represented",
       "rust_artifacts": [
+        "tests/concurrency.rs",
         "tests/transaction.rs"
       ],
       "rust_targets": [
-        "tests/transaction.rs:drop_unclosed_writable_rolls_back"
+        "tests/concurrency.rs:close_does_not_deadlock_with_waiting_writer",
+        "tests/transaction.rs:close_waits_for_pending_writable_tx"
       ],
       "comparator": {
         "mode": "semantic-event",
@@ -6253,12 +6255,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=drop_unclosed_writable_rolls_back)'",
+        "dynamic": "cargo nextest run -E 'test(=close_does_not_deadlock_with_waiting_writer)' && cargo nextest run -E 'test(=close_waits_for_pending_writable_tx)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=drop_unclosed_writable_rolls_back)'",
+        "command": "cargo nextest run -E 'test(=close_does_not_deadlock_with_waiting_writer)' && cargo nextest run -E 'test(=close_waits_for_pending_writable_tx)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -6293,7 +6295,7 @@
         "tests/transaction.rs"
       ],
       "rust_targets": [
-        "tests/transaction.rs:cloned_read_handles_are_rejected_after_rollback"
+        "tests/transaction.rs:close_waits_for_pending_read_tx"
       ],
       "comparator": {
         "mode": "semantic-event",
@@ -6301,12 +6303,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=cloned_read_handles_are_rejected_after_rollback)'",
+        "dynamic": "cargo nextest run -E 'test(=close_waits_for_pending_read_tx)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=cloned_read_handles_are_rejected_after_rollback)'",
+        "command": "cargo nextest run -E 'test(=close_waits_for_pending_read_tx)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {

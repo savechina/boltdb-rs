@@ -1,0 +1,15 @@
+{
+  "five_untouched_buckets": {
+    "elapsed_ns": 21982542,
+    "page_count": 8,
+    "write": 9
+  },
+  "page_size": 4096,
+  "schema_version": "1",
+  "twenty_untouched_buckets": {
+    "elapsed_ns": 61256541,
+    "page_count": 23,
+    "write": 24
+  },
+  "workload": "single-record edit with N untouched top-level buckets of 5000 records"
+}

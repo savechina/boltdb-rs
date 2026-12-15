@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-12",
+  "generated_date": "2026-12-15",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
     "sanitizer": "none",
@@ -86,6 +86,15 @@
       "sanitizer": "none",
       "status": "PASS",
       "corpus": "fuzz/corpus/durable_reopen",
+      "minimized_failures": []
+    },
+    {
+      "target": "regime_model",
+      "seed": null,
+      "run_limit": 256,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/regime_model",
       "minimized_failures": []
     }
   ]

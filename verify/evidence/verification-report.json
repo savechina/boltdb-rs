@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "697761ec69768270e53ef408037c67ddb952c01e"
+    "revision": "99b33dc9a15b7bca8acecfd7f58b3522e7efab6e"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -18,8 +18,8 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:5d9b8f9b4f45798a074584e019017281ed9c633ee4e25dfb064c2521c15ceb28",
-    "ledger_sha256": "sha256:9fb1719de19a2d2b39a508214bb2d9d30c5b837e83881879c642fc0a9e74e5d1",
+    "manifest_sha256": "sha256:785e73e6c4f28bd28b7cde9e22a8f32d69a36b644be00342a8401a00e87681c7",
+    "ledger_sha256": "sha256:fbe56819c8f7e26335374ad7ef27f4e9dc81ad1540d5bf222f6fd2796b6cdc5c",
     "dataset_sha256": "sha256:54f2264313eabdbd071ae35f2f3982e5d33dc28bbc3e2b1000b6bb349ddba824"
   },
   "rows": [
@@ -5087,7 +5087,8 @@
         "dataset": "verify/evidence/datasets/represented-122.json",
         "dataset_sha256": "sha256:47c80e71283da8f7254b8cdc3547104f746db788c4e13d94225e8f0233005efc",
         "executable": [
-          "tests/transaction.rs:drop_unclosed_writable_rolls_back"
+          "tests/concurrency.rs:close_does_not_deadlock_with_waiting_writer",
+          "tests/transaction.rs:close_waits_for_pending_writable_tx"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -5113,7 +5114,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=drop_unclosed_writable_rolls_back)'"
+      "reproduction": "cargo nextest run -E 'test(=close_does_not_deadlock_with_waiting_writer)' && cargo nextest run -E 'test(=close_waits_for_pending_writable_tx)'"
     },
     {
       "id": "bbolt-test-123",
@@ -5127,7 +5128,7 @@
         "dataset": "verify/evidence/datasets/represented-123.json",
         "dataset_sha256": "sha256:7ec82e629b7ad0a92c1947cbda6a7e364fced57c647ccac25289688afe4375c3",
         "executable": [
-          "tests/transaction.rs:cloned_read_handles_are_rejected_after_rollback"
+          "tests/transaction.rs:close_waits_for_pending_read_tx"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -5153,7 +5154,7 @@
       "logs": [
         "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=cloned_read_handles_are_rejected_after_rollback)'"
+      "reproduction": "cargo nextest run -E 'test(=close_waits_for_pending_read_tx)'"
     },
     {
       "id": "bbolt-test-124",
@@ -12414,5 +12415,5 @@
     }
   ],
   "failures": [],
-  "generated_date": "2026-12-11"
+  "generated_date": "2026-12-15"
 }

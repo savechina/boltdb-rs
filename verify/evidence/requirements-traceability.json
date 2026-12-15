@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated": "2026-12-11",
+  "generated": "2026-12-16",
   "scope": "AF-013 process and quality requirements without a direct task citation",
   "requirements": [
     {
@@ -182,6 +182,31 @@
         "scripts/validate-verification.py"
       ],
       "note": "LLM-assisted rows require provenance, reviewer, contract source, and verification-ladder evidence."
+    },
+    {
+      "id": "FR-063",
+      "kind": "quality",
+      "tasks": ["T348", "T349", "T350", "T351", "T352", "T353", "T354", "T355"],
+      "evidence": [
+        "docs/specs/001-bolt-foundation/contracts/documentation-coverage.md",
+        "scripts/check-doc-comments.sh",
+        "tests/documentation_contract.rs",
+        ".github/workflows/ci.yml",
+        "tests/verification_contract.rs"
+      ],
+      "note": "Every exported public API item and every production struct/field under src/ carries rustdoc; the zero-dependency source audit, fixture/repository contract tests, and CI lint step enforce it independently of the rustdoc warning gate."
+    },
+    {
+      "id": "SC-033",
+      "kind": "quality",
+      "tasks": ["T348", "T349", "T350", "T351", "T352", "T353", "T354", "T355"],
+      "evidence": [
+        "scripts/check-doc-comments.sh",
+        "tests/documentation_contract.rs",
+        "tests/verification_contract.rs",
+        "docs/verification.md"
+      ],
+      "note": "The repository audit reports zero missing required items, synthetic fixtures prove missing/empty/excluded cases, and verification contract tests pin both coverage and warning gates."
     }
   ]
 }
