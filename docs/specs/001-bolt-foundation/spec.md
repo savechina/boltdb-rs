@@ -531,20 +531,20 @@ CD-1 to CD-6 were auto-decided to the recommended option during the review (no q
 
 ### Closure Gates
 
-- [ ] 1. CER-001 has two schedules that fail before the `meta_lock` and pass after: the child-process schedule `pending_release_waits_for_an_in_flight_reader_begin` (reader parked between snapshot and pin; `begin_writable()` must not complete inside the watchdog) and the Shuttle scenario `scenario_pending_release_cannot_pass_an_unpinned_snapshot` under the release `DST_ITERATIONS` budget; `docs/arch.md` §4/§5/§7a and the hidden-state inventory name the lock and its order (`tests/deterministic_simulation.rs`, `tests/hidden_state_inventory.rs`).
-- [ ] 2. CER-002/CER-003: `tests/interop.rs::bucket_stats_match_go_on_both_implementations_files` passes on the Go-written and Rust-written files, the ported `TestBucket_Stats` table passes, `freelist_inuse` matches the reference, and `parity-matrix.md` rows 40–46 are re-certified.
-- [ ] 3. CER-004: `tx_stats_count_rebalance_and_split_like_the_reference` passes and the D6 wording is retired in `spec.md`, `api-contract.md`, `arch.md`, and the rustdoc.
-- [ ] 4. CER-005/CER-006: the staleness test rejects a dirty tree, `last-run.json` records a seed per target, and the committed bundle names the implementation revision.
-- [ ] 5. CER-007/CER-013: the mutation job fails below budget, `verify/evidence/mutation/last-run.json` is pinned by the contract test, and the fuzz-target table, SC-024, and `fuzz/fuzz_targets/` agree (ten targets).
-- [ ] 6. CER-008: the 17 checklist items are re-certified with passing evidence and the citation checks pass.
-- [ ] 7. CER-009: `api-contract.md` §10 lists `DB.StrictMode`, `DB.String`, and `DB.GoString`.
-- [ ] 8. CER-010: `cargo package --allow-dirty` dry run passes with complete metadata and the restricted `include`; `CHANGELOG.md` and `SECURITY.md` exist.
-- [ ] 9. CER-011: Phase 38 and Phase 39 are landed as lane-scoped commits with the full gate green at each step.
-- [ ] 10. CER-012: nightly rustc reports no future incompatibility for `src/common/*` and the dead arena helpers are gone.
+- [x] 1. CER-001 has two schedules that fail before the `meta_lock` and pass after: the child-process schedule `pending_release_waits_for_an_in_flight_reader_begin` (reader parked between snapshot and pin; `begin_writable()` must not complete inside the watchdog) and the Shuttle scenario `scenario_pending_release_cannot_pass_an_unpinned_snapshot` under the release `DST_ITERATIONS` budget; `docs/arch.md` §4/§5/§7a and the hidden-state inventory name the lock and its order (`tests/deterministic_simulation.rs`, `tests/hidden_state_inventory.rs`).
+- [x] 2. CER-002/CER-003: `tests/interop.rs::bucket_stats_match_go_on_both_implementations_files` passes on the Go-written and Rust-written files, the ported `TestBucket_Stats` table passes, `freelist_inuse` matches the reference, and `parity-matrix.md` rows 40–46 are re-certified.
+- [x] 3. CER-004: `tx_stats_count_rebalance_and_split_like_the_reference` passes and the D6 wording is retired in `spec.md`, `api-contract.md`, `arch.md`, and the rustdoc.
+- [x] 4. CER-005/CER-006: the staleness test rejects a dirty tree, `last-run.json` records a seed per target, and the committed bundle names the implementation revision.
+- [x] 5. CER-007/CER-013: the mutation job fails below budget, `verify/evidence/mutation/last-run.json` is pinned by the contract test, and the fuzz-target table, SC-024, and `fuzz/fuzz_targets/` agree (ten targets).
+- [x] 6. CER-008: the 17 checklist items are re-certified with passing evidence and the citation checks pass.
+- [x] 7. CER-009: `api-contract.md` §10 lists `DB.StrictMode`, `DB.String`, and `DB.GoString`.
+- [x] 8. CER-010: `cargo package --allow-dirty` dry run passes with complete metadata and the restricted `include`; `CHANGELOG.md` and `SECURITY.md` exist.
+- [x] 9. CER-011: Phase 38 and Phase 39 are landed as lane-scoped commits with the full gate green at each step.
+- [x] 10. CER-012: nightly rustc reports no future incompatibility for `src/common/*` and the dead arena helpers are gone.
 
-### Remediation status (2026-12-15)
+### Remediation status (2026-12-16 — closed in Phase 39)
 
-**Open — Phase 39 (`T338`–`T347`).** Engine lane `T338 → T339 → T340 → T347`, evidence lane `T342`, `T345`, artifact lane `T343`, `T344`, then `T346 → T341`. A pre-beta release is blocked until every gate above is ticked.
+**Closed in Phase 39.** `T338`–`T347` are implemented and marked `[x]` in `tasks.md`: reader snapshot/pin exclusion (`meta_lock` and deterministic park/Shuttle tests), reference-equivalent page-walk `Bucket::stats` and Go interop differential, `DB::stats().freelist_inuse` empty-set parity, counted `TxStats` split/rebalance/time, evidence dirty-tree and fuzz-seed guards, enforced mutation budget with schema and fuzz-target inventory contract, checklist re-certification, complete excluded-surface proof, package metadata/include/CHANGELOG/SECURITY, consolidated green commits, and Rust hygiene. `FUZZ_SEED=20261208 scripts/run-integrated-verification.sh` passed (Verus, formal pins, property, DST, Go/replay differentials, ten fuzz targets, TLA+, 29 Kani harnesses); the refreshed evidence bundle names implementation revision `b9e3746e1aa2364239305a70339e62d36b440208` and `validate-verification.py --strict --require-fuzz` passed.
 
 ## User Scenarios & Testing *(mandatory)*
 

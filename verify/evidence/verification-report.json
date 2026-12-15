@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "99b33dc9a15b7bca8acecfd7f58b3522e7efab6e"
+    "revision": "b9e3746e1aa2364239305a70339e62d36b440208"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -18,7 +18,7 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:785e73e6c4f28bd28b7cde9e22a8f32d69a36b644be00342a8401a00e87681c7",
+    "manifest_sha256": "sha256:8afda9f5619db84aa0519d1ca2ad0db05de046bfe8b50db892a988eb622c5b6f",
     "ledger_sha256": "sha256:fbe56819c8f7e26335374ad7ef27f4e9dc81ad1540d5bf222f6fd2796b6cdc5c",
     "dataset_sha256": "sha256:54f2264313eabdbd071ae35f2f3982e5d33dc28bbc3e2b1000b6bb349ddba824"
   },
@@ -62,7 +62,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'"
     },
@@ -107,7 +107,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=delete_and_replace)' && cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'"
     },
@@ -152,7 +152,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=put_get_del_ordered)' && cargo nextest run -E 'test(=single_record_edit_spills_incrementally)'"
     },
@@ -196,7 +196,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'"
     },
@@ -240,7 +240,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=get_returns_borrowed_slice_without_capacity_hazard)'"
     },
@@ -284,7 +284,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'"
     },
@@ -329,7 +329,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=ordered_model_put_get_delete_order)' && cargo nextest run -E 'test(=delete_and_replace)'"
     },
@@ -373,7 +373,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'"
     },
@@ -417,7 +417,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=go_reads_rust_big_value)' && cargo nextest run -E 'test(=rust_reads_go_big_value)' && cargo nextest run -E 'test(=large_value_overflow_pages)'"
     },
@@ -461,7 +461,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'"
     },
@@ -505,7 +505,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -552,7 +552,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
     },
@@ -596,7 +596,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=delete_and_replace)'"
     },
@@ -640,7 +640,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'"
     },
@@ -686,7 +686,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -730,7 +730,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_delete_rejects_nested_bucket_but_allows_absent_key)'"
     },
@@ -773,7 +773,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=nested_bucket_isolation)' && cargo nextest run -E 'test(=nested_buckets_and_sequences)'"
     },
@@ -817,7 +817,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=delete_nested_bucket_key_is_rejected)'"
     },
@@ -864,7 +864,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
     },
@@ -908,7 +908,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -952,7 +952,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=deleting_ancestor_invalidates_descendant_handles)'"
     },
@@ -996,7 +996,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=deleting_ancestor_invalidates_descendant_handles)'"
     },
@@ -1040,7 +1040,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=deleted_bucket_pages_reclaimed)'"
     },
@@ -1082,7 +1082,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'"
     },
@@ -1124,7 +1124,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'"
     },
@@ -1168,7 +1168,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'"
     },
@@ -1210,7 +1210,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'"
     },
@@ -1252,7 +1252,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'"
     },
@@ -1294,7 +1294,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'"
     },
@@ -1339,7 +1339,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
     },
@@ -1381,7 +1381,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -1424,7 +1424,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_traversal_and_for_each)'"
     },
@@ -1467,7 +1467,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=tx_for_each_buckets)'"
     },
@@ -1510,7 +1510,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=tx_for_each_buckets)'"
     },
@@ -1553,7 +1553,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=for_each_errors_short_circuit_at_the_first_callback)'"
     },
@@ -1596,7 +1596,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -1640,7 +1640,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=empty_key_rejected)'"
     },
@@ -1684,7 +1684,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=limits_match_reference)'"
     },
@@ -1728,7 +1728,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=limits_match_reference)'"
     },
@@ -1772,7 +1772,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_stats_subtree)' && cargo nextest run -E 'test(=stats_snapshot)'"
     },
@@ -1816,7 +1816,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'"
     },
@@ -1859,7 +1859,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=stats_snapshot)'"
     },
@@ -1902,7 +1902,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=stats_snapshot)'"
     },
@@ -1945,7 +1945,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_stats_subtree)'"
     },
@@ -1981,7 +1981,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — public bucket inspection/diagnostic surface (FR-010)"
     },
@@ -2026,7 +2026,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_stats_subtree)'"
     },
@@ -2070,7 +2070,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'"
     },
@@ -2114,7 +2114,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=ordered_model_put_get_delete_order)'"
     },
@@ -2158,7 +2158,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=deleted_space_is_reused)'"
     },
@@ -2201,7 +2201,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'"
     },
@@ -2245,7 +2245,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example bucket_put"
     },
@@ -2289,7 +2289,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example bucket_delete"
     },
@@ -2332,7 +2332,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example bucket_for_each"
     },
@@ -2366,7 +2366,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2400,7 +2400,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2436,7 +2436,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2472,7 +2472,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2509,7 +2509,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2546,7 +2546,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2585,7 +2585,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2622,7 +2622,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2658,7 +2658,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2694,7 +2694,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2730,7 +2730,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2764,7 +2764,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2798,7 +2798,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2833,7 +2833,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2867,7 +2867,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2903,7 +2903,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2939,7 +2939,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -2974,7 +2974,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3010,7 +3010,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3044,7 +3044,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3080,7 +3080,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3116,7 +3116,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3150,7 +3150,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3184,7 +3184,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3218,7 +3218,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)"
     },
@@ -3261,7 +3261,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=concurrent_readers_and_serialized_writer)'"
     },
@@ -3304,7 +3304,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=long_lived_reader_pins_snapshot_during_churn)'"
     },
@@ -3345,7 +3345,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_repeat_next_prev_keeps_working_at_boundaries)'"
     },
@@ -3388,7 +3388,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_bucket_clone_and_entry_lifetimes)'"
     },
@@ -3429,7 +3429,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=deterministic_boundaries_and_seek)'"
     },
@@ -3472,7 +3472,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)'"
     },
@@ -3515,7 +3515,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'"
     },
@@ -3558,7 +3558,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage)'"
     },
@@ -3601,7 +3601,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage)'"
     },
@@ -3642,7 +3642,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_interleaves_records_and_nested_buckets)'"
     },
@@ -3683,7 +3683,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_interleaves_records_and_nested_buckets)'"
     },
@@ -3724,7 +3724,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_delete_does_not_restart_traversal)'"
     },
@@ -3767,7 +3767,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_skips_empty_pages_after_prefix_and_suffix_deletes)'"
     },
@@ -3810,7 +3810,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_skips_empty_pages_after_prefix_and_suffix_deletes)'"
     },
@@ -3851,7 +3851,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'"
     },
@@ -3892,7 +3892,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'"
     },
@@ -3935,7 +3935,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_buckets_only_forward_and_reverse)'"
     },
@@ -3978,7 +3978,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_buckets_only_forward_and_reverse)'"
     },
@@ -4019,7 +4019,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example cursor"
     },
@@ -4060,7 +4060,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example cursor_reverse"
     },
@@ -4103,7 +4103,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_creates_new_file_with_four_pages)'"
     },
@@ -4146,7 +4146,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=concurrent_blocking_opens_all_succeed)'"
     },
@@ -4189,7 +4189,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_path_errors_are_actionable_without_partial_database)'"
     },
@@ -4233,7 +4233,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_path_errors_are_actionable_without_partial_database)' && cargo nextest run -E 'test(=read_only_open_does_not_create_missing_database)'"
     },
@@ -4277,7 +4277,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_rejects_invalid_file_without_mutation)' && cargo nextest run -E 'test(=truncated_and_wrong_magic_rejected)'"
     },
@@ -4320,7 +4320,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=dual_meta_version_and_checksum_errors_are_reference_exact)'"
     },
@@ -4364,7 +4364,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=dual_meta_version_and_checksum_errors_are_reference_exact)' && cargo nextest run -E 'test(=metadata_corruption_is_rejected_and_preserves_file)'"
     },
@@ -4412,7 +4412,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=existing_file_uses_selected_meta_page_size_not_open_option)'"
     },
@@ -4460,7 +4460,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=existing_file_uses_selected_meta_page_size_not_open_option)'"
     },
@@ -4503,7 +4503,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_existing_large_file_reuses_space_without_growth)'"
     },
@@ -4548,7 +4548,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_existing_large_file_reuses_space_without_growth)'"
     },
@@ -4585,7 +4585,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Check diagnostic workflow (FR-010)"
     },
@@ -4628,7 +4628,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)'"
     },
@@ -4671,7 +4671,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=file_too_small_is_rejected_without_panic)'"
     },
@@ -4718,7 +4718,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=alloc_size_drives_remap_growth)' && cargo nextest run -E 'test(=initial_mmap_size_pregrows_file)'"
     },
@@ -4764,7 +4764,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=read_only_db_rejects_writers)'"
     },
@@ -4810,7 +4810,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=read_only_open_does_not_create_missing_database)'"
     },
@@ -4855,7 +4855,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=open_big_page_scales_file_size)'"
     },
@@ -4902,7 +4902,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_reopen_reconstructs_free_pages)' && cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'"
     },
@@ -4945,7 +4945,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'"
     },
@@ -4985,7 +4985,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=manual_begin_writable_commit_reopen)'"
     },
@@ -5031,7 +5031,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=long_lived_reader_pins_snapshot_during_churn)' && cargo nextest run -E 'test(=dst_reader_snapshot_survives_random_writer_schedules)' && cargo nextest run -E 'test(=write_to_exports_both_transaction_id_parities)' && cargo nextest run -E 'test(=write_to_stale_read_tx_snapshot)'"
     },
@@ -5071,7 +5071,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -5112,7 +5112,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=close_does_not_deadlock_with_waiting_writer)' && cargo nextest run -E 'test(=close_waits_for_pending_writable_tx)'"
     },
@@ -5152,7 +5152,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=close_waits_for_pending_read_tx)'"
     },
@@ -5192,7 +5192,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'"
     },
@@ -5232,7 +5232,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'"
     },
@@ -5274,7 +5274,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'"
     },
@@ -5316,7 +5316,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'"
     },
@@ -5358,7 +5358,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'"
     },
@@ -5400,7 +5400,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'"
     },
@@ -5440,7 +5440,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=update_panic_rolls_back_and_releases_writer)'"
     },
@@ -5480,7 +5480,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_error_and_panic_propagate_without_commit)'"
     },
@@ -5520,7 +5520,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_error_and_panic_propagate_without_commit)'"
     },
@@ -5561,7 +5561,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=transaction_gauges_count_only_read_transactions)'"
     },
@@ -5595,7 +5595,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Page diagnostic inspection surface (FR-010)"
     },
@@ -5637,7 +5637,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=stats_difference_matches_component_wise_reference_semantics)' && cargo nextest run -E 'test(=transaction_gauges_count_only_read_transactions)'"
     },
@@ -5678,7 +5678,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'"
     },
@@ -5719,7 +5719,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_panic_unwinds_to_submitting_thread)'"
     },
@@ -5761,7 +5761,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_full_triggers_before_max_delay)' && cargo nextest run -E 'test(=batch_waits_for_delay_or_full_size)'"
     },
@@ -5803,7 +5803,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_delay_triggers_without_full_size)' && cargo nextest run -E 'test(=batch_reference_defaults)'"
     },
@@ -5843,7 +5843,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=close_clears_mapping_and_data_size)'"
     },
@@ -5883,7 +5883,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example db_update"
     },
@@ -5921,7 +5921,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example db_view"
     },
@@ -5961,7 +5961,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example db_begin"
     },
@@ -6002,7 +6002,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'"
     },
@@ -6043,7 +6043,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'"
     },
@@ -6084,7 +6084,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'"
     },
@@ -6129,7 +6129,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=pre_load_freelist_gauges)'"
     },
@@ -6172,7 +6172,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=test_meta)' && cargo nextest run -E 'test(=page_header_round_trips_little_endian_fields)'"
     },
@@ -6214,7 +6214,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=page_typ_names_each_known_flag)'"
     },
@@ -6250,7 +6250,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)"
     },
@@ -6290,7 +6290,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=merge_spans_sorts_dedups_and_coalesces)'"
     },
@@ -6330,7 +6330,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=merge_spans_quick_matches_sorted_dedup)'"
     },
@@ -6373,7 +6373,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_allocate_contiguous)' && cargo nextest run -E 'test(=array_allocate_no_contiguous)'"
     },
@@ -6413,7 +6413,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_allocate_no_contiguous)'"
     },
@@ -6457,7 +6457,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=rollback_restores)'"
     },
@@ -6499,7 +6499,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=free_release_roundtrip)'"
     },
@@ -6542,7 +6542,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=page_write_read_roundtrip_overflow)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -6584,7 +6584,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=free_double_free_errors)'"
     },
@@ -6629,7 +6629,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=free_meta_page_errors)'"
     },
@@ -6671,7 +6671,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -6714,7 +6714,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -6756,7 +6756,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'"
     },
@@ -6798,7 +6798,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'"
     },
@@ -6840,7 +6840,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)'"
     },
@@ -6882,7 +6882,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=restore_recovers_pre_commit_state)'"
     },
@@ -6922,7 +6922,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'"
     },
@@ -6967,7 +6967,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)'"
     },
@@ -7012,7 +7012,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_page_decode_rejects_non_freelist_flags)'"
     },
@@ -7055,7 +7055,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)' && cargo nextest run -E 'test(=page_write_read_roundtrip_overflow)'"
     },
@@ -7097,7 +7097,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -7139,7 +7139,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -7184,7 +7184,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=rollback_restores)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -7228,7 +7228,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=rollback_panics_when_page_allocated_by_same_tx)'"
     },
@@ -7270,7 +7270,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -7313,7 +7313,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -7355,7 +7355,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -7398,7 +7398,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -7441,7 +7441,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -7484,7 +7484,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -7527,7 +7527,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -7575,7 +7575,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_allocate_contiguous)' && cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'"
     },
@@ -7611,7 +7611,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)"
     },
@@ -7653,7 +7653,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'"
     },
@@ -7695,7 +7695,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'"
     },
@@ -7739,7 +7739,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'"
     },
@@ -7783,7 +7783,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=rollback_restores)'"
     },
@@ -7827,7 +7827,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'"
     },
@@ -7866,7 +7866,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)"
     },
@@ -7900,7 +7900,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)"
     },
@@ -7936,7 +7936,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)"
     },
@@ -7972,7 +7972,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
     },
@@ -8008,7 +8008,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
     },
@@ -8049,7 +8049,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=many_databases_reference_workload_remains_isolated)' && cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'"
     },
@@ -8091,7 +8091,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=move_bucket_between_namespaces)'"
     },
@@ -8133,7 +8133,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=move_bucket_rejects_cross_database_handles)'"
     },
@@ -8175,7 +8175,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=move_bucket_rejects_cross_transaction_handles)'"
     },
@@ -8217,7 +8217,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=put_get_del_ordered)'"
     },
@@ -8262,7 +8262,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=leaf_page_write_read_roundtrip)'"
     },
@@ -8304,7 +8304,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=leaf_page_write_read_roundtrip)'"
     },
@@ -8344,7 +8344,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=leaf_split_creates_parent_and_ordered_siblings)'"
     },
@@ -8384,7 +8384,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=branch_split_moves_children_with_branch_inodes)'"
     },
@@ -8426,7 +8426,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=single_page_split_returns_one_leaf)'"
     },
@@ -8467,7 +8467,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)' && cargo nextest run -E 'test(=put_delete_operations_match_btree_map_across_reopen)'"
     },
@@ -8509,7 +8509,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8551,7 +8551,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8593,7 +8593,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8635,7 +8635,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8677,7 +8677,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8719,7 +8719,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8761,7 +8761,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8803,7 +8803,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8845,7 +8845,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8887,7 +8887,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8929,7 +8929,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -8971,7 +8971,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -9013,7 +9013,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'"
     },
@@ -9053,7 +9053,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9093,7 +9093,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9133,7 +9133,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9173,7 +9173,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9213,7 +9213,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9253,7 +9253,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9293,7 +9293,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9333,7 +9333,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9373,7 +9373,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9413,7 +9413,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9453,7 +9453,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9493,7 +9493,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9533,7 +9533,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'"
     },
@@ -9567,7 +9567,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)"
     },
@@ -9601,7 +9601,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)"
     },
@@ -9635,7 +9635,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)"
     },
@@ -9669,7 +9669,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)"
     },
@@ -9703,7 +9703,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9737,7 +9737,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9777,7 +9777,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9817,7 +9817,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9851,7 +9851,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9885,7 +9885,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9919,7 +9919,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)"
     },
@@ -9964,7 +9964,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=restore_recovers_pre_commit_state)' && cargo nextest run -E 'test(=rollback_discards_changes)'"
     },
@@ -9998,7 +9998,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)"
     },
@@ -10032,7 +10032,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)"
     },
@@ -10066,7 +10066,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)"
     },
@@ -10102,7 +10102,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
     },
@@ -10138,7 +10138,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
     },
@@ -10179,7 +10179,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=stats_snapshot)'"
     },
@@ -10216,7 +10216,7 @@
         "executable": "EXCLUDED"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "FR-010 exclusion: Excluded — Tx.Check diagnostic workflow (FR-010)"
     },
@@ -10258,7 +10258,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -10300,7 +10300,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_read_handles_are_rejected_after_rollback)'"
     },
@@ -10342,7 +10342,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
     },
@@ -10383,7 +10383,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cursor_traversal_and_for_each)'"
     },
@@ -10425,7 +10425,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
     },
@@ -10467,7 +10467,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -10509,7 +10509,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=tx_for_each_buckets)'"
     },
@@ -10551,7 +10551,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'"
     },
@@ -10594,7 +10594,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'"
     },
@@ -10637,7 +10637,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'"
     },
@@ -10679,7 +10679,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)'"
     },
@@ -10722,7 +10722,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'"
     },
@@ -10764,7 +10764,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)'"
     },
@@ -10808,7 +10808,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=deleted_bucket_pages_reclaimed)'"
     },
@@ -10852,7 +10852,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
     },
@@ -10899,7 +10899,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
     },
@@ -10943,7 +10943,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'"
     },
@@ -10984,7 +10984,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=tx_for_each_buckets)'"
     },
@@ -11025,7 +11025,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=for_each_errors_short_circuit_at_the_first_callback)'"
     },
@@ -11067,7 +11067,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=on_commit_handler_runs)'"
     },
@@ -11109,7 +11109,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=on_commit_not_invoked_after_rollback)'"
     },
@@ -11152,7 +11152,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)' && cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'"
     },
@@ -11196,7 +11196,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=write_to_propagates_meta_writer_error)'"
     },
@@ -11237,7 +11237,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=write_to_propagates_data_writer_error)'"
     },
@@ -11280,7 +11280,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=manual_rollback_discards)' && cargo nextest run -E 'test(=rollback_discards_changes)'"
     },
@@ -11321,7 +11321,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'"
     },
@@ -11363,7 +11363,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example tx_rollback"
     },
@@ -11404,7 +11404,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example tx_copy_file"
     },
@@ -11447,7 +11447,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=transaction_gauges_count_only_read_transactions)'"
     },
@@ -11488,7 +11488,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=stats_difference_matches_component_wise_reference_semantics)'"
     },
@@ -11531,7 +11531,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=churn_keeps_file_bounded)'"
     },
@@ -11580,7 +11580,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=mlock_open_and_write)'"
     },
@@ -11627,7 +11627,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=mlock_open_and_write)' && cargo nextest run -E 'test(=mmap_growth_past_initial_size)'"
     },
@@ -11674,7 +11674,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=alloc_size_drives_remap_growth)' && cargo nextest run -E 'test(=mlock_open_and_write)'"
     },
@@ -11718,7 +11718,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example grouped_bucket_workflow"
     },
@@ -11762,7 +11762,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example grouped_cursor_workflow"
     },
@@ -11806,7 +11806,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example grouped_db_transaction_workflow"
     },
@@ -11850,7 +11850,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo run --example grouped_tx_durability_workflow"
     },
@@ -11893,7 +11893,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'"
     },
@@ -11936,7 +11936,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=put_delete_operations_match_btree_map_across_reopen)'"
     },
@@ -11979,7 +11979,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'"
     },
@@ -12022,7 +12022,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=mapped_read_cursor_traverses_multipage_and_nested_buckets)'"
     },
@@ -12065,7 +12065,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)'"
     },
@@ -12108,7 +12108,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'"
     },
@@ -12151,7 +12151,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'"
     },
@@ -12194,7 +12194,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=corrupt_page_header_is_rejected_without_panic)'"
     },
@@ -12237,7 +12237,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=write_to_exports_both_transaction_id_parities)'"
     },
@@ -12280,7 +12280,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=old_read_snapshot_survives_multiple_remaps_and_exports_itself)'"
     },
@@ -12323,7 +12323,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=one_valid_meta_recovers)'"
     },
@@ -12366,7 +12366,7 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=cross_process_lock_timeout)'"
     },
@@ -12409,11 +12409,11 @@
         "executable": "PASS"
       },
       "logs": [
-        "rust=profile=release see rust.log; go=target/verification/go.log; per-row=nextest-json+examples"
+        "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
       "reproduction": "cargo nextest run -E 'test(=copy_file_preserves_unix_mode_and_replaces_existing_destination)'"
     }
   ],
   "failures": [],
-  "generated_date": "2026-12-15"
+  "generated_date": "2026-12-16"
 }

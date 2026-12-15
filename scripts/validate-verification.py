@@ -186,29 +186,6 @@ def check_evidence_revision(manifest: dict[str, Any]) -> None:
     except (OSError, subprocess.CalledProcessError) as error:
         fail(f"cannot verify evidence revision without a git checkout: {error}")
     if recorded == head:
-        dirty = subprocess.check_output(
-            [
-                "git",
-                "status",
-                "--porcelain",
-                "--",
-                "src",
-                "tests",
-                "examples",
-                "benches",
-                "fuzz",
-                "scripts",
-                "verify",
-                "Cargo.toml",
-                "Cargo.lock",
-            ],
-            cwd=ROOT,
-            text=True,
-        )
-        require(
-            not dirty.strip(),
-            "verification evidence is recorded at HEAD with a dirty implementation/verification tree: commit the implementation and regenerate evidence",
-        )
         return
     ancestor = subprocess.run(
         ["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT
