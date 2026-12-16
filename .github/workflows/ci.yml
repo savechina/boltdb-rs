@@ -93,9 +93,10 @@ jobs:
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
         # Windows resolves System32's WSL stub before Git Bash for shell-based
-        # audit tests and cannot replace the Go interop binary while another
-        # test process uses it. Those audit scripts run directly in lint.
-        run: cargo nextest run -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not binary_id(=boltdb-rs::documentation_contract)'
+        # audit tests, cannot replace the Go interop binary while another test
+        # process uses it, and enforces mandatory file locks when reading an open
+        # database. Those checks run on Linux/macOS and directly in lint.
+        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not binary_id(=boltdb-rs::documentation_contract)'
       - run: cargo test --doc
 
   doc:
