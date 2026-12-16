@@ -1,0 +1,7 @@
+# Run the wall-clock commit-cost comparison without competing nextest tests.
+# The test asserts a 20% timing ratio (T330/ERF-017); running it alone avoids
+# scheduler and CPU contention from the rest of the suite while keeping the
+# acceptance bound intact.
+[[profile.default.overrides]]
+filter = 'test(commit_touch_baseline_is_recorded_and_edit_is_correct)'
+threads-required = "num-test-threads"
