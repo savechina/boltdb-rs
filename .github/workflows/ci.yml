@@ -93,10 +93,11 @@ jobs:
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
         # Windows resolves System32's WSL stub before Git Bash for shell-based
-        # audit tests, cannot replace the Go interop binary while another test
-        # process uses it, enforces mandatory file locks on open databases, and
-        # does not support mlock. Those checks run on Linux/macOS and in lint.
-        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not binary_id(=boltdb-rs::documentation_contract)'
+        # audits, cannot replace the Go interop binary while another test uses
+        # it, enforces mandatory locks on open databases, does not support mlock,
+        # and emits backslash paths in cargo package listings. Those checks run
+        # on Linux/macOS and in lint.
+        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not binary_id(=boltdb-rs::documentation_contract)'
       - run: cargo test --doc
 
   doc:
