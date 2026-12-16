@@ -44,7 +44,7 @@ cp -a "$verus_dir"/. "$HOME/.verus"/
 export PATH="$HOME/.verus:$PATH"
 export VERUS_HOME="$HOME/.verus"
 verus --version
-cargo verus --version
+cargo verus --help >/dev/null
 
 # Kani: pin from verify/formal/kani/kani.json. `cargo kani setup` installs the
 # matching CBMC release; the gate separately verifies the reported versions.
