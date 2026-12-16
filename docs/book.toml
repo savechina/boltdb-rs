@@ -5,8 +5,20 @@ language = "en"
 src = "src"
 title = "boltdb-rs Guide"
 
+[preprocessor.admonish]
+assets_version = "3.1.0"
+
+[preprocessor.alerts]
+
+[preprocessor.pagetoc]
+
 [output.html]
+site-url = "https://renyan.org/boltdb/rs/"
 default-theme = "rust"
+git-repository-url = "https://github.com/savechina/boltdb-rs"
+git-repository-icon = "fa-github"
+additional-css = ["./assets/css/mdbook-admonish.css", "./theme/pagetoc.css"]
+additional-js = ["./theme/pagetoc.js"]
 
 [rust]
 edition = "2024"

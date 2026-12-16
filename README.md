@@ -33,7 +33,7 @@ library MSRV separately.
 
 ## Documentation
 
-- [mdBook guide](docs/src/introduction.md) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, and troubleshooting. Read it locally with `mdbook serve docs`.
+- [mdBook guide](https://renyan.org/boltdb/rs/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, and troubleshooting. Read it locally with `mdbook serve docs`.
 - [Getting started](docs/getting-started.md) — synced quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
 - [Architecture](docs/arch.md) — storage engine, transaction lifecycle, lock ordering, and verification boundaries.
 - [Project layout](docs/project-layout.md) — source tree and generated-state rules.
