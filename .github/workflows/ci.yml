@@ -79,6 +79,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
@@ -89,9 +92,10 @@ jobs:
         run: cargo nextest run
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
-        # The FR-045 allowlist audit invokes `bash`; Windows resolves System32's
-        # WSL stub before Git Bash. The same script runs directly in the lint job.
-        run: cargo nextest run -E 'not test(unsafe_audit_matches_fr045_allowlist)'
+        # Windows resolves System32's WSL stub before Git Bash for the shell-based
+        # allowlist audit, and cannot replace the Go interop binary while another
+        # test process is using it. The allowlist script runs directly in lint.
+        run: cargo nextest run -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist)'
       - run: cargo test --doc
 
   doc:
