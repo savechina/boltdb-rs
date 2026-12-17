@@ -437,9 +437,13 @@ def main() -> None:
         ["git", "-C", str(args.oracle), "describe", "--tags", "--exact-match"],
         capture_output=True,
         text=True,
-    ).stdout.strip()
-    if describe != VERSION:
-        sys.exit(f"oracle describe {describe!r} is not {VERSION}")
+    )
+    if describe.returncode == 0:
+        tag = describe.stdout.strip()
+        if tag != VERSION:
+            sys.exit(f"oracle describe {tag!r} is not {VERSION}")
+    # A shallow checkout may not carry tags; the exact pinned commit above is
+    # authoritative for those checkouts.
 
     symbols = parse_symbols(args.oracle)
     parsed = {key for key, _, _ in symbols}
