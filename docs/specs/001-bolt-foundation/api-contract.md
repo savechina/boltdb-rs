@@ -535,7 +535,7 @@ db.sync()?;
 - **Long-lived readers**: zero-copy read transactions retain their own mapping snapshot, so a writer's remap does not block them and they do not block remap. `Options::initial_mmap_size` remains a growth/latency optimization, not a correctness requirement for old readers.
 - **Missing vs failed**: absent bucket/record/cursor position is `Option::None`; only operational failures are `Err(Error)`. There is no `KeyNotFound` variant — map `None` to a caller-defined error when propagating.
 - **Close waits for active transactions**: `DB::close` atomically stops new transactions, then waits for every already-registered read or writable transaction to release before dropping the mapping and file lock. A writer waiting on the serialized writer mutex observes `Error::DatabaseNotOpen` instead of deadlocking `close`.
-- **Close durability safety net**: `DB::close` always fsyncs the file before releasing the mapping and lock, including when `no_sync` is enabled. This is an intentional Rust-side deviation from bbolt, which does not fsync in `Close`; `no_sync` affects commit-time fsyncs, not the close-time safety net.
+- **Close durability safety net**: `DB::close` fsyncs writable databases before releasing the mapping and lock, including when `no_sync` is enabled. This is an intentional Rust-side deviation from bbolt, which does not fsync in `Close`; `no_sync` affects commit-time fsyncs, not the close-time safety net. Read-only databases skip the close-time fsync because they have no dirty state and Windows rejects fsync on handles opened without write access.
 
 ## 12. Contract acceptance
 

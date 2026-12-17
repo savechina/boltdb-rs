@@ -1413,7 +1413,14 @@ impl DB {
                 self.0.tx_idle.wait(&mut active);
             }
         }
-        let result = self.0.sync_file();
+        // A read-only handle cannot be flushed on every platform (Windows
+        // rejects fsync on a handle opened without write access), and no
+        // dirty state exists for it to persist.
+        let result = if self.0.read_only {
+            Ok(())
+        } else {
+            self.0.sync_file()
+        };
 
         // Explicitly release OS resources while the database is transitioning
         // to closed. Dropping the mapping unlocks locked memory; dropping the
@@ -2129,6 +2136,26 @@ mod tests {
         db.0.meta0.as_ref().unwrap().lock().set_checksum(0);
         db.0.meta1.as_ref().unwrap().lock().set_checksum(0);
         assert!(matches!(db.0.meta(), Err(Error::Invalid)));
+    }
+
+    #[test]
+    fn read_only_close_skips_fsync() {
+        use std::sync::atomic::Ordering;
+        let t = crate::testing::temp_file().unwrap();
+        {
+            let db = DB::open_with(t.path(), Options::default().page_size(4096)).unwrap();
+            db.update(|tx| {
+                tx.create_bucket(b"b")?.put(b"k", b"v")?;
+                Ok(())
+            })
+            .unwrap();
+            db.close().unwrap();
+        }
+        let db =
+            DB::open_with(t.path(), Options::default().page_size(4096).read_only(true)).unwrap();
+        let probe = db.clone();
+        db.close().unwrap();
+        assert_eq!(probe.0.sync_calls.load(Ordering::Relaxed), 0);
     }
 
     #[test]
