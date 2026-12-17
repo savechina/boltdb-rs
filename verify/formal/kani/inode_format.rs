@@ -90,6 +90,7 @@ fn branch_node_data_decode_one() {
 }
 
 #[kani::proof]
+#[kani::unwind(8)]
 fn branch_node_data_decode_rejects_zero_pgid() {
     let mut buffer = [0_u8; BRANCH_BODY_SIZE];
     PageHeader::write_to_buffer(&mut buffer, 5, PageFlags::BRANCH_PAGE, 1, 0)
@@ -101,6 +102,7 @@ fn branch_node_data_decode_rejects_zero_pgid() {
 }
 
 #[kani::proof]
+#[kani::unwind(8)]
 fn leaf_node_data_decode_rejects_truncated() {
     let mut buffer = [0_u8; LEAF_BODY_SIZE];
     PageHeader::write_to_buffer(&mut buffer, 3, PageFlags::LEAF_PAGE, 1, 0)
@@ -113,6 +115,7 @@ fn leaf_node_data_decode_rejects_truncated() {
 }
 
 #[kani::proof]
+#[kani::unwind(8)]
 fn branch_node_data_decode_rejects_truncated() {
     let mut buffer = [0_u8; BRANCH_BODY_SIZE];
     PageHeader::write_to_buffer(&mut buffer, 5, PageFlags::BRANCH_PAGE, 1, 0)
