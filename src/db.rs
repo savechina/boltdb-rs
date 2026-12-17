@@ -115,6 +115,10 @@ pub(crate) struct RawDB {
     /// because acknowledged commits may be lost on system failure.
     no_sync: AtomicBool,
 
+    /// Whether writable commits run the consistency check before publishing
+    /// metadata and return `Error::CheckFailed` on any finding.
+    pub(crate) strict_mode: AtomicBool,
+
     /// Skip persisting the freelist page when true; recovery must scan the
     /// file to rebuild free pages.
     pub(crate) no_freelist_sync: bool,
@@ -221,6 +225,10 @@ pub(crate) struct RawDB {
 
     #[cfg(test)]
     io_failure: AtomicU8,
+
+    /// Test-only one-shot switch for strict-mode staged corruption.
+    #[cfg(any(test, debug_assertions))]
+    pub(crate) strict_corrupt_fired: AtomicBool,
 }
 
 impl Default for RawDB {
@@ -228,6 +236,7 @@ impl Default for RawDB {
         RawDB {
             stats: Arc::new(Mutex::new(Stats::new())),
             no_sync: AtomicBool::new(false),
+            strict_mode: AtomicBool::new(false),
             no_freelist_sync: false,
             no_grow_sync: false,
             max_batch_size: AtomicIsize::new(0),
@@ -257,6 +266,8 @@ impl Default for RawDB {
             mapping_failure_injected: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             io_failure: AtomicU8::new(0),
+            #[cfg(any(test, debug_assertions))]
+            strict_corrupt_fired: AtomicBool::new(false),
         }
     }
 }
@@ -453,6 +464,11 @@ impl RawDB {
         oo.read(true);
         if !options.read_only {
             oo.write(true).create(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                oo.mode(options.mode);
+            }
         }
         let mut file = oo.open(path)?;
         lock_with_timeout(&file, options.timeout, options.read_only)?;
@@ -547,11 +563,18 @@ impl RawDB {
         }
 
         // Freelist loading is decided in `DB::open_with` (preload / scan /
-        // transition flush, bbolt Open semantics — T077).
-        let fl = Freelist::new(options.freelist_type);
+        // transition flush, bbolt Open semantics — T077). Read-only opens
+        // without preload keep no freelist so `Tx::page` reports
+        // `FreePagesNotLoaded`, matching the reference.
+        let freelist = if options.read_only && !options.pre_load_freelist {
+            None
+        } else {
+            Some(Arc::new(Mutex::new(Freelist::new(options.freelist_type))))
+        };
 
         Ok(RawDB {
-            freelist: Some(Arc::new(Mutex::new(fl))),
+            freelist,
+            strict_mode: AtomicBool::new(false),
             path: Arc::new(path.to_path_buf()),
             file: Some(Arc::new(Mutex::new(Some(file)))),
             current_mapping: Arc::new(parking_lot::RwLock::new(Some(MappingSnapshot::new(mmap)))),
@@ -779,6 +802,19 @@ impl RawDB {
             guard.clone()
         };
         self.read_range_from(snapshot.as_ref(), off, len)
+    }
+
+    /// Read bytes directly from the database file (used by strict-mode checks
+    /// between the data-page write and metadata publication).
+    pub(crate) fn read_file_range(&self, off: u64, len: usize) -> crate::Result<Vec<u8>> {
+        use std::io::{Read, Seek, SeekFrom};
+        let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
+        let mut f = file.lock();
+        let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
+        f.seek(SeekFrom::Start(off))?;
+        let mut buffer = vec![0u8; len];
+        f.read_exact(&mut buffer)?;
+        Ok(buffer)
     }
 
     /// Decode a node from an explicit transaction-owned mapping generation.
@@ -1027,6 +1063,17 @@ impl RawDB {
     }
 }
 
+/// Database mapping metadata returned by [`DB::info`]: the selected page size
+/// and the current mapping length in bytes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Info {
+    /// Database page size in bytes.
+    pub page_size: usize,
+    /// Current mapping length in bytes (CD-11 adaptation of the Go mmap base
+    /// address; zero when the database is closed).
+    pub mapped_bytes: usize,
+}
+
 // DB represents a collection of buckets persisted to a file on disk.
 // All data access is performed through transactions which can be obtained through the DB.
 // All the functions on DB will return a ErrDatabaseNotOpen if accessed before Open() is called.
@@ -1045,13 +1092,15 @@ pub struct DB(
     pub(crate) Arc<RawDB>,
 );
 
+impl Display for DB {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "DB<{:?}>", self.0.path.as_path())
+    }
+}
+
 impl fmt::Debug for DB {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DB")
-            .field("path", &self.0.path)
-            .field("is_open", &self.is_open())
-            .field("read_only", &self.0.read_only)
-            .finish_non_exhaustive()
+        Display::fmt(self, f)
     }
 }
 
@@ -1077,6 +1126,21 @@ impl DB {
         }
         s.free_alloc = (s.free_page_n + s.pending_page_n) * self.0.page_size as i64;
         s
+    }
+
+    /// Return the selected page size and current mapping length in bytes.
+    pub fn info(&self) -> Info {
+        let mapped_bytes = self
+            .0
+            .current_mapping
+            .read()
+            .as_ref()
+            .map(MappingSnapshot::len)
+            .unwrap_or(0);
+        Info {
+            page_size: self.0.page_size,
+            mapped_bytes,
+        }
     }
 
     /// Begin a manual read-only transaction.
@@ -1379,6 +1443,17 @@ impl DB {
     pub fn set_no_sync(&self, enabled: bool) {
         self.0.no_sync.store(enabled, Ordering::Release);
     }
+    /// Whether writable commits run the consistency check before publishing
+    /// metadata (strict mode).
+    pub fn strict_mode(&self) -> bool {
+        self.0.strict_mode.load(Ordering::Acquire)
+    }
+    /// Enable or disable strict mode for future writable commits. A failed
+    /// check returns [`crate::Error::CheckFailed`] and preserves the prior
+    /// committed state; read-only databases are unaffected.
+    pub fn set_strict_mode(&self, enabled: bool) {
+        self.0.strict_mode.store(enabled, Ordering::Release);
+    }
     /// Maximum number of callbacks coalesced into one batch commit.
     pub fn max_batch_size(&self) -> usize {
         self.0.max_batch_size.load(Ordering::Acquire).max(0) as usize
@@ -1406,6 +1481,127 @@ impl DB {
         self.0.alloc_size.store(v as usize, Ordering::Release);
         Ok(())
     }
+}
+
+enum CompactOp {
+    Bucket {
+        parent: Vec<Vec<u8>>,
+        name: Vec<u8>,
+        sequence: u64,
+    },
+    Record {
+        parent: Vec<Vec<u8>>,
+        key: Vec<u8>,
+        value: Vec<u8>,
+    },
+}
+
+fn collect_compact_ops(
+    bucket: &crate::bucket::Bucket<'_>,
+    path: &mut Vec<Vec<u8>>,
+    ops: &mut Vec<CompactOp>,
+) -> crate::Result<()> {
+    bucket.for_each(|key, value| {
+        if let Some(value) = value {
+            ops.push(CompactOp::Record {
+                parent: path.clone(),
+                key: key.to_vec(),
+                value: value.to_vec(),
+            });
+        } else {
+            let child = bucket.bucket(key).ok_or(crate::Error::BucketNotFound)?;
+            ops.push(CompactOp::Bucket {
+                parent: path.clone(),
+                name: key.to_vec(),
+                sequence: child.sequence()?,
+            });
+            path.push(key.to_vec());
+            collect_compact_ops(&child, path, ops)?;
+            path.pop();
+        }
+        Ok(())
+    })
+}
+
+fn destination_bucket<'tx>(
+    tx: &Tx<'tx>,
+    parent: &[Vec<u8>],
+) -> crate::Result<crate::bucket::Bucket<'tx>> {
+    let (first, rest) = parent.split_first().ok_or(crate::Error::BucketNotFound)?;
+    let mut bucket = tx.bucket(first).ok_or(crate::Error::BucketNotFound)?;
+    for name in rest {
+        bucket = bucket.bucket(name).ok_or(crate::Error::BucketNotFound)?;
+    }
+    Ok(bucket)
+}
+
+/// Compact `src` into `dst`, recreating buckets, sequences, and records with
+/// `fill_percent = 1.0` and committing `dst` periodically when `tx_max_size`
+/// (key+value bytes; zero means one transaction) would be exceeded. On error,
+/// the open destination transaction rolls back and earlier committed batches
+/// remain.
+pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> crate::Result<()> {
+    let mut ops = Vec::new();
+    src.view(|tx| {
+        tx.for_each(|name, bucket| {
+            ops.push(CompactOp::Bucket {
+                parent: Vec::new(),
+                name: name.to_vec(),
+                sequence: bucket.sequence()?,
+            });
+            let mut path = vec![name.to_vec()];
+            collect_compact_ops(bucket, &mut path, &mut ops)
+        })
+    })?;
+
+    let mut dst_tx = Some(dst.begin_writable()?);
+    let mut size = 0u64;
+    let result = (|| -> crate::Result<()> {
+        for op in ops {
+            let operation_size = match &op {
+                CompactOp::Bucket { name, .. } => name.len() as u64,
+                CompactOp::Record { key, value, .. } => (key.len() + value.len()) as u64,
+            };
+            if tx_max_size != 0 && size.saturating_add(operation_size) > tx_max_size {
+                let tx = dst_tx.take().ok_or(crate::Error::Invalid)?;
+                tx.commit()?;
+                dst_tx = Some(dst.begin_writable()?);
+                size = 0;
+            }
+            size = size.saturating_add(operation_size);
+            let tx = dst_tx.as_ref().ok_or(crate::Error::Invalid)?;
+            match op {
+                CompactOp::Bucket {
+                    parent,
+                    name,
+                    sequence,
+                } => {
+                    let bucket = if parent.is_empty() {
+                        tx.create_bucket(&name)?
+                    } else {
+                        let parent_bucket = destination_bucket(tx, &parent)?;
+                        parent_bucket.set_fill_percent(1.0);
+                        parent_bucket.create_bucket(&name)?
+                    };
+                    bucket.set_sequence(sequence)?;
+                    bucket.set_fill_percent(1.0);
+                }
+                CompactOp::Record { parent, key, value } => {
+                    let bucket = destination_bucket(tx, &parent)?;
+                    bucket.set_fill_percent(1.0);
+                    bucket.put(&key, &value)?;
+                }
+            }
+        }
+        let tx = dst_tx.take().ok_or(crate::Error::Invalid)?;
+        tx.commit()
+    })();
+    if result.is_err() {
+        if let Some(tx) = dst_tx.take() {
+            let _ = tx.rollback();
+        }
+    }
+    result
 }
 
 /// Options that can be set when opening a database, controlling open,
@@ -1465,6 +1661,10 @@ pub struct Options {
     /// Lock the database mapping into physical memory with `mlock` on supported
     /// Unix hosts; locks memory at the cost of preventing reclaim.
     mlock: bool,
+
+    /// Unix creation permission bits for a new database file, subject to the
+    /// process umask; defaults to `0o666` and is ignored on non-Unix hosts.
+    mode: u32,
 
     /// Test-only construction seam (never public API).
     #[cfg(test)]
@@ -1527,6 +1727,13 @@ impl Options {
         self.mlock = enabled;
         self
     }
+    /// Set Unix permission bits for a newly created database file; the process
+    /// umask still applies, existing files keep their mode, and non-Unix hosts
+    /// ignore the value. Defaults to `0o666`.
+    pub fn mode(mut self, value: u32) -> Self {
+        self.mode = value;
+        self
+    }
 
     #[cfg(test)]
     pub(crate) fn test_mapping_failure(mut self, enabled: bool) -> Self {
@@ -1549,6 +1756,7 @@ impl Default for Options {
             page_size: default_page_size(),
             no_sync: false,
             mlock: false,
+            mode: 0o666,
             #[cfg(test)]
             mapping_failure: false,
             // logger: None,
@@ -1652,6 +1860,7 @@ mod tests {
         let db = DB(Arc::new(RawDB {
             stats: Arc::new(Mutex::new(Stats::new())),
             no_sync: AtomicBool::new(false),
+            strict_mode: AtomicBool::new(false),
             no_freelist_sync: false,
             no_grow_sync: false,
             max_batch_size: AtomicIsize::new(0),
@@ -1681,6 +1890,8 @@ mod tests {
             mapping_failure_injected: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             io_failure: AtomicU8::new(0),
+            #[cfg(any(test, debug_assertions))]
+            strict_corrupt_fired: AtomicBool::new(false),
             // ..Default::default()
         }));
 

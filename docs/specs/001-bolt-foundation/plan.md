@@ -1629,28 +1629,6 @@ missing outside coverage, not a clean review. The native record is the
 - Lake Score: N/A — decisions were directive-driven, not completeness-scored
   multiple-choice prompts.
 
-## GSTACK REVIEW REPORT
-
-| Review | Trigger | Why | Runs | Status | Findings |
-|--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
-| Outside Review | none | Independent 2nd opinion | 0 | unavailable | no external process started |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | ISSUES OPEN | 16 issues + engine-map/TLA+/convergence gaps, 2 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN | average 7.1/10; 6 friction findings |
-
-**OUTSIDE COVERAGE:** unavailable — no external reviewer process was started;
-native review only, recorded as missing coverage rather than clean.
-
-**VERDICT:** eng + DX reviews required — all findings are mapped to executable
-tasks (T259–T294); the slice closes the claim/accounting/documentation/evidence
-gaps and leaves the engine-failure, cross-process, TLA+, performance, DX, and
-convergence work explicit.
-
-NO UNRESOLVED DECISIONS
-
----
-
 ## Remediation Architecture: 2026-12-14 Engineering Review Findings (ERF-001–ERF-023) (2026-12-14, `$speckit-plan`)
 
 **Status: confirmed design (ED2–ED10 recorded 2026-12-14).** The source is `spec.md §Engineering Review Findings (2026-12-14)`. The owner confirmed ED2–ED8 ("confirm defaults") and ED9–ED10 (Shape A for `src/common/types.rs`; keep and wire verified `bytes`, `fnv`, and non-derive `bytemuck`) on 2026-12-14 ("Decision record" below), so Closure Gate 7 of the spec is met. This section designs the common trunk plus each confirmed decision ED2–ED10; alternatives stay recorded for traceability and are not implemented.
@@ -2508,22 +2486,126 @@ CD-1 to CD-6 are recorded and confirmed in `spec.md` "Decision record
 closure (`T347` and the T341 regeneration commit) ticks the ten closure gates
 of the 2026-12-15 findings.
 
+## Public-Surface Compatibility Repair Architecture: PCA-001–PCA-006 (2026-12-17, `$plan-ceo-review` + `$plan-eng-review`)
+
+### CEO review (HOLD SCOPE)
+
+**Premise.** The owner asked whether every bbolt database feature is compatible with the Rust port and whether the spec is repaired where it is not. The real problem is not the engine (every traced behavior matches the oracle) but the *boundary*: the declared compatibility claim had no proof of completeness and two parity rows passed on adjacent tests. Doing nothing leaves a claim ("complete standard surface") that cannot be audited and will be falsified by the next symbol a user looks for.
+
+```
+CURRENT STATE                       THIS PLAN                         12-MONTH IDEAL
+hand-maintained §10 list       -->  generated ledger + contract   -->  every bbolt symbol classified,
+two false parity rows               test, Open mode, 2 direct tests      Go-port tests per feature, a
+no creation-mode option             (Phase 41); 30 missing features      pre-beta crate whose parity claim
+                                                                       is machine-checked (Phase 42)
+```
+
+**What already exists.** The parity matrix and generator (`scripts/build-conversion-ledger.py`), `tests/api_surface.rs` export/method/exclusion inventories with compile-failure probes, the Go oracle harness (`tests/go/bin/interop` with `check`/`stats`), per-bucket tree state in `RawTx`, and `fill_percent` already parameterized in `NodeArena::split`/`rebalance`. The repair reuses all of it; the ledger generator is the only new script.
+
+**Scope decisions (CEO).** Mode HOLD SCOPE: the audit found gaps inside the declared scope (Phase 41) and the owner then asked which unimplemented features to add (Phase 42, a bounded expansion confined to the pinned library surface). Rejected additions: pluggable logging (needs a public trait or callback design that FR-034 reserves), `Tx.WriteFlag` (a custom-flags re-open path for one method), `OpenFile` (test hook) — follow-up spec `002-bolt-admin`. No deferrals inside Phase 41/42.
+
+**10x check.** The 10x is not more features; it is a parity claim a user can verify with one command (`scripts/build-reference-symbol-ledger.py --check` + `cargo nextest run --test reference_surface`), plus `Tx::check`/`compact`, which let a Rust user verify and maintain a database without the Go toolchain.
+
+### Engineering review
+
+**Scope challenge.** Phase 41 touches 8 files (no new types except the ledger artifact and test file); Phase 42 touches 10 source/test files and adds four public types and one private module (`src/check.rs`). Structure question resolved to the original arrangement: one crate, features added to their owning modules (`db.rs`, `tx.rs`, `bucket.rs`) with a single private checker module; no new crates, no new dependencies.
+
+**Reality rows.** `REALITY: premise-table pass` — premise "engine complete, boundary unproven" verified by reading `src/tx.rs:657-690`, `:1609-1613`, `:1773-1785`, `src/db.rs:429-500` against `bucket.go:433-449`, `tx.go:170-262`, `db.go:178-322` (0 unverified). `REALITY: already-done pass` — `Options::mode` absent (`src/db.rs:452-455`), ledger absent (`tests/api_surface.rs:94-108`), both new. `REALITY: surface-check pass` — `go doc -all` cross-check: 122 exported funcs/types all present in the ledger. `REALITY: binding-decisions pass` — CD-6 version `0.0.1` kept; D2 (`Bucket::move_bucket` omission) explicitly superseded by CD-10. `REALITY: numbers pass` — 241 symbols = 179+62 (before) = 209+32 (after Phase 42); 282 parity rows unchanged; 238/44 after flipping eight rows. `REALITY: deferred-asks pass` — owner asks (compat audit, repair spec, feature analysis) each mapped to PCA-001–007. `REALITY: pr-count pass` — two phases, lane-scoped commits.
+
+**Architecture.** Two shapes were considered for the surface gate: (A) a hand-maintained §10 plus tokens in the test (status quo) and (B) a generated ledger with the classification owned by the generator and a bidirectional contract test. B is deeper: it hides the oracle parsing and the classification rule behind one artifact, and makes "add a symbol" a generator failure instead of a review hope. Shape A remains as the human-readable summary (§9/§10) derived from B. Red flags screened: no shallow module (the ledger test exposes one function), no split ownership (classification lives only in the generator), no hand-synced list (`tests/api_surface.rs`'s token loop is replaced by the ledger-driven check in T358). For Phase 42 the checker gets its own private module so `tx.rs` keeps one responsibility per method; `Tx::check`/`Tx::inspect`/`Tx::page` are thin facade methods over it and the existing page view.
+
+```
+Phase 42 data flow
+  Tx::check ──► check::run(tx_page_view, CheckOptions) ──► Vec<CheckError>
+                  │  freelist scan (double free)           page_id + Go-equal message
+                  │  reachability: meta0, meta1, freelist span, bucket roots
+                  │  key order per page (arena-rendered or mapped)
+  DB::set_strict_mode ──► commit_write: write pages ──► check ──► CheckFailed? rollback : write meta
+  compact(dst, src, n) ──► src.view(for_each walk) ──► dst.update(create/put, fill 1.0) ──► commit per n bytes
+```
+
+**Code quality.** Shared code: `Tx::move_bucket` and `Bucket::move_bucket` share one internal path (`RawTx::move_bucket`) — no second implementation; `Tx::copy` delegates to `write_to`; `inspect` reuses the cursor; `check` reuses the page-graph reachability logic already present in `tests/page_graph.rs` by promoting its invariants into `src/check.rs` (the test keeps calling the public `Tx::check`, removing the duplicated checker in tests — net negative test code). Error paths: every new `Result` maps to an existing or newly specified `Error` variant; `CheckFailed` carries the joined messages; no `unwrap`/`expect`/`panic` in production code (clippy deny already on).
+
+**Test review.**
+
+```
+CODE PATHS                                                     EVIDENCE
+[+] Options::mode (T356)                                       [GAP→T356] explicit/default/existing/read-only/copy-file modes
+[+] Bucket::get on nested-bucket key (PCA-003)                 [GAP→T357] writable inline+spilled, read tx, reopen
+[+] read-only commit (PCA-004)                                 [GAP→T357] ErrTxNotWritable + DB usable
+[+] reference ledger gate (T358)                               [GAP→T358] both directions + negative fixture + live --check
+[+] fill_percent thresholds (T361)                             [GAP→T361] clamp, Go twin page counts, no inheritance
+[+] Info / Display / copy alias (T362)                         [GAP→T362] 3 tests
+[+] root / Bucket::move_bucket precedence (T363)               [GAP→T363] 2 Go-port tests
+[+] inspect (T364)                                             [GAP→T364] TestBucket_Inspect port
+[+] page / FreePagesNotLoaded (T365)                           [GAP→T365] 4 Go-port tests
+[+] check (T366)                                               [GAP→T366] 4 tests incl. Go-equal messages on corrupted files
+[+] strict mode (T367)                                         [GAP→T367] 3 tests incl. rollback preserves prior state
+[+] compact (T368)                                             [GAP→T368] 5 tests incl. Go check + logical equality
+COVERAGE: 0/12 new paths tested today (all are planned Phase 41/42 tests)
+```
+
+Regression rule: no existing behavior changes except the split threshold type (`f32` → `f64`) which is value-identical for the default `0.5`; the differential, fuzz, DST, and Kani suites plus the Go interop `check`/`stats` on every produced file remain the regression proof.
+
+**Performance.** `check` and `compact` are diagnostic/maintenance commands; `fill_percent` only changes a threshold computation. No hot-path change; `check` must not allocate per key beyond the message list (bounded by errors). The existing performance budget gate (`scripts/check-performance-budget.sh`) stays.
+
+**Failure modes.** (1) `compact` fails mid-way → the open `dst` transaction rolls back, `dst` keeps the committed prefix (documented, like Go); user sees `Error`. (2) `check` on a writable transaction with staged pages → reads arena-rendered pages; covered by T366/T367 tests. (3) Strict-mode failure → `CheckFailed`, prior state intact; covered. (4) Ledger oracle unavailable in CI → live `--check` step fails the lint job (fail-closed), local runs skip; documented. No silent failures.
+
+### Implementation Tasks
+
+Synthesized from this review's findings; see `tasks.md` Phase 41 (T356–T360) and Phase 42 (T361–T370). Effort (human / CC+gstack): T356 ~4h/~20min; T357 ~3h/~15min; T358 ~6h/~30min; T359 ~2h/~10min; T360 ~1h/~5min; T361 ~8h/~40min; T362 ~2h/~10min; T363 ~4h/~20min; T364 ~3h/~15min; T365 ~4h/~20min; T366 ~16h/~90min; T367 ~6h/~30min; T368 ~8h/~45min; T369 ~6h/~30min; T370 ~1h/~5min.
+
+### NOT in scope
+
+- Pluggable logging (`Logger`, `DefaultLogger`, `Options::logger`, `DB::logger`): needs a public trait or callback design decision (FR-034) — follow-up spec `002-bolt-admin`.
+- `Tx.WriteFlag` custom-flags re-open path for `write_to` — follow-up spec `002-bolt-admin`.
+- `Options::open_file` custom file opener — test hook, stays excluded.
+- `cmd/bbolt`, `internal/surgeon`, device-mapper/fault-injection harnesses — non-library packages (FR-010).
+- Crate version bump — stays `0.0.1` (CD-6).
+
+### What already exists
+
+- Parity matrix + generator (`scripts/build-conversion-ledger.py`), reuse unchanged except row re-citations.
+- `tests/api_surface.rs` inventories and compile-failure probes (`assert_external_compile_fails`), reused by `tests/reference_surface.rs`.
+- `RawBucket` per-path transaction state (`src/tx.rs:43`) hosts `fill_percent`; `NodeArena::split`/`rebalance` already take a fill parameter.
+- Go oracle harness `tests/go/bin/interop` (`check`, `stats`, dump modes) for differential evidence.
+- `tests/page_graph.rs` reachability checker, promoted into `src/check.rs` in T366.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is (HOLD SCOPE; Phase 42 is the owner-requested bounded expansion)
+- Reality rows: 7/7 applicable rows emitted, 0 unverified premises
+- Architecture Review: 0 issues found (ledger shape chosen; checker module added)
+- Code Quality Review: 2 issues found (duplicate move path risk → shared; duplicated checker in tests → promote)
+- Test Review: diagram produced, 12 gaps identified (all mapped to tasks)
+- Performance Review: 0 issues found
+- NOT in scope: written; What already exists: written
+- TODOS.md updates: 0 items proposed (follow-ups recorded as spec `002-bolt-admin` candidates in spec.md)
+- Failure modes: 0 critical gaps flagged
+- Unresolved decisions: 0 in this review (CD-7–CD-11 auto-decided to the recommended defaults; owner standing instruction "confirm defaults")
+- Outside voice: unavailable — Claude Code reported `custom_provider_requires_model` (no call made); native fallback produced no complete report within five minutes; recorded as missing coverage
+- Parallelization: 3 lanes (Engine, Tx, DB), evidence and closure sequential
+- Lake Score: N/A (no completeness-scored questions asked)
+
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
-| Outside Review | none | Independent 2nd opinion | 0 | unavailable | no external process started |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 5 | ISSUES OPEN | 13 issues (CER-001–CER-013), 2 critical gaps; Phase 39 T338–T347 appended; remediation architecture recorded 2026-12-15 (`$speckit-plan`) |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 1 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; Phase 41 repair + owner-requested Phase 42 expansion (30 symbols), logging/WriteFlag/OpenFile deferred to `002-bolt-admin` |
+| Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model`; no external process started; native fallback incomplete within five minutes |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 6 | ISSUES OPEN | 13 issues (PCA-001–PCA-007 across two audits), 0 critical gaps; Phase 41 T356–T360 and Phase 42 T361–T370 appended; architecture recorded 2026-12-17 (`$plan-ceo-review` + `$plan-eng-review`) |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN | average 7.1/10; 6 friction findings |
 
-**OUTSIDE COVERAGE:** unavailable — no external reviewer process was started;
-native review only, recorded as missing coverage rather than clean.
+**OUTSIDE COVERAGE:** unavailable — Claude Code could not run (custom provider
+requires a model; no call made) and the native fallback produced no complete
+report within five minutes; native review only, recorded as missing coverage
+rather than clean.
 
-**VERDICT:** eng + DX reviews required — every Phase 38 finding is closed by a
-green gate on the audited tree except the two partial closures and the release
-items mapped to Phase 39 (T338–T347); ED2–ED10 are confirmed; the engine is a
-full port of the standard surface, pre-beta release readiness is not.
+**VERDICT:** CEO CLEARED; eng + DX reviews required — the engine is a full port of
+the standard surface; the seven audit findings are mapped to Phase 41 (surface
+ledger, `Open` mode, parity evidence) and Phase 42 (ten reference features);
+pre-beta release readiness waits for T356–T370.
 
 NO UNRESOLVED DECISIONS

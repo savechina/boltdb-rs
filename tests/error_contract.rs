@@ -14,6 +14,7 @@ fn every_public_error_variant_has_an_actionable_message() {
         (Error::Timeout, "timeout"),
         (Error::TxNotWritable, "tx not writable"),
         (Error::TxClosed, "tx closed"),
+        (Error::FreePagesNotLoaded, "free pages are not pre-loaded"),
         (Error::DatabaseReadOnly, "database is in read-only mode"),
         (Error::BucketNotFound, "bucket not found"),
         (Error::BucketExists, "bucket already exists"),
@@ -25,6 +26,10 @@ fn every_public_error_variant_has_an_actionable_message() {
         (
             Error::SameBuckets,
             "the source and target are the same bucket",
+        ),
+        (
+            Error::CheckFailed("page 1: corrupt".to_owned()),
+            "check fail: page 1: corrupt",
         ),
         (
             Error::DifferentDB,
@@ -49,10 +54,8 @@ fn every_public_error_variant_has_an_actionable_message() {
 #[test]
 fn dead_error_variants_are_absent_from_the_public_contract() {
     let source = include_str!("../src/errors.rs");
-    for removed in ["ResizeFail", "FreePagesNotLoaded"] {
-        assert!(
-            !source.contains(removed),
-            "{removed} is not produced by the pinned v1.4.0 surface; remove it instead of keeping dead public API"
-        );
-    }
+    assert!(
+        !source.contains("ResizeFail"),
+        "ResizeFail is not produced by the pinned v1.4.0 surface; remove it instead of keeping dead public API"
+    );
 }

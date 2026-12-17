@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-246",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestTx_Check_WithNestBucket",
+        "ledger_row": "bbolt-test-246",
+        "source_path": "tx_check_test.go"
+      }
+    ],
+    "reference": {
+      "path": "tx_check_test.go",
+      "entry": "TestTx_Check_WithNestBucket",
+      "parity_row": 246,
+      "ledger_row": "bbolt-test-246"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-246",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-246",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestTx_Check_WithNestBucket must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:f11cdbec4c73ac0420ad58f34b5041ecfd1c927bce702aef0d007ebbd6791400"
+}

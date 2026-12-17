@@ -296,6 +296,33 @@ review, and ledger provenance as human-written artifacts.
 
 Per FR-034/FR-040 and research.md §16 (supersedes the bbolt-rs layered-trait pattern as over-engineering for our single-backend scope): **concrete public structs** (`DB`/`Tx`/`Bucket`/`Cursor`/`Entry`) with inherent `&self` methods and runtime read-only checks. Internals use `Arc<RawDB>`/`Arc<RawTx>` + `parking_lot` (`Send + Sync` by construction), ONE private `SpillSink` seam (commit spill boundary; future memory backend would implement the same trait), a hand-rolled generational `NodeArena`, safe little-endian field codec, and a freelist enum. Thin handles bounded by `'tx` lifetimes prevent escape (no sealing machinery). Responsibilities split by cohesive module, not trait layer; abstractions follow the Rule of Three (constitution I). `byte_arena` uses `bumpalo`; compile-time read-only type-state is deferred additive enhancements.
 
+## 12. Diagnostics, strict mode, and compaction
+
+`src/check.rs` owns the reference-equal `Tx::check` implementation. It runs over
+one page view: committed reads use the transaction's immutable mapping snapshot,
+while writable commits read the pages just written to the data file. It checks
+freelist double-frees, reachability from both metas and the freelist page span,
+bucket recursion (inline buckets included), unreachable pages below the
+high-water mark, page bounds/multiple references, and per-page key ordering.
+Messages are byte-equal to the pinned Go `tx_check.go`; `CheckOptions` replaces
+the Go channel/option pattern with a `Vec<CheckError>` and function-pointer
+renderers (CD-11), defaulting to `hex_kv_stringer()`.
+
+Strict mode (`DB::strict_mode`/`set_strict_mode`) runs that checker in
+`commit_write` after data and freelist pages are written and before metadata is
+published. A finding joins the messages with newlines, returns
+`Error::CheckFailed`, restores the freelist snapshot, discards transaction arena
+state, and leaves the prior committed generation readable (CD-11 replaces the Go
+panic). Read-only databases are unaffected.
+
+`boltdb::compact(dst, src, tx_max_size)` walks `src` in one read transaction,
+collects buckets and records in reference `for_each` order, and recreates them
+in `dst` with sequences preserved and `fill_percent = 1.0`. It commits and begins
+a new destination transaction whenever the accumulated key+value bytes would
+exceed a non-zero `tx_max_size`; on an error (including `BucketExists` for a
+duplicate source bucket name) the open destination transaction rolls back while
+earlier committed batches remain. The durable file format is unchanged.
+
 ## Maintenance
 
 This guide and `file-format.md` are living north-star documents. `arch.md` must reach FR-022/SC-009 coverage before functional slices are accepted. Any file-format change requires byte-level fixtures and explicit compatibility review (constitution III). Keep this guide consistent with spec/api-contract/data-model; resolve drift via `$speckit-analyze`.

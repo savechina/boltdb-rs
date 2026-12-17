@@ -401,6 +401,98 @@ fn no_sync_close_persists_and_releases_the_lock() {
         .unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn creation_mode_is_applied_to_new_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = common::TempDb::new();
+    let path = t.dir().join("mode.db");
+    let db = DB::open_with(&path, opts().mode(0o600)).unwrap();
+    db.close().unwrap();
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "explicit creation mode was not applied");
+}
+
+#[cfg(unix)]
+#[test]
+fn default_creation_mode_is_unchanged() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = common::TempDb::new();
+    let reference = t.dir().join("reference-mode");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&reference)
+        .unwrap();
+    let expected = std::fs::metadata(&reference).unwrap().permissions().mode() & 0o777;
+    let path = t.dir().join("default-mode.db");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.close().unwrap();
+    let actual = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(actual, expected, "default creation mode changed");
+}
+
+#[cfg(unix)]
+#[test]
+fn creation_mode_leaves_existing_files_untouched() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = common::TempDb::new();
+    let path = t.dir().join("existing-mode.db");
+    {
+        let db = DB::open_with(&path, opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let db = DB::open_with(&path, opts().mode(0o600)).unwrap();
+    db.close().unwrap();
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o640, "opening an existing file changed its mode");
+}
+
+#[test]
+fn read_only_open_never_creates_a_file() {
+    let t = common::TempDb::new();
+    let path = t.dir().join("readonly-missing.db");
+    let result = DB::open_with(&path, opts().read_only(true).mode(0o600));
+    assert!(
+        matches!(result, Err(Error::Io(ref error)) if error.kind() == std::io::ErrorKind::NotFound),
+        "expected NotFound, got {result:?}"
+    );
+    assert!(!path.exists(), "read-only open created a file");
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_file_preserves_source_mode_over_options_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = common::TempDb::new();
+    let path = t.dir().join("source-mode.db");
+    let db = DB::open_with(&path, opts().mode(0o640)).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o604)).unwrap();
+    let source_mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    let destination = t.dir().join("copy-mode.db");
+    db.view(|tx| tx.copy_file(&destination)).unwrap();
+    db.close().unwrap();
+    let copied_mode = std::fs::metadata(&destination)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(
+        copied_mode, source_mode,
+        "copy_file must preserve the source mode despite Options::mode"
+    );
+}
+
 #[test]
 fn read_only_ignores_sync_flags() {
     let t = common::TempDb::new();

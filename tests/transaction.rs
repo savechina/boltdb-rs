@@ -80,6 +80,76 @@ fn view_rejects_writes() {
 }
 
 #[test]
+fn read_only_commit_returns_tx_not_writable() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    let tx = db.begin().unwrap();
+    assert!(matches!(tx.commit(), Err(Error::TxNotWritable)));
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"k"),
+            Some(b"v".as_slice()),
+            "failed read-only commit must leave the database readable"
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn bucket_get_returns_none_for_nested_bucket_key() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    let value = vec![7u8; 64];
+    db.update(|tx| {
+        let widgets = tx.create_bucket(b"widgets")?;
+        let foo = widgets.create_bucket(b"foo")?;
+        foo.put(b"inside", b"record")?;
+        let spilled = widgets.create_bucket(b"spilled")?;
+        for index in 0..100u32 {
+            spilled.put(&index.to_be_bytes(), &value)?;
+        }
+        assert_eq!(widgets.get(b"foo"), None);
+        assert_eq!(widgets.get(b"spilled"), None);
+        assert_eq!(foo.get(b"inside"), Some(b"record".as_slice()));
+        assert_eq!(spilled.get(&0u32.to_be_bytes()), Some(value.as_slice()));
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        let widgets = tx.bucket(b"widgets").unwrap();
+        assert_eq!(widgets.get(b"foo"), None);
+        assert_eq!(widgets.get(b"spilled"), None);
+        Ok(())
+    })
+    .unwrap();
+
+    db.close().unwrap();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.view(|tx| {
+        let widgets = tx.bucket(b"widgets").unwrap();
+        assert_eq!(widgets.get(b"foo"), None);
+        assert_eq!(widgets.get(b"spilled"), None);
+        assert_eq!(
+            widgets.bucket(b"foo").unwrap().get(b"inside"),
+            Some(b"record".as_slice())
+        );
+        assert_eq!(
+            widgets.bucket(b"spilled").unwrap().get(&0u32.to_be_bytes()),
+            Some(value.as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn empty_key_rejected() {
     let t = common::TempDb::new();
     let db = DB::open_with(t.path(), opts()).unwrap();
@@ -417,6 +487,12 @@ fn move_bucket_errors() {
             tx.move_bucket(b"nope", Some(&a), None),
             Err(Error::BucketNotFound)
         ));
+        let b = tx.create_bucket(b"b")?;
+        b.create_bucket(b"c")?;
+        assert!(matches!(
+            tx.move_bucket(b"c", Some(&a), Some(&b)),
+            Err(Error::BucketExists)
+        ));
         Ok(())
     })
     .unwrap();
@@ -469,7 +545,7 @@ fn move_bucket_rejects_cross_transaction_handles() {
     let dest = reader.bucket(b"b").unwrap();
     assert!(matches!(
         writer.move_bucket(b"child", Some(&source), Some(&dest)),
-        Err(Error::DifferentDB)
+        Err(Error::TxNotWritable)
     ));
     writer.rollback().unwrap();
     reader.rollback().unwrap();
@@ -1904,4 +1980,1112 @@ fn tx_stats_count_rebalance_and_split_like_the_reference() {
         after_delete.rebalance_time_ns - before_delete.rebalance_time_ns >= 0,
         "rebalance time must be accumulated"
     );
+}
+
+fn write_fill_percent_db(
+    path: &std::path::Path,
+    fill_percent: f64,
+    records: u32,
+) -> boltdb::BucketStats {
+    let db = DB::open_with(path, opts().page_size(1024)).unwrap();
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"b")?;
+        bucket.set_fill_percent(fill_percent);
+        let value = vec![b'v'; 64];
+        for index in 0..records {
+            bucket.put(format!("k{index:04}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let db = DB::open_with(path, opts().page_size(1024)).unwrap();
+    let tx = db.begin().unwrap();
+    let bucket = tx.bucket(b"b").unwrap();
+    assert_eq!(
+        bucket.fill_percent(),
+        0.5,
+        "fill percent is transaction-local and resets on reopen"
+    );
+    let stats = bucket.stats();
+    tx.rollback().unwrap();
+    stats
+}
+
+fn go_fill_percent_stats(
+    bin: &str,
+    path: &std::path::Path,
+    fill_percent: f64,
+) -> serde_json::Value {
+    let write = std::process::Command::new(bin)
+        .args([
+            "write_fill_percent",
+            path.to_str().unwrap(),
+            &fill_percent.to_string(),
+        ])
+        .status()
+        .unwrap();
+    assert!(write.success(), "go write_fill_percent failed");
+    let output = std::process::Command::new(bin)
+        .args(["stats", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "go stats failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    value.get("b").cloned().expect("bucket b stats")
+}
+
+#[test]
+fn fill_percent_defaults_and_clamps_like_the_reference() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"b")?;
+        assert_eq!(bucket.fill_percent(), 0.5);
+        bucket.set_fill_percent(0.05);
+        assert_eq!(bucket.fill_percent(), 0.05);
+        bucket.set_fill_percent(1.5);
+        assert_eq!(bucket.fill_percent(), 1.5);
+        let alias = tx.bucket(b"b").unwrap();
+        assert_eq!(
+            alias.fill_percent(),
+            1.5,
+            "handles for one bucket path share the value"
+        );
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+
+    let low_path = t.dir().join("low.db");
+    let min_path = t.dir().join("min.db");
+    let low = write_fill_percent_db(&low_path, 0.05, 300);
+    let minimum = write_fill_percent_db(&min_path, 0.1, 300);
+    assert_eq!(
+        low.leaf_page_n, minimum.leaf_page_n,
+        "values below 0.1 must use the 0.1 threshold"
+    );
+
+    let high_path = t.dir().join("high.db");
+    let max_path = t.dir().join("max.db");
+    let high = write_fill_percent_db(&high_path, 1.5, 300);
+    let maximum = write_fill_percent_db(&max_path, 1.0, 300);
+    assert_eq!(
+        high.leaf_page_n, maximum.leaf_page_n,
+        "values above 1.0 must use the 1.0 threshold"
+    );
+}
+
+#[test]
+fn fill_percent_changes_page_count_like_go() {
+    let bin = common::interop_bin();
+    let t = common::TempDb::new();
+    for fill_percent in [0.1, 0.5, 0.7, 1.0] {
+        let go_path = t.dir().join(format!(
+            "go-fill-{}.db",
+            fill_percent.to_string().replace('.', "_")
+        ));
+        let go = go_fill_percent_stats(bin, &go_path, fill_percent);
+        let rust_path = t.dir().join(format!(
+            "rust-fill-{}.db",
+            fill_percent.to_string().replace('.', "_")
+        ));
+        let rust = write_fill_percent_db(&rust_path, fill_percent, 600);
+        assert_eq!(
+            rust.leaf_page_n,
+            go["leaf_page_n"].as_i64().unwrap(),
+            "leaf page count differs from Go at fill percent {fill_percent}"
+        );
+        assert_eq!(
+            rust.branch_page_n,
+            go["branch_page_n"].as_i64().unwrap(),
+            "branch page count differs from Go at fill percent {fill_percent}"
+        );
+        assert_eq!(
+            rust.depth,
+            go["depth"].as_i64().unwrap(),
+            "depth differs from Go at fill percent {fill_percent}"
+        );
+        assert_eq!(
+            rust.key_n,
+            go["key_n"].as_i64().unwrap(),
+            "key count differs from Go at fill percent {fill_percent}"
+        );
+    }
+}
+
+#[test]
+fn fill_percent_does_not_inherit_to_new_buckets() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        let parent = tx.create_bucket(b"parent")?;
+        parent.set_fill_percent(1.0);
+        let child = parent.create_bucket(b"child")?;
+        assert_eq!(
+            child.fill_percent(),
+            0.5,
+            "new child buckets must not inherit the parent fill percent"
+        );
+        assert_eq!(parent.fill_percent(), 1.0);
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"parent").unwrap().fill_percent(), 0.5);
+        assert_eq!(
+            tx.bucket(b"parent")
+                .unwrap()
+                .bucket(b"child")
+                .unwrap()
+                .fill_percent(),
+            0.5
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn bucket_root_is_zero_for_inline_and_pgid_for_spilled() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    let value = vec![9u8; 64];
+    db.update(|tx| {
+        let spilled = tx.create_bucket(b"spilled")?;
+        for index in 0..100u32 {
+            spilled.put(&index.to_be_bytes(), &value)?;
+        }
+
+        let parent = tx.create_bucket(b"parent")?;
+        parent.create_bucket(b"nested_inline")?.put(b"k", b"v")?;
+        let nested_spilled = parent.create_bucket(b"nested_spilled")?;
+        for index in 0..100u32 {
+            nested_spilled.put(&index.to_be_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.view(|tx| {
+        assert!(tx.bucket(b"spilled").unwrap().root() > 0);
+        let parent = tx.bucket(b"parent").unwrap();
+        assert_eq!(parent.bucket(b"nested_inline").unwrap().root(), 0);
+        assert!(parent.bucket(b"nested_spilled").unwrap().root() > 0);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn bucket_move_bucket_matches_reference_error_precedence() {
+    let left = common::TempDb::new();
+    let right = common::TempDb::new();
+    let db = DB::open_with(left.path(), opts()).unwrap();
+    let other = DB::open_with(right.path(), opts()).unwrap();
+    db.update(|tx| {
+        let a = tx.create_bucket(b"a")?;
+        a.create_bucket(b"child")?.put(b"k", b"v")?;
+        a.create_bucket(b"movable")?.put(b"k", b"v")?;
+        a.create_bucket(b"taken")?;
+        a.put(b"record", b"value")?;
+        let b = tx.create_bucket(b"b")?;
+        b.create_bucket(b"child")?;
+        b.put(b"taken", b"record")?;
+        Ok(())
+    })
+    .unwrap();
+    other
+        .update(|tx| {
+            tx.create_bucket(b"dest")?;
+            Ok(())
+        })
+        .unwrap();
+
+    let writer = db.begin_writable().unwrap();
+    let src = writer.bucket(b"a").unwrap();
+    let dst = writer.bucket(b"b").unwrap();
+    assert!(matches!(
+        src.move_bucket(b"missing", &dst),
+        Err(Error::BucketNotFound)
+    ));
+    assert!(matches!(
+        src.move_bucket(b"record", &dst),
+        Err(Error::IncompatibleValue)
+    ));
+    assert!(matches!(
+        src.move_bucket(b"child", &src),
+        Err(Error::SameBuckets)
+    ));
+    assert!(matches!(
+        src.move_bucket(b"child", &dst),
+        Err(Error::BucketExists)
+    ));
+    assert!(matches!(
+        src.move_bucket(b"taken", &dst),
+        Err(Error::IncompatibleValue)
+    ));
+    assert_eq!(
+        src.bucket(b"movable").unwrap().get(b"k"),
+        Some(b"v".as_slice())
+    );
+    src.move_bucket(b"movable", &dst).unwrap();
+    assert!(src.bucket(b"movable").is_none());
+    assert_eq!(
+        dst.bucket(b"movable").unwrap().get(b"k"),
+        Some(b"v".as_slice())
+    );
+
+    let reader = db.begin().unwrap();
+    let ro_src = reader.bucket(b"a").unwrap();
+    let ro_dst = reader.bucket(b"b").unwrap();
+    assert!(matches!(
+        ro_src.move_bucket(b"child", &ro_dst),
+        Err(Error::TxNotWritable)
+    ));
+    let writer_dst = writer.bucket(b"b").unwrap();
+    assert!(matches!(
+        ro_src.move_bucket(b"child", &writer_dst),
+        Err(Error::TxNotWritable)
+    ));
+    let writer_src = writer.bucket(b"a").unwrap();
+    assert!(matches!(
+        writer_src.move_bucket(b"child", &ro_dst),
+        Err(Error::TxNotWritable)
+    ));
+    drop(reader);
+    writer.commit().unwrap();
+
+    let closed = db.begin_writable().unwrap();
+    let closed_src = closed.bucket(b"a").unwrap();
+    let closed_dst = closed.bucket(b"b").unwrap();
+    closed.rollback().unwrap();
+    assert!(matches!(
+        closed_src.move_bucket(b"child", &closed_dst),
+        Err(Error::TxClosed)
+    ));
+    let other_writer = other.begin_writable().unwrap();
+    let foreign = other_writer.bucket(b"dest").unwrap();
+    assert!(matches!(
+        closed_src.move_bucket(b"child", &foreign),
+        Err(Error::TxClosed)
+    ));
+    other_writer.rollback().unwrap();
+
+    let left_writer = db.begin_writable().unwrap();
+    let right_writer = other.begin_writable().unwrap();
+    let left_src = left_writer.bucket(b"a").unwrap();
+    let right_dst = right_writer.bucket(b"dest").unwrap();
+    assert!(matches!(
+        left_src.move_bucket(b"child", &right_dst),
+        Err(Error::DifferentDB)
+    ));
+    left_writer.rollback().unwrap();
+    right_writer.rollback().unwrap();
+}
+
+#[test]
+fn inspect_matches_reference_structure() {
+    use boltdb::BucketStructure;
+
+    let t = common::TempDb::new();
+    let path = t.path();
+    let db = DB::open_with(&path, opts().page_size(1024)).unwrap();
+    let value = vec![b'x'; 64];
+    db.update(|tx| {
+        let b1 = tx.create_bucket(b"b1")?;
+        for index in 0..3u32 {
+            b1.put(format!("{index:02}").as_bytes(), b"v")?;
+        }
+        let b1_1 = b1.create_bucket(b"b1_1")?;
+        for index in 0..6u32 {
+            b1_1.put(format!("{index:02}").as_bytes(), b"v")?;
+        }
+        let b1_2 = b1.create_bucket(b"b1_2")?;
+        for index in 0..7u32 {
+            b1_2.put(format!("{index:02}").as_bytes(), b"v")?;
+        }
+        b1.create_bucket(b"empty")?;
+        let spilled = b1.create_bucket(b"spilled")?;
+        for index in 0..40u32 {
+            spilled.put(format!("{index:02}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+
+    let expected_children = vec![
+        BucketStructure {
+            name: "b1_1".to_owned(),
+            key_n: 6,
+            children: Vec::new(),
+        },
+        BucketStructure {
+            name: "b1_2".to_owned(),
+            key_n: 7,
+            children: Vec::new(),
+        },
+        BucketStructure {
+            name: "empty".to_owned(),
+            key_n: 0,
+            children: Vec::new(),
+        },
+        BucketStructure {
+            name: "spilled".to_owned(),
+            key_n: 40,
+            children: Vec::new(),
+        },
+    ];
+    let expected = BucketStructure {
+        name: "root".to_owned(),
+        key_n: 0,
+        children: vec![BucketStructure {
+            name: "b1".to_owned(),
+            key_n: 3,
+            children: expected_children.clone(),
+        }],
+    };
+
+    let db = DB::open_with(&path, opts().page_size(1024)).unwrap();
+    db.view(|tx| {
+        assert_eq!(tx.inspect(), expected);
+        let b1 = tx.bucket(b"b1").unwrap();
+        assert!(b1.bucket(b"spilled").unwrap().root() > 0);
+        assert_eq!(b1.bucket(b"empty").unwrap().root(), 0);
+        let inspected = b1.inspect();
+        assert_eq!(inspected.name, "root");
+        assert_eq!(inspected.key_n, 3);
+        assert_eq!(inspected.children, expected_children);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn page_info_classifies_meta_leaf_branch_freelist_and_free_pages() {
+    use std::collections::BTreeSet;
+
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    let value = vec![b'p'; 64];
+    db.update(|tx| {
+        let keep = tx.create_bucket(b"keep")?;
+        for index in 0..300u32 {
+            keep.put(format!("k{index:04}").as_bytes(), &value)?;
+        }
+        let churn = tx.create_bucket(b"churn")?;
+        for index in 0..300u32 {
+            churn.put(format!("c{index:04}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.update(|tx| tx.delete_bucket(b"churn")).unwrap();
+    db.update(|tx| {
+        tx.bucket(b"keep").unwrap().put(b"extra", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let tx = db.begin().unwrap();
+    let page_count = tx.size() / 1024;
+    let mut seen = BTreeSet::new();
+    for id in 0..page_count {
+        let info = tx
+            .page(id)
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing page info for in-range page {id}"));
+        assert_eq!(info.id, id);
+        assert!(
+            matches!(
+                info.r#type.as_str(),
+                "meta" | "leaf" | "branch" | "freelist" | "free"
+            ),
+            "unexpected page type {} for page {id}",
+            info.r#type
+        );
+        seen.insert(info.r#type);
+    }
+    for expected in ["meta", "leaf", "branch", "freelist", "free"] {
+        assert!(
+            seen.contains(expected),
+            "page classification did not observe {expected}: {seen:?}"
+        );
+    }
+    let meta = tx.page(0).unwrap().unwrap();
+    assert_eq!(meta.r#type, "meta");
+    tx.rollback().unwrap();
+}
+
+#[test]
+fn page_returns_none_beyond_high_water_mark() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        let high_water = tx.size() / 1024;
+        assert_eq!(tx.page(high_water).unwrap(), None);
+        assert!(tx.page(high_water - 1).unwrap().is_some());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn page_requires_loaded_freelist_in_read_only_without_preload() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let db = DB::open_with(t.path(), opts().read_only(true)).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(matches!(tx.page(0), Err(Error::FreePagesNotLoaded)));
+    tx.rollback().unwrap();
+    db.close().unwrap();
+
+    let db = DB::open_with(t.path(), opts().read_only(true).pre_load_freelist(true)).unwrap();
+    db.view(|tx| {
+        let info = tx.page(0).unwrap().expect("meta page");
+        assert_eq!(info.r#type, "meta");
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn page_on_closed_tx_is_tx_closed() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let tx = db.begin().unwrap();
+    let stale = tx.clone();
+    tx.rollback().unwrap();
+    assert!(matches!(stale.page(0), Err(Error::TxClosed)));
+}
+
+fn read_u16_at(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap())
+}
+
+fn read_u32_at(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+}
+
+fn read_u64_at(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
+}
+
+fn branch_children(bytes: &[u8], page_id: u64, page_size: usize) -> Vec<u64> {
+    let base = page_id as usize * page_size;
+    let flags = read_u16_at(bytes, base + 8);
+    let count = read_u16_at(bytes, base + 10) as usize;
+    assert_eq!(flags & 0x01, 0x01, "expected a branch page at {page_id}");
+    (0..count)
+        .map(|index| read_u64_at(bytes, base + 16 + index * 16 + 8))
+        .collect()
+}
+
+fn build_check_base(path: &std::path::Path) {
+    let db = DB::open_with(path, opts().page_size(4096)).unwrap();
+    let value = vec![b'v'; 100];
+    db.update(|tx| {
+        let data = tx.create_bucket(b"data")?;
+        for index in 0..600u32 {
+            data.put(format!("{index:04}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn go_check_messages(bin: &str, path: &std::path::Path) -> Vec<String> {
+    let output = std::process::Command::new(bin)
+        .args(["check_messages", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "go check_messages failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn rust_check_messages(path: &std::path::Path, options: boltdb::CheckOptions) -> Vec<String> {
+    let db = DB::open_with(path, opts().read_only(true).pre_load_freelist(true)).unwrap();
+    let tx = db.begin().unwrap();
+    let messages = tx
+        .check(options)
+        .into_iter()
+        .map(|error| error.message)
+        .collect();
+    tx.rollback().unwrap();
+    messages
+}
+
+fn corrupt_leaf_page(base_bytes: &[u8], page_size: usize, leaf_page: u64, mode: &str) -> Vec<u8> {
+    let mut bytes = base_bytes.to_vec();
+    let leaf_off = leaf_page as usize * page_size;
+    let count = read_u16_at(&bytes, leaf_off + 10) as usize;
+    assert!(count > 1, "leaf page needs multiple entries");
+    match mode {
+        "order" => {
+            let index = count / 2;
+            let element = leaf_off + 16 + index * 16;
+            let pos = read_u32_at(&bytes, element + 4) as usize;
+            let key_off = element + pos;
+            bytes[key_off] = b'z';
+        }
+        _ => unreachable!(),
+    }
+    bytes
+}
+
+#[test]
+fn check_reports_no_errors_on_every_rust_produced_file() {
+    fn visit(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                visit(&path, files);
+            } else if path.extension().and_then(|value| value.to_str()) == Some("db") {
+                files.push(path);
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    visit(&root.join("tests/data"), &mut files);
+    visit(&root.join("tests/fixtures"), &mut files);
+    for path in files {
+        let db = DB::open_with(&path, opts().read_only(true).pre_load_freelist(true)).unwrap();
+        db.view(|tx| {
+            let errors = tx.check(boltdb::CheckOptions::default());
+            assert!(
+                errors.is_empty(),
+                "check errors for {}: {errors:?}",
+                path.display()
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    let value = vec![b'q'; 48];
+    db.update(|tx| {
+        let root_bucket = tx.create_bucket(b"root_bucket")?;
+        for index in 0..120u32 {
+            root_bucket.put(format!("r{index:03}").as_bytes(), &value)?;
+        }
+        let child = root_bucket.create_bucket(b"child")?;
+        for index in 0..120u32 {
+            child.put(format!("c{index:03}").as_bytes(), &value)?;
+        }
+        let grandchild = child.create_bucket(b"grandchild")?;
+        for index in 0..80u32 {
+            grandchild.put(format!("g{index:03}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let db = DB::open_with(t.path(), opts().page_size(1024)).unwrap();
+    db.view(|tx| {
+        assert!(tx.check(boltdb::CheckOptions::default()).is_empty());
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+
+    // A read-only open without preload loads the freelist on demand for check.
+    let db = DB::open_with(t.path(), opts().page_size(1024).read_only(true)).unwrap();
+    db.view(|tx| {
+        assert!(tx.check(boltdb::CheckOptions::default()).is_empty());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn check_detects_misplaced_page_and_corrupted_leaf_with_go_messages() {
+    let bin = common::interop_bin();
+    let t = common::TempDb::new();
+    let base_path = t.dir().join("check-base.db");
+    build_check_base(&base_path);
+    let base_bytes = std::fs::read(&base_path).unwrap();
+    let page_size = 4096;
+    let db = DB::open_with(&base_path, opts().page_size(page_size)).unwrap();
+    let tx = db.begin().unwrap();
+    let root = tx.bucket(b"data").unwrap().root();
+    tx.rollback().unwrap();
+    db.close().unwrap();
+    let children = branch_children(&base_bytes, root, page_size);
+    assert!(children.len() >= 3);
+    assert!(go_check_messages(bin, &base_path).is_empty());
+    assert!(rust_check_messages(&base_path, boltdb::CheckOptions::default()).is_empty());
+
+    let leaf_page = children[1];
+    let corrupt_leaf = corrupt_leaf_page(&base_bytes, page_size, leaf_page, "order");
+    let corrupt_leaf_path = t.dir().join("corrupt-leaf.db");
+    std::fs::write(&corrupt_leaf_path, corrupt_leaf).unwrap();
+    let go_leaf_messages = go_check_messages(bin, &corrupt_leaf_path);
+    let rust_leaf_messages =
+        rust_check_messages(&corrupt_leaf_path, boltdb::CheckOptions::default());
+    assert_eq!(rust_leaf_messages, go_leaf_messages);
+    assert!(rust_leaf_messages.len() >= 2, "{rust_leaf_messages:?}");
+    assert!(
+        rust_leaf_messages
+            .iter()
+            .any(|message| message
+                .contains("needs to be < than key of the next element in ancestor")),
+        "{rust_leaf_messages:?}"
+    );
+    assert!(
+        rust_leaf_messages
+            .iter()
+            .any(|message| message.contains("needs to be > (found <) than previous element")),
+        "{rust_leaf_messages:?}"
+    );
+
+    let src_page = children[0];
+    let dst_page = *children.last().unwrap();
+    let mut misplaced = base_bytes.clone();
+    let src_off = src_page as usize * page_size;
+    let dst_off = dst_page as usize * page_size;
+    misplaced[dst_off..dst_off + page_size]
+        .copy_from_slice(&base_bytes[src_off..src_off + page_size]);
+    misplaced[dst_off..dst_off + 8].copy_from_slice(&dst_page.to_le_bytes());
+    let misplaced_path = t.dir().join("misplaced.db");
+    std::fs::write(&misplaced_path, misplaced).unwrap();
+    let go_misplaced = go_check_messages(bin, &misplaced_path);
+    let rust_misplaced = rust_check_messages(&misplaced_path, boltdb::CheckOptions::default());
+    assert_eq!(rust_misplaced, go_misplaced);
+    assert_eq!(rust_misplaced.len(), 1, "{rust_misplaced:?}");
+    assert!(
+        rust_misplaced[0].contains(&format!(
+            "leaf page({dst_page}) needs to be >= the key in the ancestor"
+        )),
+        "{rust_misplaced:?}"
+    );
+}
+
+#[test]
+fn check_with_page_id_limits_to_subtree() {
+    let t = common::TempDb::new();
+    let base_path = t.dir().join("subtree-base.db");
+    let db = DB::open_with(&base_path, opts().page_size(1024)).unwrap();
+    let value = vec![b's'; 64];
+    db.update(|tx| {
+        let a = tx.create_bucket(b"a")?;
+        for index in 0..100u32 {
+            a.put(format!("a{index:03}").as_bytes(), &value)?;
+        }
+        let b = tx.create_bucket(b"b")?;
+        for index in 0..100u32 {
+            b.put(format!("b{index:03}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let tx = db.begin().unwrap();
+    let root_a = tx.bucket(b"a").unwrap().root();
+    let root_b = tx.bucket(b"b").unwrap().root();
+    let high_water = tx.size() / 1024;
+    tx.rollback().unwrap();
+    db.close().unwrap();
+
+    let bytes = std::fs::read(&base_path).unwrap();
+    let a_leaf = branch_children(&bytes, root_a, 1024)[0];
+    let corrupt = corrupt_leaf_page(&bytes, 1024, a_leaf, "order");
+    let corrupt_path = t.dir().join("subtree-corrupt.db");
+    std::fs::write(&corrupt_path, corrupt).unwrap();
+
+    let db = DB::open_with(
+        &corrupt_path,
+        opts().read_only(true).pre_load_freelist(true),
+    )
+    .unwrap();
+    let tx = db.begin().unwrap();
+    assert!(!tx.check(boltdb::CheckOptions::default()).is_empty());
+    let subtree = tx.check(boltdb::CheckOptions {
+        page_id: Some(root_b),
+        ..Default::default()
+    });
+    assert!(
+        subtree.is_empty(),
+        "subtree check leaked errors: {subtree:?}"
+    );
+    let out_of_range = tx.check(boltdb::CheckOptions {
+        page_id: Some(high_water),
+        ..Default::default()
+    });
+    assert_eq!(out_of_range.len(), 1);
+    assert_eq!(
+        out_of_range[0].message,
+        format!("page ID ({high_water}) out of range [2, {high_water})")
+    );
+    tx.rollback().unwrap();
+    db.close().unwrap();
+}
+
+#[test]
+fn check_custom_stringers_render_keys() {
+    fn custom_key(bytes: &[u8]) -> String {
+        format!("custom:{}", String::from_utf8_lossy(bytes))
+    }
+    let t = common::TempDb::new();
+    let base_path = t.dir().join("custom-base.db");
+    build_check_base(&base_path);
+    let bytes = std::fs::read(&base_path).unwrap();
+    let db = DB::open_with(&base_path, opts().page_size(4096)).unwrap();
+    let tx = db.begin().unwrap();
+    let root = tx.bucket(b"data").unwrap().root();
+    tx.rollback().unwrap();
+    let leaf = branch_children(&bytes, root, 4096)[1];
+    let corrupt = corrupt_leaf_page(&bytes, 4096, leaf, "order");
+    let corrupt_path = t.dir().join("custom-corrupt.db");
+    std::fs::write(&corrupt_path, corrupt).unwrap();
+    let messages = rust_check_messages(
+        &corrupt_path,
+        boltdb::CheckOptions {
+            key_to_string: custom_key,
+            ..Default::default()
+        },
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.contains("(hex)custom:")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn strict_mode_commit_returns_check_failed_and_preserves_prior_state() {
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "strict_mode_strict_commit_child", "--nocapture"])
+        .env("BOLTDB_TEST_STRICT_CORRUPT", "key_order")
+        .env("BOLTDB_TEST_STRICT_CHILD", "1")
+        .status()
+        .unwrap();
+    assert!(status.success(), "strict-mode corruption child test failed");
+}
+
+#[test]
+fn strict_mode_strict_commit_child() {
+    if std::env::var("BOLTDB_TEST_STRICT_CHILD").ok().as_deref() != Some("1") {
+        eprintln!("strict-mode child test skipped without parent env");
+        return;
+    }
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"prior", b"committed")?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(!db.strict_mode());
+    db.set_strict_mode(true);
+    assert!(db.strict_mode());
+
+    let result = db.update(|tx| {
+        let bucket = tx.bucket(b"b").unwrap();
+        bucket.put(b"new", b"value")?;
+        bucket.put(b"second", b"value")?;
+        Ok(())
+    });
+    match &result {
+        Err(Error::CheckFailed(message)) => {
+            assert!(!message.is_empty());
+            assert!(
+                message.contains("needs to be >"),
+                "unexpected check failure: {message}"
+            );
+        }
+        other => panic!("expected CheckFailed, got {other:?}"),
+    }
+
+    db.view(|tx| {
+        let bucket = tx.bucket(b"b").unwrap();
+        assert_eq!(bucket.get(b"prior"), Some(b"committed".as_slice()));
+        assert_eq!(bucket.get(b"new"), None);
+        assert_eq!(bucket.get(b"second"), None);
+        assert!(tx.check(boltdb::CheckOptions::default()).is_empty());
+        Ok(())
+    })
+    .unwrap();
+
+    db.update(|tx| {
+        tx.bucket(b"b").unwrap().put(b"clean", b"ok")?;
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"clean"),
+            Some(b"ok".as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn strict_mode_is_inert_on_clean_commits() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.set_strict_mode(true);
+    db.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        for index in 0..50u32 {
+            b.put(format!("k{index:02}").as_bytes(), b"value")?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"k00"),
+            Some(b"value".as_slice())
+        );
+        assert!(tx.check(boltdb::CheckOptions::default()).is_empty());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn strict_mode_is_inert_for_read_only_databases() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let db = DB::open_with(t.path(), opts().read_only(true)).unwrap();
+    db.set_strict_mode(true);
+    assert!(db.strict_mode());
+    assert!(matches!(db.begin_writable(), Err(Error::DatabaseReadOnly)));
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn go_dump(bin: &str, path: &std::path::Path) -> serde_json::Value {
+    let output = std::process::Command::new(bin)
+        .args(["dump", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "go dump failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn seed_compact_source(path: &std::path::Path) {
+    let db = DB::open_with(path, opts().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let alpha = tx.create_bucket(b"alpha")?;
+        alpha.set_sequence(42)?;
+        for index in 0..30u32 {
+            alpha.put(
+                format!("a{index:02}").as_bytes(),
+                format!("value-{index}").as_bytes(),
+            )?;
+        }
+        let beta = alpha.create_bucket(b"beta")?;
+        beta.set_sequence(99)?;
+        beta.put(b"k1", b"v1")?;
+        beta.put(b"k2", b"v2")?;
+        let empty = alpha.create_bucket(b"empty")?;
+        empty.set_sequence(7)?;
+        let gamma = tx.create_bucket(b"gamma")?;
+        gamma.set_sequence(5)?;
+        gamma.put(b"g", b"gv")?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn max_meta_txid(path: &std::path::Path, page_size: usize) -> u64 {
+    let bytes = std::fs::read(path).unwrap();
+    (0..2)
+        .map(|slot| read_u64_at(&bytes, slot * page_size + 64))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn compact_output_is_logically_equal_and_go_readable() {
+    let bin = common::interop_bin();
+    let t = common::TempDb::new();
+    let src_path = t.dir().join("compact-src.db");
+    let dst_path = t.dir().join("compact-dst.db");
+    seed_compact_source(&src_path);
+    let src = DB::open_with(&src_path, opts().page_size(4096)).unwrap();
+    let dst = DB::open_with(&dst_path, opts().page_size(4096)).unwrap();
+    boltdb::compact(&dst, &src, 0).unwrap();
+    src.close().unwrap();
+    dst.close().unwrap();
+    common::go_check(&dst_path);
+    assert_eq!(
+        go_dump(bin, &src_path),
+        go_dump(bin, &dst_path),
+        "compacted database is not logically equal to source"
+    );
+}
+
+#[test]
+fn compact_reclaims_space_after_churn() {
+    let t = common::TempDb::new();
+    let src_path = t.dir().join("churn-src.db");
+    let dst_path = t.dir().join("churn-dst.db");
+    let db = DB::open_with(&src_path, opts().page_size(1024)).unwrap();
+    let value = vec![b'c'; 512];
+    db.update(|tx| {
+        let b = tx.create_bucket(b"data")?;
+        for index in 0..240u32 {
+            b.put(format!("k{index:04}").as_bytes(), &value)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.update(|tx| {
+        let b = tx.bucket(b"data").unwrap();
+        for index in 0..240u32 {
+            b.delete(format!("k{index:04}").as_bytes())?;
+        }
+        b.put(b"survivor", b"payload")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let before = std::fs::metadata(&src_path).unwrap().len();
+    let src = DB::open_with(&src_path, opts().page_size(1024)).unwrap();
+    let dst = DB::open_with(&dst_path, opts().page_size(1024)).unwrap();
+    boltdb::compact(&dst, &src, 0).unwrap();
+    src.close().unwrap();
+    dst.close().unwrap();
+    let after = std::fs::metadata(&dst_path).unwrap().len();
+    assert!(
+        after < before,
+        "compaction did not reclaim space: before={before} after={after}"
+    );
+    common::go_check(&dst_path);
+}
+
+#[test]
+fn compact_honors_tx_max_size_with_multiple_commits() {
+    let t = common::TempDb::new();
+    let src_path = t.dir().join("batch-src.db");
+    let dst_path = t.dir().join("batch-dst.db");
+    let db = DB::open_with(&src_path, opts().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"data")?;
+        for index in 0..80u32 {
+            b.put(format!("k{index:03}").as_bytes(), &[b'v'; 32])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let src = DB::open_with(&src_path, opts().page_size(4096)).unwrap();
+    let dst = DB::open_with(&dst_path, opts().page_size(4096)).unwrap();
+    boltdb::compact(&dst, &src, 160).unwrap();
+    src.close().unwrap();
+    dst.close().unwrap();
+    assert!(
+        max_meta_txid(&dst_path, 4096) > 1,
+        "small tx_max_size must produce multiple destination commits"
+    );
+    common::go_check(&dst_path);
+}
+
+#[test]
+fn compact_into_non_empty_destination_fails_like_reference() {
+    let t = common::TempDb::new();
+    let src_path = t.dir().join("nonempty-src.db");
+    let dst_path = t.dir().join("nonempty-dst.db");
+    seed_compact_source(&src_path);
+    {
+        let dst = DB::open_with(&dst_path, opts().page_size(4096)).unwrap();
+        dst.update(|tx| {
+            tx.create_bucket(b"alpha")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let src = DB::open_with(&src_path, opts().page_size(4096)).unwrap();
+    let dst = DB::open_with(&dst_path, opts().page_size(4096)).unwrap();
+    assert!(matches!(
+        boltdb::compact(&dst, &src, 0),
+        Err(Error::BucketExists)
+    ));
+    dst.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"alpha").unwrap().get(b"k"),
+            Some(b"v".as_slice())
+        );
+        assert!(tx.bucket(b"gamma").is_none());
+        Ok(())
+    })
+    .unwrap();
+    src.close().unwrap();
+    dst.close().unwrap();
+    common::go_check(&dst_path);
+}
+
+#[test]
+fn compact_preserves_sequences_and_nested_buckets() {
+    let t = common::TempDb::new();
+    let src_path = t.dir().join("seq-src.db");
+    let dst_path = t.dir().join("seq-dst.db");
+    seed_compact_source(&src_path);
+    let src = DB::open_with(&src_path, opts().page_size(4096)).unwrap();
+    let dst = DB::open_with(&dst_path, opts().page_size(4096)).unwrap();
+    boltdb::compact(&dst, &src, 0).unwrap();
+    src.close().unwrap();
+    dst.close().unwrap();
+    let dst = DB::open_with(&dst_path, opts().page_size(4096)).unwrap();
+    dst.view(|tx| {
+        let alpha = tx.bucket(b"alpha").unwrap();
+        assert_eq!(alpha.sequence()?, 42);
+        let beta = alpha.bucket(b"beta").unwrap();
+        assert_eq!(beta.sequence()?, 99);
+        assert_eq!(beta.get(b"k1"), Some(b"v1".as_slice()));
+        assert_eq!(beta.get(b"k2"), Some(b"v2".as_slice()));
+        assert_eq!(alpha.bucket(b"empty").unwrap().sequence()?, 7);
+        assert_eq!(tx.bucket(b"gamma").unwrap().sequence()?, 5);
+        Ok(())
+    })
+    .unwrap();
 }

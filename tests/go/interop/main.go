@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -278,6 +280,50 @@ func main() {
 		}))
 		must(db.Close())
 		fmt.Println(`{"ok":true}`)
+	case "check_messages":
+		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true, PreLoadFreelist: true})
+		must(err)
+		messages := make([]string, 0)
+		must(db.View(func(tx *bolt.Tx) error {
+			for err := range tx.Check() {
+				messages = append(messages, err.Error())
+			}
+			return nil
+		}))
+		must(db.Close())
+		enc, err := json.Marshal(messages)
+		must(err)
+		fmt.Println(string(enc))
+	case "write_fill_percent":
+		fill, err := strconv.ParseFloat(os.Args[3], 64)
+		must(err)
+		db, err := bolt.Open(path, 0600, &bolt.Options{PageSize: 1024})
+		must(err)
+		value := []byte(strings.Repeat("v", 64))
+		must(db.Update(func(tx *bolt.Tx) error {
+			b, err := tx.CreateBucket([]byte("b"))
+			if err != nil {
+				return err
+			}
+			b.FillPercent = fill
+			for i := 0; i < 600; i++ {
+				key := fmt.Sprintf("k%04d", i)
+				if err := b.Put([]byte(key), value); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		must(db.Close())
+	case "dump":
+		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
+		must(err)
+		snap, err := dumpSnapshot(db)
+		must(err)
+		must(db.Close())
+		enc, err := json.Marshal(snap)
+		must(err)
+		fmt.Println(string(enc))
 	case "stats":
 		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
 		must(err)

@@ -24,6 +24,7 @@ authoritative machine-readable evidence.
 | bbolt v1.4.0 feature | Rust surface | FR/SC | Evidence | Status |
 |---|---|---|---|---|
 | `Open(path, mode, options)` | `DB::open`, `DB::open_with` | FR-001, FR-002 | `tests/file_format.rs`, `tests/recovery.rs` | ✅ |
+| `Open` creation `mode` (os.FileMode) | `Options::mode(u32)` (new-file creation only; default `0o666`) | FR-064 | `tests/options.rs:creation_mode_is_applied_to_new_files`, `default_creation_mode_is_unchanged`, `creation_mode_leaves_existing_files_untouched`, `read_only_open_never_creates_a_file`, `copy_file_preserves_source_mode_over_options_mode` | ✅ Phase 41 T356 (PCA-001) |
 | `DB.Close` | `DB::close` | FR-039 | `tests/transaction.rs`, `tests/concurrency.rs` | ✅ waits for active tx and syncs (T259/T288) |
 | `DB.Sync` | `DB::sync` | FR-004 | `tests/options.rs` | ✅ |
 | `DB.Path` | `DB::path` | FR-010 | `tests/api_contract.rs` | ✅ |
@@ -42,10 +43,14 @@ authoritative machine-readable evidence.
 | `Options.InitialMmapSize` | `Options::initial_mmap_size` | FR-043 | `tests/options.rs`, `tests/zero_copy_read.rs` | ✅ |
 | `Options.PageSize` | `Options::page_size` | FR-002 | `tests/file_format.rs` | ✅ |
 | `Options.NoSync` | `Options::no_sync`, `DB::set_no_sync` | FR-015 | `tests/options.rs` | ✅ |
+| `Options.String` | `core::fmt::Debug` for `Options` | FR-020 | `tests/api_contract.rs` | ✅ |
 | `Options.OpenFile` | not exposed | FR-010 | excluded test hook | ✗ |
 | `Options.Mlock` | `Options::mlock` | FR-043 | `tests/options.rs` | ✅ |
 | `Options.Logger` | not exposed | FR-010 | excluded pluggable logging | ✗ |
-| `DB.Info`, `DB.GoString`, `DB.String`, `DB.Logger` | not exposed | FR-010 | excluded diagnostic surface | ✗ |
+| `DB.Info` | `DB::info() -> Info { page_size, mapped_bytes }` (CD-11) | FR-066b | `tests/api_contract.rs:info_reports_page_size_and_mapping_length` | ✅ |
+| `DB.GoString`, `DB.String` | `Debug`/`Display` for `DB` | FR-066b | `tests/api_contract.rs:db_display_matches_reference_string` | ✅ |
+| `DB.Logger` | not exposed | FR-010 | excluded pluggable logging (`002-bolt-admin`) | ✗ |
+| `Compact` | `boltdb::compact(dst, src, tx_max_size)` | FR-066i | `tests/transaction.rs:compact_output_is_logically_equal_and_go_readable`, `compact_reclaims_space_after_churn`, `compact_honors_tx_max_size_with_multiple_commits`, `compact_into_non_empty_destination_fails_like_reference`, `compact_preserves_sequences_and_nested_buckets` | ✅ |
 | `DB.SetOptions`, `Must*`, `Fill`, `CopyTempFile` | not exposed | FR-010 | excluded test helpers | ✗ |
 
 ## 3. Transactions
@@ -66,7 +71,9 @@ authoritative machine-readable evidence.
 | `Tx.WriteTo` | `Tx::write_to` | FR-036 | `tests/api_parity.rs`, `tests/interop.rs` | ◐ returns `Result<()>` not a count (AF-017) |
 | `Tx.CopyFile` | `Tx::copy_file` | FR-036 | `tests/transaction.rs`, `tests/interop.rs` | ◐ no file-mode parameter (AF-017) |
 | `Tx.OnCommit` | `Tx::on_commit` | FR-020 | `tests/transaction.rs` | ✅ |
-| `Tx.Check`, `Tx.Page`, `Tx.Inspect` | not exposed | FR-010 | excluded diagnostic surface | ✗ |
+| `Tx.Check`, `CheckOption`/`WithKVStringer`/`WithPageId`/`KVStringer`/`HexKVStringer`, `DB.StrictMode` | `Tx::check(CheckOptions) -> Vec<CheckError>`, `DB::strict_mode`/`set_strict_mode` (`Error::CheckFailed`, CD-11) | FR-066f, FR-066g | `tests/transaction.rs:check_reports_no_errors_on_every_rust_produced_file`, `check_detects_misplaced_page_and_corrupted_leaf_with_go_messages`, `check_with_page_id_limits_to_subtree`, `check_custom_stringers_render_keys`, `strict_mode_commit_returns_check_failed_and_preserves_prior_state`, `strict_mode_is_inert_on_clean_commits`, `strict_mode_is_inert_for_read_only_databases` | ✅ |
+| `Tx.Page`, `ErrFreePagesNotLoaded` | `Tx::page -> Result<Option<PageInfo>>`, `Error::FreePagesNotLoaded` | FR-066e | `tests/transaction.rs:page_info_classifies_meta_leaf_branch_freelist_and_free_pages`, `page_returns_none_beyond_high_water_mark`, `page_requires_loaded_freelist_in_read_only_without_preload`, `page_on_closed_tx_is_tx_closed` | ✅ |
+| `Tx.Copy` | `Tx::copy` (`#[deprecated]` alias) | FR-066h | `tests/api_contract.rs:copy_alias_writes_identical_bytes` | ✅ |
 
 ## 4. Buckets
 
@@ -86,10 +93,10 @@ authoritative machine-readable evidence.
 | `Bucket.NextSequence` | `Bucket::next_sequence` | FR-035 | `tests/transaction.rs:next_sequence_wraps_at_u64_max_like_the_reference` | ✅ |
 | `Bucket.Stats` | `Bucket::stats` | FR-038, FR-020, SC-015 | `tests/transaction.rs:bucket_stats_match_reference_table`, `tests/interop.rs:bucket_stats_match_go_on_both_implementations_files` | ✅ committed pages match Go `Bucket.Stats`; writable staged edits remain the documented deviation |
 | `Bucket.Tx`, `Bucket.Writable` | `Bucket::tx`, `Bucket::is_writable` | FR-010 | `tests/api_contract.rs` | ✅ |
-| `Bucket.MoveBucket` | not exposed (single `Tx::move_bucket` surface) | FR-035 | documented intentional omission (AF-002) | ✗ |
-| `Bucket.Root` | not exposed | FR-010 | excluded page-level surface | ✗ |
-| `Bucket.FillPercent` | not exposed | FR-010 | excluded tuning surface | ✗ |
-| `Bucket.Inspect` | not exposed | FR-010 | excluded diagnostic surface | ✗ |
+| `Bucket.MoveBucket` | `Bucket::move_bucket` (receiver form; CD-10 supersedes AF-002) | FR-066c | `tests/transaction.rs:bucket_move_bucket_matches_reference_error_precedence` | ✅ |
+| `Bucket.Root` | `Bucket::root` | FR-066c | `tests/transaction.rs:bucket_root_is_zero_for_inline_and_pgid_for_spilled` | ✅ |
+| `Bucket.FillPercent`, `DefaultFillPercent` | `Bucket::fill_percent` / `Bucket::set_fill_percent(f64)` | FR-066a | `tests/transaction.rs:fill_percent_defaults_and_clamps_like_the_reference`, `fill_percent_changes_page_count_like_go`, `fill_percent_does_not_inherit_to_new_buckets` | ✅ |
+| `Bucket.Inspect`, `Tx.Inspect`, `BucketStructure` | `Bucket::inspect`, `Tx::inspect` | FR-066d | `tests/transaction.rs:inspect_matches_reference_structure` | ✅ |
 
 ## 5. Cursors
 
@@ -131,7 +138,7 @@ authoritative machine-readable evidence.
 | `ErrDatabaseNotOpen` | `Error::DatabaseNotOpen` | ✅ |
 | `ErrInvalid` / `ErrVersionMismatch` / `ErrChecksum` | `Error::Invalid` / `VersionMismatch` / `Checksum` | ✅ |
 | `ErrInvalidMapping` | `Error::InvalidMapping` | ✅ |
-| `ErrFreePagesNotLoaded` | not exposed; `Tx.Page` surface excluded by FR-010 | ◐ documented exclusion (T275) |
+| `ErrFreePagesNotLoaded` | `Error::FreePagesNotLoaded` returned by `Tx::page` without a loaded freelist | ✅ |
 | `ErrUnsupportedPlatform` | `Error::UnsupportedPlatform` | ✅ |
 
 ## 8. Durable format and engine internals
@@ -175,12 +182,22 @@ authoritative machine-readable evidence.
 
 ## 11. Excluded administrative/diagnostic surface (FR-010)
 
-`Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Bucket.Inspect`, `Bucket.Root`,
-`Bucket.FillPercent`, `DB.Info`, `DB.Logger`, `Options.Logger`,
-`Options.OpenFile`, compaction, CLI, surgery, repair, page dump, and
-pluggable logging are intentionally excluded. Every excluded parity-matrix row
+Pluggable logging (`DB.Logger`, `Options.Logger`, `Logger`, `DefaultLogger`),
+`Tx.WriteFlag`, `Options.OpenFile`, CLI, surgery, and repair are
+intentionally excluded. `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Bucket.Inspect`,
+`Bucket.Root`, `Bucket.FillPercent`, `DB.Info`, `DB.String`/`GoString`,
+`Bucket.MoveBucket`, `Tx.Copy`, and compaction moved in scope by CD-10
+(Phase 42, FR-066). Every excluded parity-matrix row
 cites FR-010; see [main-scope-gap-analysis.md](main-scope-gap-analysis.md) for
 the separate `main`-branch non-claim.
+
+The complete classification of every exported `bbolt` v1.4.0 symbol (241: 209
+provided, 32 excluded) is the generated ledger
+[reference-symbols.md](reference-symbols.md) (FR-065, `scripts/build-reference-symbol-ledger.py --check`,
+`tests/reference_surface.rs`). Every `Provided` symbol is required by the
+bidirectional contract test; only pluggable logging (`DB.Logger`,
+`Options.Logger`, `Logger`, `DefaultLogger`), `Options.OpenFile`, and
+`Tx.WriteFlag` remain excluded (CD-10).
 
 ## 12. TLA+ model coverage
 
@@ -286,7 +303,13 @@ the executable proof that the mechanism behaves like the reference.
 **Deliberate deviations** (recorded, not silent): `DB::close` syncs the file
 even under `no_sync` (durability safety net; bbolt does not sync on close);
 `Tx::write_to` returns `Result<()>` instead of a byte count; `Tx::copy_file`
-has no file-mode parameter; `Bucket::move_bucket` is omitted (single
-`Tx::move_bucket` surface); `Bucket::get` returns `Option<&[u8]>` (no Go
-capacity/append hazard); `Bucket::for_each_bucket` also passes the handle;
-administrative/diagnostic/CLI/page-level/repair surfaces are excluded.
+has no file-mode parameter (the destination keeps the source mode);
+`Bucket::get` returns `Option<&[u8]>` (no Go capacity/append hazard);
+`Bucket::for_each_bucket` also passes the handle; since CD-7 the reference
+`Open` creation mode is `Options::mode(u32)`; since CD-10/CD-11 the former
+omissions (`Bucket::move_bucket`, `Bucket::root`, `Bucket::fill_percent`,
+`inspect`, `Tx::page`, `Tx::check`, `DB::info`, strict mode, `compact`,
+`Tx::copy`) are provided by Phase 42 with recorded deviations (`CheckFailed`
+instead of a panic, `Info::mapped_bytes`, function-pointer stringers, a
+`Vec<CheckError>` result, `f64` fill percent); pluggable logging,
+`Tx.WriteFlag`, `OpenFile`, CLI, and repair surfaces stay excluded.

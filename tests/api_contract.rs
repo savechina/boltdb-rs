@@ -3,8 +3,8 @@
 //! Internals (RawDb/RawTx/Page/Node/DbApi/...) are `pub(crate)` and not nameable
 //! here, which proves the excluded-surface boundary.
 use boltdb::{
-    Bucket, BucketStats, Cursor, DB, Entry, Error, FreelistType, MAX_KEY_SIZE, MAX_VALUE_SIZE,
-    Options, Result, Stats, Tx, TxStats,
+    Bucket, BucketStats, Cursor, DB, Entry, Error, FreelistType, Info, MAX_KEY_SIZE,
+    MAX_VALUE_SIZE, Options, Result, Stats, Tx, TxStats,
 };
 use std::time::Duration;
 
@@ -24,6 +24,7 @@ fn export_inventory_is_nameable_and_sized() {
     assert!(std::mem::size_of::<BucketStats>() > 0);
     assert!(std::mem::size_of::<FreelistType>() > 0);
     assert!(std::mem::size_of::<Error>() > 0);
+    assert!(std::mem::size_of::<Info>() > 0);
     fn _result_alias<T>(r: Result<T>) -> Result<T> {
         r
     }
@@ -220,10 +221,10 @@ mod us3 {
 #[test]
 fn db_debug_is_nameable_and_bucket_name_is_stable() {
     let t = tempfile::tempdir().unwrap();
-    let db = DB::open_with(t.path().join("debug.db"), Options::default()).unwrap();
+    let path = t.path().join("debug.db");
+    let db = DB::open_with(&path, Options::default()).unwrap();
     let rendered = format!("{db:?}");
-    assert!(rendered.contains("DB"));
-    assert!(rendered.contains("is_open"));
+    assert_eq!(rendered, format!("DB<{path:?}>"));
     assert!(db.is_open());
 
     db.update(|tx| {
@@ -235,6 +236,51 @@ fn db_debug_is_nameable_and_bucket_name_is_stable() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn info_reports_page_size_and_mapping_length() {
+    let t = tempfile::tempdir().unwrap();
+    let path = t.path().join("info.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    let info: Info = db.info();
+    assert_eq!(info.page_size, 4096);
+    let file_len = std::fs::metadata(&path).unwrap().len() as usize;
+    assert!(
+        info.mapped_bytes >= file_len && info.mapped_bytes > 0,
+        "mapping length {} must cover file length {file_len}",
+        info.mapped_bytes
+    );
+}
+
+#[test]
+fn db_display_matches_reference_string() {
+    let t = tempfile::tempdir().unwrap();
+    let path = t.path().join("display.db");
+    let db = DB::open_with(&path, Options::default()).unwrap();
+    let expected = format!("DB<{path:?}>");
+    assert_eq!(format!("{db}"), expected);
+    assert_eq!(format!("{db:?}"), expected);
+}
+
+#[test]
+fn copy_alias_writes_identical_bytes() {
+    let t = tempfile::tempdir().unwrap();
+    let path = t.path().join("copy.db");
+    let db = DB::open_with(&path, Options::default()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    let tx = db.begin().unwrap();
+    let mut expected = Vec::new();
+    tx.write_to(&mut expected).unwrap();
+    let mut actual = Vec::new();
+    #[allow(deprecated)]
+    tx.copy(&mut actual).unwrap();
+    assert_eq!(actual, expected);
+    tx.rollback().unwrap();
 }
 
 #[test]

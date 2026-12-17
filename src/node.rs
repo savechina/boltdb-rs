@@ -423,7 +423,7 @@ impl NodeArena {
         &mut self,
         id: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         on_split: &mut impl FnMut(),
     ) -> (NodeId, Option<NodeId>) {
         let node = self
@@ -434,7 +434,7 @@ impl NodeArena {
         }
 
         let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
-        let threshold = (page_size as f32 * fill) as usize;
+        let threshold = (page_size as f64 * fill) as usize;
         let inode_count = node.inodes.len();
         let split_index = split_node_index(node, threshold);
         let split_index = split_index.clamp(
@@ -526,7 +526,7 @@ impl NodeArena {
         &mut self,
         id: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         on_split: &mut impl FnMut(),
     ) -> Vec<NodeId> {
         let mut nodes = Vec::new();
@@ -540,7 +540,7 @@ impl NodeArena {
     }
 
     #[cfg(test)]
-    pub(crate) fn split(&mut self, id: NodeId, page_size: usize, fill_percent: f32) -> Vec<NodeId> {
+    pub(crate) fn split(&mut self, id: NodeId, page_size: usize, fill_percent: f64) -> Vec<NodeId> {
         self.split_with_hook(id, page_size, fill_percent, &mut || {})
     }
 
@@ -548,7 +548,7 @@ impl NodeArena {
         &mut self,
         id: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         sink: &mut impl SpillSink,
     ) -> Vec<NodeId> {
         self.split_with_hook(id, page_size, fill_percent, &mut || sink.split())
@@ -558,7 +558,7 @@ impl NodeArena {
         &mut self,
         id: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<()> {
@@ -574,7 +574,7 @@ impl NodeArena {
             return Ok(());
         };
         let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
-        let threshold = (page_size as f32 * fill / REBALANCE_THRESHOLD_DIVISOR) as usize;
+        let threshold = (page_size as f64 * fill / REBALANCE_THRESHOLD_DIVISOR) as usize;
         if node.size() > threshold && node.inodes.len() > node.min_keys() {
             return Ok(());
         }
@@ -836,7 +836,7 @@ impl NodeArena {
         &mut self,
         root: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<PgId> {
@@ -860,7 +860,7 @@ impl NodeArena {
         &mut self,
         id: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<()> {
@@ -883,7 +883,7 @@ impl NodeArena {
         &mut self,
         id: NodeId,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
         source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<()> {
@@ -937,7 +937,7 @@ impl NodeArena {
         &mut self,
         leaves: Vec<NodeData>,
         page_size: usize,
-        fill_percent: f32,
+        fill_percent: f64,
     ) -> NodeId {
         let mut level = leaves
             .into_iter()
@@ -983,9 +983,9 @@ impl NodeArena {
     }
 }
 
-pub(crate) fn branch_capacity(page_size: usize, fill_percent: f32) -> usize {
+pub(crate) fn branch_capacity(page_size: usize, fill_percent: f64) -> usize {
     let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
-    let threshold = (page_size as f32 * fill) as usize;
+    let threshold = (page_size as f64 * fill) as usize;
     (threshold.saturating_sub(PAGE_HEADER_SIZE) / BRANCH_PAGE_ELEMENT_SIZE).max(MIN_KEYS_PER_PAGE)
 }
 
@@ -1683,7 +1683,7 @@ mod remediation_tests {
         let four = leaf(&mut arena, 60, &[b"a", b"b", b"c", b"d"]);
         assert_eq!(arena.split(four, 1024, DEFAULT_FILL_PERCENT), vec![four]);
 
-        let make_case = |fill: f32| {
+        let make_case = |fill: f64| {
             let mut arena = NodeArena::new();
             let left = leaf(&mut arena, 40, &[b"a"]);
             let right = leaf(&mut arena, 41, &[b"z"]);

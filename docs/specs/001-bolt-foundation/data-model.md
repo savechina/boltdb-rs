@@ -185,7 +185,7 @@ Supersedes the "ordered map staging" runtime model (which conflicted with Consti
 ### Validation rules
 
 - Branch inodes point to child pages (`pgid`); leaf inodes carry records or bucket headers (`BUCKET_LEAF_FLAG`).
-- `MinKeysPerPage = 2`; FillPercent default 0.5 (clamp 0.1..1.0); root may have fewer.
+- `MinKeysPerPage = 2`; FillPercent default 0.5 (clamp 0.1..1.0); root may have fewer. FR-066a (CD-10, Phase 42): the Rust port stores the value on the per-bucket transaction state as `f64` (`Bucket::fill_percent`/`set_fill_percent`) and computes both thresholds in `f64` exactly like Go.
 - Tree depth is fanout-bounded (≈ log_fanout N), not fixed depth-2.
 - Cursor stack frames reference live nodes; mutation invalidates position (reposition required).
 - All node links are `NodeId` (no raw pointers/cycles/shared cells) — FR-031 invariants.

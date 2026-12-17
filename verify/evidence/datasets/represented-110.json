@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-110",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestOpen_Check",
+        "ledger_row": "bbolt-test-110",
+        "source_path": "db_test.go"
+      }
+    ],
+    "reference": {
+      "path": "db_test.go",
+      "entry": "TestOpen_Check",
+      "parity_row": 110,
+      "ledger_row": "bbolt-test-110"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-110",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-110",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestOpen_Check must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:c0a36e0f9ab27d843e2fde604699b6a98c677df197209fc7434c2d59775198c7"
+}

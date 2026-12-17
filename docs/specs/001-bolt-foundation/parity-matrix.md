@@ -11,15 +11,18 @@ grep -RInE '^func (Test|Example|Benchmark)[A-Za-z0-9_]+\(' /path/to/bbolt --incl
 The parser found **282** unique entry points across the repository, including library, internal,
 CLI, failpoint, device-mapper, and robustness packages. The table maps every entry point to the
 existing Rust test/source unit, a required compact parity suite, or an explicitly excluded
-non-library surface. Foundation exclusions are administrative CLI, inspection, page/repair
-surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-injection harnesses.
+non-library surface. Foundation exclusions are administrative CLI, surgery, repair,
+pluggable logging, Go harness entries, and external device-mapper/fault-injection
+harnesses; the boundary was narrowed on 2026-12-17 by CD-10 (rows 45, 110, 134,
+191, 192, 245, 246, and 248 moved in scope in Phase 42, giving 238
+in-scope / 44 excluded).
 
 | # | Upstream function | Reference file | Kind | Decision | Rust mapping / evidence |
 |--:|---|---|---|---|---|
 | 1 | `TestTx_allocatePageStats` | `allocate_test.go` | Test | Existing | transaction.rs:writable_bucket_stats_include_staged_edits |
 | 2 | `TestBucket_Get_NonExistent` | `bucket_test.go` | Test | Existing | transaction.rs:update_put_commit_reopen_view_get; transaction.rs:delete_and_replace |
 | 3 | `TestBucket_Get_FromNode` | `bucket_test.go` | Test | Existing | src/node.rs:put_get_del_ordered; transaction.rs:single_record_edit_spills_incrementally |
-| 4 | `TestBucket_Get_IncompatibleValue` | `bucket_test.go` | Test | Existing | transaction.rs:create_bucket_over_record_is_rejected |
+| 4 | `TestBucket_Get_IncompatibleValue` | `bucket_test.go` | Test | Existing | transaction.rs:bucket_get_returns_none_for_nested_bucket_key |
 | 5 | `TestBucket_Get_Capacity` | `bucket_test.go` | Test | Existing — represented by the Rust type system: `get` returns `&'tx [u8]` views with no capacity/append hazard (AF-008, T265) | api_contract.rs:get_returns_borrowed_slice_without_capacity_hazard |
 | 6 | `TestBucket_Put` | `bucket_test.go` | Test | Existing | transaction.rs:update_put_commit_reopen_view_get |
 | 7 | `TestBucket_Put_Repeat` | `bucket_test.go` | Test | Existing | transaction.rs:delete_and_replace; model_test.rs:ordered_model_put_get_delete_order |
@@ -45,7 +48,7 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 27 | `TestBucket_Sequence` | `bucket_test.go` | Test | Existing | transaction.rs:nested_buckets_and_sequences |
 | 28 | `TestBucket_NextSequence` | `bucket_test.go` | Test | Existing | transaction.rs:nested_buckets_and_sequences |
 | 29 | `TestBucket_NextSequence_Persist` | `bucket_test.go` | Test | Existing | transaction.rs:nested_buckets_and_sequences |
-| 30 | `TestBucket_NextSequence_ReadOnly` | `bucket_test.go` | Test | Existing | transaction.rs:view_rejects_writes |
+| 30 | `TestBucket_NextSequence_ReadOnly` | `bucket_test.go` | Test | Existing — asserts `Error::TxNotWritable` | api_parity.rs:sequence_errors_and_persistence_match_reference; transaction.rs:view_rejects_writes |
 | 31 | `TestBucket_NextSequence_Closed` | `bucket_test.go` | Test | Existing | transaction.rs:cloned_writable_handles_are_rejected_after_commit |
 | 32 | `TestBucket_ForEach` | `bucket_test.go` | Test | Existing | transaction.rs:cursor_traversal_and_for_each |
 | 33 | `TestBucket_ForEachBucket` | `bucket_test.go` | Test | Existing | transaction.rs:tx_for_each_buckets |
@@ -53,14 +56,14 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 35 | `TestBucket_ForEach_ShortCircuit` | `bucket_test.go` | Test | Existing | api_parity.rs:for_each_errors_short_circuit_at_the_first_callback |
 | 36 | `TestBucket_ForEach_Closed` | `bucket_test.go` | Test | Existing | transaction.rs:cloned_writable_handles_are_rejected_after_commit |
 | 37 | `TestBucket_Put_EmptyKey` | `bucket_test.go` | Test | Existing | transaction.rs:empty_key_rejected |
-| 38 | `TestBucket_Put_KeyTooLarge` | `bucket_test.go` | Test | Existing | bucket.rs:limits_match_reference |
-| 39 | `TestBucket_Put_ValueTooLarge` | `bucket_test.go` | Test | Existing | bucket.rs:limits_match_reference |
+| 38 | `TestBucket_Put_KeyTooLarge` | `bucket_test.go` | Test | Existing — asserts `Error::KeyTooLarge` | api_contract.rs:key_value_limits |
+| 39 | `TestBucket_Put_ValueTooLarge` | `bucket_test.go` | Test | Existing — asserts `Error::ValueTooLarge` | api_contract.rs:key_value_limits |
 | 40 | `TestBucket_Stats` | `bucket_test.go` | Test | Existing — re-certified against the ported reference table (CD-2, T339) | transaction.rs:bucket_stats_match_reference_table; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 41 | `TestBucket_Stats_RandomFill` | `bucket_test.go` | Test | Existing — bounded workload (5,000 keys; AF-010, T250) with Go↔Rust page-walk differential (T339) | transaction.rs:bucket_stats_random_fill_reports_multipage_tree; transaction.rs:writable_bucket_stats_include_staged_edits; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 42 | `TestBucket_Stats_Small` | `bucket_test.go` | Test | Existing — re-certified via Go↔Rust page-walk differential (T339) | transaction.rs:bucket_stats_match_reference_table; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 43 | `TestBucket_Stats_EmptyBucket` | `bucket_test.go` | Test | Existing — re-certified via page-walk differential (T339) | transaction.rs:bucket_stats_subtree; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 44 | `TestBucket_Stats_Nested` | `bucket_test.go` | Test | Existing — re-certified via nested page-walk differential (T339) | transaction.rs:bucket_stats_subtree; interop.rs:bucket_stats_match_go_on_both_implementations_files |
-| 45 | `TestBucket_Inspect` | `bucket_test.go` | Test | Excluded — public bucket inspection/diagnostic surface (FR-010) | No Bucket::inspect API in foundation |
+| 45 | `TestBucket_Inspect` | `bucket_test.go` | Test | Existing | transaction.rs:inspect_matches_reference_structure |
 | 46 | `TestBucket_Stats_Large` | `bucket_test.go` | Test | Existing — re-certified via large-bucket page-walk differential (T339) | transaction.rs:bucket_stats_match_reference_table; interop.rs:bucket_stats_match_go_on_both_implementations_files |
 | 47 | `TestBucket_Put_Single` | `bucket_test.go` | Test | Existing | transaction.rs:update_put_commit_reopen_view_get |
 | 48 | `TestBucket_Put_Multiple` | `bucket_test.go` | Test | Existing | model_test.rs:ordered_model_put_get_delete_order |
@@ -99,7 +102,7 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 81 | `TestCursor_RepeatOperations` | `cursor_test.go` | Test | Existing | cursor_contract.rs:cursor_repeat_next_prev_keeps_working_at_boundaries |
 | 82 | `TestCursor_Bucket` | `cursor_test.go` | Test | Existing | cursor_contract.rs:cursor_bucket_clone_and_entry_lifetimes |
 | 83 | `TestCursor_Seek` | `cursor_test.go` | Test | Existing | btree_model.rs:deterministic_boundaries_and_seek |
-| 84 | `TestCursor_Delete` | `cursor_test.go` | Test | Existing | cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev |
+| 84 | `TestCursor_Delete` | `cursor_test.go` | Test | Existing — asserts `Error::IncompatibleValue` for a nested-bucket deletion | cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev; cursor_contract.rs:cursor_delete_rejects_nested_bucket_and_readonly |
 | 85 | `TestCursor_Seek_Large` | `cursor_test.go` | Test | Existing | transaction.rs:large_bucket_multipage_split_and_reopen |
 | 86 | `TestCursor_EmptyBucket` | `cursor_test.go` | Test | Existing | api_parity.rs:cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage |
 | 87 | `TestCursor_EmptyBucketReverse` | `cursor_test.go` | Test | Existing | api_parity.rs:cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage |
@@ -125,7 +128,7 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 107 | `TestOpen_ReadPageSize_FromMeta1_Given` | `db_test.go` | Test | Existing | recovery.rs:existing_file_uses_selected_meta_page_size_not_open_option |
 | 108 | `TestOpen_Size` | `db_test.go` | Test | Existing | platform_parity.rs:open_existing_large_file_reuses_space_without_growth |
 | 109 | `TestOpen_Size_Large` | `db_test.go` | Test | Existing | platform_parity.rs:open_existing_large_file_reuses_space_without_growth |
-| 110 | `TestOpen_Check` | `db_test.go` | Test | Excluded — Tx.Check diagnostic workflow (FR-010) | No Tx::check API in foundation |
+| 110 | `TestOpen_Check` | `db_test.go` | Test | Existing | transaction.rs:check_reports_no_errors_on_every_rust_produced_file |
 | 111 | `TestOpen_MetaInitWriteError` | `db_test.go` | Test | Existing | platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error |
 | 112 | `TestOpen_FileTooSmall` | `db_test.go` | Test | Existing | platform_parity.rs:file_too_small_is_rejected_without_panic |
 | 113 | `TestDB_Open_InitialMmapSize` | `db_test.go` | Test | Existing | transaction.rs:initial_mmap_size_pregrows_file; options.rs:alloc_size_drives_remap_growth |
@@ -136,7 +139,7 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 118 | `TestDB_Begin_ErrDatabaseNotOpen` | `db_test.go` | Test | Existing | transaction.rs:operations_are_rejected_after_close |
 | 119 | `TestDB_BeginRW` | `db_test.go` | Test | Existing | transaction.rs:manual_begin_writable_commit_reopen |
 | 120 | `TestDB_Concurrent_WriteTo_and_ConsistentRead` | `db_test.go` | Test | Existing | transaction.rs:write_to_exports_both_transaction_id_parities; transaction.rs:write_to_stale_read_tx_snapshot; concurrency.rs:long_lived_reader_pins_snapshot_during_churn; deterministic_simulation.rs:dst_reader_snapshot_survives_random_writer_schedules |
-| 121 | `TestDB_BeginRW_Closed` | `db_test.go` | Test | Existing | transaction.rs:cloned_writable_handles_are_rejected_after_commit |
+| 121 | `TestDB_BeginRW_Closed` | `db_test.go` | Test | Existing — asserts `Error::DatabaseNotOpen` from `begin_writable` after close | transaction.rs:operations_are_rejected_after_close |
 | 122 | `TestDB_Close_PendingTx_RW` | `db_test.go` | Test | Existing — close waits for pending writable tx (AF-003/T259) | transaction.rs:close_waits_for_pending_writable_tx; concurrency.rs:close_does_not_deadlock_with_waiting_writer |
 | 123 | `TestDB_Close_PendingTx_RO` | `db_test.go` | Test | Existing — close waits for pending read tx (AF-003/T259) | transaction.rs:close_waits_for_pending_read_tx |
 | 124 | `TestDB_Update` | `db_test.go` | Test | Existing | transaction.rs:update_put_commit_reopen_view_get |
@@ -149,7 +152,7 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 131 | `TestDB_View_Error` | `db_test.go` | Test | Existing | api_parity.rs:view_error_and_panic_propagate_without_commit |
 | 132 | `TestDB_View_Panic` | `db_test.go` | Test | Existing | api_parity.rs:view_error_and_panic_propagate_without_commit |
 | 133 | `TestDB_Stats` | `db_test.go` | Test | Existing | transaction.rs:transaction_gauges_count_only_read_transactions |
-| 134 | `TestDB_Consistency` | `db_test.go` | Test | Excluded — Tx.Page diagnostic inspection surface (FR-010) | Raw page headers retain stale leaf/freelist flags after free; page classification requires Tx.Page plus the active freelist |
+| 134 | `TestDB_Consistency` | `db_test.go` | Test | Existing | transaction.rs:page_info_classifies_meta_leaf_branch_freelist_and_free_pages |
 | 135 | `TestDBStats_Sub` | `db_test.go` | Test | Existing | api_parity.rs:stats_difference_matches_component_wise_reference_semantics; transaction.rs:transaction_gauges_count_only_read_transactions |
 | 136 | `TestDB_Batch` | `db_test.go` | Test | Existing | batch.rs:batch_concurrent_callers_all_persist |
 | 137 | `TestDB_Batch_Panic` | `db_test.go` | Test | Existing | batch.rs:batch_panic_unwinds_to_submitting_thread |
@@ -206,10 +209,10 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 188 | `TestRevertMetaPage` | `internal/surgeon/surgeon_test.go` | Test | Excluded — administrative page/inspection/repair surface (FR-010) | No surgeon/xray API in foundation |
 | 189 | `TestFindPathsToKey` | `internal/surgeon/xray_test.go` | Test | Excluded — administrative page/inspection/repair surface (FR-010) | No surgeon/xray API in foundation |
 | 190 | `TestFindPathsToKey_Bucket` | `internal/surgeon/xray_test.go` | Test | Excluded — administrative page/inspection/repair surface (FR-010) | No surgeon/xray API in foundation |
-| 191 | `TestTx_RecursivelyCheckPages_MisplacedPage` | `internal/tests/tx_check_test.go` | Test | Excluded — Tx.Check administrative verification (FR-010) | Public Tx::check intentionally omitted |
-| 192 | `TestTx_RecursivelyCheckPages_CorruptedLeaf` | `internal/tests/tx_check_test.go` | Test | Excluded — Tx.Check administrative verification (FR-010) | Public Tx::check intentionally omitted |
+| 191 | `TestTx_RecursivelyCheckPages_MisplacedPage` | `internal/tests/tx_check_test.go` | Test | Existing | transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages |
+| 192 | `TestTx_RecursivelyCheckPages_CorruptedLeaf` | `internal/tests/tx_check_test.go` | Test | Existing | transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages |
 | 193 | `TestManyDBs` | `manydbs_test.go` | Test | Existing — bounded deviation: 100 DBs × 10 commits vs reference 100 × 100 (AF-010, T253) | durability_parity.rs:many_databases_reference_workload_remains_isolated; durability_parity.rs:multiple_simultaneous_databases_remain_isolated |
-| 194 | `TestTx_MoveBucket` | `movebucket_test.go` | Test | Existing | transaction.rs:move_bucket_between_namespaces |
+| 194 | `TestTx_MoveBucket` | `movebucket_test.go` | Test | Existing — asserts `Error::SameBuckets`, `Error::BucketNotFound`, `Error::BucketExists`, and `Error::IncompatibleValue` | transaction.rs:move_bucket_between_namespaces; transaction.rs:move_bucket_errors; transaction.rs:move_bucket_checks_source_before_same_destination; transaction.rs:move_bucket_over_destination_record_is_rejected |
 | 195 | `TestBucket_MoveBucket_DiffDB` | `movebucket_test.go` | Test | Existing | transaction.rs:move_bucket_rejects_cross_database_handles |
 | 196 | `TestBucket_MoveBucket_DiffTx` | `movebucket_test.go` | Test | Existing | transaction.rs:move_bucket_rejects_cross_transaction_handles |
 | 197 | `TestNode_put` | `node_test.go` | Test | Existing | src/node.rs:put_get_del_ordered |
@@ -260,13 +263,13 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 | 242 | `TestMain` | `tests/robustness/main_test.go` | Test | Excluded — Go test-harness scaffolding (FR-010) | Cargo nextest owns Rust harness |
 | 243 | `TestRestartFromPowerFailureExt4` | `tests/robustness/powerfailure_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | Single-valid-meta recovery covered by recovery.rs:one_valid_meta_recovers |
 | 244 | `TestRestartFromPowerFailureXFS` | `tests/robustness/powerfailure_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | Single-valid-meta recovery covered by recovery.rs:corrupt_higher_meta_recovers_from_valid_lower_meta |
-| 245 | `TestTx_Check_CorruptPage` | `tx_check_test.go` | Test | Excluded — Tx.Check administrative verification (FR-010) | Public Tx::check intentionally omitted |
-| 246 | `TestTx_Check_WithNestBucket` | `tx_check_test.go` | Test | Excluded — Tx.Check administrative verification (FR-010) | Public Tx::check intentionally omitted |
+| 245 | `TestTx_Check_CorruptPage` | `tx_check_test.go` | Test | Existing | transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages; transaction.rs:check_with_page_id_limits_to_subtree |
+| 246 | `TestTx_Check_WithNestBucket` | `tx_check_test.go` | Test | Existing | transaction.rs:check_reports_no_errors_on_every_rust_produced_file; transaction.rs:check_with_page_id_limits_to_subtree |
 | 247 | `TestTxStats_add` | `tx_stats_test.go` | Test | Existing | transaction.rs:stats_snapshot |
-| 248 | `TestTx_Check_ReadOnly` | `tx_test.go` | Test | Excluded — Tx.Check diagnostic workflow (FR-010) | No Tx::check API in foundation |
+| 248 | `TestTx_Check_ReadOnly` | `tx_test.go` | Test | Existing | transaction.rs:check_reports_no_errors_on_every_rust_produced_file |
 | 249 | `TestTx_Commit_ErrTxClosed` | `tx_test.go` | Test | Existing | transaction.rs:cloned_writable_handles_are_rejected_after_commit |
 | 250 | `TestTx_Rollback_ErrTxClosed` | `tx_test.go` | Test | Existing | transaction.rs:cloned_read_handles_are_rejected_after_rollback |
-| 251 | `TestTx_Commit_ErrTxNotWritable` | `tx_test.go` | Test | Existing | transaction.rs:view_rejects_writes |
+| 251 | `TestTx_Commit_ErrTxNotWritable` | `tx_test.go` | Test | Existing | transaction.rs:read_only_commit_returns_tx_not_writable |
 | 252 | `TestTx_Cursor` | `tx_test.go` | Test | Existing | transaction.rs:cursor_traversal_and_for_each |
 | 253 | `TestTx_CreateBucket_ErrTxNotWritable` | `tx_test.go` | Test | Existing | transaction.rs:view_rejects_writes |
 | 254 | `TestTx_CreateBucket_ErrTxClosed` | `tx_test.go` | Test | Existing | transaction.rs:cloned_writable_handles_are_rejected_after_commit |
@@ -301,21 +304,21 @@ surgery, `Tx.Check`, Go harness entries, and external device-mapper/fault-inject
 
 ## Decision summary
 
-- In-scope Rust validation coverage: **230** entry points — 10 direct public-example rows and 220 represented test/benchmark rows. Zero rows carry the former close-wait gap (AF-003/T259); bounded deviations remain documented on the stats, freelist-recovery, freelist-panic, and many-DB workload rows. These annotations qualify, rather than inflate, the coverage claim.
+- In-scope Rust validation coverage: **238** entry points — 10 direct public-example rows and 228 represented test/benchmark rows. Zero rows carry the former close-wait gap (AF-003/T259); bounded deviations remain documented on the stats, freelist-recovery, freelist-panic, and many-DB workload rows. These annotations qualify, rather than inflate, the coverage claim.
 - Lock timeout polling is a bounded timing deviation: `FLOCK_RETRY_INTERVAL` is 5 ms versus bbolt's 50 ms `flockRetryTimeout`; the `Timeout` outcome and lock semantics are unchanged (D11/T301).
 - Rewrite rule deviation (documented): the Rust arena rewrites a node when it is dirty (plus structural survivors), rather than rewriting every node materialized in a writable transaction; this preserves correctness while commit work stays proportional to touched paths.
 - Cursor delete-then-next deviation (CT-5): the Rust cursor returns the record occupying the deleted slot on `next`, while bbolt's node-backed leaf path may skip one record; the differential protocol excludes this step by name.
 - Move-into-descendant deviation (CT-4): `Tx::move_bucket` rejects moving a bucket into itself or its descendant with `Error::SameBuckets` before any change, whereas bbolt v1.4.0 accepts the move and loses the bucket; the safe rejection is intercepted in `tests/bucket_namespace.rs`.
 - Required new compact parity coverage: **0** entry points.
 - Direct public-example rows: **10**; grouped companion workflows: **4** (bucket, cursor, DB transaction forms, transaction durability). Grouped workflows supplement rather than replace direct example rows.
-- Explicitly excluded non-foundation surface: **52** entry points; every excluded decision cites FR-010.
+- Explicitly excluded non-foundation surface: **44** entry points; every excluded decision cites FR-010. Phase 42 (T369) flipped rows 45, 110, 134, 191, 192, 245, 246, and 248 to in-scope (238 / 44), with their Go-port tests in place.
 - Conversion-ledger reconciliation: **299** rows = 282 reference entries + 13 functional module-boundary rows + 4 grouped workflow rows.
 - Total audited entry points: **282**.
 
 ## Verification rules
 
 - Every reference function appears once. The generator asserts the parsed count is exactly 282.
-- `Existing` mappings name a Rust integration test, source unit, criterion scenario, example, or concrete internal unit. Rows qualified as partial or bounded-deviation keep the same executable mapping and explicitly state the uncovered portion.
+- `Existing` mappings name a Rust integration test, source unit, criterion scenario, example, or concrete internal unit. A mapped artifact must exercise the reference entry point's assertion class — the asserted error kind, return shape, or committed state (FR-058, PCA-005); constant-only or adjacent tests are cited as such and never alone. Rows qualified as partial or bounded-deviation keep the same executable mapping and explicitly state the uncovered portion.
 - FR-061 example rows are satisfied by distinct runnable Rust examples and retain executable test evidence.
 - Representative `Existing` rows may map to compact parameterized Rust suites rather than duplicating parameterized Go tests one-for-one; every in-scope row has passing executable evidence.
 - `Excluded` rows are outside the library API/file-format foundation, require no public Rust counterpart, and cite FR-010 in the decision text.

@@ -6,18 +6,18 @@
 
 This contract is the public source of truth for exports, signatures, ownership, errors, and sample shapes. No functional implementation slice is accepted while an affected entry is undefined.
 
-> **Compatibility boundary (2026-12-11; counters updated 2026-12-16)**: this contract targets bbolt v1.4.0 only. It does not claim parity with bbolt `main`, later releases, or unreleased API. `Bucket::move_bucket`, `Bucket.Root`, `Bucket.FillPercent`, `Bucket.Inspect`, `DB.Info`, `DB.Logger`, `DB.StrictMode`, `DB.String`, `DB.GoString`, custom `OpenFile`, `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Tx.Copy`, pluggable logging, and compaction/CLI/repair surfaces are intentionally excluded. `TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the reference (CD-3, T340).
+> **Compatibility boundary (2026-12-11; counters updated 2026-12-17)**: this contract targets bbolt v1.4.0 only. It does not claim parity with bbolt `main`, later releases, or unreleased API. The compatibility boundary includes the standard engine plus inspection, consistency check (`Tx::check`), strict mode, page information, per-bucket fill percent, `Info`, `Bucket::root`/`move_bucket`, `Tx::copy`, and `boltdb::compact` (CD-10, FR-066); only pluggable logging, `Options::open_file`, `Tx::write_flag`, custom `OpenFile` hooks, CLI, surgery, and repair remain excluded. `TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the reference (CD-3, T340). The complete classification of every exported `bbolt` v1.4.0 symbol (241: 209 provided, 32 excluded) is the generated ledger `contracts/reference-symbols.md` (FR-065, CD-8, 2026-12-17); §§9–10 are its human-readable summary.
 
 > **2026-12-01 design simplification (FR-034/FR-040, research §16)**: the public form is **concrete structs with inherent methods** (the bbolt-rs sealed-trait adoption was reverted as over-engineering for the single-backend foundation). The concrete-struct signatures in §§1–6 below are therefore the authoritative public form again. Read-only enforcement is a runtime check; one private backend seam internally; `bumpalo`/type-state deferred.
 
 ## 1. Public exports
 
 ```rust
-pub use crate::bucket::{Bucket, BucketStats};
+pub use crate::bucket::{Bucket, BucketStats, BucketStructure};
 pub use crate::cursor::{Cursor, Entry};
-pub use crate::db::{DB, FreelistType, Options, Stats};
+pub use crate::db::{compact, DB, FreelistType, Info, Options, Stats};
 pub use crate::errors::{Error, Result};
-pub use crate::tx::{Tx, TxStats};
+pub use crate::tx::{CheckError, CheckOptions, PageInfo, Tx, TxStats, hex_kv_stringer};
 
 pub const MAX_KEY_SIZE: usize = 32 * 1024;
 pub const MAX_VALUE_SIZE: usize = (1usize << 31) - 2;
@@ -58,6 +58,12 @@ pub enum FreelistType {
     HashMap,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Info {
+    pub page_size: usize,
+    pub mapped_bytes: usize,
+}
+
 impl Default for Options { /* timeout zero, Array freelist, OS page size */ }
 
 impl DB {
@@ -86,9 +92,12 @@ impl DB {
     /// Whether the database is currently open (convenience accessor).
     pub fn is_open(&self) -> bool;
     pub fn stats(&self) -> Stats;
+    pub fn info(&self) -> Info;
 
     pub fn no_sync(&self) -> bool;
     pub fn set_no_sync(&self, enabled: bool);
+    pub fn strict_mode(&self) -> bool;
+    pub fn set_strict_mode(&self, enabled: bool);
     pub fn max_batch_size(&self) -> usize;
     pub fn set_max_batch_size(&self, value: usize) -> Result<()>;
     pub fn max_batch_delay(&self) -> Duration;
@@ -96,7 +105,11 @@ impl DB {
     pub fn alloc_size(&self) -> u64;
     pub fn set_alloc_size(&self, value: u64) -> Result<()>;
 }
+
+pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> Result<()>;
 ```
+
+`DB` implements `Display` and `Debug` with the reference text `DB<"<path>">`. `DB::info()` reports the selected page size and the current mapping length in bytes (CD-11). `DB::strict_mode()`/`set_strict_mode` control strict-mode commits; a clean writable commit passes, while a check finding returns `Error::CheckFailed` and rolls back without publishing metadata (CD-11). Read-only databases are unaffected. `compact(dst, src, tx_max_size)` walks `src` in one read transaction, recreates buckets with sequences and `fill_percent = 1.0`, commits `dst` in batches when the accumulated key+value bytes exceed a non-zero `tx_max_size`, and returns the first error (including `BucketExists` for an existing source bucket name) after rolling back the open destination transaction.
 
 ### Option builder
 
@@ -113,10 +126,12 @@ impl Options {
     pub fn page_size(self, value: usize) -> Self;
     pub fn no_sync(self, enabled: bool) -> Self;
     pub fn mlock(self, enabled: bool) -> Self;
+    /// Creation mode for a new database file (Unix permission bits, umask-applied).
+    pub fn mode(self, value: u32) -> Self;
 }
 ```
 
-Defaults are timeout zero (wait indefinitely), no grow-sync/freelist-sync/preload/read-only/no-sync/mlock, `FreelistType::Array`, no explicit initial mapping, and the host page size. `mlock` returns `Error::UnsupportedPlatform` on platforms where the pinned reference does not support it. `mmap_flags` is raw because it intentionally maps host mmap behavior.
+Defaults are timeout zero (wait indefinitely), no grow-sync/freelist-sync/preload/read-only/no-sync/mlock, `FreelistType::Array`, no explicit initial mapping, the host page size, and creation mode `0o666` (the reference `Open(path, mode, options)` takes the mode from the caller; `Options::mode` is that parameter — FR-064, implemented by Phase 41 T356). `mode` is applied only when a new file is created, is ignored on non-Unix hosts, and never changes an existing file or the destination of `Tx::copy_file`, which preserves the source mode. `mlock` returns `Error::UnsupportedPlatform` on platforms where the pinned reference does not support it. `mmap_flags` is raw because it intentionally maps host mmap behavior.
 
 ## 4. Transaction contract
 
@@ -156,13 +171,46 @@ impl<'tx> Tx<'tx> {
     pub fn commit(self) -> Result<()>;
     pub fn rollback(self) -> Result<()>;
     pub fn write_to<W: io::Write>(&self, writer: W) -> Result<()>;
+    #[deprecated(since = "0.0.1", note = "use `Tx::write_to` instead")]
+    pub fn copy<W: io::Write>(&self, writer: W) -> Result<()>;
     pub fn copy_file<P: AsRef<Path>>(&self, path: P) -> Result<()>;
+
+    pub fn check(&self, options: CheckOptions) -> Vec<CheckError>;
+    pub fn page(&self, id: u64) -> Result<Option<PageInfo>>;
+    pub fn inspect(&self) -> BucketStructure;
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct CheckError {
+    pub page_id: Option<u64>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CheckOptions {
+    pub page_id: Option<u64>,
+    pub key_to_string: fn(&[u8]) -> String,
+    pub value_to_string: fn(&[u8]) -> String,
+}
+
+impl Default for CheckOptions { /* page_id None, both renderers hex_kv_stringer() */ }
+
+pub fn hex_kv_stringer() -> fn(&[u8]) -> String;
+
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+pub struct PageInfo {
+    pub id: u64,
+    pub r#type: String,
+    pub count: usize,
+    pub overflow_count: u32,
 }
 ```
 
+`Tx::check(CheckOptions)` returns every finding in encounter order with messages byte-equal to Go `Tx.Check` (default hex renderers; `page_id: Some(id)` limits the check to that page subtree; a missing loaded freelist is loaded on demand). The deprecated `Tx::copy` alias writes identical bytes to `write_to`. `Tx::page(id)` returns `TxClosed` when closed, `None` at or above the high-water mark, `FreePagesNotLoaded` without a loaded freelist, and otherwise classifies the page as `free`, `meta`, `leaf`, `branch`, or `freelist`. `Tx::inspect()` returns the recursive `BucketStructure` with root named `"root"`.
+
 `Tx::for_each` passes the bucket handle rather than a nil value, matching the pinned reference `Tx.ForEach(name, *Bucket)`; the earlier draft `Tx::for_each_bucket` is removed because every root entry is already a bucket (constitution I: fewer entities). `Bucket::for_each_bucket` (§5) keeps the bucket-handle callback as a documented intentional superset of the reference key-only form.
 
-`write_to` writes exactly the transaction-visible database size on success. `copy_file` first rejects a destination that resolves to the database file itself. It writes a complete temporary file in the destination directory, flushes it, then atomically replaces an existing destination. Partial-write failure removes the temporary file and preserves the previous destination. Unix retains source mode; Windows uses default destination permissions. The symlink policy is: follow a symlinked parent directory, but reject a symlink at the final destination component. It does not require a separate deprecated `copy` alias.
+`write_to` writes exactly the transaction-visible database size on success. The deprecated `copy` method is a compatibility alias with identical output (FR-066h); new code uses `write_to`. `copy_file` first rejects a destination that resolves to the database file itself. It writes a complete temporary file in the destination directory, flushes it, then atomically replaces an existing destination. Partial-write failure removes the temporary file and preserves the previous destination. Unix retains source mode; Windows uses default destination permissions. The symlink policy is: follow a symlinked parent directory, but reject a symlink at the final destination component.
 
 `batch` coalesces concurrent callers up to `max_batch_size`; `max_batch_delay` triggers a pending batch. The callback may run more than once and must be idempotent. If one callback fails, it is removed and retried alone through a normal update while the remaining group commits atomically. Each caller receives its own success or error result. Permanent side effects are safe only after `batch` returns success.
 
@@ -190,6 +238,11 @@ impl<'tx> Bucket<'tx> {
     pub fn sequence(&self) -> Result<u64>;
     pub fn set_sequence(&self, value: u64) -> Result<()>;
     pub fn next_sequence(&self) -> Result<u64>;
+    pub fn fill_percent(&self) -> f64;
+    pub fn set_fill_percent(&self, value: f64);
+    pub fn root(&self) -> u64;
+    pub fn move_bucket(&self, key: &[u8], destination: &Bucket<'tx>) -> Result<()>;
+    pub fn inspect(&self) -> BucketStructure;
 
     pub fn for_each<F>(&self, f: F) -> Result<()>
     where
@@ -199,11 +252,20 @@ impl<'tx> Bucket<'tx> {
         F: FnMut(&[u8], &Bucket<'tx>) -> Result<()>;
     pub fn stats(&self) -> BucketStats;
 }
+
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+pub struct BucketStructure {
+    pub name: String,
+    pub key_n: i64,
+    pub children: Vec<BucketStructure>,
+}
 ```
 
-`for_each_bucket` passes the nested `Bucket` handle, an intentional superset of the reference key-only callback that avoids a re-lookup; this deviation is recorded in the 2026-12-01 clarification session. `name` is a convenience accessor for the last path component (empty for the transaction root). `get` returns `None` for a missing key or a nested bucket, preserving reference observable behavior. `put` replaces an existing record's value. `delete` returns `Ok(())` when the record is absent. Empty keys are rejected. Sequence operations are atomic with transaction commit and reject read-only mutation.
+`Bucket::root()` returns the durable root page id, or zero for an inline or staged bucket. `Bucket::move_bucket(key, destination)` shares the single move implementation with `Tx::move_bucket` and follows the Go precedence: `TxClosed` when either transaction is closed, `TxNotWritable` when either is read-only, `DifferentDB` when the transactions differ, then the FR-035 move rules, with no state change on error. `Bucket::inspect()` returns a recursive `BucketStructure` naming the inspected bucket `"root"`, counting only non-bucket entries in `key_n`, and listing child buckets by key; inline and spilled buckets both work.
 
-`move_bucket` is the only public bucket-move operation. A `None` source means the transaction root, so it moves a top-level child beneath `destination`. A `None` destination promotes `child` from `source` to the transaction root. `None` for both addresses the same root and returns `Error::SameBuckets`. The operation preserves the reference error order and maps duplicate namespace handles, identical root namespaces, missing source entries, and wrong-kind entries to `SameBuckets`, `BucketNotFound`, `IncompatibleValue`, or `BucketExists` as applicable.
+`for_each_bucket` passes the nested `Bucket` handle, an intentional superset of the reference key-only callback that avoids a re-lookup; this deviation is recorded in the 2026-12-01 clarification session. `name` is a convenience accessor for the last path component (empty for the transaction root). `get` returns `None` for a missing key or a nested bucket, preserving reference observable behavior. `put` replaces an existing record's value. `delete` returns `Ok(())` when the record is absent. Empty keys are rejected. Sequence operations are atomic with transaction commit and reject read-only mutation. `fill_percent`/`set_fill_percent` are transaction-local (not persisted; reopened and new child buckets start at `0.5`) and share one value per bucket path within a transaction (CT-6, unlike Go's per-handle field); limits clamp to `[0.1, 1.0]` when split/rebalance thresholds are computed.
+
+`Tx::move_bucket` is the root-addressing public bucket-move operation; since CD-10 (FR-066c, Phase 42 T363) its `Bucket::move_bucket(key, &Bucket)` receiver form is the only other one, sharing the same implementation and adding the Go precedence (`TxClosed` → `TxNotWritable` → `DifferentDB` → FR-035 rules). A `None` source means the transaction root, so it moves a top-level child beneath `destination`. A `None` destination promotes `child` from `source` to the transaction root. `None` for both addresses the same root and returns `Error::SameBuckets`. The operation preserves the reference error order and maps duplicate namespace handles, identical root namespaces, missing source entries, and wrong-kind entries to `SameBuckets`, `BucketNotFound`, `IncompatibleValue`, or `BucketExists` as applicable.
 
 ## 6. Cursor and entry contract
 
@@ -338,27 +400,70 @@ pub enum Error {
     DifferentDB,
     #[error("unsupported platform option")]
     UnsupportedPlatform,
+    // Phase 42 (FR-066e/FR-066g): reference error values that become reachable
+    // through `Tx::page` and strict-mode commits.
+    #[error("free pages are not pre-loaded")]
+    FreePagesNotLoaded,
+    #[error("check fail: {0}")]
+    CheckFailed(String),
 }
 ```
 
-I/O errors preserve their source through `std::io::Error`; they are not flattened to strings. Resize failures are reported as `Io` with the OS source. `FreePagesNotLoaded` is not exposed because the `Tx.Page` surface is excluded by FR-010. The old `Io(String)`, `TxManaged`, `StackEmpty`, `Unexpected`, `CheckFailed`, `ResizeFail`, and `FreePagesNotLoaded` variants are not public API.
+I/O errors preserve their source through `std::io::Error`; they are not flattened to strings. Resize failures are reported as `Io` with the OS source. `FreePagesNotLoaded` is returned by `Tx::page` when the database has no loaded freelist (reference `ErrFreePagesNotLoaded`); `CheckFailed` carries the newline-joined `Tx::check` messages of a strict-mode commit (CD-11: the reference panics with the same text). The old `Io(String)`, `TxManaged`, `StackEmpty`, `Unexpected`, and `ResizeFail` variants are not public API.
 
 ## 9. Reference mapping policy
 
-| Reference result | Foundation result |
+Every exported symbol of the pinned reference is classified in the generated ledger [`contracts/reference-symbols.md`](contracts/reference-symbols.md) (241 symbols: 209 `Provided`, 32 `Excluded`; regenerated by `scripts/build-reference-symbol-ledger.py --oracle <bbolt>` and checked by `tests/reference_surface.rs`). Summary of the provided adaptations:
+
+| Reference form | Foundation form |
 |---|---|
-| Bucket lookup returning nil | `Option::None`; no error |
-| Missing record value | `Option::None`; no error |
-| Cursor at boundary returning nil key/value | `Option::None` |
+| `Open(path, mode, options)` | `DB::open(path)` / `DB::open_with(path, options)`; the `mode` parameter is `Options::mode(u32)` (FR-064) |
+| `DefaultOptions` | `Options::default()` |
+| `DB.Begin(writable bool)` | `DB::begin()` (read) / `DB::begin_writable()` |
+| `DB.NoSync`, `MaxBatchSize`, `MaxBatchDelay`, `AllocSize` fields | runtime accessors `DB::no_sync`/`set_no_sync`, `max_batch_size`/`set_max_batch_size`, `max_batch_delay`/`set_max_batch_delay`, `alloc_size`/`set_alloc_size` |
+| `DB.NoFreelistSync`, `NoGrowSync`, `FreelistType`, `PreLoadFreelist`, `MmapFlags`, `Mlock` fields | open-time builders `Options::no_freelist_sync`, `no_grow_sync`, `freelist_type`, `pre_load_freelist`, `mmap_flags`, `mlock` |
+| `Options` fields | same-named builders (`timeout`, `no_grow_sync`, `no_freelist_sync`, `pre_load_freelist`, `freelist_type`, `read_only`, `mmap_flags`, `initial_mmap_size`, `page_size`, `no_sync`, `mlock`) plus `mode` |
+| `Options.String()` | `core::fmt::Debug` for `Options` |
+| `FreelistArrayType` / `FreelistMapType` | `FreelistType::Array` / `FreelistType::HashMap` |
+| `MaxKeySize` / `MaxValueSize` | `MAX_KEY_SIZE` / `MAX_VALUE_SIZE` |
+| `TxStats` exported fields and `Get*`/`Inc*` atomic accessors | public `i64` fields (`page_count`, …, `write_time_ns`); the engine increments them internally; `TxStats::add` accumulates |
+| `TxStats.Sub` / `Stats.Sub` | `TxStats::difference` / `Stats::difference` (gauge rule in §7) |
+| `BucketStats` fields and `Add` | public `i64` fields and `BucketStats::add` |
+| `Tx.MoveBucket(nil…)` / `Bucket.MoveBucket` | `Tx::move_bucket(child, Option<&Bucket>, Option<&Bucket>)` and `Bucket::move_bucket(key, &Bucket)` with the Go error precedence (FR-066c, Phase 42) |
+| `Bucket.FillPercent` / `DefaultFillPercent` | `Bucket::fill_percent() -> f64` / `Bucket::set_fill_percent(f64)`; default `DEFAULT_FILL_PERCENT` (`0.5`), clamp `[0.1, 1.0]` at use (FR-066a, Phase 42) |
+| `Bucket.Root` | `Bucket::root() -> u64` (0 for inline buckets; FR-066c, Phase 42) |
+| `Tx.Inspect` / `Bucket.Inspect` → `BucketStructure` | `Tx::inspect()` / `Bucket::inspect()` → `BucketStructure { name: String, key_n: i64, children: Vec<BucketStructure> }` (FR-066d, Phase 42) |
+| `Tx.Page(id)` → `*common.PageInfo`, `ErrFreePagesNotLoaded` | `Tx::page(id: u64) -> Result<Option<PageInfo>>`, `Error::FreePagesNotLoaded` (FR-066e, Phase 42) |
+| `Tx.Check(opts...)` → `<-chan error`, `CheckOption`/`WithKVStringer`/`WithPageId`/`KVStringer`/`HexKVStringer` | `Tx::check(CheckOptions) -> Vec<CheckError>`; `CheckOptions { page_id: Option<u64>, key_to_string: fn(&[u8]) -> String, value_to_string: fn(&[u8]) -> String }` with `CheckOptions::page_id(Option<u64>)`, `hex_kv_stringer()` default (CD-11: vector and function pointers instead of a channel and a trait; FR-066f, Phase 42) |
+| `DB.StrictMode` (panics on check failure) | `DB::strict_mode()` / `DB::set_strict_mode(bool)`; commit returns `Error::CheckFailed` and rolls back (CD-11; FR-066g, Phase 42) |
+| `DB.Info` → `Info { Data uintptr, PageSize int }` | `DB::info() -> Info { page_size: usize, mapped_bytes: usize }` (CD-11; FR-066b, Phase 42) |
+| `DB.String()` / `DB.GoString()` | `Display`/`Debug` for `DB`: `DB<path>` (FR-066b, Phase 42) |
+| `Tx.Copy(w)` (deprecated) | `Tx::copy(w)` `#[deprecated]` alias of `Tx::write_to` (FR-066h, Phase 42) |
+| `Compact(dst, src, txMaxSize)` | `boltdb::compact(dst: &DB, src: &DB, tx_max_size: u64) -> Result<()>` (FR-066i, Phase 42) |
+| `Tx.WriteTo` returning `(int64, error)` | `Tx::write_to` returning `Result<()>` (AF-017) |
+| `Tx.CopyFile(path, mode)` | `Tx::copy_file(path)` preserving the source mode (AF-017) |
+| `Cursor` methods returning `(key, value)` nil pairs | `Option<Entry<'tx>>` with `Entry::value() -> Option<&'tx [u8]>` |
+| `Bucket.Get` returning nil | `Option::None` |
 | Expected I/O, mapping, lock, validation, transaction, bucket, or cursor failure | `Result::Err(Error)` |
 | Intentional reference panic for unsupported `mlock` | `Result::Err(Error::UnsupportedPlatform)` |
 | Go closure callback | Rust closure; managed transaction commit/rollback is driven by the closure result |
 
-Empty bucket names, empty record keys, oversized keys/values, wrong bucket-kind operations, read-only mutation, stale transaction use, and incompatible locks map to the corresponding `Error` variants.
+Empty bucket names, empty record keys, oversized keys/values, wrong bucket-kind operations, read-only mutation, stale transaction use, and incompatible locks map to the corresponding `Error` variants. `Bucket::get` returns `None` for a nested-bucket key in both writable and read-only transactions (PCA-003).
 
 ## 10. Excluded reference surface
 
-Do not publicly expose `DB.Info`, `DB.Logger`, `DB.StrictMode` (it only configures the excluded `Tx.Check`), `DB.String`, `DB.GoString`, custom `OpenFile`, `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Bucket.Root`, `Bucket.FillPercent`, `Bucket.Inspect`, page wrappers, deprecated `Tx.Copy`, compaction, surgery, repair, or command-line workflows (CER-009, CD-6). Additions require a new spec-reviewed compatibility decision.
+The authoritative list is the `Excluded` rows of [`contracts/reference-symbols.md`](contracts/reference-symbols.md) (32 symbols after Phase 42; 62 before it). Every exclusion below names those rows; additions require a new spec-reviewed compatibility decision.
+
+| Excluded reference surface | Symbols | Reason |
+|---|---|---|
+| Pluggable logging | `DB.Logger`, `Options.Logger`, `Logger` (interface and its 12 methods), `DefaultLogger` (and its 14 methods) | logging workflows need a public trait or callback design that FR-034 reserves; follow-up spec `002-bolt-admin` (CD-10) |
+| Custom file opener | `Options.OpenFile` | test/injection hook (FR-010) |
+| Write re-open flag | `Tx.WriteFlag` | `write_to` reads the pinned snapshot without re-opening the path; a custom-flags re-open path is follow-up spec `002-bolt-admin` (CD-10) |
+| Surgery, repair, CLI | `cmd/bbolt`, `internal/surgeon`, device-mapper/fault-injection harnesses | non-library packages (FR-010; parity-matrix exclusions) |
+
+The 32 excluded ledger symbols named here are `DB.Logger`, `Options.OpenFile`, `Options.Logger`, `Tx.WriteFlag`, `Logger`, `Logger.Debug`, `Logger.Debugf`, `Logger.Error`, `Logger.Errorf`, `Logger.Info`, `Logger.Infof`, `Logger.Warning`, `Logger.Warningf`, `Logger.Fatal`, `Logger.Fatalf`, `Logger.Panic`, `Logger.Panicf`, `DefaultLogger`, `DefaultLogger.EnableTimestamps`, `DefaultLogger.EnableDebug`, `DefaultLogger.Debug`, `DefaultLogger.Debugf`, `DefaultLogger.Info`, `DefaultLogger.Infof`, `DefaultLogger.Error`, `DefaultLogger.Errorf`, `DefaultLogger.Warning`, `DefaultLogger.Warningf`, `DefaultLogger.Fatal`, `DefaultLogger.Fatalf`, `DefaultLogger.Panic`, and `DefaultLogger.Panicf`.
+
+Phase 42 (T361–T370) is closed: every `Provided` row is required by `tests/reference_surface.rs`, and the ledger has 209 provided / 32 excluded symbols.
 
 ## 11. Sample shapes
 

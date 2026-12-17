@@ -39,6 +39,7 @@
 - 2026-11-30: Confirmed representative core interface tests plus cross-implementation fixtures as the foundation acceptance corpus.
 - 2026-11-30: Confirmed architecture documentation scope as durable layout, recovery, transactions, free-space, and core public workflows.
 - 2026-11-30: Confirmed the standard engine API as foundational and excluded administrative, diagnostic, surgery, compaction, and command-line workflows.
+- 2026-12-17: Boundary narrowed by CD-10/CD-11 (`spec.md` Session 2026-12-17b, FR-066): inspection, `Tx::check`/strict mode, page information, fill percent, `Info`, `Bucket::root`/`move_bucket`, `Tx::copy`, and `compact` are in scope (Phase 42); pluggable logging, `Tx.WriteFlag`, `OpenFile`, CLI, surgery, and repair stay excluded.
 - 2026-11-30: Confirmed interface-first development and replacement of existing internals that fail the tested compatibility contract.
 - 2026-11-30: Confirmed first-principles simplicity, sample/B+tree tests before minimal implementation, ordered quality gates, and benchmarks only after measured correctness-first need.
 - 2026-11-30: Confirmed ordered-tree acceptance as consumer samples, deterministic edge cases, 10,000 randomized model comparisons, reopen checks, and post-commit invariant validation.

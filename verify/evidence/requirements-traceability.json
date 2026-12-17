@@ -207,6 +207,76 @@
         "docs/verification.md"
       ],
       "note": "The repository audit reports zero missing required items, synthetic fixtures prove missing/empty/excluded cases, and verification contract tests pin both coverage and warning gates."
+    },
+    {
+      "id": "FR-064",
+      "kind": "behavior",
+      "tasks": ["T356", "T360"],
+      "evidence": [
+        "tests/options.rs",
+        "tests/api_surface.rs",
+        "docs/specs/001-bolt-foundation/api-contract.md"
+      ],
+      "note": "Options::mode applies Unix creation permission bits subject to umask only for new writable opens; existing files, read-only opens, and copy_file destinations retain their modes."
+    },
+    {
+      "id": "FR-065",
+      "kind": "quality",
+      "tasks": ["T358", "T360"],
+      "evidence": [
+        "tests/reference_surface.rs",
+        "tests/api_surface.rs",
+        "docs/specs/001-bolt-foundation/contracts/reference-symbols.md",
+        "docs/specs/001-bolt-foundation/api-contract.md",
+        ".github/workflows/ci.yml"
+      ],
+      "note": "The generated 241-symbol reference ledger is checked bidirectionally against api-contract.md §§1–10, excluded receivers fail external compilation, and CI runs the live ledger check against the pinned Go oracle."
+    },
+    {
+      "id": "SC-034",
+      "kind": "quality",
+      "tasks": ["T358", "T360"],
+      "evidence": [
+        "tests/reference_surface.rs",
+        "tests/api_surface.rs",
+        "docs/specs/001-bolt-foundation/contracts/reference-symbols.md"
+      ],
+      "note": "Every exported bbolt v1.4.0 symbol is classified exactly once as provided or excluded; the contract test rejects removed, added, or unclassified symbols and §10 drift."
+    },
+    {
+      "id": "SC-035",
+      "kind": "quality",
+      "tasks": ["T356", "T357", "T360"],
+      "evidence": [
+        "tests/options.rs",
+        "tests/transaction.rs",
+        "docs/specs/001-bolt-foundation/parity-matrix.md"
+      ],
+      "note": "Creation-mode scenarios and the re-cited parity rows assert reference-equivalent modes, errors, and committed state for inline and spilled nested buckets, read-only commits, and move-bucket error kinds."
+    },
+    {
+      "id": "FR-066",
+      "kind": "behavior",
+      "tasks": ["T361", "T362", "T363", "T364", "T365", "T366", "T367", "T368", "T369", "T370"],
+      "evidence": [
+        "tests/transaction.rs",
+        "tests/interop.rs",
+        "docs/specs/001-bolt-foundation/api-contract.md",
+        "docs/specs/001-bolt-foundation/contracts/engine-feature-map.md"
+      ],
+      "note": "Per-bucket fill percent, Info/Display/Debug, Bucket root and receiver move, inspect, page info, consistency check, strict mode, deprecated copy, and compaction are public with Go-port tests and Go oracle check/differential evidence."
+    },
+    {
+      "id": "SC-036",
+      "kind": "quality",
+      "tasks": ["T361", "T362", "T363", "T364", "T365", "T366", "T367", "T368", "T369", "T370"],
+      "evidence": [
+        "tests/transaction.rs",
+        "tests/interop.rs",
+        "verify/evidence/conversion-ledger.json",
+        "docs/specs/001-bolt-foundation/contracts/reference-symbols.md"
+      ],
+      "note": "FR-066 features have public API coverage and Go-oracle evidence: Tx::check messages match Go on corrupted fixtures, compact output is Go-readable and logically equal, fill-percent page counts match Go at 0.1/0.5/0.7/1.0, move-bucket precedence matches, and the ledger classifies 209 provided / 32 excluded."
     }
   ]
 }

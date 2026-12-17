@@ -68,12 +68,14 @@ comm -23 /tmp/api-v140.txt /tmp/api-main.txt   # removed on main
 
 ## 5. Conclusion
 
-- The v1.4.0 corpus (282 entry points: 230 in-scope, 52 excluded by FR-010)
+- The v1.4.0 corpus (282 entry points: 230 in-scope, 52 excluded by FR-010;
+  238/44 once Phase 42 flips rows 45, 110, 134, 191, 192, 245, 246, 248)
   remains the only behavioral oracle for this foundation.
 - None of the `main`-only symbols, behaviors, or tests above is implemented or
   claimed. The 100% v1.4.0 claim explicitly excludes them.
 - If main-branch parity becomes a requirement, open a new feature specification
   that adds FRs for `MaxSize`, cyclic move protection, write-after-move,
-  `DeleteBucket` descendant behavior, `Tx.Check` (if the diagnostic surface is
-  to be un-excluded), and the meta-lock semantics, with their own fixtures and
+  `DeleteBucket` descendant behavior, the `Tx.Check` *hardening* items (the
+  v1.4.0 `Tx.Check` itself is in scope since CD-10, FR-066f), and the meta-lock
+  semantics, with their own fixtures and
   differential tests. Do not fold them into this foundation silently.

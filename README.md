@@ -13,6 +13,7 @@ fixture corpus and bidirectional interop tests).
 - Nested buckets, sequences, ordered cursors, `for_each`.
 - Serialized writers + concurrent readers; cross-process file locking with timeout.
 - `batch` coalescing, snapshot `write_to`/`copy_file`, statistics.
+- Creation-mode control with `Options::mode(u32)` (Unix permission bits for new files).
 - `Send + Sync` handles; mapping-snapshot reads bounded by the transaction
   lifetime, with checked little-endian page decoding.
 
@@ -114,13 +115,15 @@ Pinned reference: etcd-io/bbolt **v1.4.0**, commit
 `tests/go/interop/` for the bidirectional Go↔Rust harness.
 
 **Compatibility claim boundary.** The claim is limited to the pinned v1.4.0
-standard-engine surface. It is not a claim against bbolt `main`, later
-releases, or unreleased API. Administrative, diagnostic, surgery, compaction,
-CLI, deep-inspection, page-level, repair, and pluggable-logging workflows are
-excluded by design. `TxStats::split`, `rebalance`, and `rebalance_time_ns` are
-counted like the reference; bounded workload deviations are annotated in the
-parity matrix. Main-only API
-and behavior are inventoried in
+library surface. It is not a claim against bbolt `main`, later releases, or
+unreleased API. Inspection (`Tx::inspect`/`Bucket::inspect`), consistency
+check (`Tx::check`), strict mode, page information (`Tx::page`), per-bucket fill
+percent, `Info`, `Bucket::root`/`move_bucket`, deprecated `Tx::copy`, and
+`boltdb::compact` are available (FR-066). Pluggable-logging, `Tx.WriteFlag`,
+custom `OpenFile`, CLI, surgery, and repair workflows are excluded by design.
+`TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the
+reference; bounded workload deviations are annotated in the parity matrix.
+Main-only API and behavior are inventoried in
 [`docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`](docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md).
 
 The tracked source layout is documented in

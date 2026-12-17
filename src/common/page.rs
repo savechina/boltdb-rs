@@ -200,7 +200,6 @@ impl PageHeader {
         self.overflow
     }
 
-    #[cfg(any(test, kani))]
     pub(crate) fn flags(&self) -> PageFlags {
         self.flags
     }
@@ -222,7 +221,6 @@ impl PageHeader {
         self.flags == PageFlags::FREELIST_PAGE
     }
 
-    #[cfg(test)]
     pub(crate) fn typ(&self) -> &'static str {
         match self.flags {
             PageFlags::BRANCH_PAGE => "branch",

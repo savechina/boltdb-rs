@@ -16,7 +16,7 @@
 - [x] CHK003 - Is the runtime behavior of every Options builder specified (not just its signature), including no_freelist_sync, pre_load_freelist, mlock, mmap_flags, and timeout? [Completeness, Contract §3]
 - [x] CHK004 - Are batch requirements complete for cap, delay, idempotency obligation, failing-caller solo retry, group atomicity, per-caller results, and disabled mode? [Completeness, Spec §FR-037]
 - [x] CHK005 - Are semantics defined for every statistics field: counter vs gauge, signed difference, merge timing, and fields intentionally always zero? [Completeness, Spec §FR-038, Contract §7]
-- [x] CHK006 - Is the excluded surface enumerated explicitly enough that scope boundaries (administrative, diagnostic, surgery, compaction, CLI, deep inspection, repair, pluggable logging) are unambiguous? [Completeness, Spec §FR-010, Contract §10]
+- [x] CHK006 - Is the excluded surface enumerated explicitly enough that scope boundaries (narrowed 2026-12-17 by CD-10 to pluggable logging, `Tx.WriteFlag`, `OpenFile`, CLI, surgery, repair; inspection, check, page info, fill percent, `Info`, compaction moved in scope under FR-066) are unambiguous? [Completeness, Spec §FR-010, Contract §10]
 - [x] CHK007 - Are copy_file/write_to requirements complete for same-file destinations, symlink policy, permissions, flush, and partial-failure cleanup? [Completeness, Spec §FR-036, Contract §5]
 - [x] CHK008 - Are move_bucket requirements complete for root addressing (None), same-bucket rejection, promotion/demotion, duplicate namespaces, and wrong-kind errors? [Completeness, Spec §FR-035]
 

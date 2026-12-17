@@ -47,6 +47,10 @@ pub enum Error {
     #[error("tx closed")]
     TxClosed,
 
+    /// Returned by [`crate::Tx::page`] when the database has no loaded freelist.
+    #[error("free pages are not pre-loaded")]
+    FreePagesNotLoaded,
+
     /// Returned when a mutating transaction is started on a read-only database.
     #[error("database is in read-only mode")]
     DatabaseReadOnly,
@@ -87,6 +91,11 @@ pub enum Error {
     #[error("the source and target buckets are in different database files")]
     DifferentDB,
 
+    /// Strict-mode commit consistency-check failure, carrying the
+    /// newline-joined reference check messages.
+    #[error("check fail: {0}")]
+    CheckFailed(String),
+
     /// Returned for an option unsupported on the current platform (e.g. mlock).
     #[error("unsupported platform option")]
     UnsupportedPlatform,
@@ -106,6 +115,7 @@ impl Error {
             Error::Timeout => Error::Timeout,
             Error::TxNotWritable => Error::TxNotWritable,
             Error::TxClosed => Error::TxClosed,
+            Error::FreePagesNotLoaded => Error::FreePagesNotLoaded,
             Error::DatabaseReadOnly => Error::DatabaseReadOnly,
             Error::BucketNotFound => Error::BucketNotFound,
             Error::BucketExists => Error::BucketExists,
@@ -116,6 +126,7 @@ impl Error {
             Error::IncompatibleValue => Error::IncompatibleValue,
             Error::SameBuckets => Error::SameBuckets,
             Error::DifferentDB => Error::DifferentDB,
+            Error::CheckFailed(message) => Error::CheckFailed(message.clone()),
             Error::UnsupportedPlatform => Error::UnsupportedPlatform,
         }
     }

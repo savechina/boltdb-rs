@@ -28,16 +28,16 @@ pub const MAX_VALUE_SIZE: usize = (1 << 31) - 2;
 pub(crate) const MIN_KEYS_PER_PAGE: usize = 2;
 
 /// Default split fill percentage (bbolt `DefaultFillPercent`).
-pub(crate) const DEFAULT_FILL_PERCENT: f32 = 0.5;
+pub(crate) const DEFAULT_FILL_PERCENT: f64 = 0.5;
 
 /// Lower clamp for an explicit fill percentage.
-pub(crate) const MIN_FILL_PERCENT: f32 = 0.1;
+pub(crate) const MIN_FILL_PERCENT: f64 = 0.1;
 
 /// Upper clamp for an explicit fill percentage.
-pub(crate) const MAX_FILL_PERCENT: f32 = 1.0;
+pub(crate) const MAX_FILL_PERCENT: f64 = 1.0;
 
-/// Rebalance triggers below `page_size * DEFAULT_FILL_PERCENT / divisor`.
-pub(crate) const REBALANCE_THRESHOLD_DIVISOR: f32 = 2.0;
+/// Rebalance triggers below `page_size * fill_percent / divisor`.
+pub(crate) const REBALANCE_THRESHOLD_DIVISOR: f64 = 2.0;
 
 /// Page header size: `pgid(u64) | flags(u16) | count(u16) | overflow(u32)`.
 pub(crate) const PAGE_HEADER_SIZE: usize = 16;

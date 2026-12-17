@@ -87,6 +87,7 @@ chainable builder:
 - `initial_mmap_size`
 - `mmap_flags`
 - `mlock`
+- `mode` — Unix creation permission bits for a new file, subject to the umask (default `0o666`; ignored on non-Unix hosts; existing files and `copy_file` destinations keep their modes)
 
 A new file is created automatically. An existing bbolt file is validated and
 opened; one valid meta copy is enough to recover. Writers take an exclusive
@@ -284,6 +285,44 @@ fn main() -> boltdb::Result<()> {
     db.close()
 }
 ```
+
+## Diagnostics, strict mode, and compaction
+
+`db.info()` reports the page size and current mapping length; `DB` formats as
+`DB<"path">`. Buckets expose a transaction-local fill percentage
+(`fill_percent`/`set_fill_percent`, clamped at use), root page id (`root`), and
+recursive structure (`inspect`/`tx.inspect`). `tx.page(id)` classifies pages as
+`free`, `meta`, `leaf`, `branch`, or `freelist`. `tx.check(CheckOptions::default())`
+returns reference-equal diagnostics (or limit with `page_id: Some(id)`).
+
+```rust,no_run
+use boltdb::{CheckOptions, DB, Error, Options, compact};
+
+fn main() -> boltdb::Result<()> {
+    let src = DB::open_with("app.db", Options::default())?;
+    let dst = DB::open_with("compacted.db", Options::default())?;
+    compact(&dst, &src, 0)?;
+
+    src.update(|tx| {
+        let bucket = tx.bucket(b"users").ok_or(Error::BucketNotFound)?;
+        bucket.set_fill_percent(0.9);
+        if !tx.check(CheckOptions::default()).is_empty() {
+            return Err(Error::Invalid);
+        }
+        Ok(())
+    })?;
+    src.set_strict_mode(true);
+    dst.close()?;
+    src.close()
+}
+```
+
+Strict mode runs `check` during writable commits and returns
+`Error::CheckFailed` (rolling back) instead of publishing a corrupt generation.
+`compact(dst, src, tx_max_size)` preserves buckets, sequences, and records while
+reclaiming space; a non-zero `tx_max_size` bounds each destination transaction.
+Only pluggable logging, `Tx.WriteFlag`, and custom `OpenFile` hooks remain
+outside the compatibility boundary.
 
 ## Caveats
 

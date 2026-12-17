@@ -1,7 +1,11 @@
+mod common;
+
 use boltdb::{
-    Bucket, BucketStats, Cursor, DB, Entry, Error, FreelistType, MAX_KEY_SIZE, MAX_VALUE_SIZE,
-    Options, Result, Stats, Tx, TxStats,
+    Bucket, BucketStats, BucketStructure, CheckError, CheckOptions, Cursor, DB, Entry, Error,
+    FreelistType, Info, MAX_KEY_SIZE, MAX_VALUE_SIZE, Options, PageInfo, Result, Stats, Tx,
+    TxStats, compact, hex_kv_stringer,
 };
+use common::assert_external_compile_fails;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
@@ -9,18 +13,25 @@ use std::time::Duration;
 const EXPORTED_NAMES: &[&str] = &[
     "Bucket",
     "BucketStats",
+    "BucketStructure",
+    "CheckError",
+    "CheckOptions",
     "Cursor",
     "DB",
     "Entry",
     "Error",
     "FreelistType",
+    "Info",
     "MAX_KEY_SIZE",
     "MAX_VALUE_SIZE",
     "Options",
+    "PageInfo",
     "Result",
     "Stats",
     "Tx",
     "TxStats",
+    "compact",
+    "hex_kv_stringer",
 ];
 
 const METHOD_NAMES: &[&str] = &[
@@ -30,8 +41,11 @@ const METHOD_NAMES: &[&str] = &[
     "begin",
     "begin_writable",
     "bucket",
+    "check",
     "close",
     "commit",
+    "compact",
+    "copy",
     "copy_file",
     "create_bucket",
     "create_bucket_if_not_exists",
@@ -40,13 +54,17 @@ const METHOD_NAMES: &[&str] = &[
     "delete",
     "delete_bucket",
     "difference",
+    "fill_percent",
     "first",
     "for_each",
     "for_each_bucket",
     "freelist_type",
     "get",
+    "hex_kv_stringer",
     "id",
+    "info",
     "initial_mmap_size",
+    "inspect",
     "is_open",
     "is_read_only",
     "is_writable",
@@ -55,6 +73,7 @@ const METHOD_NAMES: &[&str] = &[
     "max_batch_delay",
     "max_batch_size",
     "mlock",
+    "mode",
     "mmap_flags",
     "move_bucket",
     "name",
@@ -66,6 +85,7 @@ const METHOD_NAMES: &[&str] = &[
     "on_commit",
     "open",
     "open_with",
+    "page",
     "page_size",
     "path",
     "pre_load_freelist",
@@ -73,15 +93,19 @@ const METHOD_NAMES: &[&str] = &[
     "put",
     "read_only",
     "rollback",
+    "root",
     "seek",
     "sequence",
     "set_alloc_size",
+    "set_fill_percent",
     "set_max_batch_delay",
+    "set_strict_mode",
     "set_max_batch_size",
     "set_no_sync",
     "set_sequence",
     "size",
     "stats",
+    "strict_mode",
     "sync",
     "timeout",
     "tx",
@@ -91,131 +115,81 @@ const METHOD_NAMES: &[&str] = &[
     "write_to",
 ];
 
-const EXCLUDED_MEMBERS: &[&str] = &[
-    "info",
-    "logger",
-    "strict_mode",
-    "string",
-    "go_string",
-    "open_file",
-    "check",
-    "page",
-    "inspect",
-    "root",
-    "fill_percent",
-    "copy",
-];
-
-fn newest_boltdb_rlib() -> std::path::PathBuf {
-    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
-    let mut candidates: Vec<_> = std::fs::read_dir(&deps)
-        .unwrap_or_else(|error| panic!("read {}: {error}", deps.display()))
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("libboltdb-") && name.ends_with(".rlib"))
-        })
-        .collect();
-    candidates.sort_by_key(|path| {
-        std::fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok()
-    });
-    candidates
-        .pop()
-        .unwrap_or_else(|| panic!("no libboltdb rlib under {}", deps.display()))
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for character in name.chars() {
+        if character.is_ascii_uppercase() && !out.is_empty() {
+            out.push('_');
+        }
+        out.push(character.to_ascii_lowercase());
+    }
+    out
 }
 
-fn assert_external_compile_fails(snippet: &str, expected_fragment: &str) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("probe.rs");
-    std::fs::write(&source, snippet).expect("write compile-fail probe");
-    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
-    let rlib = newest_boltdb_rlib();
-    let output = std::process::Command::new("rustc")
-        .args([
-            "--edition=2024",
-            "--crate-type=bin",
-            "--emit=metadata",
-            "-L",
-            &format!("dependency={}", deps.display()),
-            "--extern",
-            &format!("boltdb={}", rlib.display()),
-        ])
-        .arg(&source)
-        .output()
-        .expect("run rustc compile-fail probe");
-    assert!(
-        !output.status.success(),
-        "probe unexpectedly compiled: {snippet}"
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains(expected_fragment),
-        "probe `{snippet}` failed for the wrong reason (wanted {expected_fragment:?}):\n{stderr}"
-    );
+fn ledger_rows() -> Vec<(String, String)> {
+    include_str!("../docs/specs/001-bolt-foundation/contracts/reference-symbols.md")
+        .lines()
+        .filter_map(|line| {
+            if !line.starts_with("| ") {
+                return None;
+            }
+            let columns: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+            if columns.len() != 7 || !columns[0].chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let symbol = columns[1].trim_matches('`').to_owned();
+            Some((symbol, columns[4].to_owned()))
+        })
+        .collect()
 }
 
 #[test]
 fn excluded_surface_is_unreachable_from_external_crates() {
     let contract = include_str!("../docs/specs/001-bolt-foundation/api-contract.md");
-    for item in [
-        "`DB.Info`",
-        "`DB.Logger`",
-        "`DB.StrictMode`",
-        "`DB.String`",
-        "`DB.GoString`",
-        "`Tx.Check`",
-        "`Tx.Page`",
-        "`Tx.Inspect`",
-        "`Bucket.Root`",
-        "`Bucket.FillPercent`",
-        "`Bucket.Inspect`",
-        "`Tx.Copy`",
-    ] {
+    let section10 = contract
+        .split("\n## 10.")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## 11.").next())
+        .expect("api-contract.md section 10");
+    for (symbol, class) in ledger_rows() {
+        if class != "Excluded" {
+            continue;
+        }
+        let go_name = symbol
+            .split_once(':')
+            .map(|(_, name)| name)
+            .unwrap_or(&symbol);
         assert!(
-            contract.contains(item),
-            "api-contract §10 does not list excluded item {item}"
+            section10.contains(go_name),
+            "api-contract §10 does not list excluded symbol {symbol}"
         );
-    }
-    for name in EXCLUDED_MEMBERS {
-        assert!(
-            !METHOD_NAMES.contains(name),
-            "excluded member {name} leaked into METHOD_NAMES"
-        );
-    }
-    for (method, receiver) in [
-        ("info", "db"),
-        ("logger", "db"),
-        ("strict_mode", "db"),
-        ("string", "db"),
-        ("go_string", "db"),
-        ("open_file", "db"),
-        ("check", "tx"),
-        ("page", "tx"),
-        ("inspect", "tx"),
-        ("copy", "tx"),
-        ("root", "bucket"),
-        ("fill_percent", "bucket"),
-        ("inspect", "bucket"),
-    ] {
-        let ty = match receiver {
-            "db" => "boltdb::DB",
-            "tx" => "boltdb::Tx<'static>",
-            "bucket" => "boltdb::Bucket<'static>",
-            _ => unreachable!(),
-        };
-        let snippet = format!(
-            "extern crate boltdb;\nfn probe({receiver}: {ty}) {{ let _ = {receiver}.{method}(); }}\nfn main() {{}}\n"
-        );
-        assert_external_compile_fails(&snippet, "error[E0599]");
+        if let Some((receiver, member)) = symbol.split_once('.') {
+            let method = snake_case(member);
+            if matches!(receiver, "DB" | "Tx" | "Bucket" | "Options") {
+                assert!(
+                    !METHOD_NAMES.contains(&method.as_str()),
+                    "excluded member {method} leaked into METHOD_NAMES"
+                );
+                let (variable, ty) = match receiver {
+                    "DB" => ("db", "boltdb::DB"),
+                    "Tx" => ("tx", "boltdb::Tx<'static>"),
+                    "Bucket" => ("bucket", "boltdb::Bucket<'static>"),
+                    "Options" => ("options", "boltdb::Options"),
+                    _ => unreachable!(),
+                };
+                let snippet = format!(
+                    "extern crate boltdb;\nfn probe({variable}: {ty}) {{ let _ = {variable}.{method}(); }}\nfn main() {{}}\n"
+                );
+                assert_external_compile_fails(&snippet, "error[E0599]");
+            }
+        } else if let Some(type_name) = symbol.strip_prefix("pkg:") {
+            let snippet =
+                format!("extern crate boltdb;\nuse boltdb::{type_name};\nfn main() {{}}\n");
+            assert_external_compile_fails(&snippet, "error[E0432]");
+        }
     }
     for path in [
         "boltdb::Page",
-        "boltdb::Logger",
-        "boltdb::Info",
-        "boltdb::Compact",
         "boltdb::Surgery",
         "boltdb::Repair",
         "boltdb::Command",
@@ -276,7 +250,7 @@ fn public_method_inventory_is_stable() {
     assert_eq!(methods, expected);
 }
 
-#[allow(dead_code)]
+#[allow(dead_code, deprecated)]
 fn assert_public_signatures(
     db: &DB,
     tx: &Tx<'_>,
@@ -286,6 +260,8 @@ fn assert_public_signatures(
     options: Options,
 ) {
     let _: Stats = db.stats();
+    let _: Info = db.info();
+    let _: Result<()> = compact(db, db, 0);
     let _: Result<Tx<'_>> = db.begin();
     let _: Result<Tx<'_>> = db.begin_writable();
     let _: Result<()> = db.view(|_: &Tx<'_>| Ok(()));
@@ -297,6 +273,8 @@ fn assert_public_signatures(
     let _: Result<()> = db.sync();
     let _: bool = db.no_sync();
     db.set_no_sync(true);
+    let _: bool = db.strict_mode();
+    db.set_strict_mode(true);
     let _: usize = db.max_batch_size();
     let _: Result<()> = db.set_max_batch_size(1);
     let _: Duration = db.max_batch_delay();
@@ -315,7 +293,8 @@ fn assert_public_signatures(
         .initial_mmap_size(0)
         .page_size(4096)
         .no_sync(true)
-        .mlock(true);
+        .mlock(true)
+        .mode(0o600);
 
     let _: Stats = Stats::default().difference(&Stats::default());
     let _: TxStats = TxStats::default().difference(&TxStats::default());
@@ -332,10 +311,14 @@ fn assert_public_signatures(
     let _: Result<()> = tx.delete_bucket(b"b");
     let _: Result<()> = tx.for_each(|_: &[u8], _: &Bucket<'_>| Ok(()));
     let _: Result<()> = tx.move_bucket(b"c", None, None);
+    let _: Result<Option<PageInfo>> = tx.page(0);
+    let _: Vec<CheckError> = tx.check(CheckOptions::default());
+    let _: BucketStructure = tx.inspect();
     let _: TxStats = tx.stats();
     let _: u64 = tx.size();
     let mut output = Vec::new();
     let _: Result<()> = tx.write_to(&mut output);
+    let _: Result<()> = tx.copy(&mut output);
     let _: Result<()> = tx.copy_file(Path::new("copy.db"));
     tx.on_commit(|| {});
 
@@ -350,9 +333,14 @@ fn assert_public_signatures(
     let _: Result<Bucket<'_>> = bucket.create_bucket_if_not_exists(b"c");
     let _: Option<Bucket<'_>> = bucket.bucket(b"c");
     let _: Result<()> = bucket.delete_bucket(b"c");
+    let _: u64 = bucket.root();
+    let _: Result<()> = bucket.move_bucket(b"c", bucket);
+    let _: BucketStructure = bucket.inspect();
     let _: Tx<'_> = bucket.tx();
     let _: bool = bucket.is_writable();
     let _: BucketStats = bucket.stats();
+    let _: f64 = bucket.fill_percent();
+    bucket.set_fill_percent(0.5);
     let _: Result<u64> = bucket.sequence();
     let _: Result<()> = bucket.set_sequence(0);
     let _: Result<u64> = bucket.next_sequence();
@@ -396,6 +384,29 @@ fn assert_owned_signatures(db: DB, tx: Tx<'_>) {
     let _: i64 = tx_stats.spill_time_ns;
     let _: i64 = tx_stats.write;
     let _: i64 = tx_stats.write_time_ns;
+
+    let structure = BucketStructure::default();
+    let _: String = structure.name;
+    let _: i64 = structure.key_n;
+    let _: Vec<BucketStructure> = structure.children;
+
+    let page_info = PageInfo::default();
+    let _: u64 = page_info.id;
+    let _: String = page_info.r#type;
+    let _: usize = page_info.count;
+    let _: u32 = page_info.overflow_count;
+
+    let check_options: CheckOptions = CheckOptions::default();
+    let _: Option<u64> = check_options.page_id;
+    let _: fn(&[u8]) -> String = check_options.key_to_string;
+    let _: fn(&[u8]) -> String = check_options.value_to_string;
+    let _: fn(&[u8]) -> String = hex_kv_stringer();
+    let check_error = CheckError {
+        page_id: None,
+        message: String::new(),
+    };
+    let _: Option<u64> = check_error.page_id;
+    let _: String = check_error.message;
 
     let bucket_stats = BucketStats::default();
     let _: i64 = bucket_stats.branch_page_n;

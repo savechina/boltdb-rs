@@ -96,3 +96,54 @@ pub fn go_check(path: &std::path::Path) {
             .contains("\"ok\":true")
     );
 }
+
+pub fn newest_boltdb_rlib() -> std::path::PathBuf {
+    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
+    let mut candidates: Vec<_> = std::fs::read_dir(&deps)
+        .unwrap_or_else(|error| panic!("read {}: {error}", deps.display()))
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("libboltdb-") && name.ends_with(".rlib"))
+        })
+        .collect();
+    candidates.sort_by_key(|path| {
+        std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    });
+    candidates
+        .pop()
+        .unwrap_or_else(|| panic!("no libboltdb rlib under {}", deps.display()))
+}
+
+pub fn assert_external_compile_fails(snippet: &str, expected_fragment: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = dir.path().join("probe.rs");
+    std::fs::write(&source, snippet).expect("write compile-fail probe");
+    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
+    let rlib = newest_boltdb_rlib();
+    let output = std::process::Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "--crate-type=bin",
+            "--emit=metadata",
+            "-L",
+            &format!("dependency={}", deps.display()),
+            "--extern",
+            &format!("boltdb={}", rlib.display()),
+        ])
+        .arg(&source)
+        .output()
+        .expect("run rustc compile-fail probe");
+    assert!(
+        !output.status.success(),
+        "probe unexpectedly compiled: {snippet}"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(expected_fragment),
+        "probe `{snippet}` failed for the wrong reason (wanted {expected_fragment:?}):\n{stderr}"
+    );
+}

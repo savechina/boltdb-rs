@@ -6,9 +6,10 @@ use std::process::Command;
 
 const BBOLT_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
 
-const TRACEABILITY_IDS: [&str; 18] = [
-    "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "FR-063", "SC-001",
-    "SC-002", "SC-004", "SC-006", "SC-007", "SC-008", "SC-009", "SC-010", "SC-030", "SC-033",
+const TRACEABILITY_IDS: [&str; 24] = [
+    "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "FR-063", "FR-064",
+    "FR-065", "FR-066", "SC-001", "SC-002", "SC-004", "SC-006", "SC-007", "SC-008", "SC-009",
+    "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036",
 ];
 
 const DIRECT_LEDGER_IDS: [&str; 10] = [
@@ -161,6 +162,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "cargo clippy --all-targets -- -D warnings",
         "scripts/check-panic-allowlist.sh",
         "scripts/check-doc-comments.sh",
+        "scripts/build-reference-symbol-ledger.py --check",
         "cargo check --lib --all-features",
         "cargo nextest run",
         "cargo test --doc",
@@ -183,6 +185,14 @@ fn ci_workflow_is_single_per_step_pipeline() {
     assert!(
         lint_job.contains("- run: scripts/check-doc-comments.sh"),
         "documentation-comment audit must run in the lint job"
+    );
+    assert!(
+        lint_job.contains("repository: etcd-io/bbolt")
+            && lint_job.contains("ref: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb")
+            && lint_job.contains(
+                "scripts/build-reference-symbol-ledger.py --check --oracle \"$GITHUB_WORKSPACE/bbolt-oracle\""
+            ),
+        "reference surface ledger check must run in lint against the pinned Go oracle"
     );
     let doc_start = ci.find("\n  doc:\n").expect("doc job start");
     let doc_end = ci.find("\n  examples:\n").expect("doc job end");

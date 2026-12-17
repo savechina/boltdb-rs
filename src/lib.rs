@@ -62,6 +62,7 @@
 )]
 
 mod bucket;
+mod check;
 mod common;
 mod errors;
 mod freelist;
@@ -100,11 +101,11 @@ mod testing;
 #[cfg(test)]
 mod formal_pin;
 
-pub use bucket::{Bucket, BucketStats, MAX_KEY_SIZE, MAX_VALUE_SIZE};
+pub use bucket::{Bucket, BucketStats, BucketStructure, MAX_KEY_SIZE, MAX_VALUE_SIZE};
 pub use cursor::{Cursor, Entry};
-pub use db::{DB, FreelistType, Options, Stats};
+pub use db::{DB, FreelistType, Info, Options, Stats, compact};
 pub use errors::{Error, Result};
-pub use tx::{Tx, TxStats};
+pub use tx::{CheckError, CheckOptions, PageInfo, Tx, TxStats, hex_kv_stringer};
 
 #[cfg(test)]
 mod tests {

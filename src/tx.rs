@@ -39,7 +39,7 @@ enum EntryKind {
 /// Lazy node cache for one bucket path, mirroring bbolt v1.4.0 `Bucket`
 /// (`bucket.go`) caches with arena handles. `root_node` handles inline buckets,
 /// whose page id is zero and therefore cannot use the page-id cache alone.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct RawBucket {
     /// Page id of the bucket's root page; zero means the bucket is stored
     /// inline in its parent leaf value.
@@ -58,6 +58,24 @@ pub(crate) struct RawBucket {
     /// Whether staged in-memory mutations for this bucket need spilling or
     /// inline serialization at commit.
     pub(crate) dirty: bool,
+    /// Transaction-local split/rebalance fill percentage; defaults to
+    /// `DEFAULT_FILL_PERCENT` for every new or opened bucket and is clamped
+    /// when thresholds are computed.
+    pub(crate) fill_percent: f64,
+}
+
+impl Default for RawBucket {
+    fn default() -> Self {
+        Self {
+            root: 0,
+            root_node: None,
+            nodes: HashMap::new(),
+            sequence: 0,
+            inline_page: None,
+            dirty: false,
+            fill_percent: DEFAULT_FILL_PERCENT,
+        }
+    }
 }
 
 /// Commit-time `SpillSink` adapter that allocates and writes pages through the
@@ -259,6 +277,75 @@ impl<'tx> RawTx<'tx> {
     pub(crate) fn load_node(&self, pgid: PgId) -> crate::Result<NodeData> {
         self.db.load_node_from(self.mapping_snapshot.as_ref(), pgid)
     }
+}
+
+/// One consistency-check finding returned by [`Tx::check`]: an optional page
+/// id and the reference-equal diagnostic message.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct CheckError {
+    /// Page id associated with the finding when known.
+    pub page_id: Option<u64>,
+    /// Diagnostic message; byte-equal to the pinned Go `Tx.Check` output.
+    pub message: String,
+}
+
+impl std::fmt::Display for CheckError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// Options for [`Tx::check`]: optional starting page id and key/value renderers
+/// used in diagnostic messages. The default uses [`hex_kv_stringer`] for both
+/// renderers and checks the whole database from the root.
+#[derive(Debug, Clone, Copy)]
+pub struct CheckOptions {
+    /// Optional page id at which to start checking instead of the whole tree.
+    pub page_id: Option<u64>,
+    /// Renderer used for keys in diagnostic messages.
+    pub key_to_string: fn(&[u8]) -> String,
+    /// Renderer used for values in diagnostic messages.
+    pub value_to_string: fn(&[u8]) -> String,
+}
+
+impl Default for CheckOptions {
+    fn default() -> Self {
+        Self {
+            page_id: None,
+            key_to_string: hex_kv_stringer(),
+            value_to_string: hex_kv_stringer(),
+        }
+    }
+}
+
+/// Default hexadecimal key/value renderer used by [`CheckOptions::default`].
+pub fn hex_kv_stringer() -> fn(&[u8]) -> String {
+    hex_encode
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
+
+/// Information about one database page returned by [`Tx::page`]: stable page
+/// id, classification (`"free"`, `"meta"`, `"leaf"`, `"branch"`, or
+/// `"freelist"`), element count, and overflow page count.
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+pub struct PageInfo {
+    /// Page id within the database file.
+    pub id: u64,
+    /// Page classification: `"free"` for freed pages, otherwise the page
+    /// header type name.
+    pub r#type: String,
+    /// Page header element count (leaf/branch elements or freelist count).
+    pub count: usize,
+    /// Number of additional contiguous overflow pages following this page.
+    pub overflow_count: u32,
 }
 
 /// A handle to a read-only or read-write transaction on the database.
@@ -916,6 +1003,35 @@ impl<'tx> RawTx<'tx> {
         }
     }
 
+    pub(crate) fn fill_percent(&self, path: &[Vec<u8>]) -> f64 {
+        if self.check_open().is_err() {
+            return DEFAULT_FILL_PERCENT;
+        }
+        let mut trees = self.trees.lock();
+        let mut arena = self.node_arena.lock();
+        if self.ensure_tree(&mut arena, &mut trees, path).is_err() {
+            return DEFAULT_FILL_PERCENT;
+        }
+        trees
+            .get(path)
+            .map(|tree| tree.fill_percent)
+            .unwrap_or(DEFAULT_FILL_PERCENT)
+    }
+
+    pub(crate) fn set_fill_percent(&self, path: &[Vec<u8>], value: f64) {
+        if self.check_open().is_err() || !self.writable {
+            return;
+        }
+        let mut trees = self.trees.lock();
+        let mut arena = self.node_arena.lock();
+        if self.ensure_tree(&mut arena, &mut trees, path).is_err() {
+            return;
+        }
+        if let Some(tree) = trees.get_mut(path) {
+            tree.fill_percent = value;
+        }
+    }
+
     pub(crate) fn sequence(&self, path: &[Vec<u8>]) -> crate::Result<u64> {
         self.check_open()?;
         let mut trees = self.trees.lock();
@@ -974,11 +1090,16 @@ impl<'tx> RawTx<'tx> {
         if !self.writable {
             return self.mapped_bucket_stats(path);
         }
-        let dirty = {
+        let (dirty, fill_percent) = {
             let mut trees = self.trees.lock();
             let mut arena = self.node_arena.lock();
             self.ensure_tree(&mut arena, &mut trees, path)?;
-            trees.get(path).map(|tree| tree.dirty).unwrap_or(false)
+            let tree = trees.get(path);
+            (
+                tree.map(|tree| tree.dirty).unwrap_or(false),
+                tree.map(|tree| tree.fill_percent)
+                    .unwrap_or(DEFAULT_FILL_PERCENT),
+            )
         };
         if !dirty {
             return self.mapped_bucket_stats(path);
@@ -987,7 +1108,8 @@ impl<'tx> RawTx<'tx> {
         // A writable transaction with staged edits keeps the live-node
         // accounting so staged changes are visible before commit.
         let bucket_payload = self.bucket_inodes(path)?;
-        let mut stats = Self::local_bucket_stats(&bucket_payload, self.db.page_size());
+        let mut stats =
+            Self::local_bucket_stats(&bucket_payload, self.db.page_size(), fill_percent);
         let mut child_depth = 0;
         for inode in &bucket_payload {
             if inode.flags() & BUCKET_LEAF_FLAG != 0 {
@@ -1165,7 +1287,11 @@ impl<'tx> RawTx<'tx> {
     }
 
     /// Statistics for one live bucket level without nested subtrees.
-    fn local_bucket_stats(inodes: &[Inode], ps: usize) -> crate::bucket::BucketStats {
+    fn local_bucket_stats(
+        inodes: &[Inode],
+        ps: usize,
+        fill_percent: f64,
+    ) -> crate::bucket::BucketStats {
         use crate::bucket::BucketStats;
         let leaves = NodeData::leaf_groups(inodes, ps);
         let mut local = BucketStats {
@@ -1188,7 +1314,7 @@ impl<'tx> RawTx<'tx> {
         if leaves.len() > 1 {
             // Mirror the live arena's multi-level branch fanout, not a fixed
             // one-branch approximation.
-            let capacity = crate::node::branch_capacity(ps, crate::node::DEFAULT_FILL_PERCENT);
+            let capacity = crate::node::branch_capacity(ps, fill_percent);
             let mut level = leaves
                 .iter()
                 .map(|leaf| leaf.first().map(|i| i.key().clone()).unwrap_or_default())
@@ -1219,6 +1345,120 @@ impl<'tx> RawTx<'tx> {
         local.branch_alloc = (local.branch_page_n + local.branch_overflow_n) * ps as i64;
         local.leaf_alloc = (local.leaf_page_n + local.leaf_overflow_n) * ps as i64;
         local
+    }
+
+    pub(crate) fn check_meta(&self, override_meta: Option<&Meta>) -> Meta {
+        override_meta.copied().unwrap_or_else(|| *self.meta.lock())
+    }
+
+    pub(crate) fn check_free_ids(&self, meta: &Meta) -> crate::Result<Vec<PgId>> {
+        if let Some(freelist) = &self.db.freelist {
+            return Ok(freelist.lock().copy_all());
+        }
+        let page_size = self.db.page_size();
+        let freelist_pgid = meta.freelist();
+        if freelist_pgid >= FIRST_DATA_PGID
+            && freelist_pgid != crate::common::types::PGID_NO_FREELIST
+        {
+            let offset = checked_page_offset(freelist_pgid, page_size)?;
+            let header = self.read_range(offset, page_size)?;
+            let overflow =
+                crate::common::page::PageHeader::from_bytes(&header)?.overflow() as usize;
+            let span = overflow
+                .checked_add(1)
+                .and_then(|pages| pages.checked_mul(page_size))
+                .ok_or(Error::Invalid)?;
+            let buffer = self.read_range(offset, span)?;
+            if let Ok(ids) = crate::common::page::decode_freelist_page(&buffer, freelist_pgid) {
+                return Ok(ids);
+            }
+        }
+        self.db.scan_freepages(meta)
+    }
+
+    pub(crate) fn check_page_bytes(&self, pgid: PgId) -> crate::Result<Vec<u8>> {
+        let page_size = self.db.page_size();
+        let offset = checked_page_offset(pgid, page_size)?;
+        let header = if self.writable {
+            self.db.read_file_range(offset, PAGE_HEADER_SIZE)?
+        } else {
+            self.read_range(offset, PAGE_HEADER_SIZE)?
+        };
+        let overflow = crate::common::page::PageHeader::from_bytes(&header)?.overflow() as usize;
+        let span = overflow
+            .checked_add(1)
+            .and_then(|pages| pages.checked_mul(page_size))
+            .ok_or(Error::Invalid)?;
+        if self.writable {
+            self.db.read_file_range(offset, span)
+        } else {
+            self.read_range(offset, span)
+        }
+    }
+
+    pub(crate) fn check_with_options(
+        &self,
+        options: CheckOptions,
+        override_meta: Option<&Meta>,
+    ) -> Vec<CheckError> {
+        crate::check::run(self, options, override_meta)
+    }
+
+    pub(crate) fn page_info(&self, id: u64) -> crate::Result<Option<PageInfo>> {
+        self.check_open()?;
+        let high_water = self.meta.lock().pgid();
+        if id >= high_water {
+            return Ok(None);
+        }
+        let Some(freelist) = &self.db.freelist else {
+            return Err(Error::FreePagesNotLoaded);
+        };
+        let page_size = self.db.page_size();
+        let offset = checked_page_offset(id, page_size)?;
+        let header_bytes = self.read_range(offset, crate::common::page::PAGE_HEADER_SIZE)?;
+        let header = crate::common::page::PageHeader::from_bytes(&header_bytes)?;
+        let is_free = freelist.lock().freed(id);
+        Ok(Some(PageInfo {
+            id,
+            r#type: if is_free {
+                "free".to_owned()
+            } else {
+                header.typ().to_owned()
+            },
+            count: header.count() as usize,
+            overflow_count: header.overflow(),
+        }))
+    }
+
+    pub(crate) fn root_page(&self, path: &[Vec<u8>]) -> u64 {
+        if self.check_open().is_err() {
+            return 0;
+        }
+        let mut trees = self.trees.lock();
+        let mut arena = self.node_arena.lock();
+        if self.ensure_tree(&mut arena, &mut trees, path).is_err() {
+            return 0;
+        }
+        trees.get(path).map(|tree| tree.root).unwrap_or(0)
+    }
+
+    pub(crate) fn move_bucket_checked(
+        source_state: &Arc<Self>,
+        child: &[u8],
+        source: &[Vec<u8>],
+        dest_state: &Arc<Self>,
+        dest: &[Vec<u8>],
+    ) -> crate::Result<()> {
+        if source_state.check_open().is_err() || dest_state.check_open().is_err() {
+            return Err(Error::TxClosed);
+        }
+        if !source_state.is_writable() || !dest_state.is_writable() {
+            return Err(Error::TxNotWritable);
+        }
+        if !Arc::ptr_eq(source_state, dest_state) {
+            return Err(Error::DifferentDB);
+        }
+        source_state.move_bucket(child, source, dest)
     }
 
     pub(crate) fn move_bucket(
@@ -1434,6 +1674,23 @@ impl<'tx> RawTx<'tx> {
 
     /// Write one node, counting a spill and a timed physical write (T074).
     fn write_node_timed(&self, pgid: PgId, node: &NodeData) -> crate::Result<()> {
+        #[cfg(any(test, debug_assertions))]
+        let corrupted = (self.db.strict_mode.load(Ordering::Acquire)
+            && std::env::var("BOLTDB_TEST_STRICT_CORRUPT").as_deref() == Ok("key_order")
+            && node.is_leaf
+            && node.inodes.len() >= 2
+            && !self.db.strict_corrupt_fired.swap(true, Ordering::AcqRel))
+        .then(|| {
+            let mut copy = node.clone();
+            let mut key = copy.inodes[1].key().clone();
+            if let Some(first) = key.first_mut() {
+                *first = 0;
+            }
+            copy.inodes[1].set_key(key);
+            copy
+        });
+        #[cfg(any(test, debug_assertions))]
+        let node = corrupted.as_ref().unwrap_or(node);
         let t = std::time::Instant::now();
         self.db.write_node(pgid, node)?;
         self.stats.spill.fetch_add(1, Ordering::Relaxed);
@@ -1530,6 +1787,10 @@ impl<'tx> RawTx<'tx> {
         let mut trees = self.trees.lock();
         let mut arena = self.node_arena.lock();
         let root = self.ensure_tree(&mut arena, &mut trees, path)?;
+        let fill_percent = trees
+            .get(path)
+            .map(|tree| tree.fill_percent)
+            .unwrap_or(DEFAULT_FILL_PERCENT);
         let mut cache = trees
             .get_mut(path)
             .map(|tree| std::mem::take(&mut tree.nodes))
@@ -1541,13 +1802,7 @@ impl<'tx> RawTx<'tx> {
                 cache: &mut cache,
             };
             let mut sink = TxSpillSink { tx: self, meta };
-            arena.rebalance_all(
-                root,
-                page_size,
-                DEFAULT_FILL_PERCENT,
-                &mut source,
-                &mut sink,
-            )
+            arena.rebalance_all(root, page_size, fill_percent, &mut source, &mut sink)
         };
         if result.is_ok() && self.stats.rebalance.load(Ordering::Relaxed) > 0 {
             self.stats
@@ -1571,6 +1826,10 @@ impl<'tx> RawTx<'tx> {
                 node.spilled = true;
             }
         }
+        let fill_percent = trees
+            .get(path)
+            .map(|tree| tree.fill_percent)
+            .unwrap_or(DEFAULT_FILL_PERCENT);
         let mut cache = trees
             .get_mut(path)
             .map(|tree| std::mem::take(&mut tree.nodes))
@@ -1581,20 +1840,8 @@ impl<'tx> RawTx<'tx> {
                 cache: &mut cache,
             };
             let mut sink = TxSpillSink { tx: self, meta };
-            arena.rebalance_all(
-                root,
-                page_size,
-                DEFAULT_FILL_PERCENT,
-                &mut source,
-                &mut sink,
-            )?;
-            arena.spill(
-                root,
-                page_size,
-                DEFAULT_FILL_PERCENT,
-                &mut source,
-                &mut sink,
-            )
+            arena.rebalance_all(root, page_size, fill_percent, &mut source, &mut sink)?;
+            arena.spill(root, page_size, fill_percent, &mut source, &mut sink)
         };
         drop(arena);
         let result = result?;
@@ -1620,6 +1867,8 @@ impl<'tx> RawTx<'tx> {
                 Ok(())
             }
             Err(e) => {
+                self.node_arena.lock().clear();
+                self.trees.lock().clear();
                 self.close();
                 Err(e)
             }
@@ -1730,6 +1979,17 @@ impl<'tx> RawTx<'tx> {
                 .write_time_ns
                 .fetch_add(t.elapsed().as_nanos() as i64, Ordering::Relaxed);
             meta.set_freelist(fl_pgid);
+        }
+        if db.strict_mode.load(Ordering::Acquire) {
+            let errors = self.check_with_options(CheckOptions::default(), Some(meta));
+            if !errors.is_empty() {
+                let joined = errors
+                    .iter()
+                    .map(|error| error.message.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Err(Error::CheckFailed(joined));
+            }
         }
         let need =
             usize::try_from(checked_page_offset(meta.pgid(), ps)?).map_err(|_| Error::Invalid)?;
@@ -1858,18 +2118,33 @@ impl<'tx> Tx<'tx> {
         source: Option<&Bucket<'tx>>,
         dest: Option<&Bucket<'tx>>,
     ) -> crate::Result<()> {
-        self.state.check_open()?;
-        if !self.state.is_writable() {
-            return Err(Error::TxNotWritable);
-        }
-        if source.is_some_and(|bucket| !bucket.belongs_to(&self.state))
-            || dest.is_some_and(|bucket| !bucket.belongs_to(&self.state))
-        {
-            return Err(Error::DifferentDB);
-        }
         let src = source.map(|b| b.path().to_vec()).unwrap_or_default();
         let dst = dest.map(|b| b.path().to_vec()).unwrap_or_default();
-        self.state.move_bucket(child, &src, &dst)
+        let src_state = source.map(Bucket::state).unwrap_or(&self.state);
+        let dst_state = dest.map(Bucket::state).unwrap_or(&self.state);
+        RawTx::move_bucket_checked(src_state, child, &src, dst_state, &dst)
+    }
+
+    /// Run consistency checks and return every finding in encounter order.
+    /// Messages are byte-equal to the pinned Go `Tx.Check` output; the default
+    /// [`CheckOptions`] checks the whole database from the root with hex
+    /// key/value rendering.
+    pub fn check(&self, options: CheckOptions) -> Vec<CheckError> {
+        self.state.check_with_options(options, None)
+    }
+
+    /// Return page information for `id`: `Err(TxClosed)` when closed,
+    /// `Ok(None)` when `id` is at or above the high-water mark,
+    /// `Err(FreePagesNotLoaded)` when the database has no loaded freelist, and
+    /// otherwise the classified page header.
+    pub fn page(&self, id: u64) -> crate::Result<Option<PageInfo>> {
+        self.state.page_info(id)
+    }
+
+    /// Return a recursive structural snapshot of the transaction root bucket;
+    /// the root is named `"root"` and nested buckets appear in key order.
+    pub fn inspect(&self) -> crate::bucket::BucketStructure {
+        crate::bucket::Bucket::new(self.state.clone(), Vec::new()).inspect()
     }
 
     /// A snapshot of this transaction's statistics (api-contract §7).
@@ -1919,6 +2194,13 @@ impl<'tx> Tx<'tx> {
             w.write_all(&data)?;
         }
         Ok(())
+    }
+
+    /// Deprecated alias of [`Tx::write_to`] retained for reference API
+    /// compatibility; writes the same transaction snapshot bytes to `w`.
+    #[deprecated(since = "0.0.1", note = "use `Tx::write_to` instead")]
+    pub fn copy<W: std::io::Write>(&self, w: W) -> crate::Result<()> {
+        self.write_to(w)
     }
 
     /// Copy the snapshot to `path` (FR-036): rejects the source file and a

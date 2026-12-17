@@ -124,16 +124,18 @@ in their owning codec module (`src/common/{page,meta,bucket}.rs`) and are compil
 sizes in `src/common/types.rs`. "No counterpart" is intentional and needs no Rust constant.
 Reference file paths are relative to the pinned bbolt checkout.
 
+Fill percent is transaction-local and per bucket, not a persisted format field: `RawBucket.fill_percent` defaults to `DEFAULT_FILL_PERCENT` (`0.5`), and split/rebalance/branch thresholds use that bucket's clamped `f64` value (`[0.1, 1.0]`) exactly like Go (`int(page_size × fill)` and `int(page_size × fill / 2)`). The file format and wire constants are unchanged.
+
 ### Reference-declared constants
 
 | Reference constant | Value | Rust owner | Status |
 |---|---|---|---|
 | `bucket.MaxKeySize` | 32768 | `common::types::MAX_KEY_SIZE` (`pub use` via `bucket`, `lib`) | Named (ED10 Shape A) |
 | `bucket.MaxValueSize` | `(1 << 31) - 2` | `common::types::MAX_VALUE_SIZE` (`pub use` via `bucket`, `lib`) | Named (ED10 Shape A) |
-| `bucket.minFillPercent` | 0.1 | `common::types::MIN_FILL_PERCENT` | Named (ED10 Shape A) |
-| `bucket.maxFillPercent` | 1.0 | `common::types::MAX_FILL_PERCENT` | Named (ED10 Shape A) |
-| `bucket.DefaultFillPercent` | 0.5 | `common::types::DEFAULT_FILL_PERCENT` | Named (ED10 Shape A) |
-| `node.rebalance` divisor | `2.0` | `common::types::REBALANCE_THRESHOLD_DIVISOR` | Named (ED10 Shape A) |
+| `bucket.minFillPercent` | 0.1 (`f64`) | `common::types::MIN_FILL_PERCENT` | Named (ED10 Shape A); per-bucket threshold parameter |
+| `bucket.maxFillPercent` | 1.0 (`f64`) | `common::types::MAX_FILL_PERCENT` | Named (ED10 Shape A); per-bucket threshold parameter |
+| `bucket.DefaultFillPercent` | 0.5 (`f64`) | `common::types::DEFAULT_FILL_PERCENT` | Named (ED10 Shape A); default of each bucket handle |
+| `node.rebalance` divisor | `2.0` (`f64`) | `common::types::REBALANCE_THRESHOLD_DIVISOR` | Named (ED10 Shape A); per-bucket threshold parameter |
 | `common.MaxMmapStep` | `1 << 30` | `common::types::MAX_MMAP_STEP` | Named |
 | `common.Version` | 2 | `common::types::VERSION` | Named |
 | `common.Magic` | `0xED0CDAED` | `common::types::MAGIC` | Named |

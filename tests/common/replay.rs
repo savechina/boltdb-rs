@@ -386,6 +386,7 @@ fn error_class(error: &Error) -> &'static str {
         Error::Timeout => "Timeout",
         Error::TxNotWritable => "TxNotWritable",
         Error::TxClosed => "TxClosed",
+        Error::FreePagesNotLoaded => "FreePagesNotLoaded",
         Error::DatabaseReadOnly => "DatabaseReadOnly",
         Error::BucketNotFound => "BucketNotFound",
         Error::BucketExists => "BucketExists",
@@ -396,6 +397,7 @@ fn error_class(error: &Error) -> &'static str {
         Error::IncompatibleValue => "IncompatibleValue",
         Error::SameBuckets => "SameBuckets",
         Error::DifferentDB => "DifferentDB",
+        Error::CheckFailed(_) => "CheckFailed",
         Error::UnsupportedPlatform => "UnsupportedPlatform",
     }
 }

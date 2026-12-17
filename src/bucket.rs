@@ -37,8 +37,8 @@ impl<'tx> Bucket<'tx> {
         &self.path
     }
 
-    pub(crate) fn belongs_to(&self, state: &Arc<RawTx<'tx>>) -> bool {
-        Arc::ptr_eq(&self.state, state)
+    pub(crate) fn state(&self) -> &Arc<RawTx<'tx>> {
+        &self.state
     }
 
     /// The bucket name (last path component).
@@ -167,6 +167,22 @@ impl<'tx> Bucket<'tx> {
         self.state.delete_bucket(&path)
     }
 
+    /// Return this bucket's root page id, or zero for an inline or staged
+    /// bucket that has no durable root page yet.
+    pub fn root(&self) -> u64 {
+        self.state.root_page(&self.path)
+    }
+
+    /// Move a child bucket from this bucket into `dst`, following the reference
+    /// error precedence: [`crate::Error::TxClosed`] when either transaction is
+    /// closed, [`crate::Error::TxNotWritable`] when either is read-only,
+    /// [`crate::Error::DifferentDB`] when the transactions differ, then the
+    /// move rules (`SameBuckets`, `BucketNotFound`, `BucketExists`,
+    /// `IncompatibleValue`). No state changes when an error is returned.
+    pub fn move_bucket(&self, key: &[u8], dst: &Bucket<'tx>) -> crate::Result<()> {
+        RawTx::move_bucket_checked(&self.state, key, &self.path, &dst.state, &dst.path)
+    }
+
     /// The transaction this bucket belongs to.
     pub fn tx(&self) -> crate::tx::Tx<'tx> {
         crate::tx::Tx::from_state(self.state.clone())
@@ -182,10 +198,53 @@ impl<'tx> Bucket<'tx> {
         self.state.bucket_stats(&self.path).unwrap_or_default()
     }
 
+    /// Return this bucket path's transaction-local split/rebalance fill
+    /// percentage. New and reopened bucket handles return `0.5`; values are
+    /// clamped to `[0.1, 1.0]` when split and rebalance thresholds are applied.
+    pub fn fill_percent(&self) -> f64 {
+        self.state.fill_percent(&self.path)
+    }
+
+    /// Set this bucket path's transaction-local fill percentage used for split
+    /// and rebalance thresholds (clamped to `[0.1, 1.0]` at use). The value is
+    /// not persisted and handles for the same bucket path in one transaction
+    /// share it, unlike Go's per-handle `FillPercent` field (CT-6).
+    pub fn set_fill_percent(&self, value: f64) {
+        self.state.set_fill_percent(&self.path, value);
+    }
+
     /// Return this bucket's persisted sequence value.
     pub fn sequence(&self) -> crate::Result<u64> {
         self.state.sequence(&self.path)
     }
+    /// Return a recursive structural snapshot of this bucket, naming this
+    /// bucket `"root"` and nested buckets by key in key order; `key_n` counts
+    /// only non-bucket entries.
+    pub fn inspect(&self) -> BucketStructure {
+        self.inspect_named(b"root")
+    }
+
+    fn inspect_named(&self, name: &[u8]) -> BucketStructure {
+        let mut structure = BucketStructure {
+            name: String::from_utf8_lossy(name).into_owned(),
+            key_n: 0,
+            children: Vec::new(),
+        };
+        let cursor = self.cursor();
+        let mut entry = cursor.first();
+        while let Some(item) = entry {
+            if let Some(child_bucket) = self.bucket(item.key()) {
+                structure
+                    .children
+                    .push(child_bucket.inspect_named(item.key()));
+            } else {
+                structure.key_n += 1;
+            }
+            entry = cursor.next();
+        }
+        structure
+    }
+
     /// Set the sequence value.
     pub fn set_sequence(&self, v: u64) -> crate::Result<()> {
         self.state.set_sequence(&self.path, v)
@@ -194,6 +253,21 @@ impl<'tx> Bucket<'tx> {
     pub fn next_sequence(&self) -> crate::Result<u64> {
         self.state.next_sequence(&self.path)
     }
+}
+
+/// Recursive snapshot of a bucket's structure returned by [`crate::Tx::inspect`] and
+/// [`Bucket::inspect`]: bucket name (the root is named `"root"`), number of
+/// non-bucket records, and child bucket structures in key order.
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+pub struct BucketStructure {
+    /// Bucket name; the inspected root is `"root"` and nested buckets use
+    /// their key decoded as a UTF-8 lossy string.
+    pub name: String,
+    /// Number of non-bucket records directly in this bucket; nested bucket
+    /// entries are not counted.
+    pub key_n: i64,
+    /// Child bucket structures in key order.
+    pub children: Vec<BucketStructure>,
 }
 
 /// Records statistics about the resources used by a bucket: page counts,

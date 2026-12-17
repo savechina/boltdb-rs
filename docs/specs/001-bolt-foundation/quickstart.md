@@ -412,3 +412,64 @@ cargo +nightly kani --version && scripts/verify.sh kani
 ```
 
 - Expect: every const assertion uses `::core::assert!`, the nightly rustc future-incompatibility report for `src/common/*` disappears from the Kani run, and `NodeArena::free`/`dereference` are gone with `cargo clippy --all-targets -- -D warnings` clean.
+
+### 41. Reference creation mode (PCA-001; slice 41.1; CD-7)
+
+```sh
+cargo nextest run --test options -E 'test(=creation_mode)'
+grep -n 'pub fn mode' src/db.rs
+```
+
+- Expect: `Options::mode(0o600)` creates a new database whose mode bits are `0o600` (umask permitting); the default keeps `0o666 & !umask`; an existing file keeps its mode; a read-only open of a missing path returns `Error::Io(NotFound)` and creates nothing; `Tx::copy_file` still preserves the source mode.
+- Failure expectation before the fix: no `mode` builder exists and every new database is created with the process default mode.
+- Result (2026-12-17): PASS — all five `tests/options.rs` creation-mode scenarios pass; `api-contract.md` §3 lists the builder.
+
+### 42. Reference surface ledger (PCA-002, PCA-006; slice 41.3; CD-8)
+
+```sh
+python3 scripts/build-reference-symbol-ledger.py --oracle "$BBOLT_ROOT" --check
+cargo nextest run --test reference_surface
+```
+
+- Expect: the ledger reports 241 symbols (209 provided, 32 excluded after Phase 42) and `--check` is byte-identical; the contract test passes with and without `BBOLT_ROOT` (the live check is skipped, never failed open, when unset); removing a §10 token or a ledger row fails the test.
+- Result (2026-12-17): PASS — 241 symbols, 209 provided / 32 excluded; `tests/reference_surface.rs` checks both directions and negative fixtures, and `tests/api_surface.rs` is ledger-driven.
+
+### 43. Parity assertion-class coverage (PCA-003–PCA-005; slice 41.2; CD-9)
+
+```sh
+cargo nextest run --test transaction -E 'test(=bucket_get_returns_none_for_nested_bucket_key) | test(=read_only_commit_returns_tx_not_writable)'
+grep -c 'coverage repair pending' docs/specs/001-bolt-foundation/parity-matrix.md   # 0
+```
+
+- Expect: both tests pass for inline and spilled children, writable and read-only transactions, and after reopen; rows 4 and 251 carry no pending marker and rows 30, 38, 39, 84, 121, and 194 cite the assertion-class tests.
+- Result (2026-12-17): PASS — both direct tests pass; `coverage repair pending` count is 0; rows 4 and 251 and the six assertion-class rows are re-cited.
+
+### 44. Fill percent like the reference (FR-066a; slice 42.1)
+
+```sh
+cargo nextest run --test transaction -E 'test(=fill_percent)'
+BBOLT_ROOT=/path/to/bbolt cargo nextest run --test interop -E 'test(=fill_percent)'
+```
+
+- Expect: `fill_percent()` is `0.5` for new and opened buckets; `set_fill_percent(0.05)`/`(1.5)` act as `0.1`/`1.0`; a 1024-byte-page bucket with ~600 records has the Go-equal page count at `1.0` and `0.5`; children do not inherit the parent's value.
+- Result (2026-12-17): PASS — defaults/clamps, no inheritance, and Go-equal page counts at 0.1/0.5/0.7/1.0 pass.
+
+### 45. Check, strict mode, page info, and inspection (FR-066b–FR-066h; slices 42.2–42.7)
+
+```sh
+cargo nextest run --test transaction -E 'test(=check) | test(=strict_mode) | test(=page_) | test(=inspect)'
+tests/go/bin/interop check target/tmp/strict-failed.db   # prior committed state still valid
+```
+
+- Expect: `Tx::check` returns no errors on every Rust-produced file and Go-equal messages on the corrupted fixtures; `set_strict_mode(true)` turns a corrupted commit into `Error::CheckFailed` with the prior state intact; `Tx::page` classifies meta/leaf/branch/freelist/free pages and returns `FreePagesNotLoaded` without a loaded freelist; `inspect` reproduces the `TestBucket_Inspect` structure.
+- Result (2026-12-17): PASS — `Tx::check` matches Go `check_messages` on misplaced-page and corrupted-leaf fixtures; strict-mode rollback preserves prior state; `Tx::page` classifies all five types and returns `FreePagesNotLoaded` without preload; `inspect` matches the nested/empty/spilled structure.
+
+### 46. Compaction (FR-066i; slice 42.8)
+
+```sh
+cargo nextest run --test transaction -E 'test(=compact)'
+tests/go/bin/interop check target/tmp/compacted.db
+```
+
+- Expect: the compacted file is logically equal to the source (same buckets, keys, values, sequences in order), passes the Go `check`, is no larger than the source after deletion churn, and a small `tx_max_size` yields several destination commits; a non-empty destination returns `Error::BucketExists` like the reference.
+- Result (2026-12-17): PASS — Go dump equality and `check` pass; churn space is reclaimed; small `tx_max_size` produces multiple meta generations; duplicate destination bucket names return `BucketExists`.
