@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-16",
+  "generated_date": "2026-12-18",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
-    "sanitizer": "none",
+    "sanitizer": "address",
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
   },
   "runs": [
@@ -11,7 +11,7 @@
       "target": "kv_model",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/kv_model",
       "minimized_failures": []
@@ -20,7 +20,7 @@
       "target": "nested_bucket_model",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/nested_bucket_model",
       "minimized_failures": []
@@ -29,7 +29,7 @@
       "target": "cursor_order",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/cursor_order",
       "minimized_failures": []
@@ -38,7 +38,7 @@
       "target": "transaction_export",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/transaction_export",
       "minimized_failures": []
@@ -47,7 +47,7 @@
       "target": "freelist_churn",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/freelist_churn",
       "minimized_failures": []
@@ -56,7 +56,7 @@
       "target": "writer_serialization",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/writer_serialization",
       "minimized_failures": []
@@ -65,7 +65,7 @@
       "target": "malformed_file_recovery",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/malformed_file_recovery",
       "minimized_failures": []
@@ -74,7 +74,7 @@
       "target": "meta_semantic_constraints",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/meta_semantic_constraints",
       "minimized_failures": []
@@ -83,7 +83,7 @@
       "target": "durable_reopen",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/durable_reopen",
       "minimized_failures": []
@@ -92,7 +92,7 @@
       "target": "regime_model",
       "seed": "20261208",
       "run_limit": 256,
-      "sanitizer": "none",
+      "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/regime_model",
       "minimized_failures": []

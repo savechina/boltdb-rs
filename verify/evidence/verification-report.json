@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "33e0fa1cb197523a2d082e000a33babe46f0efeb"
+    "revision": "21b958b4e7fd8f132bcdbf107c8d45a5ae9d1d9b"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -18,9 +18,9 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:95bad0008aa33209aa2599cd728a989cc2e3670e274e803fa4c3c8bc7ffd7876",
-    "ledger_sha256": "sha256:fbe56819c8f7e26335374ad7ef27f4e9dc81ad1540d5bf222f6fd2796b6cdc5c",
-    "dataset_sha256": "sha256:54f2264313eabdbd071ae35f2f3982e5d33dc28bbc3e2b1000b6bb349ddba824"
+    "manifest_sha256": "sha256:a58f3c8012de1e9678a3d2892e2a27e1521628431b7bdd3b24ce06749376c672",
+    "ledger_sha256": "sha256:c9e4d89f893b6e41599e1f881d6204ca31a4a68935090d341864fc2ff66d1266",
+    "dataset_sha256": "sha256:2c2f578fe180ba2bcaec81cc96a9856cd8acd7b5aedc9a4312763f424bd7e567"
   },
   "rows": [
     {
@@ -172,7 +172,7 @@
         "dataset": "verify/evidence/datasets/represented-004.json",
         "dataset_sha256": "sha256:a6ad41e2f79e9a99d95413d3d9452212b2c84a02673c71bd50247982cefd30bc",
         "executable": [
-          "tests/transaction.rs:create_bucket_over_record_is_rejected"
+          "tests/transaction.rs:bucket_get_returns_none_for_nested_bucket_key"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -198,7 +198,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_get_returns_none_for_nested_bucket_key)'"
     },
     {
       "id": "bbolt-test-005",
@@ -1315,6 +1315,7 @@
         "dataset": "verify/evidence/datasets/represented-030.json",
         "dataset_sha256": "sha256:7ba89ed9a8ea7e0d2f35ffb75e83f87d070a6d8286bc68cbd6ef6fa565018583",
         "executable": [
+          "tests/api_parity.rs:sequence_errors_and_persistence_match_reference",
           "tests/transaction.rs:view_rejects_writes"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
@@ -1341,7 +1342,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
+      "reproduction": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)' && cargo nextest run -E 'test(=view_rejects_writes)'"
     },
     {
       "id": "bbolt-test-031",
@@ -1660,7 +1661,7 @@
         "dataset": "verify/evidence/datasets/represented-038.json",
         "dataset_sha256": "sha256:2d68e975fdd4452243045c9692255a2ca9a1e79dc9bbc6e262640bf06a1059c1",
         "executable": [
-          "src/bucket.rs:limits_match_reference"
+          "tests/api_contract.rs:key_value_limits"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -1686,7 +1687,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=limits_match_reference)'"
+      "reproduction": "cargo nextest run -E 'test(=key_value_limits)'"
     },
     {
       "id": "bbolt-test-039",
@@ -1704,7 +1705,7 @@
         "dataset": "verify/evidence/datasets/represented-039.json",
         "dataset_sha256": "sha256:16d7d06e93f19633e15e40db8e771d7b3893d7edebb9dcb41e075b4e58839594",
         "executable": [
-          "src/bucket.rs:limits_match_reference"
+          "tests/api_contract.rs:key_value_limits"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -1730,7 +1731,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=limits_match_reference)'"
+      "reproduction": "cargo nextest run -E 'test(=key_value_limits)'"
     },
     {
       "id": "bbolt-test-040",
@@ -1747,8 +1748,8 @@
         "dataset": "verify/evidence/datasets/represented-040.json",
         "dataset_sha256": "sha256:4ae51fd82dad3a36b85c8583f74a36f7bb25e04907ff68bb05a20e60756d7797",
         "executable": [
-          "tests/transaction.rs:bucket_stats_subtree",
-          "tests/transaction.rs:stats_snapshot"
+          "tests/interop.rs:bucket_stats_match_go_on_both_implementations_files",
+          "tests/transaction.rs:bucket_stats_match_reference_table"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -1774,7 +1775,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=bucket_stats_subtree)' && cargo nextest run -E 'test(=stats_snapshot)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'"
     },
     {
       "id": "bbolt-test-041",
@@ -1791,6 +1792,7 @@
         "dataset": "verify/evidence/datasets/represented-041.json",
         "dataset_sha256": "sha256:8db8245178130fe350576977a6b50671ca8f6f1c6ac113f02aaff7b7db11ce52",
         "executable": [
+          "tests/interop.rs:bucket_stats_match_go_on_both_implementations_files",
           "tests/transaction.rs:bucket_stats_random_fill_reports_multipage_tree",
           "tests/transaction.rs:writable_bucket_stats_include_staged_edits"
         ],
@@ -1818,7 +1820,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'"
     },
     {
       "id": "bbolt-test-042",
@@ -1835,7 +1837,8 @@
         "dataset": "verify/evidence/datasets/represented-042.json",
         "dataset_sha256": "sha256:2f96b0852e53ae1018fda23c03bd4f07826f3ca98c4a9a2c4874b15d323a1c4b",
         "executable": [
-          "tests/transaction.rs:stats_snapshot"
+          "tests/interop.rs:bucket_stats_match_go_on_both_implementations_files",
+          "tests/transaction.rs:bucket_stats_match_reference_table"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -1861,7 +1864,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=stats_snapshot)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'"
     },
     {
       "id": "bbolt-test-043",
@@ -1878,7 +1881,8 @@
         "dataset": "verify/evidence/datasets/represented-043.json",
         "dataset_sha256": "sha256:773b731cdc4e786085722c3b926f1a12099d69187fc38742c0122ddfe229f9ee",
         "executable": [
-          "tests/transaction.rs:stats_snapshot"
+          "tests/interop.rs:bucket_stats_match_go_on_both_implementations_files",
+          "tests/transaction.rs:bucket_stats_subtree"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -1904,7 +1908,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=stats_snapshot)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'"
     },
     {
       "id": "bbolt-test-044",
@@ -1921,6 +1925,7 @@
         "dataset": "verify/evidence/datasets/represented-044.json",
         "dataset_sha256": "sha256:dc4cb03f60009a8a88665cebaa535ef1176f52ef412ea5001bca1be7c94cec9b",
         "executable": [
+          "tests/interop.rs:bucket_stats_match_go_on_both_implementations_files",
           "tests/transaction.rs:bucket_stats_subtree"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
@@ -1947,43 +1952,49 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=bucket_stats_subtree)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'"
     },
     {
       "id": "bbolt-test-045",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
-          "FR-010",
           "FR-011",
           "FR-035",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-045.json",
+        "dataset_sha256": "sha256:a5a90c63c789f390fd3e3aef70c80e824467cac96968c4d2cfed8ed886bd3812",
+        "executable": [
+          "tests/transaction.rs:inspect_matches_reference_structure"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:a5a90c63c789f390fd3e3aef70c80e824467cac96968c4d2cfed8ed886bd3812"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-045.json",
+        "expected_sha256": "sha256:a5a90c63c789f390fd3e3aef70c80e824467cac96968c4d2cfed8ed886bd3812",
+        "actual_sha256": "sha256:a5a90c63c789f390fd3e3aef70c80e824467cac96968c4d2cfed8ed886bd3812",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — public bucket inspection/diagnostic surface (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=inspect_matches_reference_structure)'"
     },
     {
       "id": "bbolt-test-046",
@@ -2002,7 +2013,8 @@
         "dataset": "verify/evidence/datasets/represented-046.json",
         "dataset_sha256": "sha256:39e702ef6aff05c31f178d6fe109aebef0c1562c70a1634d048f5038ae6cd715",
         "executable": [
-          "tests/transaction.rs:bucket_stats_subtree"
+          "tests/interop.rs:bucket_stats_match_go_on_both_implementations_files",
+          "tests/transaction.rs:bucket_stats_match_reference_table"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -2028,7 +2040,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=bucket_stats_subtree)'"
+      "reproduction": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'"
     },
     {
       "id": "bbolt-test-047",
@@ -3448,7 +3460,8 @@
         "dataset": "verify/evidence/datasets/represented-084.json",
         "dataset_sha256": "sha256:f95156d34f6ac901830fb78854777293b071b4bfc99e1a55bbcdf07829571195",
         "executable": [
-          "tests/cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev"
+          "tests/cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev",
+          "tests/cursor_contract.rs:cursor_delete_rejects_nested_bucket_and_readonly"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -3474,7 +3487,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)'"
+      "reproduction": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)' && cargo nextest run -E 'test(=cursor_delete_rejects_nested_bucket_and_readonly)'"
     },
     {
       "id": "bbolt-test-085",
@@ -4554,40 +4567,46 @@
     },
     {
       "id": "bbolt-test-110",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
           "FR-001",
           "FR-002",
           "FR-003",
-          "FR-010",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-110.json",
+        "dataset_sha256": "sha256:f69213a59da3d22920899e7c329338a847dce66948e75859351376198bc839ef",
+        "executable": [
+          "tests/transaction.rs:check_reports_no_errors_on_every_rust_produced_file"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:f69213a59da3d22920899e7c329338a847dce66948e75859351376198bc839ef"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-110.json",
+        "expected_sha256": "sha256:f69213a59da3d22920899e7c329338a847dce66948e75859351376198bc839ef",
+        "actual_sha256": "sha256:f69213a59da3d22920899e7c329338a847dce66948e75859351376198bc839ef",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Check diagnostic workflow (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'"
     },
     {
       "id": "bbolt-test-111",
@@ -5047,7 +5066,7 @@
         "dataset": "verify/evidence/datasets/represented-121.json",
         "dataset_sha256": "sha256:ce9d778950e365fb8cae7d48195ad1561ac65535a139c08301bf4b48edf2173f",
         "executable": [
-          "tests/transaction.rs:cloned_writable_handles_are_rejected_after_commit"
+          "tests/transaction.rs:operations_are_rejected_after_close"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -5073,7 +5092,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'"
+      "reproduction": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'"
     },
     {
       "id": "bbolt-test-122",
@@ -5567,37 +5586,43 @@
     },
     {
       "id": "bbolt-test-134",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
-          "FR-010",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-134.json",
+        "dataset_sha256": "sha256:5bf7254e65c1424955067240d62f1898a420ccbe70323e1fb08bda8e36c8cf56",
+        "executable": [
+          "tests/transaction.rs:page_info_classifies_meta_leaf_branch_freelist_and_free_pages"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:5bf7254e65c1424955067240d62f1898a420ccbe70323e1fb08bda8e36c8cf56"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-134.json",
+        "expected_sha256": "sha256:5bf7254e65c1424955067240d62f1898a420ccbe70323e1fb08bda8e36c8cf56",
+        "actual_sha256": "sha256:5bf7254e65c1424955067240d62f1898a420ccbe70323e1fb08bda8e36c8cf56",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Page diagnostic inspection surface (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=page_info_classifies_meta_leaf_branch_freelist_and_free_pages)'"
     },
     {
       "id": "bbolt-test-135",
@@ -7942,75 +7967,87 @@
     },
     {
       "id": "bbolt-test-191",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
           "FR-004",
-          "FR-010",
           "FR-019",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-191.json",
+        "dataset_sha256": "sha256:53f7b3d2283688f3041b389a30929a2efbb36fb3af5afc2d8c4285bed6b07458",
+        "executable": [
+          "tests/transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:53f7b3d2283688f3041b389a30929a2efbb36fb3af5afc2d8c4285bed6b07458"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-191.json",
+        "expected_sha256": "sha256:53f7b3d2283688f3041b389a30929a2efbb36fb3af5afc2d8c4285bed6b07458",
+        "actual_sha256": "sha256:53f7b3d2283688f3041b389a30929a2efbb36fb3af5afc2d8c4285bed6b07458",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'"
     },
     {
       "id": "bbolt-test-192",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
           "FR-004",
-          "FR-010",
           "FR-019",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-192.json",
+        "dataset_sha256": "sha256:31ed4efddab442a40671c895f5825e67c91056d0b2e0782cb439d2994e2d3c71",
+        "executable": [
+          "tests/transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:31ed4efddab442a40671c895f5825e67c91056d0b2e0782cb439d2994e2d3c71"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-192.json",
+        "expected_sha256": "sha256:31ed4efddab442a40671c895f5825e67c91056d0b2e0782cb439d2994e2d3c71",
+        "actual_sha256": "sha256:31ed4efddab442a40671c895f5825e67c91056d0b2e0782cb439d2994e2d3c71",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'"
     },
     {
       "id": "bbolt-test-193",
@@ -8067,7 +8104,10 @@
         "dataset": "verify/evidence/datasets/represented-194.json",
         "dataset_sha256": "sha256:bcf4d84211f4074b482b90fa5de8c1d6150a3dff1bd20a386ebfdbc9eb02a344",
         "executable": [
-          "tests/transaction.rs:move_bucket_between_namespaces"
+          "tests/transaction.rs:move_bucket_between_namespaces",
+          "tests/transaction.rs:move_bucket_checks_source_before_same_destination",
+          "tests/transaction.rs:move_bucket_errors",
+          "tests/transaction.rs:move_bucket_over_destination_record_is_rejected"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -8093,7 +8133,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=move_bucket_between_namespaces)'"
+      "reproduction": "cargo nextest run -E 'test(=move_bucket_between_namespaces)' && cargo nextest run -E 'test(=move_bucket_checks_source_before_same_destination)' && cargo nextest run -E 'test(=move_bucket_errors)' && cargo nextest run -E 'test(=move_bucket_over_destination_record_is_rejected)'"
     },
     {
       "id": "bbolt-test-195",
@@ -10072,75 +10112,89 @@
     },
     {
       "id": "bbolt-test-245",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
           "FR-004",
-          "FR-010",
           "FR-019",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-245.json",
+        "dataset_sha256": "sha256:50efe618bc6c65466c6263a30f262a70b2a1e25cc670e24fc7bd0fd9d99ce03b",
+        "executable": [
+          "tests/transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages",
+          "tests/transaction.rs:check_with_page_id_limits_to_subtree"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:50efe618bc6c65466c6263a30f262a70b2a1e25cc670e24fc7bd0fd9d99ce03b"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-245.json",
+        "expected_sha256": "sha256:50efe618bc6c65466c6263a30f262a70b2a1e25cc670e24fc7bd0fd9d99ce03b",
+        "actual_sha256": "sha256:50efe618bc6c65466c6263a30f262a70b2a1e25cc670e24fc7bd0fd9d99ce03b",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'"
     },
     {
       "id": "bbolt-test-246",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
+      "scope": "release",
+      "status": "PASS",
       "comparator_mode": "semantic-event",
       "expected": {
         "contracts": [
-          "FR-010",
           "FR-011",
           "FR-035",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-246.json",
+        "dataset_sha256": "sha256:732ee3c7a834a0905f1558768ed2169d5e02e02423ff97198711b9eb027ff4d9",
+        "executable": [
+          "tests/transaction.rs:check_reports_no_errors_on_every_rust_produced_file",
+          "tests/transaction.rs:check_with_page_id_limits_to_subtree"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:732ee3c7a834a0905f1558768ed2169d5e02e02423ff97198711b9eb027ff4d9"
       },
       "comparator": {
         "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "dataset": "verify/evidence/datasets/represented-246.json",
+        "expected_sha256": "sha256:732ee3c7a834a0905f1558768ed2169d5e02e02423ff97198711b9eb027ff4d9",
+        "actual_sha256": "sha256:732ee3c7a834a0905f1558768ed2169d5e02e02423ff97198711b9eb027ff4d9",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'"
     },
     {
       "id": "bbolt-test-247",
@@ -10185,40 +10239,46 @@
     },
     {
       "id": "bbolt-test-248",
-      "scope": "diagnostic",
-      "status": "EXCLUDED",
-      "comparator_mode": "semantic-event",
+      "scope": "release",
+      "status": "PASS",
+      "comparator_mode": "error-kind",
       "expected": {
         "contracts": [
           "FR-006",
           "FR-007",
-          "FR-010",
           "FR-014",
           "FR-042"
         ],
-        "dataset": null,
-        "dataset_sha256": null,
-        "executable": [],
+        "dataset": "verify/evidence/datasets/represented-248.json",
+        "dataset_sha256": "sha256:76da1f4cb5586849034dfbd69ba0d9849049e88c1c98dd3614a66f5460a1e1e9",
+        "executable": [
+          "tests/transaction.rs:check_reports_no_errors_on_every_rust_produced_file"
+        ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
       "actual": {
-        "rust": "EXCLUDED",
-        "go_suite": "EXCLUDED",
+        "rust": "PASS",
+        "go_suite": {
+          "suite": "pinned-short-root-internal",
+          "log": "go.log",
+          "sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
+          "status": "PASS"
+        },
         "public_examples": "NOT_APPLICABLE",
-        "dataset_sha256": null
+        "dataset_sha256": "sha256:76da1f4cb5586849034dfbd69ba0d9849049e88c1c98dd3614a66f5460a1e1e9"
       },
       "comparator": {
-        "mode": "semantic-event",
-        "dataset": null,
-        "expected_sha256": null,
-        "actual_sha256": null,
+        "mode": "error-kind",
+        "dataset": "verify/evidence/datasets/represented-248.json",
+        "expected_sha256": "sha256:76da1f4cb5586849034dfbd69ba0d9849049e88c1c98dd3614a66f5460a1e1e9",
+        "actual_sha256": "sha256:76da1f4cb5586849034dfbd69ba0d9849049e88c1c98dd3614a66f5460a1e1e9",
         "match": true,
-        "executable": "EXCLUDED"
+        "executable": "PASS"
       },
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "FR-010 exclusion: Excluded — Tx.Check diagnostic workflow (FR-010)"
+      "reproduction": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'"
     },
     {
       "id": "bbolt-test-249",
@@ -10318,7 +10378,7 @@
         "dataset": "verify/evidence/datasets/represented-251.json",
         "dataset_sha256": "sha256:bbd32e8ac356c9cae4d50863251f257e6491bec3920e8358a2fcc902b316a9d4",
         "executable": [
-          "tests/transaction.rs:view_rejects_writes"
+          "tests/transaction.rs:read_only_commit_returns_tx_not_writable"
         ],
         "invariants": "dataset identity/hash plus the named Rust target's executed result"
       },
@@ -10344,7 +10404,7 @@
       "logs": [
         "rust=cargo nextest run and public examples; go=target/verification/go.log; per-row=nextest-json+examples"
       ],
-      "reproduction": "cargo nextest run -E 'test(=view_rejects_writes)'"
+      "reproduction": "cargo nextest run -E 'test(=read_only_commit_returns_tx_not_writable)'"
     },
     {
       "id": "bbolt-test-252",
@@ -12415,5 +12475,5 @@
     }
   ],
   "failures": [],
-  "generated_date": "2026-12-16"
+  "generated_date": "2026-12-18"
 }

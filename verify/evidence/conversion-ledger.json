@@ -40,7 +40,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -93,7 +93,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=delete_and_replace)' && cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -147,7 +147,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=put_get_del_ordered)' && cargo nextest run -E 'test(=single_record_edit_spills_incrementally)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -199,12 +199,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_get_returns_none_for_nested_bucket_key)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'",
+        "command": "cargo nextest run -E 'test(=bucket_get_returns_none_for_nested_bucket_key)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -251,7 +251,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=get_returns_borrowed_slice_without_capacity_hazard)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -303,7 +303,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -357,7 +357,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=ordered_model_put_get_delete_order)' && cargo nextest run -E 'test(=delete_and_replace)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -409,7 +409,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -462,7 +462,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=go_reads_rust_big_value)' && cargo nextest run -E 'test(=rust_reads_go_big_value)' && cargo nextest run -E 'test(=large_value_overflow_pages)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -514,7 +514,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -566,7 +566,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -621,7 +621,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -673,7 +673,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=delete_and_replace)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -725,7 +725,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -779,7 +779,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -831,7 +831,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_delete_rejects_nested_bucket_but_allows_absent_key)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -882,7 +882,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=nested_bucket_isolation)' && cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -934,7 +934,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=delete_nested_bucket_key_is_rejected)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -989,7 +989,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1041,7 +1041,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1093,7 +1093,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=deleting_ancestor_invalidates_descendant_handles)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1145,7 +1145,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=deleting_ancestor_invalidates_descendant_handles)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1197,7 +1197,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=deleted_bucket_pages_reclaimed)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1247,7 +1247,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1297,7 +1297,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1349,7 +1349,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1399,7 +1399,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1449,7 +1449,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1499,7 +1499,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1554,12 +1554,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)' && cargo nextest run -E 'test(=view_rejects_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=view_rejects_writes)'",
+        "command": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)' && cargo nextest run -E 'test(=view_rejects_writes)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -1604,7 +1604,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1655,7 +1655,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_traversal_and_for_each)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1706,7 +1706,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1757,7 +1757,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1808,7 +1808,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=for_each_errors_short_circuit_at_the_first_callback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1859,7 +1859,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1911,7 +1911,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=empty_key_rejected)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -1963,12 +1963,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=key_value_limits)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=limits_match_reference)'",
+        "command": "cargo nextest run -E 'test(=key_value_limits)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2015,12 +2015,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=key_value_limits)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=limits_match_reference)'",
+        "command": "cargo nextest run -E 'test(=key_value_limits)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2068,12 +2068,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=bucket_stats_subtree)' && cargo nextest run -E 'test(=stats_snapshot)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2122,12 +2122,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2175,12 +2175,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=stats_snapshot)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2228,12 +2228,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=stats_snapshot)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2281,12 +2281,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=bucket_stats_subtree)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2331,12 +2331,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=inspect_matches_reference_structure)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — public bucket inspection/diagnostic surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=inspect_matches_reference_structure)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2386,12 +2386,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=bucket_stats_subtree)'",
+        "command": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2438,7 +2438,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2490,7 +2490,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=ordered_model_put_get_delete_order)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2542,7 +2542,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=deleted_space_is_reused)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2593,7 +2593,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2645,7 +2645,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example bucket_put",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2697,7 +2697,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example bucket_delete",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2748,7 +2748,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example bucket_for_each",
         "formal": null,
         "dst": null,
         "property": null,
@@ -2797,13 +2797,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -2846,13 +2846,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -2897,13 +2897,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -2948,13 +2948,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3000,13 +3000,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3052,13 +3052,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3106,13 +3106,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3158,13 +3158,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3209,13 +3209,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3260,13 +3260,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3311,13 +3311,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3360,13 +3360,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3409,13 +3409,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3459,13 +3459,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3508,13 +3508,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3559,13 +3559,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3610,13 +3610,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3660,13 +3660,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3711,13 +3711,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3760,13 +3760,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3811,13 +3811,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3862,13 +3862,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3911,13 +3911,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -3960,13 +3960,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -4009,13 +4009,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -4060,7 +4060,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=concurrent_readers_and_serialized_writer)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -4111,7 +4111,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=long_lived_reader_pins_snapshot_during_churn)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -4160,7 +4160,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_repeat_next_prev_keeps_working_at_boundaries)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4211,7 +4211,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_bucket_clone_and_entry_lifetimes)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4260,7 +4260,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=deterministic_boundaries_and_seek)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4312,12 +4312,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)' && cargo nextest run -E 'test(=cursor_delete_rejects_nested_bucket_and_readonly)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)'",
+        "command": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)' && cargo nextest run -E 'test(=cursor_delete_rejects_nested_bucket_and_readonly)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -4363,7 +4363,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4414,7 +4414,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4465,7 +4465,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4514,7 +4514,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_interleaves_records_and_nested_buckets)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4563,7 +4563,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_interleaves_records_and_nested_buckets)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4612,7 +4612,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_delete_does_not_restart_traversal)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4663,7 +4663,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_skips_empty_pages_after_prefix_and_suffix_deletes)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4714,7 +4714,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_skips_empty_pages_after_prefix_and_suffix_deletes)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4763,7 +4763,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4812,7 +4812,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4863,7 +4863,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_buckets_only_forward_and_reverse)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4914,7 +4914,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_buckets_only_forward_and_reverse)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -4963,7 +4963,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example cursor",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -5012,7 +5012,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example cursor_reverse",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -5063,7 +5063,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_creates_new_file_with_four_pages)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5114,7 +5114,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=concurrent_blocking_opens_all_succeed)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5165,7 +5165,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_path_errors_are_actionable_without_partial_database)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5217,7 +5217,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_path_errors_are_actionable_without_partial_database)' && cargo nextest run -E 'test(=read_only_open_does_not_create_missing_database)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5270,7 +5270,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_rejects_invalid_file_without_mutation)' && cargo nextest run -E 'test(=truncated_and_wrong_magic_rejected)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5321,7 +5321,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=dual_meta_version_and_checksum_errors_are_reference_exact)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5373,7 +5373,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=dual_meta_version_and_checksum_errors_are_reference_exact)' && cargo nextest run -E 'test(=metadata_corruption_is_rejected_and_preserves_file)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5429,7 +5429,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=existing_file_uses_selected_meta_page_size_not_open_option)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5485,7 +5485,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=existing_file_uses_selected_meta_page_size_not_open_option)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5536,7 +5536,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_existing_large_file_reuses_space_without_growth)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5589,7 +5589,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_existing_large_file_reuses_space_without_growth)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5640,12 +5640,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Check diagnostic workflow (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -5691,7 +5691,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5742,7 +5742,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=file_too_small_is_rejected_without_panic)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5798,7 +5798,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=alloc_size_drives_remap_growth)' && cargo nextest run -E 'test(=initial_mmap_size_pregrows_file)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5852,7 +5852,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=read_only_db_rejects_writers)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5906,7 +5906,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=read_only_open_does_not_create_missing_database)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -5959,7 +5959,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=open_big_page_scales_file_size)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6014,7 +6014,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_reopen_reconstructs_free_pages)' && cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6065,7 +6065,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6113,7 +6113,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=manual_begin_writable_commit_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6169,7 +6169,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=long_lived_reader_pins_snapshot_during_churn)' && cargo nextest run -E 'test(=dst_reader_snapshot_survives_random_writer_schedules)' && cargo nextest run -E 'test(=write_to_exports_both_transaction_id_parities)' && cargo nextest run -E 'test(=write_to_stale_read_tx_snapshot)'",
         "formal": null,
         "dst": "tests/deterministic_simulation.rs",
         "property": null,
@@ -6217,12 +6217,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
+        "command": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -6267,7 +6267,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=close_does_not_deadlock_with_waiting_writer)' && cargo nextest run -E 'test(=close_waits_for_pending_writable_tx)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6315,7 +6315,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=close_waits_for_pending_read_tx)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6363,7 +6363,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6411,7 +6411,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6461,7 +6461,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6511,7 +6511,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6561,7 +6561,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6611,7 +6611,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6659,7 +6659,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=update_panic_rolls_back_and_releases_writer)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6707,7 +6707,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=view_error_and_panic_propagate_without_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6755,7 +6755,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=view_error_and_panic_propagate_without_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6804,7 +6804,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=transaction_gauges_count_only_read_transactions)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6852,12 +6852,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_info_classifies_meta_leaf_branch_freelist_and_free_pages)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Page diagnostic inspection surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=page_info_classifies_meta_leaf_branch_freelist_and_free_pages)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -6903,7 +6903,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=stats_difference_matches_component_wise_reference_semantics)' && cargo nextest run -E 'test(=transaction_gauges_count_only_read_transactions)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -6952,7 +6952,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7001,7 +7001,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_panic_unwinds_to_submitting_thread)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7051,7 +7051,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_full_triggers_before_max_delay)' && cargo nextest run -E 'test(=batch_waits_for_delay_or_full_size)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7102,7 +7102,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_delay_triggers_without_full_size)' && cargo nextest run -E 'test(=batch_reference_defaults)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7150,7 +7150,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=close_clears_mapping_and_data_size)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7198,7 +7198,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example db_update",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7244,7 +7244,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example db_view",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7292,7 +7292,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example db_begin",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7341,7 +7341,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7390,7 +7390,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7439,7 +7439,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=batch_concurrent_callers_all_persist)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7492,7 +7492,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7544,7 +7544,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=test_meta)' && cargo nextest run -E 'test(=page_header_round_trips_little_endian_fields)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7594,7 +7594,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_typ_names_each_known_flag)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7645,13 +7645,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -7693,7 +7693,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=merge_spans_sorts_dedups_and_coalesces)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7741,7 +7741,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=merge_spans_quick_matches_sorted_dedup)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7792,7 +7792,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_allocate_contiguous)' && cargo nextest run -E 'test(=array_allocate_no_contiguous)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7840,7 +7840,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_allocate_no_contiguous)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7892,7 +7892,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=rollback_restores)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7942,7 +7942,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=free_release_roundtrip)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -7994,7 +7994,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_overflow)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8044,7 +8044,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=free_double_free_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8097,7 +8097,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=free_meta_page_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8147,7 +8147,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8199,7 +8199,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8249,7 +8249,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8299,7 +8299,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8349,7 +8349,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8399,7 +8399,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=restore_recovers_pre_commit_state)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8447,7 +8447,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8500,7 +8500,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8553,7 +8553,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_page_decode_rejects_non_freelist_flags)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8604,7 +8604,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)' && cargo nextest run -E 'test(=page_write_read_roundtrip_overflow)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8654,7 +8654,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8704,7 +8704,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8758,7 +8758,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=rollback_restores)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8810,7 +8810,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=rollback_panics_when_page_allocated_by_same_tx)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8860,7 +8860,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8912,7 +8912,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -8962,7 +8962,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9014,7 +9014,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9066,7 +9066,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9118,7 +9118,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9170,7 +9170,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9226,7 +9226,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_allocate_contiguous)' && cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9277,13 +9277,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -9327,7 +9327,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9377,7 +9377,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9429,7 +9429,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9481,7 +9481,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=rollback_restores)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9533,7 +9533,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9587,13 +9587,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -9636,13 +9636,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -9687,13 +9687,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -9737,12 +9737,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9787,12 +9787,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9836,7 +9836,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=many_databases_reference_workload_remains_isolated)' && cargo nextest run -E 'test(=multiple_simultaneous_databases_remain_isolated)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9889,12 +9889,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=move_bucket_between_namespaces)' && cargo nextest run -E 'test(=move_bucket_checks_source_before_same_destination)' && cargo nextest run -E 'test(=move_bucket_errors)' && cargo nextest run -E 'test(=move_bucket_over_destination_record_is_rejected)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=move_bucket_between_namespaces)'",
+        "command": "cargo nextest run -E 'test(=move_bucket_between_namespaces)' && cargo nextest run -E 'test(=move_bucket_checks_source_before_same_destination)' && cargo nextest run -E 'test(=move_bucket_errors)' && cargo nextest run -E 'test(=move_bucket_over_destination_record_is_rejected)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9939,7 +9939,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=move_bucket_rejects_cross_database_handles)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -9989,7 +9989,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=move_bucket_rejects_cross_transaction_handles)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10039,7 +10039,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=put_get_del_ordered)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10092,7 +10092,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=leaf_page_write_read_roundtrip)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10142,7 +10142,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=leaf_page_write_read_roundtrip)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10190,7 +10190,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=leaf_split_creates_parent_and_ordered_siblings)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10238,7 +10238,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=branch_split_moves_children_with_branch_inodes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10288,7 +10288,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=single_page_split_returns_one_leaf)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10338,7 +10338,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)' && cargo nextest run -E 'test(=put_delete_operations_match_btree_map_across_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10388,7 +10388,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10438,7 +10438,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10488,7 +10488,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10538,7 +10538,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10588,7 +10588,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10638,7 +10638,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10688,7 +10688,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10738,7 +10738,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10788,7 +10788,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10838,7 +10838,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10888,7 +10888,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10938,7 +10938,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -10988,7 +10988,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11036,7 +11036,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11084,7 +11084,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11132,7 +11132,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11180,7 +11180,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11228,7 +11228,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11276,7 +11276,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11324,7 +11324,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11372,7 +11372,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11420,7 +11420,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11468,7 +11468,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11516,7 +11516,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11564,7 +11564,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11612,7 +11612,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=array_simulation_matrix_matches_ordered_model)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -11661,13 +11661,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -11710,13 +11710,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -11759,13 +11759,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -11808,13 +11808,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -11857,13 +11857,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -11906,13 +11906,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -11961,13 +11961,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12016,13 +12016,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12065,13 +12065,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12114,13 +12114,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12163,13 +12163,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12217,7 +12217,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=restore_recovers_pre_commit_state)' && cargo nextest run -E 'test(=rollback_discards_changes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12266,13 +12266,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12315,13 +12315,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12364,13 +12364,13 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": null,
+        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "excluded",
-        "command": null,
-        "evidence": null
+        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
         "origin": "llm-assisted",
@@ -12415,12 +12415,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12466,12 +12466,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Check administrative verification (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12515,7 +12515,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=stats_snapshot)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12566,12 +12566,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "pending",
-        "command": "FR-010 exclusion: Excluded — Tx.Check diagnostic workflow (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12616,7 +12616,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12666,7 +12666,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_read_handles_are_rejected_after_rollback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12716,12 +12716,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=read_only_commit_returns_tx_not_writable)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=view_rejects_writes)'",
+        "command": "cargo nextest run -E 'test(=read_only_commit_returns_tx_not_writable)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12765,7 +12765,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cursor_traversal_and_for_each)'",
         "formal": null,
         "dst": null,
         "property": "tests/btree_model.rs",
@@ -12815,7 +12815,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12865,7 +12865,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12915,7 +12915,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -12965,7 +12965,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13016,7 +13016,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13067,7 +13067,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13117,7 +13117,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13168,7 +13168,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13218,7 +13218,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13270,7 +13270,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=deleted_bucket_pages_reclaimed)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13322,7 +13322,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13377,7 +13377,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13429,7 +13429,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13478,7 +13478,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13527,7 +13527,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=for_each_errors_short_circuit_at_the_first_callback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13577,7 +13577,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=on_commit_handler_runs)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13627,7 +13627,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=on_commit_not_invoked_after_rollback)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13679,7 +13679,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=go_reads_rust_copy_file)' && cargo nextest run -E 'test(=copy_file_and_same_file_rejection)' && cargo nextest run -E 'test(=copy_file_rejects_final_symlink)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13731,7 +13731,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=write_to_propagates_meta_writer_error)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13780,7 +13780,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=write_to_propagates_data_writer_error)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13831,7 +13831,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=manual_rollback_discards)' && cargo nextest run -E 'test(=rollback_discards_changes)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13881,7 +13881,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13931,7 +13931,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example tx_rollback",
         "formal": null,
         "dst": null,
         "property": null,
@@ -13980,7 +13980,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo run --example tx_copy_file",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14031,7 +14031,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=transaction_gauges_count_only_read_transactions)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14080,7 +14080,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=stats_difference_matches_component_wise_reference_semantics)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14131,7 +14131,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=churn_keeps_file_bounded)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14188,7 +14188,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=mlock_open_and_write)'",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
@@ -14244,7 +14244,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=mlock_open_and_write)' && cargo nextest run -E 'test(=mmap_growth_past_initial_size)'",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
@@ -14299,7 +14299,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=alloc_size_drives_remap_growth)' && cargo nextest run -E 'test(=mlock_open_and_write)'",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
@@ -14558,7 +14558,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14609,7 +14609,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=put_delete_operations_match_btree_map_across_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14660,7 +14660,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14711,7 +14711,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=mapped_read_cursor_traverses_multipage_and_nested_buckets)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14762,7 +14762,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14813,7 +14813,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14864,7 +14864,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14915,7 +14915,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=corrupt_page_header_is_rejected_without_panic)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -14966,7 +14966,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=write_to_exports_both_transaction_id_parities)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -15017,7 +15017,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=old_read_snapshot_survives_multiple_remaps_and_exports_itself)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -15068,7 +15068,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=one_valid_meta_recovers)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -15119,7 +15119,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=cross_process_lock_timeout)'",
         "formal": null,
         "dst": null,
         "property": null,
@@ -15170,7 +15170,7 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run",
+        "dynamic": "cargo nextest run -E 'test(=copy_file_preserves_unix_mode_and_replaces_existing_destination)'",
         "formal": null,
         "dst": null,
         "property": null,
