@@ -79,7 +79,7 @@ if [[ "${1:-}" == "cov" || "${1:-}" == "coverage" ]]; then
   for target in "${cov_targets[@]}"; do
     echo "fuzz coverage: $target"
     if [[ "$have_nightly" == true ]]; then
-      cargo fuzz cov "$target"
+      RUSTUP_TOOLCHAIN=nightly cargo fuzz cov "$target"
     elif [[ -n "$stub_rustflags" ]]; then
       RUSTFLAGS="${RUSTFLAGS:-}$stub_rustflags" \
         cargo fuzz cov "$target" --sanitizer none
@@ -108,7 +108,7 @@ for target in "${targets[@]}"; do
   if [[ "$have_cargo_fuzz" == true ]]; then
     if [[ "$have_nightly" == true ]]; then
       echo "fuzz: $target ($runs runs, address sanitizer)"
-      cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
+      RUSTUP_TOOLCHAIN=nightly cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
     else
       echo "fuzz (stable fallback): $target ($runs runs, sanitizer none)"
       if [[ -n "$stub_rustflags" ]]; then
