@@ -12,6 +12,7 @@ import sys
 root = pathlib.Path.cwd()
 marker = "PANIC-ALLOW"
 assert_re = re.compile(r"(?<!debug_)\b(assert(?:_eq|_ne)?!)")
+panic_re = re.compile(r"\bpanic!\s*\(")
 cfg_test_re = re.compile(r"^\s*#\[cfg\([^]]*\btest\b[^]]*\)\]\s*$")
 
 
@@ -48,6 +49,7 @@ def production_lines(path):
 
 violations = []
 checked = 0
+audited_panics = 0
 for path in sorted((root / "src").rglob("*.rs")):
     if path.name in {"formal_pin.rs", "testing.rs"}:
         continue
@@ -60,23 +62,39 @@ for path in sorted((root / "src").rglob("*.rs")):
         stripped = line.lstrip()
         if stripped.startswith("//") or re.match(r"\s*const _: \(\) = (::core::)?assert!", line):
             continue
-        if not assert_re.search(line):
+        is_assert = assert_re.search(line)
+        is_panic = panic_re.search(line)
+        if not is_assert and not is_panic:
             continue
         checked += 1
-        if not any(
+        audited = any(
             marker in rows[prev][1]
             for prev in range(max(0, pos - 2), pos)
+        )
+        if not audited:
+            violations.append(f"{path}:{line_no}: missing {marker} on production assert/panic: {line.strip()}")
+        if is_panic and any(
+            marker in rows[prev][1] and "DefaultLogger::panic" in rows[prev][1]
+            for prev in range(max(0, pos - 2), pos)
         ):
-            violations.append(f"{path}:{line_no}: missing {marker} on production assert: {line.strip()}")
+            audited_panics += 1
     for pos in marker_positions:
-        if not any(assert_re.search(rows[next_pos][1]) for next_pos in range(pos + 1, min(len(rows), pos + 3))):
+        if not any(
+            assert_re.search(rows[next_pos][1]) or panic_re.search(rows[next_pos][1])
+            for next_pos in range(pos + 1, min(len(rows), pos + 3))
+        ):
             line_no = rows[pos][0]
-            violations.append(f"{path}:{line_no}: stale {marker} marker (no adjacent assert)")
+            violations.append(f"{path}:{line_no}: stale {marker} marker (no adjacent assert/panic)")
+
+if audited_panics != 1:
+    violations.append(
+        f"expected exactly 1 audited production panic! (DefaultLogger::panic), found {audited_panics}"
+    )
 
 if violations:
     print("Panic allowlist violations:", file=sys.stderr)
     print("\n".join(violations), file=sys.stderr)
     sys.exit(1)
 
-print(f"panic allowlist ok: {checked} audited production assert(s)")
+print(f"panic allowlist ok: {checked} audited production assert(s)/panic(s), {audited_panics} panic(s)")
 PY

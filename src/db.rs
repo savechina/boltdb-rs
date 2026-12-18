@@ -17,6 +17,7 @@ use crate::common::page::{BUCKET_LEAF_FLAG, PAGE_ID_OFFSET, checked_page_offset,
 use crate::common::types::FLOCK_RETRY_INTERVAL;
 use crate::common::types::default_page_size;
 use crate::freelist::Freelist;
+use crate::logger::{self, Level, Logger};
 use crate::tx::TxStats;
 
 // FreelistType is the type of the freelist backend
@@ -39,6 +40,38 @@ pub enum FreelistType {
     /// fragmentation but does not guarantee the smallest available page id.
     HashMap,
 }
+
+/// Go-style open flags passed to [`OpenFileHook`].
+pub mod open_flags {
+    /// Read-only access flag (Go `O_RDONLY`).
+    pub const O_RDONLY: i32 = 0;
+    /// Read/write access flag (Go `O_RDWR`).
+    pub const O_RDWR: i32 = 2;
+    /// Create the file when absent (Go `O_CREAT` on supported hosts).
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    pub const O_CREAT: i32 = 0x200;
+    /// Create the file when absent (Go `O_CREAT` on supported hosts).
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )))]
+    pub const O_CREAT: i32 = 0o100;
+}
+
+/// Caller-supplied database file opener receiving the path, Go-style open
+/// flags, and creation mode (FR-067e).
+pub type OpenFileHook = Arc<dyn Fn(&Path, i32, u32) -> std::io::Result<File> + Send + Sync>;
 
 /// An immutable mapping generation owned by a transaction.
 ///
@@ -213,6 +246,13 @@ pub(crate) struct RawDB {
     /// transactions and mutations.
     pub(crate) read_only: bool,
 
+    /// Per-database diagnostic sink; `None` routes engine diagnostics to the
+    /// `log` facade at target `"boltdb"` (FR-067b).
+    logger: Option<Arc<dyn Logger>>,
+
+    /// Optional caller-supplied database file opener (FR-067e).
+    open_file: Option<OpenFileHook>,
+
     /// Test-only evidence for durability-policy boundaries; production
     /// durability remains the OS `sync_all` call itself.
     #[cfg(test)]
@@ -260,6 +300,8 @@ impl Default for RawDB {
             batch_mu: Mutex::new(None),
             next_batch_id: AtomicU64::new(0),
             read_only: false,
+            logger: None,
+            open_file: None,
             #[cfg(test)]
             sync_calls: AtomicUsize::new(0),
             #[cfg(test)]
@@ -273,6 +315,22 @@ impl Default for RawDB {
 }
 
 /// bbolt `mmapSize`: round up to a power of two (32KB..1GB), then 1GB steps.
+#[cfg(any(test, debug_assertions))]
+static POWER_FAILURE_WRITE_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(any(test, debug_assertions))]
+fn drop_power_failure_write(off: u64, len: usize) -> bool {
+    let Ok(raw) = std::env::var("BOLTDB_TEST_DROP_WRITES_AFTER") else {
+        return false;
+    };
+    let Ok(limit) = raw.parse::<usize>() else {
+        return false;
+    };
+    let sequence = POWER_FAILURE_WRITE_COUNT.fetch_add(1, Ordering::Relaxed);
+    let _ = (off, len);
+    sequence >= limit
+}
+
 fn mmap_size(size: usize) -> usize {
     let step = crate::common::types::MAX_MMAP_STEP;
     let mut sz: usize = 1 << 15;
@@ -410,6 +468,8 @@ impl RawDB {
             "meta_write" => 3,
             "resize" => 4,
             "remap" => 5,
+            "unmap" => 6,
+            "enospc" => 7,
             _ => 0,
         }
     }
@@ -436,6 +496,15 @@ impl RawDB {
         Ok(())
     }
 
+    fn test_mlock_failure(phase: &str) -> bool {
+        let _ = phase;
+        #[cfg(any(test, debug_assertions))]
+        if std::env::var("BOLTDB_TEST_MLOCK_FAILURE").as_deref() == Ok(phase) {
+            return true;
+        }
+        false
+    }
+
     fn new(path: &Path, options: Options) -> crate::Result<RawDB> {
         use std::fs::OpenOptions;
         use std::io::{Read, Seek, SeekFrom, Write};
@@ -445,6 +514,8 @@ impl RawDB {
         } else {
             options.page_size
         };
+        let logger = options.logger.clone();
+        let open_file = options.open_file.clone();
         let minimum_page_size =
             crate::common::page::PAGE_HEADER_SIZE + crate::common::meta::META_PAGE_SIZE;
         if !page_size.is_power_of_two()
@@ -460,34 +531,134 @@ impl RawDB {
         {
             return Err(crate::Error::Invalid);
         }
-        let mut oo = OpenOptions::new();
-        oo.read(true);
-        if !options.read_only {
-            oo.write(true).create(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                oo.mode(options.mode);
+        let mut file = if let Some(hook) = open_file.as_ref() {
+            let flags = if options.read_only {
+                open_flags::O_RDONLY
+            } else {
+                open_flags::O_RDWR | open_flags::O_CREAT
+            };
+            match hook(path, flags, options.mode) {
+                Ok(file) => file,
+                Err(error) => {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Error,
+                        format_args!(
+                            "failed to open db file ({}): {}",
+                            path.display(),
+                            logger::go_error(&error)
+                        ),
+                    );
+                    return Err(error.into());
+                }
             }
+        } else {
+            let mut oo = OpenOptions::new();
+            oo.read(true);
+            if !options.read_only {
+                oo.write(true).create(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    oo.mode(options.mode);
+                }
+            }
+            match oo.open(path) {
+                Ok(file) => file,
+                Err(error) => {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Error,
+                        format_args!(
+                            "failed to open db file ({}): {}",
+                            path.display(),
+                            logger::go_error(&error)
+                        ),
+                    );
+                    return Err(error.into());
+                }
+            }
+        };
+        if let Err(error) = lock_with_timeout(&file, options.timeout, options.read_only) {
+            crate::logger::log_with(
+                logger.as_ref(),
+                Level::Error,
+                format_args!(
+                    "failed to lock db file ({}), readonly: {}, error: {}",
+                    path.display(),
+                    options.read_only,
+                    logger::go_error(&error)
+                ),
+            );
+            return Err(error);
         }
-        let mut file = oo.open(path)?;
-        lock_with_timeout(&file, options.timeout, options.read_only)?;
 
         // New file: write the initial 4-page image (two metas, freelist, root leaf).
-        if file.metadata()?.len() == 0 {
+        let file_len = match file.metadata() {
+            Ok(metadata) => metadata.len(),
+            Err(error) => {
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!(
+                        "failed to get db file's stats ({}): {error}",
+                        path.display()
+                    ),
+                );
+                return Err(error.into());
+            }
+        };
+        if file_len == 0 {
             if options.read_only {
                 return Err(crate::Error::Invalid);
             }
-            let buf = crate::common::meta::init_buffer(page_size)?;
-            file.seek(SeekFrom::Start(0))?;
-            file.write_all(&buf)?;
-            if !options.no_sync {
-                file.sync_all()?;
+            let init_result = (|| -> crate::Result<()> {
+                let buf = crate::common::meta::init_buffer(page_size)?;
+                file.seek(SeekFrom::Start(0))?;
+                file.write_all(&buf)?;
+                if !options.no_sync {
+                    file.sync_all()?;
+                }
+                Ok(())
+            })();
+            if let Err(error) = init_result {
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!("failed to initialize db file ({}): {error}", path.display()),
+                );
+                return Err(error);
             }
         }
 
-        let datasz = file.metadata()?.len() as usize;
-        let (active_meta, page_size) = discover_meta(&mut file, datasz, page_size)?;
+        let datasz = match file.metadata() {
+            Ok(metadata) => metadata.len() as usize,
+            Err(error) => {
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!(
+                        "failed to get db file's stats ({}): {error}",
+                        path.display()
+                    ),
+                );
+                return Err(error.into());
+            }
+        };
+        let (active_meta, page_size) = match discover_meta(&mut file, datasz, page_size) {
+            Ok(value) => value,
+            Err(error) => {
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!(
+                        "failed to get page size from db file ({}): {error}",
+                        path.display()
+                    ),
+                );
+                return Err(error);
+            }
+        };
         let mut meta_slots = vec![0_u8; page_size * crate::common::meta::META_SLOT_COUNT];
         file.seek(SeekFrom::Start(0))?;
         file.read_exact(&mut meta_slots)?;
@@ -550,14 +721,64 @@ impl RawDB {
         #[cfg(not(any(test, debug_assertions)))]
         let injected = false;
         if injected {
-            return Err(crate::Error::Io(std::io::Error::other(
+            let error = crate::Error::Io(std::io::Error::other(
                 "injected mapping construction failure",
-            )));
+            ));
+            crate::logger::log_with(
+                logger.as_ref(),
+                Level::Error,
+                format_args!("failed to map db file ({}): {error}", path.display()),
+            );
+            return Err(error);
         }
-        let mmap = unsafe { map_opts.map(&file)? };
+        let mmap = match unsafe { map_opts.map(&file) } {
+            Ok(mmap) => mmap,
+            Err(error) => {
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] mmap failed, size: {}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch(),
+                        map_len
+                    ),
+                );
+                return Err(error.into());
+            }
+        };
         if options.mlock {
+            #[cfg(any(test, debug_assertions))]
+            if Self::test_mlock_failure("open") {
+                let error = crate::Error::Io(std::io::Error::other("injected mlock failure"));
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] mlock failed, fileSize: {}, db.datasz: {}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch(),
+                        datasz,
+                        datasz
+                    ),
+                );
+                return Err(error);
+            }
             #[cfg(unix)]
-            mmap.lock()?;
+            if let Err(error) = mmap.lock() {
+                crate::logger::log_with(
+                    logger.as_ref(),
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] mlock failed, fileSize: {}, db.datasz: {}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch(),
+                        datasz,
+                        datasz
+                    ),
+                );
+                return Err(error.into());
+            }
             #[cfg(not(unix))]
             return Err(crate::Error::UnsupportedPlatform);
         }
@@ -592,8 +813,48 @@ impl RawDB {
             max_batch_size: AtomicIsize::new(crate::common::types::DEFAULT_MAX_BATCH_SIZE as isize),
             max_batch_delay: Mutex::new(crate::common::types::DEFAULT_MAX_BATCH_DELAY),
             alloc_size: AtomicUsize::new(crate::common::types::DEFAULT_ALLOC_SIZE),
+            logger: options.logger,
+            open_file: options.open_file,
             ..Default::default()
         })
+    }
+
+    /// Open the database path for the write-flag re-open path, honoring an
+    /// installed [`OpenFileHook`] and Unix raw flags (FR-067d).
+    pub(crate) fn open_file_for_read(&self, flag: i32) -> crate::Result<File> {
+        let flags = open_flags::O_RDONLY | flag;
+        if let Some(hook) = &self.open_file {
+            return hook(self.path.as_path(), flags, 0).map_err(Into::into);
+        }
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(flag);
+        }
+        Ok(options.open(self.path.as_path())?)
+    }
+
+    /// Return the installed logger or the shared internal discard sink.
+    pub(crate) fn logger_arc(&self) -> Arc<dyn Logger> {
+        self.logger
+            .as_ref()
+            .map_or_else(|| Arc::clone(logger::discard_logger()), Arc::clone)
+    }
+
+    /// Dispatch one engine diagnostic through the CD-14 policy.
+    pub(crate) fn log(&self, level: Level, args: fmt::Arguments<'_>) {
+        let logger = self
+            .logger
+            .as_ref()
+            .unwrap_or_else(|| logger::discard_logger());
+        logger::emit(logger, level, args);
+    }
+
+    /// Whether emitting `level` could produce output for the current channel.
+    pub(crate) fn logging_enabled(&self, level: Level) -> bool {
+        logger::log_enabled(self.logger.as_ref(), level)
     }
 
     /// Reconstruct the free page set by scanning reachability from the root
@@ -642,11 +903,27 @@ impl RawDB {
 
     /// Write bytes at a file offset (commit write path).
     pub(crate) fn write_bytes_at(&self, off: u64, data: &[u8]) -> crate::Result<()> {
+        if self.test_io_failure("enospc") {
+            let error = crate::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::StorageFull,
+                "no space left on device",
+            ));
+            self.log(
+                Level::Error,
+                format_args!("writeAt failed, offset: {off}, error: {error}"),
+            );
+            return Err(error);
+        }
         self.inject_io_failure("write")?;
         self.write_bytes_at_unchecked(off, data)
     }
 
     fn write_bytes_at_unchecked(&self, off: u64, data: &[u8]) -> crate::Result<()> {
+        #[cfg(any(test, debug_assertions))]
+        if drop_power_failure_write(off, data.len()) {
+            self.trace_io("dropped", off, data.len() as u64);
+            return Ok(());
+        }
         use std::io::{Seek, SeekFrom, Write};
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         let mut f = file.lock();
@@ -682,13 +959,33 @@ impl RawDB {
     }
 
     pub(crate) fn sync_file(&self) -> crate::Result<()> {
-        self.inject_io_failure("fsync")?;
+        if let Err(error) = self.inject_io_failure("fsync") {
+            self.log(
+                Level::Error,
+                format_args!(
+                    "[GOOS: {}, GOARCH: {}] fdatasync failed: {error}",
+                    crate::os::go_os(),
+                    crate::os::go_arch()
+                ),
+            );
+            return Err(error);
+        }
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         let f = file.lock();
         let f = f.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         #[cfg(test)]
         self.sync_calls.fetch_add(1, Ordering::Relaxed);
-        f.sync_all()?;
+        if let Err(error) = f.sync_all() {
+            self.log(
+                Level::Error,
+                format_args!(
+                    "[GOOS: {}, GOARCH: {}] fdatasync failed: {error}",
+                    crate::os::go_os(),
+                    crate::os::go_arch()
+                ),
+            );
+            return Err(error.into());
+        }
         #[cfg(any(test, debug_assertions))]
         self.trace_io("sync", 0, 0);
         Ok(())
@@ -731,6 +1028,10 @@ impl RawDB {
 
         if let Err(error) = self.write_bytes_at(checked_page_offset(slot as PgId, ps)?, owned.buf())
         {
+            self.log(
+                Level::Error,
+                format_args!("writeAt failed, pgid: {slot}, pageSize: {ps}, error: {error}"),
+            );
             self.restore_meta_slot(slot, previous.as_ref());
             return Err(error);
         }
@@ -847,9 +1148,14 @@ impl RawDB {
     /// Build a new mapping without installing it or waiting for old readers.
     pub(crate) fn build_mapping(&self, need: usize) -> crate::Result<MappingSnapshot> {
         if self.test_mapping_failure("commit") || self.test_io_failure("remap") {
-            return Err(crate::Error::Io(std::io::Error::other(
+            let error = crate::Error::Io(std::io::Error::other(
                 "injected mapping construction failure",
-            )));
+            ));
+            self.log(
+                Level::Error,
+                format_args!("failed to map db file ({}): {error}", self.path.display()),
+            );
+            return Err(error);
         }
         self.inject_io_failure("resize")?;
         let alloc_size = self.alloc_size.load(Ordering::Relaxed);
@@ -857,7 +1163,16 @@ impl RawDB {
             Some(file) => {
                 let guard = file.lock();
                 match guard.as_ref() {
-                    Some(f) => f.metadata().map(|m| m.len() as usize).unwrap_or(need),
+                    Some(f) => match f.metadata() {
+                        Ok(metadata) => metadata.len() as usize,
+                        Err(error) => {
+                            self.log(
+                                Level::Error,
+                                format_args!("getting file size failed: {error}"),
+                            );
+                            return Err(error.into());
+                        }
+                    },
                     None => need,
                 }
             }
@@ -870,24 +1185,65 @@ impl RawDB {
         };
         let new_len = mmap_size(grow_target.max(need));
         if new_len > crate::os::MAX_MAP_SIZE as usize {
-            return Err(crate::Error::Io(std::io::Error::new(
+            let error = crate::Error::Io(std::io::Error::new(
                 std::io::ErrorKind::OutOfMemory,
                 "required mapping exceeds platform maximum",
-            )));
+            ));
+            self.log(
+                Level::Error,
+                format_args!(
+                    "[GOOS: {}, GOARCH: {}] mmap failed, size: {new_len}, error: {error}",
+                    crate::os::go_os(),
+                    crate::os::go_arch()
+                ),
+            );
+            return Err(error);
         }
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         let grew = {
             let mut f = file.lock();
             let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
-            if (f.metadata()?.len() as usize) < new_len {
-                f.set_len(new_len as u64)?;
+            let current_len = match f.metadata() {
+                Ok(metadata) => metadata.len() as usize,
+                Err(error) => {
+                    self.log(
+                        Level::Error,
+                        format_args!("getting file size failed: {error}"),
+                    );
+                    return Err(error.into());
+                }
+            };
+            if current_len < new_len {
+                if let Err(error) = f.set_len(new_len as u64) {
+                    self.log(
+                        Level::Error,
+                        format_args!(
+                            "[GOOS: {}, GOARCH: {}] truncating file failed, size: {new_len}, db.datasz: {}, error: {error}",
+                            crate::os::go_os(),
+                            crate::os::go_arch(),
+                            self.datasz.load(Ordering::Acquire)
+                        ),
+                    );
+                    return Err(error.into());
+                }
                 true
             } else {
                 false
             }
         };
         if grew && !self.no_grow_sync && !self.no_sync.load(Ordering::Acquire) {
-            self.sync_file()?;
+            if let Err(error) = self.sync_file() {
+                self.log(
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] syncing file failed, db.datasz: {}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch(),
+                        self.datasz.load(Ordering::Acquire)
+                    ),
+                );
+                return Err(error);
+            }
         }
         let mut f = file.lock();
         let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
@@ -897,10 +1253,49 @@ impl RawDB {
         // metadata publication keep old snapshots' reachable pages immutable.
         // memmap2 0.9 deliberately exposes this OS ownership contract to the
         // caller.
-        let mapping = unsafe { memmap2::Mmap::map(&*f)? };
+        let mapping = match unsafe { memmap2::Mmap::map(&*f) } {
+            Ok(mapping) => mapping,
+            Err(error) => {
+                self.log(
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] mmap failed, size: {new_len}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch()
+                    ),
+                );
+                return Err(error.into());
+            }
+        };
         if self.mlock {
+            if Self::test_mlock_failure("remap") {
+                let error = crate::Error::Io(std::io::Error::other("injected mlock failure"));
+                self.log(
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] mlock failed, fileSize: {}, db.datasz: {}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch(),
+                        file_len,
+                        self.datasz.load(Ordering::Acquire)
+                    ),
+                );
+                return Err(error);
+            }
             #[cfg(unix)]
-            mapping.lock()?;
+            if let Err(error) = mapping.lock() {
+                self.log(
+                    Level::Error,
+                    format_args!(
+                        "[GOOS: {}, GOARCH: {}] mlock failed, fileSize: {}, db.datasz: {}, error: {error}",
+                        crate::os::go_os(),
+                        crate::os::go_arch(),
+                        file_len,
+                        self.datasz.load(Ordering::Acquire)
+                    ),
+                );
+                return Err(error.into());
+            }
         }
         Ok(MappingSnapshot::new(mapping))
     }
@@ -1143,6 +1538,12 @@ impl DB {
         }
     }
 
+    /// Return the installed diagnostic logger, or the internal discard logger
+    /// when no per-database logger was installed (FR-067a/FR-067b).
+    pub fn logger(&self) -> Arc<dyn Logger> {
+        self.0.logger_arc()
+    }
+
     /// Begin a manual read-only transaction.
     pub fn begin(&self) -> crate::Result<Tx<'_>> {
         self.ensure_open()?;
@@ -1325,21 +1726,61 @@ impl DB {
     /// assert!(db.is_open());
     /// ```
     pub fn open_with<T: AsRef<Path>>(path: T, options: Options) -> crate::Result<Self> {
-        log::debug!(target: "boltdb", "opening database at {}", path.as_ref().display());
-        let read_only = options.read_only;
-        let preload = options.pre_load_freelist;
-        let no_fl_sync = options.no_freelist_sync;
-        let db = DB(Arc::new(RawDB::new(path.as_ref(), options)?));
-        db.init_freelist(read_only, preload)?;
-        // Flush the freelist when transitioning from no-sync to sync so a
-        // NoFreelistSync-unaware reader can open the file later (bbolt Open).
-        if !read_only
-            && !no_fl_sync
-            && db.0.meta()?.freelist() == crate::common::types::PGID_NO_FREELIST
-        {
-            db.update(|_| Ok(()))?;
+        let path = path.as_ref();
+        let logger = options.logger.clone();
+        if crate::logger::log_enabled(logger.as_ref(), Level::Info) {
+            crate::logger::log_with(
+                logger.as_ref(),
+                Level::Info,
+                format_args!(
+                    "Opening db file ({}) with mode {} and with options: {}",
+                    path.display(),
+                    file_mode_string(options.mode),
+                    options_go_string(&options)
+                ),
+            );
         }
-        Ok(db)
+        let result = (|| -> crate::Result<Self> {
+            let read_only = options.read_only;
+            let preload = options.pre_load_freelist;
+            let no_fl_sync = options.no_freelist_sync;
+            let db = DB(Arc::new(RawDB::new(path, options)?));
+            db.init_freelist(read_only, preload)?;
+            // Flush the freelist when transitioning from no-sync to sync so a
+            // NoFreelistSync-unaware reader can open the file later (bbolt Open).
+            if !read_only
+                && !no_fl_sync
+                && db.0.meta()?.freelist() == crate::common::types::PGID_NO_FREELIST
+            {
+                db.update(|_| Ok(()))?;
+            }
+            Ok(db)
+        })();
+        match &result {
+            Ok(_) => {
+                if crate::logger::log_enabled(logger.as_ref(), Level::Info) {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Info,
+                        format_args!("Opening bbolt db ({}) successfully", path.display()),
+                    );
+                }
+            }
+            Err(error) => {
+                if crate::logger::log_enabled(logger.as_ref(), Level::Error) {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Error,
+                        format_args!(
+                            "Opening bbolt db ({}) failed: {}",
+                            path.display(),
+                            logger::go_error(error)
+                        ),
+                    );
+                }
+            }
+        }
+        result
     }
 
     /// Freelist initialization (bbolt Open/loadFreelist, T077): writable mode
@@ -1398,7 +1839,38 @@ impl DB {
         if !self.is_open() {
             return Err(crate::Error::DatabaseNotOpen);
         }
-        self.0.sync_file()
+        let db = &self.0;
+        if db.logging_enabled(Level::Debug) {
+            db.log(
+                Level::Debug,
+                format_args!("Syncing bbolt db (%s){}", db.path.display()),
+            );
+        }
+        let result = db.sync_file();
+        match &result {
+            Ok(()) => {
+                if db.logging_enabled(Level::Debug) {
+                    db.log(
+                        Level::Debug,
+                        format_args!("Syncing bbolt db ({}) successfully", db.path.display()),
+                    );
+                }
+            }
+            Err(error) => {
+                if db.logging_enabled(Level::Error) {
+                    db.log(
+                        Level::Error,
+                        format_args!(
+                            "[GOOS: {}, GOARCH: {}] syncing bbolt db ({}) failed: {error}",
+                            crate::os::go_os(),
+                            crate::os::go_arch(),
+                            db.path.display()
+                        ),
+                    );
+                }
+            }
+        }
+        result
     }
 
     /// Close the database (syncs, releases the mapping and file lock, and
@@ -1422,6 +1894,7 @@ impl DB {
             self.0.sync_file()
         };
 
+        let unmap_result = self.0.inject_io_failure("unmap");
         // Explicitly release OS resources while the database is transitioning
         // to closed. Dropping the mapping unlocks locked memory; dropping the
         // last file handle releases the advisory lock. Keeping the clone alive
@@ -1439,7 +1912,7 @@ impl DB {
             }
         }
 
-        result
+        result.and(unmap_result)
     }
 
     /// Whether commits skip the final `fsync`.
@@ -1624,7 +2097,7 @@ pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> crate::Result<()> {
 ///     .read_only(false);
 /// assert!(format!("{options:?}").contains("page_size: 4096"));
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Options {
     /// Maximum time to wait for the cross-process file lock; zero waits
     /// indefinitely.
@@ -1673,9 +2146,51 @@ pub struct Options {
     /// process umask; defaults to `0o666` and is ignored on non-Unix hosts.
     mode: u32,
 
+    /// Per-database diagnostic sink. `None` routes diagnostics to the `log`
+    /// facade at target `"boltdb"` (FR-067a/FR-067b).
+    logger: Option<Arc<dyn Logger>>,
+
+    /// Optional caller-supplied database file opener (FR-067e).
+    open_file: Option<OpenFileHook>,
+
     /// Test-only construction seam (never public API).
     #[cfg(test)]
     mapping_failure: bool,
+}
+
+impl fmt::Debug for Options {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Options")
+            .field("timeout", &self.timeout)
+            .field("no_grow_sync", &self.no_grow_sync)
+            .field("no_freelist_sync", &self.no_freelist_sync)
+            .field("pre_load_freelist", &self.pre_load_freelist)
+            .field("freelist_type", &self.freelist_type)
+            .field("read_only", &self.read_only)
+            .field("mmap_flags", &self.mmap_flags)
+            .field("initial_mmap_size", &self.initial_mmap_size)
+            .field("page_size", &self.page_size)
+            .field("no_sync", &self.no_sync)
+            .field("mlock", &self.mlock)
+            .field("mode", &self.mode)
+            .field(
+                "logger",
+                &if self.logger.is_some() {
+                    "set"
+                } else {
+                    "unset"
+                },
+            )
+            .field(
+                "open_file",
+                &if self.open_file.is_some() {
+                    "set"
+                } else {
+                    "unset"
+                },
+            )
+            .finish()
+    }
 }
 
 impl Options {
@@ -1742,6 +2257,20 @@ impl Options {
         self
     }
 
+    /// Install a per-database diagnostic logger. When unset, diagnostics are
+    /// sent to the `log` facade at target `"boltdb"` (FR-067a/FR-067b).
+    pub fn logger(mut self, logger: Arc<dyn Logger>) -> Self {
+        self.logger = Some(logger);
+        self
+    }
+
+    /// Install a caller-supplied database file opener. The hook receives the
+    /// path, Go-style open flags, and creation mode (FR-067e).
+    pub fn open_file(mut self, hook: OpenFileHook) -> Self {
+        self.open_file = Some(hook);
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn test_mapping_failure(mut self, enabled: bool) -> Self {
         self.mapping_failure = enabled;
@@ -1764,11 +2293,76 @@ impl Default for Options {
             no_sync: false,
             mlock: false,
             mode: 0o666,
+            logger: None,
+            open_file: None,
             #[cfg(test)]
             mapping_failure: false,
-            // logger: None,
         }
     }
+}
+
+fn file_mode_string(mode: u32) -> String {
+    let mut out = String::with_capacity(10);
+    out.push('-');
+    for shift in [6, 3, 0] {
+        let bits = (mode >> shift) & 0o7;
+        out.push(if bits & 0o4 != 0 { 'r' } else { '-' });
+        out.push(if bits & 0o2 != 0 { 'w' } else { '-' });
+        out.push(if bits & 0o1 != 0 { 'x' } else { '-' });
+    }
+    out
+}
+
+fn go_duration(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    let nanos = duration.subsec_nanos();
+    if seconds == 0 && nanos == 0 {
+        return "0s".to_owned();
+    }
+    if seconds == 0 && nanos % 1_000_000 == 0 {
+        return format!("{}ms", nanos / 1_000_000);
+    }
+    if seconds == 0 && nanos % 1_000 == 0 {
+        return format!("{}µs", nanos / 1_000);
+    }
+    if seconds == 0 {
+        return format!("{nanos}ns");
+    }
+    if nanos == 0 {
+        return format!("{seconds}s");
+    }
+    let fraction = format!("{nanos:09}");
+    let fraction = fraction.trim_end_matches('0');
+    format!("{seconds}.{fraction}s")
+}
+
+fn options_go_string(options: &Options) -> String {
+    let open_file = if options.open_file.is_some() {
+        "0x1"
+    } else {
+        "0x0"
+    };
+    let logger = if options.logger.is_some() {
+        "0x1"
+    } else {
+        "0x0"
+    };
+    format!(
+        "{{Timeout: {}, NoGrowSync: {}, NoFreelistSync: {}, PreLoadFreelist: {}, FreelistType: {}, ReadOnly: {}, MmapFlags: {:x}, InitialMmapSize: {}, PageSize: {}, NoSync: {}, OpenFile: {}, Mlock: {}, Logger: {}}}",
+        go_duration(options.timeout),
+        options.no_grow_sync,
+        options.no_freelist_sync,
+        options.pre_load_freelist,
+        options.freelist_type,
+        options.read_only,
+        options.mmap_flags,
+        options.initial_mmap_size,
+        options.page_size,
+        options.no_sync,
+        open_file,
+        options.mlock,
+        logger,
+    )
 }
 
 type BatchCall = Box<dyn for<'a> FnMut(&Tx<'a>) -> crate::Result<()> + Send>;
@@ -1891,6 +2485,8 @@ mod tests {
             batch_mu: Mutex::new(None),
             next_batch_id: AtomicU64::new(0),
             read_only: false,
+            logger: None,
+            open_file: None,
             #[cfg(test)]
             sync_calls: AtomicUsize::new(0),
             #[cfg(test)]

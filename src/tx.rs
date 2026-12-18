@@ -10,7 +10,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::marker::PhantomData;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 
 use bumpalo::Bump;
 
@@ -22,11 +22,14 @@ use crate::common::page::{
     BRANCH_PAGE_ELEMENT_SIZE, BUCKET_LEAF_FLAG, LEAF_PAGE_ELEMENT_SIZE, MappedLeafElement,
     MappedPage, PAGE_HEADER_SIZE, checked_page_offset,
 };
-use crate::common::types::{FIRST_DATA_PGID, INLINE_BUCKET_THRESHOLD_DIVISOR, SharedBytes};
+use crate::common::types::{
+    FIRST_DATA_PGID, INLINE_BUCKET_THRESHOLD_DIVISOR, SharedBytes, go_quote_bytes,
+};
 use crate::common::{PgId, TxId};
 use crate::cursor::Cursor;
 use crate::db::{MappingSnapshot, RawDB};
 use crate::errors::Error;
+use crate::logger::Level;
 use crate::node::{DEFAULT_FILL_PERCENT, NodeArena, NodeData, NodeId, NodeSource, SpillSink};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,6 +37,13 @@ enum EntryKind {
     Missing,
     Record,
     Bucket,
+}
+
+/// Page-aligned staging storage used for the write-flag re-open read path.
+#[repr(align(65536))]
+struct AlignedPageBuffer {
+    /// Aligned byte storage read from the re-opened database file.
+    bytes: [u8; 65536],
 }
 
 /// Lazy node cache for one bucket path, mirroring bbolt v1.4.0 `Bucket`
@@ -175,6 +185,9 @@ pub struct RawTx<'tx> {
     /// Atomic closed flag set on commit/rollback/drop; further operations
     /// return `TxClosed`.
     closed: AtomicBool,
+    /// Raw transaction-local re-open flag used by [`Tx::write_to`] when
+    /// non-zero (reference `Tx.WriteFlag`).
+    write_flag: AtomicI32,
     /// Holds the serialized writer mutex guard for writable transactions and
     /// `None` for readers; clearing it in `close` releases writer ownership.
     writer_guard: Mutex<Option<parking_lot::ArcMutexGuard<parking_lot::RawMutex, ()>>>,
@@ -366,50 +379,84 @@ pub struct Tx<'tx> {
 
 impl<'tx> RawTx<'tx> {
     pub(crate) fn load(db: Arc<RawDB>, writable: bool) -> crate::Result<Self> {
-        db.check_open()?;
-        let byte_arena = Bump::new();
-        let stats = TxCounters::default();
-        let (mapping_snapshot, meta, pin) = if writable {
-            let (snapshot, mut meta) = db.begin_mapping_meta()?;
-            meta.inc_txid();
-            (snapshot, meta, None)
-        } else {
-            db.begin_read()?
-        };
-        db.tx_opened(writable)?;
-        let top_level = match Self::load_root_headers(&db, Some(&mapping_snapshot), &meta, &stats) {
-            Ok(b) => b,
-            Err(e) => {
-                if let Some(tid) = pin {
-                    db.end_read(tid);
+        let log_db = db.clone();
+        if log_db.logging_enabled(Level::Debug) {
+            log_db.log(
+                Level::Debug,
+                format_args!("Starting a new transaction [writable: {writable}]"),
+            );
+        }
+        let result = (|| -> crate::Result<Self> {
+            db.check_open()?;
+            let byte_arena = Bump::new();
+            let stats = TxCounters::default();
+            let (mapping_snapshot, meta, pin) = if writable {
+                let (snapshot, mut meta) = db.begin_mapping_meta()?;
+                meta.inc_txid();
+                (snapshot, meta, None)
+            } else {
+                db.begin_read()?
+            };
+            db.tx_opened(writable)?;
+            let top_level =
+                match Self::load_root_headers(&db, Some(&mapping_snapshot), &meta, &stats) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        if let Some(tid) = pin {
+                            db.end_read(tid);
+                        }
+                        db.tx_closed(writable);
+                        return Err(e);
+                    }
+                };
+            let mut trees = HashMap::new();
+            trees.insert(
+                Vec::new(),
+                RawBucket {
+                    root: meta.root_bucket().root_page(),
+                    ..RawBucket::default()
+                },
+            );
+            trees.extend(top_level);
+            Ok(Self {
+                db,
+                writable,
+                meta: Mutex::new(meta),
+                byte_arena: parking_lot::Mutex::new(byte_arena),
+                node_arena: NodeArena::new().into(),
+                trees: parking_lot::Mutex::new(trees),
+                closed: AtomicBool::new(false),
+                write_flag: AtomicI32::new(0),
+                writer_guard: Mutex::new(None),
+                commit_handlers: Mutex::new(Vec::new()),
+                pin,
+                mapping_snapshot: Some(mapping_snapshot),
+                stats,
+            })
+        })();
+        match &result {
+            Ok(_) => {
+                if log_db.logging_enabled(Level::Debug) {
+                    log_db.log(
+                        Level::Debug,
+                        format_args!(
+                            "Starting a new transaction [writable: {writable}] successfully"
+                        ),
+                    );
                 }
-                db.tx_closed(writable);
-                return Err(e);
             }
-        };
-        let mut trees = HashMap::new();
-        trees.insert(
-            Vec::new(),
-            RawBucket {
-                root: meta.root_bucket().root_page(),
-                ..RawBucket::default()
-            },
-        );
-        trees.extend(top_level);
-        Ok(Self {
-            db,
-            writable,
-            meta: Mutex::new(meta),
-            byte_arena: parking_lot::Mutex::new(byte_arena),
-            node_arena: NodeArena::new().into(),
-            trees: parking_lot::Mutex::new(trees),
-            closed: AtomicBool::new(false),
-            writer_guard: Mutex::new(None),
-            commit_handlers: Mutex::new(Vec::new()),
-            pin,
-            mapping_snapshot: Some(mapping_snapshot),
-            stats,
-        })
+            Err(error) => {
+                if log_db.logging_enabled(Level::Error) {
+                    log_db.log(
+                        Level::Error,
+                        format_args!(
+                            "Starting a new transaction [writable: {writable}] failed: {error}"
+                        ),
+                    );
+                }
+            }
+        }
+        result
     }
 
     /// Scan only top-level bucket headers. Records and nested namespaces are
@@ -557,7 +604,61 @@ impl<'tx> RawTx<'tx> {
             .collect()
     }
 
+    fn log_bucket_start(&self, action: &str, key: &[u8]) {
+        if self.db.logging_enabled(Level::Debug) {
+            let quoted = go_quote_bytes(key);
+            self.db.log(Level::Debug, format_args!("{action} {quoted}"));
+        }
+    }
+
+    fn log_bucket_result<T>(&self, action: &str, key: &[u8], result: &crate::Result<T>) {
+        match result {
+            Ok(_) => {
+                if self.db.logging_enabled(Level::Debug) {
+                    let quoted = go_quote_bytes(key);
+                    self.db
+                        .log(Level::Debug, format_args!("{action} {quoted} successfully"));
+                }
+            }
+            Err(error) => {
+                if self.db.logging_enabled(Level::Error) {
+                    let quoted = go_quote_bytes(key);
+                    self.db.log(
+                        Level::Error,
+                        format_args!("{action} {quoted} failed: {error}"),
+                    );
+                }
+            }
+        }
+    }
+
     pub(crate) fn create_bucket(&self, path: &[Vec<u8>]) -> crate::Result<()> {
+        let key = path.last().map(Vec::as_slice).unwrap_or(&[]);
+        self.log_bucket_start("Creating bucket", key);
+        let result = self.create_bucket_inner(path);
+        self.log_bucket_result("Creating bucket", key, &result);
+        result
+    }
+
+    pub(crate) fn create_bucket_if_not_exists(&self, path: &[Vec<u8>]) -> crate::Result<()> {
+        let key = path.last().map(Vec::as_slice).unwrap_or(&[]);
+        let action = "Creating bucket if not exist";
+        self.log_bucket_start(action, key);
+        let result = (|| -> crate::Result<()> {
+            self.check_open()?;
+            if !self.writable {
+                return Err(Error::TxNotWritable);
+            }
+            if self.bucket_exists(path) {
+                return Ok(());
+            }
+            self.create_bucket_inner(path)
+        })();
+        self.log_bucket_result(action, key, &result);
+        result
+    }
+
+    fn create_bucket_inner(&self, path: &[Vec<u8>]) -> crate::Result<()> {
         self.check_open()?;
         if !self.writable {
             return Err(Error::TxNotWritable);
@@ -639,6 +740,14 @@ impl<'tx> RawTx<'tx> {
     }
 
     pub(crate) fn delete_bucket(&self, path: &[Vec<u8>]) -> crate::Result<()> {
+        let key = path.last().map(Vec::as_slice).unwrap_or(&[]);
+        self.log_bucket_start("Deleting bucket", key);
+        let result = self.delete_bucket_inner(path);
+        self.log_bucket_result("Deleting bucket", key, &result);
+        result
+    }
+
+    fn delete_bucket_inner(&self, path: &[Vec<u8>]) -> crate::Result<()> {
         self.check_open()?;
         if !self.writable {
             return Err(Error::TxNotWritable);
@@ -681,6 +790,13 @@ impl<'tx> RawTx<'tx> {
     }
 
     pub(crate) fn put(&self, path: &[Vec<u8>], key: &[u8], value: &[u8]) -> crate::Result<()> {
+        self.log_bucket_start("Putting key", key);
+        let result = self.put_inner(path, key, value);
+        self.log_bucket_result("Putting key", key, &result);
+        result
+    }
+
+    fn put_inner(&self, path: &[Vec<u8>], key: &[u8], value: &[u8]) -> crate::Result<()> {
         self.check_open()?;
         if !self.writable {
             return Err(Error::TxNotWritable);
@@ -717,6 +833,13 @@ impl<'tx> RawTx<'tx> {
     }
 
     pub(crate) fn delete(&self, path: &[Vec<u8>], key: &[u8]) -> crate::Result<()> {
+        self.log_bucket_start("Deleting key", key);
+        let result = self.delete_inner(path, key);
+        self.log_bucket_result("Deleting key", key, &result);
+        result
+    }
+
+    fn delete_inner(&self, path: &[Vec<u8>], key: &[u8]) -> crate::Result<()> {
         self.check_open()?;
         if !self.writable {
             return Err(Error::TxNotWritable);
@@ -1449,16 +1572,32 @@ impl<'tx> RawTx<'tx> {
         dest_state: &Arc<Self>,
         dest: &[Vec<u8>],
     ) -> crate::Result<()> {
-        if source_state.check_open().is_err() || dest_state.check_open().is_err() {
-            return Err(Error::TxClosed);
-        }
-        if !source_state.is_writable() || !dest_state.is_writable() {
-            return Err(Error::TxNotWritable);
-        }
-        if !Arc::ptr_eq(source_state, dest_state) {
-            return Err(Error::DifferentDB);
-        }
-        source_state.move_bucket(child, source, dest)
+        let action = "Moving bucket";
+        source_state.log_bucket_start(action, child);
+        let result = (|| -> crate::Result<()> {
+            if source_state.check_open().is_err() || dest_state.check_open().is_err() {
+                return Err(Error::TxClosed);
+            }
+            if !source_state.is_writable() || !dest_state.is_writable() {
+                return Err(Error::TxNotWritable);
+            }
+            if !Arc::ptr_eq(source_state, dest_state) {
+                if source_state.db.logging_enabled(Level::Error) {
+                    source_state.db.log(
+                        Level::Error,
+                        format_args!(
+                            "The source and target buckets are not in the same db file, source bucket in {} and target bucket in {}",
+                            source_state.db.path().display(),
+                            dest_state.db.path().display()
+                        ),
+                    );
+                }
+                return Err(Error::DifferentDB);
+            }
+            source_state.move_bucket(child, source, dest)
+        })();
+        source_state.log_bucket_result(action, child, &result);
+        result
     }
 
     pub(crate) fn move_bucket(
@@ -1473,22 +1612,50 @@ impl<'tx> RawTx<'tx> {
         }
         match self.key_kind(source, child)? {
             EntryKind::Missing => return Err(Error::BucketNotFound),
-            EntryKind::Record => return Err(Error::IncompatibleValue),
+            EntryKind::Record => {
+                if self.db.logging_enabled(Level::Error) {
+                    self.db.log(
+                        Level::Error,
+                        format_args!(
+                            "An incompatible key {} exists in the source bucket",
+                            String::from_utf8_lossy(child)
+                        ),
+                    );
+                }
+                return Err(Error::IncompatibleValue);
+            }
             EntryKind::Bucket => {}
-        }
-        if source == dest {
-            return Err(Error::SameBuckets);
         }
         let source_child = source
             .iter()
             .cloned()
             .chain(std::iter::once(child.to_vec()))
             .collect::<Vec<_>>();
-        if dest.starts_with(&source_child) {
+        if source == dest || dest.starts_with(&source_child) {
+            if self.db.logging_enabled(Level::Error) {
+                self.db.log(
+                    Level::Error,
+                    format_args!(
+                        "The source bucket ({:p}) and the target bucket ({:p}) are the same bucket",
+                        self as *const RawTx<'_>, self as *const RawTx<'_>
+                    ),
+                );
+            }
             return Err(Error::SameBuckets);
         }
         match self.key_kind(dest, child)? {
-            EntryKind::Record => return Err(Error::IncompatibleValue),
+            EntryKind::Record => {
+                if self.db.logging_enabled(Level::Error) {
+                    self.db.log(
+                        Level::Error,
+                        format_args!(
+                            "An incompatible key {} exists in the target bucket",
+                            String::from_utf8_lossy(child)
+                        ),
+                    );
+                }
+                return Err(Error::IncompatibleValue);
+            }
             EntryKind::Bucket => return Err(Error::BucketExists),
             EntryKind::Missing => {}
         }
@@ -1855,7 +2022,18 @@ impl<'tx> RawTx<'tx> {
 
     pub(crate) fn commit(&self) -> crate::Result<()> {
         self.check_open()?;
+        let txid = self.meta.lock().txid();
+        let log_db = self.db.clone();
+        if log_db.logging_enabled(Level::Debug) {
+            log_db.log(Level::Debug, format_args!("Committing transaction {txid}"));
+        }
         if !self.writable {
+            if log_db.logging_enabled(Level::Error) {
+                log_db.log(
+                    Level::Error,
+                    format_args!("Committing transaction failed: {}", Error::TxNotWritable),
+                );
+            }
             return Err(Error::TxNotWritable);
         }
         match self.commit_write() {
@@ -1864,13 +2042,25 @@ impl<'tx> RawTx<'tx> {
                 for handler in self.commit_handlers.lock().drain(..) {
                     handler();
                 }
+                if log_db.logging_enabled(Level::Debug) {
+                    log_db.log(
+                        Level::Debug,
+                        format_args!("Committing transaction {txid} successfully"),
+                    );
+                }
                 Ok(())
             }
-            Err(e) => {
+            Err(error) => {
                 self.node_arena.lock().clear();
                 self.trees.lock().clear();
                 self.close();
-                Err(e)
+                if log_db.logging_enabled(Level::Error) {
+                    log_db.log(
+                        Level::Error,
+                        format_args!("Committing transaction failed: {error}"),
+                    );
+                }
+                Err(error)
             }
         }
     }
@@ -1917,43 +2107,53 @@ impl<'tx> RawTx<'tx> {
                 fl.lock().free(txid, old_fl, overflow)?;
             }
         }
-        for path in self.dirty_bucket_paths() {
-            if path.len() > 1 {
-                self.rebalance_bucket_live(&path, meta)?;
-            }
-            let inline = if path.len() > 1 {
-                self.inlineable_bucket_live(&path)?
-            } else {
-                None
-            };
-            let (name, parent) = path.split_last().ok_or(Error::Invalid)?;
-            if let Some((inodes, sequence)) = inline {
-                let root_node = self.trees.lock().get(&path).and_then(|tree| tree.root_node);
-                if let Some(root_node) = root_node {
-                    let trees = self.trees.lock();
-                    let arena = self.node_arena.lock();
-                    let mut visited = HashSet::new();
-                    self.free_live_node_pages(&arena, root_node, txid, &mut visited)?;
-                    drop(arena);
-                    drop(trees);
+        let spill_result = (|| -> crate::Result<()> {
+            for path in self.dirty_bucket_paths() {
+                if path.len() > 1 {
+                    self.rebalance_bucket_live(&path, meta)?;
                 }
-                let value = Self::inline_bucket_value(&inodes, sequence)?;
-                self.update_bucket_header(parent, name, &value)?;
-                self.trees.lock().remove(&path);
-            } else {
-                let pid = self.spill_bucket_live(&path, meta)?;
-                let sequence = self
-                    .trees
-                    .lock()
-                    .get(&path)
-                    .map(|tree| tree.sequence)
-                    .unwrap_or(0);
-                let value = InBucket::new(pid, sequence).to_value();
-                self.update_bucket_header(parent, name, &value)?;
+                let inline = if path.len() > 1 {
+                    self.inlineable_bucket_live(&path)?
+                } else {
+                    None
+                };
+                let (name, parent) = path.split_last().ok_or(Error::Invalid)?;
+                if let Some((inodes, sequence)) = inline {
+                    let root_node = self.trees.lock().get(&path).and_then(|tree| tree.root_node);
+                    if let Some(root_node) = root_node {
+                        let trees = self.trees.lock();
+                        let arena = self.node_arena.lock();
+                        let mut visited = HashSet::new();
+                        self.free_live_node_pages(&arena, root_node, txid, &mut visited)?;
+                        drop(arena);
+                        drop(trees);
+                    }
+                    let value = Self::inline_bucket_value(&inodes, sequence)?;
+                    self.update_bucket_header(parent, name, &value)?;
+                    self.trees.lock().remove(&path);
+                } else {
+                    let pid = self.spill_bucket_live(&path, meta)?;
+                    let sequence = self
+                        .trees
+                        .lock()
+                        .get(&path)
+                        .map(|tree| tree.sequence)
+                        .unwrap_or(0);
+                    let value = InBucket::new(pid, sequence).to_value();
+                    self.update_bucket_header(parent, name, &value)?;
+                }
             }
+            let root_pgid = self.spill_bucket_live(&[], meta)?;
+            meta.set_root_bucket(InBucket::new(root_pgid, 0));
+            Ok(())
+        })();
+        if let Err(error) = spill_result {
+            db.log(
+                Level::Error,
+                format_args!("spilling data onto dirty pages failed: {error}"),
+            );
+            return Err(error);
         }
-        let root_pgid = self.spill_bucket_live(&[], meta)?;
-        meta.set_root_bucket(InBucket::new(root_pgid, 0));
         self.stats
             .spill_time_ns
             .fetch_add(spill_start.elapsed().as_nanos() as i64, Ordering::Relaxed);
@@ -1962,23 +2162,33 @@ impl<'tx> RawTx<'tx> {
         // pins (bbolt beginRWTx/ReleasePendingPages model, T069/T070).
         // With no_freelist_sync the page is skipped and the sentinel recorded;
         // reopen reconstructs the free set by scanning (T077).
-        if db.no_freelist_sync {
-            meta.set_freelist(crate::common::types::PGID_NO_FREELIST);
-        } else if let Some(fl_arc) = &db.freelist {
-            let count = fl_arc.lock().estimated_write_page_size().div_ceil(ps);
-            let fl_pgid = self.alloc(meta, count);
-            let mut owned = crate::common::page::OwnedPage::new(count * ps);
-            {
-                let fl = fl_arc.lock();
-                fl.write_to_buffer(owned.buf_mut(), fl_pgid, ps)?;
+        let freelist_result = (|| -> crate::Result<()> {
+            if db.no_freelist_sync {
+                meta.set_freelist(crate::common::types::PGID_NO_FREELIST);
+            } else if let Some(fl_arc) = &db.freelist {
+                let count = fl_arc.lock().estimated_write_page_size().div_ceil(ps);
+                let fl_pgid = self.alloc(meta, count);
+                let mut owned = crate::common::page::OwnedPage::new(count * ps);
+                {
+                    let fl = fl_arc.lock();
+                    fl.write_to_buffer(owned.buf_mut(), fl_pgid, ps)?;
+                }
+                let t = std::time::Instant::now();
+                db.write_bytes_at(checked_page_offset(fl_pgid, ps)?, owned.buf())?;
+                self.stats.write.fetch_add(1, Ordering::Relaxed);
+                self.stats
+                    .write_time_ns
+                    .fetch_add(t.elapsed().as_nanos() as i64, Ordering::Relaxed);
+                meta.set_freelist(fl_pgid);
             }
-            let t = std::time::Instant::now();
-            db.write_bytes_at(checked_page_offset(fl_pgid, ps)?, owned.buf())?;
-            self.stats.write.fetch_add(1, Ordering::Relaxed);
-            self.stats
-                .write_time_ns
-                .fetch_add(t.elapsed().as_nanos() as i64, Ordering::Relaxed);
-            meta.set_freelist(fl_pgid);
+            Ok(())
+        })();
+        if let Err(error) = freelist_result {
+            db.log(
+                Level::Error,
+                format_args!("committing freelist failed: {error}"),
+            );
+            return Err(error);
         }
         if db.strict_mode.load(Ordering::Acquire) {
             let errors = self.check_with_options(CheckOptions::default(), Some(meta));
@@ -2000,16 +2210,36 @@ impl<'tx> RawTx<'tx> {
                 .map(crate::db::MappingSnapshot::len)
                 .unwrap_or(0)
         };
-        let replacement = (current_len < need)
-            .then(|| db.build_mapping(need))
-            .transpose()?;
+        let replacement = if current_len < need {
+            match db.build_mapping(need) {
+                Ok(mapping) => Some(mapping),
+                Err(error) => {
+                    db.log(
+                        Level::Error,
+                        format_args!(
+                            "growing db size failed, pgid: {}, pagesize: {ps}, error: {error}",
+                            meta.pgid()
+                        ),
+                    );
+                    return Err(error);
+                }
+            }
+        } else {
+            None
+        };
         if !db.no_sync_enabled() {
-            db.sync_file()?;
+            if let Err(error) = db.sync_file() {
+                db.log(Level::Error, format_args!("writing data failed: {error}"));
+                return Err(error);
+            }
         }
         // Metadata and mapping install share one begin boundary; failed meta
         // publication leaves the previous mapping installed (FR-043/FR-046).
         let t = std::time::Instant::now();
-        db.publish_meta_with_mapping(replacement, meta)?;
+        if let Err(error) = db.publish_meta_with_mapping(replacement, meta) {
+            db.log(Level::Error, format_args!("writeMeta failed: {error}"));
+            return Err(error);
+        }
         self.stats.write.fetch_add(1, Ordering::Relaxed);
         self.stats
             .write_time_ns
@@ -2059,6 +2289,17 @@ impl<'tx> Tx<'tx> {
     pub fn is_writable(&self) -> bool {
         self.state.writable
     }
+    /// Raw re-open flag used by [`Tx::write_to`] and [`Tx::copy_file`]. Zero
+    /// reads the pinned snapshot; a non-zero value re-opens the database path
+    /// with the raw flag (reference `Tx.WriteFlag`).
+    pub fn write_flag(&self) -> i32 {
+        self.state.write_flag.load(Ordering::Acquire)
+    }
+    /// Set the raw re-open flag used by the next [`Tx::write_to`] or
+    /// [`Tx::copy_file`] call.
+    pub fn set_write_flag(&self, flag: i32) {
+        self.state.write_flag.store(flag, Ordering::Release);
+    }
     #[allow(dead_code)] // exercised by db view tests
     pub(crate) fn writable(&self) -> bool {
         self.state.writable
@@ -2074,15 +2315,9 @@ impl<'tx> Tx<'tx> {
     /// Create a top-level bucket, returning the existing handle if present.
     /// Requires a writable transaction even when the bucket already exists.
     pub fn create_bucket_if_not_exists(&self, name: &[u8]) -> crate::Result<Bucket<'tx>> {
-        self.state.check_open()?;
-        if !self.state.is_writable() {
-            return Err(Error::TxNotWritable);
-        }
         let path = vec![name.to_vec()];
-        if self.state.bucket_exists(&path) {
-            return Ok(Bucket::new(self.state.clone(), path));
-        }
-        self.create_bucket(name)
+        self.state.create_bucket_if_not_exists(&path)?;
+        Ok(Bucket::new(self.state.clone(), path))
     }
     /// Look up a top-level bucket, returning `None` when absent or closed.
     pub fn bucket(&self, name: &[u8]) -> Option<Bucket<'tx>> {
@@ -2160,8 +2395,10 @@ impl<'tx> Tx<'tx> {
 
     /// Write exactly `size()` bytes of the transaction snapshot to `w`
     /// (bbolt `Tx.WriteTo`): this tx's own meta in both slots (meta 1 carries
-    /// txid-1), then the data pages. With reader pinning (T069) the snapshot
-    /// stays byte-stable even if later commits advance the file.
+    /// txid-1), then the data pages. With reader pinning (T069) and a zero
+    /// write flag the snapshot stays byte-stable even if later commits advance
+    /// the file; a non-zero write flag re-opens the database path with that raw
+    /// flag and streams the data pages from the descriptor.
     pub fn write_to<W: std::io::Write>(&self, mut w: W) -> crate::Result<()> {
         self.state.check_open()?;
         let size = self.size();
@@ -2188,10 +2425,26 @@ impl<'tx> Tx<'tx> {
             w.write_all(&previous)?;
         }
         let meta_bytes = checked_page_offset(META_SLOT_COUNT as PgId, ps)?;
-        let data_len = size.saturating_sub(meta_bytes);
+        let data_len = size.saturating_sub(meta_bytes) as usize;
         if data_len > 0 {
-            let data = self.state.read_range(meta_bytes, data_len as usize)?;
-            w.write_all(&data)?;
+            let flag = self.write_flag();
+            if flag == 0 {
+                let data = self.state.read_range(meta_bytes, data_len)?;
+                w.write_all(&data)?;
+            } else {
+                use std::io::{Read, Seek, SeekFrom};
+                let mut file = self.state.db.open_file_for_read(flag)?;
+                file.seek(SeekFrom::Start(meta_bytes))?;
+                let mut buffer = AlignedPageBuffer { bytes: [0; 65536] };
+                let chunk_size = ps.min(buffer.bytes.len());
+                let mut remaining = data_len;
+                while remaining > 0 {
+                    let want = remaining.min(chunk_size);
+                    file.read_exact(&mut buffer.bytes[..want])?;
+                    w.write_all(&buffer.bytes[..want])?;
+                    remaining -= want;
+                }
+            }
         }
         Ok(())
     }

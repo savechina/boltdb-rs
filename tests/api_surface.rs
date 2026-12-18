@@ -1,13 +1,14 @@
 mod common;
 
 use boltdb::{
-    Bucket, BucketStats, BucketStructure, CheckError, CheckOptions, Cursor, DB, Entry, Error,
-    FreelistType, Info, MAX_KEY_SIZE, MAX_VALUE_SIZE, Options, PageInfo, Result, Stats, Tx,
-    TxStats, compact, hex_kv_stringer,
+    Bucket, BucketStats, BucketStructure, CheckError, CheckOptions, Cursor, DB, DefaultLogger,
+    Entry, Error, FreelistType, Info, Logger, MAX_KEY_SIZE, MAX_VALUE_SIZE, OpenFileHook, Options,
+    PageInfo, Result, Stats, Tx, TxStats, compact, hex_kv_stringer, open_flags,
 };
 use common::assert_external_compile_fails;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 const EXPORTED_NAMES: &[&str] = &[
@@ -18,12 +19,15 @@ const EXPORTED_NAMES: &[&str] = &[
     "CheckOptions",
     "Cursor",
     "DB",
+    "DefaultLogger",
     "Entry",
     "Error",
     "FreelistType",
     "Info",
+    "Logger",
     "MAX_KEY_SIZE",
     "MAX_VALUE_SIZE",
+    "OpenFileHook",
     "Options",
     "PageInfo",
     "Result",
@@ -32,6 +36,7 @@ const EXPORTED_NAMES: &[&str] = &[
     "TxStats",
     "compact",
     "hex_kv_stringer",
+    "open_flags",
 ];
 
 const METHOD_NAMES: &[&str] = &[
@@ -51,9 +56,17 @@ const METHOD_NAMES: &[&str] = &[
     "create_bucket_if_not_exists",
     "cursor",
     "db",
+    "debug",
+    "debugf",
     "delete",
     "delete_bucket",
     "difference",
+    "enable_debug",
+    "enable_timestamps",
+    "error",
+    "errorf",
+    "fatal",
+    "fatalf",
     "fill_percent",
     "first",
     "for_each",
@@ -63,13 +76,16 @@ const METHOD_NAMES: &[&str] = &[
     "hex_kv_stringer",
     "id",
     "info",
+    "infof",
     "initial_mmap_size",
     "inspect",
+    "is_discard",
     "is_open",
     "is_read_only",
     "is_writable",
     "key",
     "last",
+    "logger",
     "max_batch_delay",
     "max_batch_size",
     "mlock",
@@ -77,6 +93,7 @@ const METHOD_NAMES: &[&str] = &[
     "mmap_flags",
     "move_bucket",
     "name",
+    "new",
     "next",
     "next_sequence",
     "no_freelist_sync",
@@ -84,9 +101,12 @@ const METHOD_NAMES: &[&str] = &[
     "no_sync",
     "on_commit",
     "open",
+    "open_file",
     "open_with",
     "page",
     "page_size",
+    "panic",
+    "panicf",
     "path",
     "pre_load_freelist",
     "prev",
@@ -99,10 +119,11 @@ const METHOD_NAMES: &[&str] = &[
     "set_alloc_size",
     "set_fill_percent",
     "set_max_batch_delay",
-    "set_strict_mode",
     "set_max_batch_size",
     "set_no_sync",
     "set_sequence",
+    "set_strict_mode",
+    "set_write_flag",
     "size",
     "stats",
     "strict_mode",
@@ -112,6 +133,10 @@ const METHOD_NAMES: &[&str] = &[
     "update",
     "value",
     "view",
+    "warning",
+    "warningf",
+    "with_writer",
+    "write_flag",
     "write_to",
 ];
 
@@ -233,6 +258,7 @@ fn public_method_inventory_is_stable() {
         include_str!("../src/tx.rs"),
         include_str!("../src/bucket.rs"),
         include_str!("../src/cursor.rs"),
+        include_str!("../src/logger.rs"),
     ] {
         for line in source.lines() {
             let line = line.trim_start();
@@ -243,6 +269,28 @@ fn public_method_inventory_is_stable() {
                 .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
                 .next()
                 .expect("public function name");
+            methods.insert(name.to_owned());
+        }
+    }
+    let logger_source = include_str!("../src/logger.rs");
+    let mut in_trait = false;
+    for line in logger_source.lines() {
+        if line.starts_with("pub trait Logger") {
+            in_trait = true;
+            continue;
+        }
+        if in_trait {
+            if line.starts_with('}') {
+                in_trait = false;
+                continue;
+            }
+            let Some(rest) = line.trim_start().strip_prefix("fn ") else {
+                continue;
+            };
+            let name = rest
+                .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+                .next()
+                .expect("trait method name");
             methods.insert(name.to_owned());
         }
     }
@@ -261,6 +309,9 @@ fn assert_public_signatures(
 ) {
     let _: Stats = db.stats();
     let _: Info = db.info();
+    let _: Arc<dyn Logger> = db.logger();
+    let hook: OpenFileHook =
+        Arc::new(|path: &Path, _flags: i32, _mode: u32| std::fs::File::open(path));
     let _: Result<()> = compact(db, db, 0);
     let _: Result<Tx<'_>> = db.begin();
     let _: Result<Tx<'_>> = db.begin_writable();
@@ -294,7 +345,9 @@ fn assert_public_signatures(
         .page_size(4096)
         .no_sync(true)
         .mlock(true)
-        .mode(0o600);
+        .mode(0o600)
+        .logger(db.logger())
+        .open_file(hook);
 
     let _: Stats = Stats::default().difference(&Stats::default());
     let _: TxStats = TxStats::default().difference(&TxStats::default());
@@ -305,6 +358,8 @@ fn assert_public_signatures(
     let _: DB = tx.db();
     let _: Cursor<'_> = tx.cursor();
     let _: bool = tx.is_writable();
+    let _: i32 = tx.write_flag();
+    tx.set_write_flag(0);
     let _: Result<Bucket<'_>> = tx.create_bucket(b"b");
     let _: Result<Bucket<'_>> = tx.create_bucket_if_not_exists(b"b");
     let _: Option<Bucket<'_>> = tx.bucket(b"b");
@@ -344,6 +399,13 @@ fn assert_public_signatures(
     let _: Result<u64> = bucket.sequence();
     let _: Result<()> = bucket.set_sequence(0);
     let _: Result<u64> = bucket.next_sequence();
+
+    let _: i32 = open_flags::O_RDONLY | open_flags::O_RDWR | open_flags::O_CREAT;
+    let default_logger = DefaultLogger::new();
+    default_logger.enable_timestamps();
+    default_logger.enable_debug();
+    let _: bool = default_logger.is_discard();
+    let _: DefaultLogger = DefaultLogger::with_writer(Box::new(std::io::sink()));
 
     let _: &[u8] = entry.key();
     let _: Option<&[u8]> = entry.value();

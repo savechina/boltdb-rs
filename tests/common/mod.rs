@@ -6,6 +6,7 @@
 pub mod fixture_manifest;
 pub mod ordered_model;
 pub mod page_graph;
+pub mod powerfailure;
 pub mod regime;
 pub mod replay;
 

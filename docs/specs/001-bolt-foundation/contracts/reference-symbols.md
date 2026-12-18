@@ -11,7 +11,7 @@ Every exported symbol of the `bbolt` package is classified as `Provided`
 `api-contract.md` section that records it). Every `Provided` row is required
 by `tests/reference_surface.rs`.
 
-Symbols: **241** — 209 provided, 32 excluded.
+Symbols: **241** — 241 provided, 0 excluded.
 
 | # | Symbol | Kind | Go source | Class | Foundation form / exclusion reason | Contract |
 |--:|---|---|---|---|---|---|
@@ -31,12 +31,12 @@ Symbols: **241** — 209 provided, 32 excluded.
 | 14 | `DB.AllocSize` | field | `db.go:111` | Provided | `DB::alloc_size` / `DB::set_alloc_size` | FR-043, §3 |
 | 15 | `DB.Mlock` | field | `db.go:117` | Provided | `Options::mlock` (open-time) | FR-046, §3 |
 | 16 | `DB.Path` | method | `db.go:160` | Provided | `DB::path` | FR-010, §3 |
-| 17 | `DB.GoString` | method | `db.go:165` | Provided | `Debug` for `DB` (`DB<path>`) | FR-066b, §3 |
-| 18 | `DB.String` | method | `db.go:170` | Provided | `Display` for `DB` (`DB<path>`) | FR-066b, §3 |
+| 17 | `DB.GoString` | method | `db.go:165` | Provided | `Debug` for `DB` (Rust-specific: same text as `Display`; reference `GoString()` is `bolt.DB{path:"<path>"}`) | FR-066b, §3 |
+| 18 | `DB.String` | method | `db.go:170` | Provided | `Display` for `DB` (`DB<"<path>">`) | FR-066b, §3 |
 | 19 | `pkg:Open` | func | `db.go:178` | Provided | `DB::open(path)` / `DB::open_with(path, options)`; the creation mode is `Options::mode(u32)` (Phase 41, T356) | FR-001, FR-064, §3 |
 | 20 | `DB.Close` | method | `db.go:670` | Provided | `DB::close` | FR-004, §3 |
 | 21 | `DB.Begin` | method | `db.go:743` | Provided | `DB::begin` (read) / `DB::begin_writable` | FR-005, §3 |
-| 22 | `DB.Logger` | method | `db.go:761` | Excluded | pluggable logging | FR-010, §10 |
+| 22 | `DB.Logger` | method | `db.go:761` | Provided | `DB::logger` | FR-067a/FR-067b, §3, §9 |
 | 23 | `DB.Update` | method | `db.go:891` | Provided | `DB::update` | FR-020, §3 |
 | 24 | `DB.View` | method | `db.go:922` | Provided | `DB::view` | FR-020, §3 |
 | 25 | `DB.Batch` | method | `db.go:966` | Provided | `DB::batch` | FR-037, §3 |
@@ -55,9 +55,9 @@ Symbols: **241** — 209 provided, 32 excluded.
 | 38 | `Options.InitialMmapSize` | field | `db.go:1312` | Provided | `Options::initial_mmap_size` | FR-046, §3 |
 | 39 | `Options.PageSize` | field | `db.go:1315` | Provided | `Options::page_size` | FR-001, §3 |
 | 40 | `Options.NoSync` | field | `db.go:1320` | Provided | `Options::no_sync` | FR-004, §3 |
-| 41 | `Options.OpenFile` | field | `db.go:1324` | Excluded | custom file opener (test/injection hook) | FR-010, §10 |
+| 41 | `Options.OpenFile` | field | `db.go:1324` | Provided | `Options::open_file(OpenFileHook)` | FR-067e, §3, §9 |
 | 42 | `Options.Mlock` | field | `db.go:1329` | Provided | `Options::mlock` | FR-046, §3 |
-| 43 | `Options.Logger` | field | `db.go:1332` | Excluded | pluggable logging | FR-010, §10 |
+| 43 | `Options.Logger` | field | `db.go:1332` | Provided | `Options::logger(Arc<dyn Logger>)` | FR-067a, §3, §9 |
 | 44 | `Options.String` | method | `db.go:1335` | Provided | `core::fmt::Debug` for `Options` | FR-020, §3 |
 | 45 | `pkg:DefaultOptions` | var | `db.go:1347` | Provided | `Options::default()` | FR-020, §3 |
 | 46 | `pkg:Stats` | type | `db.go:1354` | Provided | `Stats` | FR-038, §7 |
@@ -73,7 +73,7 @@ Symbols: **241** — 209 provided, 32 excluded.
 | 56 | `Info.Data` | field | `db.go:1390` | Provided | `Info::mapped_bytes` (CD-11: byte length instead of the mmap base address) | FR-066b, §3 |
 | 57 | `Info.PageSize` | field | `db.go:1391` | Provided | `Info::page_size` | FR-066b, §3 |
 | 58 | `pkg:Tx` | type | `tx.go:27` | Provided | `Tx<'tx>` | FR-020, §4 |
-| 59 | `Tx.WriteFlag` | field | `tx.go:43` | Excluded | `WriteTo` re-open flag; the foundation reads the pinned snapshot without re-opening the path | FR-010, §10 |
+| 59 | `Tx.WriteFlag` | field | `tx.go:43` | Provided | `Tx::write_flag` / `Tx::set_write_flag` | FR-067d, §4, §9 |
 | 60 | `Tx.ID` | method | `tx.go:68` | Provided | `Tx::id` | FR-020, §4 |
 | 61 | `Tx.DB` | method | `tx.go:76` | Provided | `Tx::db` | FR-020, §4 |
 | 62 | `Tx.Size` | method | `tx.go:81` | Provided | `Tx::size` | FR-020, §4 |
@@ -219,34 +219,34 @@ Symbols: **241** — 209 provided, 32 excluded.
 | 202 | `errors:ErrIncompatibleValue` | const/var | `errors/errors.go:75` | Provided | root alias `ErrIncompatibleValue` → `Error::IncompatibleValue` | FR-015, §8 |
 | 203 | `errors:ErrSameBuckets` | const/var | `errors/errors.go:79` | Provided | `Error::SameBuckets` (returned by `Tx::move_bucket`) | FR-035, §8 |
 | 204 | `errors:ErrDifferentDB` | const/var | `errors/errors.go:83` | Provided | `Error::DifferentDB` (returned by `Tx::move_bucket`) | FR-035, §8 |
-| 205 | `pkg:Logger` | type | `logger.go:11` | Excluded | pluggable logging | FR-010, §10 |
-| 206 | `Logger.Debug` | method | `logger.go:12` | Excluded | pluggable logging | FR-010, §10 |
-| 207 | `Logger.Debugf` | method | `logger.go:13` | Excluded | pluggable logging | FR-010, §10 |
-| 208 | `Logger.Error` | method | `logger.go:15` | Excluded | pluggable logging | FR-010, §10 |
-| 209 | `Logger.Errorf` | method | `logger.go:16` | Excluded | pluggable logging | FR-010, §10 |
-| 210 | `Logger.Info` | method | `logger.go:18` | Excluded | pluggable logging | FR-010, §10 |
-| 211 | `Logger.Infof` | method | `logger.go:19` | Excluded | pluggable logging | FR-010, §10 |
-| 212 | `Logger.Warning` | method | `logger.go:21` | Excluded | pluggable logging | FR-010, §10 |
-| 213 | `Logger.Warningf` | method | `logger.go:22` | Excluded | pluggable logging | FR-010, §10 |
-| 214 | `Logger.Fatal` | method | `logger.go:24` | Excluded | pluggable logging | FR-010, §10 |
-| 215 | `Logger.Fatalf` | method | `logger.go:25` | Excluded | pluggable logging | FR-010, §10 |
-| 216 | `Logger.Panic` | method | `logger.go:27` | Excluded | pluggable logging | FR-010, §10 |
-| 217 | `Logger.Panicf` | method | `logger.go:28` | Excluded | pluggable logging | FR-010, §10 |
-| 218 | `pkg:DefaultLogger` | type | `logger.go:44` | Excluded | pluggable logging | FR-010, §10 |
-| 219 | `DefaultLogger.EnableTimestamps` | method | `logger.go:49` | Excluded | pluggable logging | FR-010, §10 |
-| 220 | `DefaultLogger.EnableDebug` | method | `logger.go:53` | Excluded | pluggable logging | FR-010, §10 |
-| 221 | `DefaultLogger.Debug` | method | `logger.go:57` | Excluded | pluggable logging | FR-010, §10 |
-| 222 | `DefaultLogger.Debugf` | method | `logger.go:63` | Excluded | pluggable logging | FR-010, §10 |
-| 223 | `DefaultLogger.Info` | method | `logger.go:69` | Excluded | pluggable logging | FR-010, §10 |
-| 224 | `DefaultLogger.Infof` | method | `logger.go:73` | Excluded | pluggable logging | FR-010, §10 |
-| 225 | `DefaultLogger.Error` | method | `logger.go:77` | Excluded | pluggable logging | FR-010, §10 |
-| 226 | `DefaultLogger.Errorf` | method | `logger.go:81` | Excluded | pluggable logging | FR-010, §10 |
-| 227 | `DefaultLogger.Warning` | method | `logger.go:85` | Excluded | pluggable logging | FR-010, §10 |
-| 228 | `DefaultLogger.Warningf` | method | `logger.go:89` | Excluded | pluggable logging | FR-010, §10 |
-| 229 | `DefaultLogger.Fatal` | method | `logger.go:93` | Excluded | pluggable logging | FR-010, §10 |
-| 230 | `DefaultLogger.Fatalf` | method | `logger.go:98` | Excluded | pluggable logging | FR-010, §10 |
-| 231 | `DefaultLogger.Panic` | method | `logger.go:103` | Excluded | pluggable logging | FR-010, §10 |
-| 232 | `DefaultLogger.Panicf` | method | `logger.go:107` | Excluded | pluggable logging | FR-010, §10 |
+| 205 | `pkg:Logger` | type | `logger.go:11` | Provided | `Logger` trait | FR-067a, §1, §9 |
+| 206 | `Logger.Debug` | method | `logger.go:12` | Provided | `Logger::debug` | FR-067a, §9 |
+| 207 | `Logger.Debugf` | method | `logger.go:13` | Provided | `Logger::debugf` | FR-067a, §9 |
+| 208 | `Logger.Error` | method | `logger.go:15` | Provided | `Logger::error` | FR-067a, §9 |
+| 209 | `Logger.Errorf` | method | `logger.go:16` | Provided | `Logger::errorf` | FR-067a, §9 |
+| 210 | `Logger.Info` | method | `logger.go:18` | Provided | `Logger::info` | FR-067a, §9 |
+| 211 | `Logger.Infof` | method | `logger.go:19` | Provided | `Logger::infof` | FR-067a, §9 |
+| 212 | `Logger.Warning` | method | `logger.go:21` | Provided | `Logger::warning` | FR-067a, §9 |
+| 213 | `Logger.Warningf` | method | `logger.go:22` | Provided | `Logger::warningf` | FR-067a, §9 |
+| 214 | `Logger.Fatal` | method | `logger.go:24` | Provided | `Logger::fatal` | FR-067a, §9 |
+| 215 | `Logger.Fatalf` | method | `logger.go:25` | Provided | `Logger::fatalf` | FR-067a, §9 |
+| 216 | `Logger.Panic` | method | `logger.go:27` | Provided | `Logger::panic` | FR-067a, §9 |
+| 217 | `Logger.Panicf` | method | `logger.go:28` | Provided | `Logger::panicf` | FR-067a, §9 |
+| 218 | `pkg:DefaultLogger` | type | `logger.go:44` | Provided | `DefaultLogger` | FR-067a, §1, §9 |
+| 219 | `DefaultLogger.EnableTimestamps` | method | `logger.go:49` | Provided | `DefaultLogger::enable_timestamps` | FR-067a, §9 |
+| 220 | `DefaultLogger.EnableDebug` | method | `logger.go:53` | Provided | `DefaultLogger::enable_debug` | FR-067a, §9 |
+| 221 | `DefaultLogger.Debug` | method | `logger.go:57` | Provided | `DefaultLogger::debug` | FR-067a, §9 |
+| 222 | `DefaultLogger.Debugf` | method | `logger.go:63` | Provided | `DefaultLogger::debugf` | FR-067a, §9 |
+| 223 | `DefaultLogger.Info` | method | `logger.go:69` | Provided | `DefaultLogger::info` | FR-067a, §9 |
+| 224 | `DefaultLogger.Infof` | method | `logger.go:73` | Provided | `DefaultLogger::infof` | FR-067a, §9 |
+| 225 | `DefaultLogger.Error` | method | `logger.go:77` | Provided | `DefaultLogger::error` | FR-067a, §9 |
+| 226 | `DefaultLogger.Errorf` | method | `logger.go:81` | Provided | `DefaultLogger::errorf` | FR-067a, §9 |
+| 227 | `DefaultLogger.Warning` | method | `logger.go:85` | Provided | `DefaultLogger::warning` | FR-067a, §9 |
+| 228 | `DefaultLogger.Warningf` | method | `logger.go:89` | Provided | `DefaultLogger::warningf` | FR-067a, §9 |
+| 229 | `DefaultLogger.Fatal` | method | `logger.go:93` | Provided | `DefaultLogger::fatal` | FR-067a, §9 |
+| 230 | `DefaultLogger.Fatalf` | method | `logger.go:98` | Provided | `DefaultLogger::fatalf` | FR-067a, §9 |
+| 231 | `DefaultLogger.Panic` | method | `logger.go:103` | Provided | `DefaultLogger::panic` | FR-067a, §9 |
+| 232 | `DefaultLogger.Panicf` | method | `logger.go:107` | Provided | `DefaultLogger::panicf` | FR-067a, §9 |
 | 233 | `pkg:Compact` | func | `compact.go:8` | Provided | `boltdb::compact(dst, src, tx_max_size)` | FR-066i, §3 |
 | 234 | `Tx.Check` | method | `tx_check.go:21` | Provided | `Tx::check(CheckOptions) -> Vec<CheckError>` (CD-11: vector instead of a channel) | FR-066f, §4 |
 | 235 | `pkg:CheckOption` | type | `tx_check.go:256` | Provided | `CheckOptions` builder (`page_id`, renderers) | FR-066f, §4 |

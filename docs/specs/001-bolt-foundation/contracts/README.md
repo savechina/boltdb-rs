@@ -7,5 +7,6 @@
 - [kani-coverage.md](kani-coverage.md) defines the Kani-eligible feature inventory, canonical `verify/formal/kani/` layout, harness manifest, toolchain pin, and release gate for FR-062/SC-032.
 - [main-scope-gap-analysis.md](main-scope-gap-analysis.md) records the bbolt `main`-only API, behavior, and concurrency changes that are explicitly not claimed by this v1.4.0 foundation.
 - [engine-feature-map.md](engine-feature-map.md) maps every bbolt v1.4.0 engine feature to its Rust surface, FR/SC, evidence, status, and TLA+ coverage gap.
+- [engine-log-catalog.md](engine-log-catalog.md) catalogs every reference log site (file:line, level, format string) with its Rust owner and evidence column for FR-067c/CD-14.
 
 Contracts are acceptance sources of truth. Implementation notes and task status belong in `plan.md` or `tasks.md`, not in these files.

@@ -6,10 +6,11 @@ use std::process::Command;
 
 const BBOLT_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
 
-const TRACEABILITY_IDS: [&str; 24] = [
+const TRACEABILITY_IDS: [&str; 28] = [
     "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "FR-063", "FR-064",
-    "FR-065", "FR-066", "SC-001", "SC-002", "SC-004", "SC-006", "SC-007", "SC-008", "SC-009",
-    "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036",
+    "FR-065", "FR-066", "FR-067", "FR-068", "SC-001", "SC-002", "SC-004", "SC-006", "SC-007",
+    "SC-008", "SC-009", "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036", "SC-037",
+    "SC-038",
 ];
 
 const DIRECT_LEDGER_IDS: [&str; 10] = [
@@ -165,6 +166,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "scripts/build-reference-symbol-ledger.py --check",
         "cargo check --lib --all-features",
         "cargo nextest run",
+        "cargo nextest run --features surgery",
         "cargo test --doc",
         "cargo doc --no-deps",
         "RUSTDOCFLAGS: \"-D warnings\"",

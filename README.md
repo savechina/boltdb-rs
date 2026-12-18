@@ -119,8 +119,14 @@ library surface. It is not a claim against bbolt `main`, later releases, or
 unreleased API. Inspection (`Tx::inspect`/`Bucket::inspect`), consistency
 check (`Tx::check`), strict mode, page information (`Tx::page`), per-bucket fill
 percent, `Info`, `Bucket::root`/`move_bucket`, deprecated `Tx::copy`, and
-`boltdb::compact` are available (FR-066). Pluggable-logging, `Tx.WriteFlag`,
-custom `OpenFile`, CLI, surgery, and repair workflows are excluded by design.
+`boltdb::compact` are available (FR-066). Pluggable logging (`Logger`,
+`DefaultLogger`, `Options::logger`, `DB::logger`), `Tx::write_flag`/
+`set_write_flag`, and `Options::open_file` are provided by FR-067 (Phase 43),
+bringing the reference ledger to 241 provided / 0 excluded. The reference CLI is
+ported as `examples/bbolt.rs` and surgery as the opt-in `surgery` feature, with
+failpoint and power-loss schedules in `tests/failpoint.rs` and
+`tests/powerfailure.rs` (FR-068, Phase 44); no CLI product is shipped and repair
+tooling remains outside the default library surface.
 `TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the
 reference; bounded workload deviations are annotated in the parity matrix.
 Main-only API and behavior are inventoried in

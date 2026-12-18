@@ -9,8 +9,8 @@ const LEDGER: &str =
 const CONTRACT: &str = include_str!("../docs/specs/001-bolt-foundation/api-contract.md");
 const PINNED_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
 const EXPECTED_ROWS: usize = 241;
-const EXPECTED_PROVIDED: usize = 209;
-const EXPECTED_EXCLUDED: usize = 32;
+const EXPECTED_PROVIDED: usize = 241;
+const EXPECTED_EXCLUDED: usize = 0;
 
 #[derive(Debug, Clone)]
 struct LedgerRow {
@@ -144,6 +144,14 @@ fn validate_ledger(text: &str, contract: &str) -> Result<(), String> {
                         row.symbol, row.form
                     ));
                 }
+                let go_name = row
+                    .symbol
+                    .split_once(':')
+                    .map(|(_, name)| name)
+                    .unwrap_or(&row.symbol);
+                if section10.contains(go_name) {
+                    return Err(format!("api-contract.md §10 names ledger symbol {go_name}"));
+                }
             }
             "Excluded" => {
                 let go_name = row
@@ -188,10 +196,13 @@ fn reference_symbol_ledger_is_complete_and_bidirectional() {
         "adding an unclassified ledger symbol must fail the contract"
     );
 
-    let missing_section10_name = CONTRACT.replace("`Tx.WriteFlag`", "`Tx.Flag`");
+    let leaked_section10 = CONTRACT.replace(
+        "## 10. Excluded reference surface",
+        "## 10. Excluded reference surface\n\n`Logger`",
+    );
     assert!(
-        validate_ledger(LEDGER, &missing_section10_name).is_err(),
-        "removing an excluded symbol from §10 must fail the contract"
+        validate_ledger(LEDGER, &leaked_section10).is_err(),
+        "api-contract.md §10 naming a ledger symbol must fail the contract"
     );
 
     let missing_provided_form = LEDGER.replace("`Options::timeout`", "`NoSuchRustIdentifier`");
@@ -202,28 +213,9 @@ fn reference_symbol_ledger_is_complete_and_bidirectional() {
 }
 
 #[test]
-fn excluded_receivers_are_unreachable_from_external_crates() {
-    for (receiver, method) in [
-        ("tx", "write_flag"),
-        ("options", "open_file"),
-        ("options", "logger"),
-        ("db", "logger"),
-    ] {
-        let ty = match receiver {
-            "db" => "boltdb::DB",
-            "tx" => "boltdb::Tx<'static>",
-            "bucket" => "boltdb::Bucket<'static>",
-            "options" => "boltdb::Options",
-            _ => unreachable!(),
-        };
-        let snippet = format!(
-            "extern crate boltdb;\nfn probe({receiver}: {ty}) {{ let _ = {receiver}.{method}(); }}\nfn main() {{}}\n"
-        );
-        assert_external_compile_fails(&snippet, "error[E0599]");
-    }
+fn non_library_paths_are_unreachable_from_external_crates() {
     for path in [
         "boltdb::Page",
-        "boltdb::Logger",
         "boltdb::Surgery",
         "boltdb::Repair",
         "boltdb::Command",
@@ -231,6 +223,56 @@ fn excluded_receivers_are_unreachable_from_external_crates() {
         let snippet = format!("extern crate boltdb;\nuse {path};\nfn main() {{}}\n");
         assert_external_compile_fails(&snippet, "error[E0432]");
     }
+}
+
+fn external_compiles(snippet: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = dir.path().join("probe.rs");
+    std::fs::write(&source, snippet).expect("write compile probe");
+    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
+    let rlib = common::newest_boltdb_rlib();
+    let output = Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "--crate-type=bin",
+            "--emit=metadata",
+            "-L",
+            &format!("dependency={}", deps.display()),
+            "--extern",
+            &format!("boltdb={}", rlib.display()),
+        ])
+        .arg(&source)
+        .output()
+        .expect("run rustc compile probe");
+    assert!(
+        output.status.success(),
+        "probe failed to compile:\n{}\n{}",
+        snippet,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn required_logger_write_flag_and_open_file_surface_is_reachable() {
+    external_compiles(
+        r#"extern crate boltdb;
+use std::sync::Arc;
+use boltdb::{DB, Logger, OpenFileHook, Options, Tx};
+fn probe<'tx>(
+    tx: &Tx<'tx>,
+    options: Options,
+    db: &DB,
+    logger: Arc<dyn Logger>,
+    hook: OpenFileHook,
+) {
+    let _: i32 = tx.write_flag();
+    tx.set_write_flag(0);
+    let _: Options = options.logger(logger).open_file(hook);
+    let _: Arc<dyn Logger> = db.logger();
+}
+fn main() {}
+"#,
+    );
 }
 
 #[test]

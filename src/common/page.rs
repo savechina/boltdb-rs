@@ -898,4 +898,18 @@ mod tests {
             assert_eq!(branch_page.branch_lower_bound(key).unwrap(), expected);
         }
     }
+
+    #[cfg(feature = "surgery")]
+    #[test]
+    fn page_dump_matches_reference_table() {
+        let page_size = 4096usize;
+        let id = 256u64;
+        let mut image = vec![0u8; (id as usize + 1) * page_size];
+        let offset = id as usize * page_size;
+        image[offset..offset + 8].copy_from_slice(&id.to_le_bytes());
+        assert_eq!(
+            crate::surgery::xray::dump_page(&image, page_size, id),
+            "00010000000000000000000000000000"
+        );
+    }
 }

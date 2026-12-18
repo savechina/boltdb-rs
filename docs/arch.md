@@ -197,7 +197,7 @@ Every retained FR-045 mapping/arena boundary documents the following properties:
 
 ## 9. Public workflow contract (summary)
 
-Normative detail: [`api-contract.md`](specs/001-bolt-foundation/api-contract.md). Inherent `DB`/`Tx`/`Bucket`/`Cursor`/`Entry` + `Options`/`Error`/stats; `&self` methods with internal serialization; `Option` for absent, `Result` for failure; `&'tx [u8]` zero-copy reads; builder options; RAII drop-rollback; consuming commit. Excluded surface (inspection/repair/page/FFI/deprecated aliases) is unreachable externally.
+Normative detail: [`api-contract.md`](specs/001-bolt-foundation/api-contract.md). Inherent `DB`/`Tx`/`Bucket`/`Cursor`/`Entry` + `Options`/`Error`/stats; `&self` methods with internal serialization; `Option` for absent, `Result` for failure; `&'tx [u8]` zero-copy reads; builder options; RAII drop-rollback; consuming commit. The library exports only the concrete public API; raw-page surgery is reachable only through the opt-in `surgery` feature, and the reference CLI is the example binary `examples/bbolt.rs` (no shipped CLI product).
 
 ## 10. Verification gates
 
@@ -322,6 +322,51 @@ a new destination transaction whenever the accumulated key+value bytes would
 exceed a non-zero `tx_max_size`; on an error (including `BucketExists` for a
 duplicate source bucket name) the open destination transaction rolls back while
 earlier committed batches remain. The durable file format is unchanged.
+
+## 13. Logging and file-opening hooks
+
+`src/logger.rs` owns the pluggable `Logger` trait, `DefaultLogger`, and the
+single dispatch policy for FR-067. An installed logger with `!is_discard()`
+receives the engine's `fmt::Arguments` directly; otherwise diagnostics go to
+the `log` crate facade at target `"boltdb"`, remaining silent until the
+application installs a backend such as `env_logger` or `tracing-log`. The
+engine emits the pinned oracle's open, mmap, lock, begin, sync, grow, commit,
+bucket, and key operation sites with reference levels and text (including
+Go `%q` byte rendering and `GOOS`/`GOARCH` names). `DefaultLogger` writes
+`LEVEL: message` lines to stderr by default, supports captured writers,
+optional UTC timestamps, and debug gating; `fatal` exits with status 1 and
+`panic` panics with the message after writing. The engine never calls the
+fatal or panic logger methods.
+
+`Tx::write_flag`/`set_write_flag` keep a raw per-transaction re-open flag. Zero
+reads the pinned transaction snapshot exactly as before; a non-zero flag
+re-opens the database path read-only with that raw flag (or through
+`Options::open_file`) and streams live data pages through a page-aligned
+staging buffer. `Options::open_file` installs a caller-supplied opener
+receiving Go-style flags and the creation mode; an unset hook keeps the
+existing `OpenOptions` path unchanged. The durable file format is unchanged.
+
+## 14. CLI example, surgery feature, and fault injection
+
+`examples/bbolt.rs` ports the pinned `cmd/bbolt` inspection CLI over the public
+library without adding a shipped binary: `info`, `stats`, `dump`, `page`,
+`page-item`, `buckets`, `keys`, `get`, `pages`, `bench`, `compact`, `check`,
+`inspect`, `version`, and the `surgery` group. `tests/cli_parity.rs` builds the
+example and the Go CLI from the pinned oracle and compares stdout, stderr, and
+exit status on shared Rust-created fixtures (paths normalized).
+
+The opt-in `surgery` Cargo feature compiles `src/surgery.rs`, which confines raw
+page reads/writes and exposes `revert_meta_page`, `copy_page`, `clear_page`,
+`clear_page_elements`, `freelist_abandon`, `freelist_rebuild`, `meta_validate`,
+`meta_update`, and `xray::{find_paths_to_key, find_paths_to_key_bucket,
+dump_page}`. `tests/surgery.rs` ports the reference surgeon cases and runs Go
+`check` on every produced file. `tests/failpoint.rs` drives the
+`cfg(any(test, debug_assertions))` hooks (mapping construction, I/O write,
+fsync, meta write, resize, remap, unmap at close, mlock at open/remap, and
+ENOSPC) and asserts error-or-recovery outcomes without panics.
+`tests/common/powerfailure.rs` provides the faulty-file schedule harness and
+`tests/powerfailure.rs` asserts that drop-write and error-write schedules leave
+an openable committed generation passing `Tx::check` (no device-mapper).
 
 ## Maintenance
 

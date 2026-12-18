@@ -19,6 +19,23 @@ pub(crate) const MAX_MAP_SIZE: u64 = 0x7FFFFFFF; // 2GB
 #[cfg(target_arch = "mips")]
 pub(crate) const MAX_MAP_SIZE: u64 = 0x40000000; // 1GB
 
+pub(crate) fn go_os() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    }
+}
+
+pub(crate) fn go_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        "x86" => "386",
+        "loongarch64" => "loong64",
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::MAX_MAP_SIZE;

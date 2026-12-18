@@ -22,13 +22,23 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`DB::strict_mode`/`set_strict_mode`, `Error::CheckFailed`), deprecated
   `Tx::copy`, and `boltdb::compact`.
 - Generated reference symbol ledger (`contracts/reference-symbols.md`, 241
-  symbols: 209 provided / 32 excluded) with a bidirectional contract test and
+  symbols: 241 provided / 0 excluded) with a bidirectional contract test and
   pinned Go-oracle CI check.
+- Pluggable diagnostics (`Logger`, `DefaultLogger`, `Options::logger`,
+  `DB::logger`) with reference text parity and `log`-facade fallback at target
+  `boltdb`, raw `Tx::write_flag` snapshot re-open, and the custom
+  `Options::open_file` hook (FR-067).
+- Reference CLI example binary (`examples/bbolt.rs`), opt-in `surgery` feature
+  with raw-page repair and xray helpers, deterministic failpoint hooks, and
+  faulty-file power-loss schedules; the parity matrix now maps all 282
+  reference entry points with 0 excluded (FR-068, Phase 44).
 
 ### Compatibility boundary
 
 - The compatibility claim is limited to the pinned bbolt v1.4.0 library
-  surface; pluggable logging, `Tx.WriteFlag`, custom `OpenFile`, CLI, surgery,
-  and repair workflows are intentionally excluded.
+  surface plus the example CLI and opt-in surgery port outside it. The
+  reference CLI (`examples/bbolt.rs`), opt-in surgery feature, and deterministic
+  fault-injection tests are delivered by FR-068 (Phase 44); a shipped CLI
+  product and repair tooling remain outside the claim.
 - Bounded workload deviations and the writable-transaction staged statistics
   boundary are recorded in the parity matrix and API contract.

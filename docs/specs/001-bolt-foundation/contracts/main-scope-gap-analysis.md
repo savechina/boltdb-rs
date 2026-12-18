@@ -68,9 +68,14 @@ comm -23 /tmp/api-v140.txt /tmp/api-main.txt   # removed on main
 
 ## 5. Conclusion
 
-- The v1.4.0 corpus (282 entry points: 230 in-scope, 52 excluded by FR-010;
-  238/44 once Phase 42 flips rows 45, 110, 134, 191, 192, 245, 246, 248)
-  remains the only behavioral oracle for this foundation.
+- The v1.4.0 corpus (282 entry points: 238 in-scope, 44 formerly excluded by FR-010 after
+  Phase 42 flipped rows 45, 110, 134, 191, 192, 245, 246, 248)
+  remains the only behavioral oracle for this foundation. Phase 43 (CD-12,
+  FR-067) adds the 32 non-engine library symbols without changing these
+  counts: the Go corpus has no test for them. Phase 44 (CD-15, FR-068) has
+  ported all 44 formerly excluded non-library entry points (CLI example,
+  `surgery` feature, failpoint and power-loss tests), leaving the matrix at
+  282 mapped / 0 excluded.
 - None of the `main`-only symbols, behaviors, or tests above is implemented or
   claimed. The 100% v1.4.0 claim explicitly excludes them.
 - If main-branch parity becomes a requirement, open a new feature specification

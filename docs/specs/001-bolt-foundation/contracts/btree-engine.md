@@ -8,8 +8,8 @@ Canonical names are: public bare handles (`DB`/`Tx`/`Bucket`/`Cursor`), private 
 
 ## Mechanics constants
 
-- FR-066a (CD-10, Phase 42 T361): the fill percent becomes per bucket (`RawBucket::fill_percent: f64`, default 0.5, clamp at use) and both thresholds are computed in `f64` like Go; until then the constant below applies.
-- `DEFAULT_FILL_PERCENT` is `0.5` (owned by `src/common/types.rs` under ED10 Shape A); internal fill percentages passed to `NodeArena::split`/`rebalance` are clamped to `MIN_FILL_PERCENT..=MAX_FILL_PERCENT` (`0.1..=1.0`). `Bucket.FillPercent` remains excluded from the public API (`api-contract.md §10`), so `src/tx.rs` passes `DEFAULT_FILL_PERCENT`.
+- FR-066a (CD-10, Phase 42 T361): the fill percent is per bucket (`RawBucket::fill_percent: f64`, default 0.5, clamp at use) and both thresholds are computed in `f64` like Go; `Bucket::fill_percent` / `Bucket::set_fill_percent` are public.
+- `DEFAULT_FILL_PERCENT` is `0.5` (owned by `src/common/types.rs` under ED10 Shape A); internal fill percentages passed to `NodeArena::split`/`rebalance` are clamped to `MIN_FILL_PERCENT..=MAX_FILL_PERCENT` (`0.1..=1.0`). `Bucket.FillPercent` is provided (`Bucket::fill_percent` / `Bucket::set_fill_percent`); `src/tx.rs` uses the per-path value with `DEFAULT_FILL_PERCENT` as the default/fallback.
 - `MIN_KEYS_PER_PAGE` is `2`; a node with at most `MIN_KEYS_PER_PAGE × 2` entries is never split, leaves and branches alike (*remediation*, ERF-011); a root may contain fewer keys after collapse.
 - The nominal split threshold is `page_size * fill_percent`; node size uses one branch/leaf element header per inode plus its key/value payload.
 - Branch inodes store child page IDs and traverse children; leaf inodes store record or inline-bucket values and are the only namespace materialization leaves.

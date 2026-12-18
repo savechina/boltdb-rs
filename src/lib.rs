@@ -87,12 +87,15 @@ mod kani_page_format;
 #[cfg(kani)]
 #[path = "../verify/formal/kani/tx_state.rs"]
 mod kani_tx_state;
+mod logger;
 mod node;
 mod os;
 
 //Public modules
 mod cursor;
 mod db;
+#[cfg(feature = "surgery")]
+pub mod surgery;
 mod tx;
 
 #[cfg(test)]
@@ -103,8 +106,9 @@ mod formal_pin;
 
 pub use bucket::{Bucket, BucketStats, BucketStructure, MAX_KEY_SIZE, MAX_VALUE_SIZE};
 pub use cursor::{Cursor, Entry};
-pub use db::{DB, FreelistType, Info, Options, Stats, compact};
+pub use db::{DB, FreelistType, Info, OpenFileHook, Options, Stats, compact, open_flags};
 pub use errors::{Error, Result};
+pub use logger::{DefaultLogger, Logger};
 pub use tx::{CheckError, CheckOptions, PageInfo, Tx, TxStats, hex_kv_stringer};
 
 #[cfg(test)]

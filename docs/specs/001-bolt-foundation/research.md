@@ -580,7 +580,7 @@ Decisions ED2–ED8 in `spec.md §Engineering Review Findings` were confirmed by
 - **Rationale**: Constitution I/VI; the only new tool input is the already-installed mutation runner.
 - **Alternatives**: Add a `toml` dev-dependency to parse the manifest in the contract test — the repo's contract tests already use string-level checks on `Cargo.toml`; keep that pattern.
 
-## 25. Public-surface compatibility repair design (PCA-001–PCA-006, 2026-12-17, `$speckit-clarify` + `$plan-ceo-review` + `$plan-eng-review`)
+## 25. Public-surface compatibility repair design (PCA-001–PCA-007, 2026-12-17, `$speckit-clarify` + `$plan-ceo-review` + `$plan-eng-review`)
 
 **Question.** Is every bbolt v1.4.0 database feature compatible with the Rust port, and is the spec repaired where it is not? The audit enumerated the exported `bbolt` package surface with a Go-source parser (`scripts/build-reference-symbol-ledger.py`) and cross-checked the result against `go doc -all`: 241 symbols — package-level types/functions/constants/vars, public fields, methods, interface methods, and the `bbolt/errors` package aliased by `errors.go`. 179 are provided by the foundation, 62 are excluded. Every engine behavior traced during the audit (`Bucket::get` on a nested-bucket key, read-only `commit`, sequence wrap, freelist transition flush at open, read-only open never creating a file, page-size discovery, statistics fields and `Sub`/`difference` gauge rule) matches the reference. The gaps are at the boundary and in its evidence, not in the engine.
 
@@ -611,3 +611,27 @@ The classification (symbol → `Provided` form or `Excluded` reason) is a dict i
 **Strict mode.** Go panics (`"check fail: " + joined`) inside `Commit` after the data write and before the meta write, relying on `DB.Update`'s deferred rollback. Rust returns `Error::CheckFailed` with the same text, does not publish the meta generation, and rolls back — the same durable outcome without a panic (FR-015, CD-11).
 
 **Compaction.** `Compact` is a pure public-API workflow (walk + create/put + commit every `txMaxSize` bytes) that produces an ordinary database; the Rust port is a free function `boltdb::compact` with the same error behavior (`BucketExists` for a non-empty destination, first error after rolling back the open destination transaction). Evidence: logical equality via the Go dump harness and `check`, size reduction after churn, multiple commits under a small `tx_max_size`.
+
+
+## 26. Remaining reference surface: logging, write flag, open hook (PCA-008, 2026-12-18, `$plan-ceo-review` + `$plan-eng-review`)
+
+**Logger.** `logger.go` defines a 12-method interface (`Debug/Debugf`, `Info/Infof`, `Warning/Warningf`, `Error/Errorf`, `Fatal/Fatalf`, `Panic/Panicf`) and a `DefaultLogger` wrapping `*log.Logger` with a `debug` gate; `Open` installs `discardLogger` when `Options.Logger` is nil and every engine site compares against it to skip debug output. The Rust port uses a `Send + Sync` trait with six `fmt::Arguments` methods and six defaulted `*f` aliases (CD-13 FR-034 exception); `DefaultLogger` reproduces the `LEVEL: message` header and `Ldate|Ltime` stamp in UTC. Engine sites: ~60 in `db.go`/`tx.go`/`bucket.go`, including `Errorf` on open/lock/map/mlock/writeAt/fdatasync failures and `Debugf` around Begin/Commit/bucket operations with `%q` keys — ported with a Go-compatible `%q` helper and Go `GOOS`/`GOARCH` names.
+
+**Rust logger crates (CD-14).** Rust libraries emit to the `log` facade and let the application pick a backend; `env_logger`, `log4rs`, `simplelog`, and `femme` are `log` backends, and `tracing` is a separate facade that `tracing-log`'s `LogTracer` feeds from `log` records (text events, levels preserved, no spans). The parity `Logger` trait cannot be replaced by `log::Log` (the 12 reference method names are the contract), so the port keeps the trait for Go-shaped callers and makes the facade the Rust-native default: an unset logger sends the same reference text to `log` at target `boltdb`, silent until a backend exists; an installed logger owns the output and the facade stays silent. No adapter type and no backend dependency. Native `tracing` spans (`txid`, `writable`, bucket/key fields) would need an optional `tracing` dependency and a span design across transaction lifetimes — a documented non-goal of this spec: not a compatibility item and not deferred elsewhere (owner confirmation 2026-12-18e).
+
+**Tx.WriteFlag.** `WriteTo` re-opens the path with `os.O_RDONLY|tx.WriteFlag` so `O_DIRECT` can avoid page-cache trashing for databases larger than RAM; the Rust port keeps the snapshot path for flag 0 and re-opens with Unix `custom_flags` through the open hook otherwise, using a page-aligned staging buffer.
+
+**Options.OpenFile.** `func(string, int, os.FileMode) (*os.File, error)`, documented as "useful for writing hermetic tests"; used by `Open` and the `WriteTo` re-open. The Rust hook is `Arc<dyn Fn(&Path, i32, u32) -> io::Result<File> + Send + Sync>` with Go-style flags exported as `open_flags`.
+
+**Evidence.** No Go test covers these symbols; the oracle gains a `log` mode and the Rust lines must be equal after path normalization (FR-067f).
+
+
+## 27. Parity completion: CLI example, surgery feature, fault injection (PCA-009, 2026-12-18, `$speckit-clarify`)
+
+**CLI.** `cmd/bbolt` (Cobra) exposes `info`, `stats`, `dump`, `page`, `page-item`, `buckets`, `keys`, `get`, `pages`, `bench`, `compact`, `check`, `inspect`, `version`, and `surgery` subcommands; its tests assert output text, exit codes, and usage/required-flag errors. Porting it as `examples/bbolt.rs` keeps the crate a library while giving every command test a Rust twin that can be diffed against the Go CLI built from the oracle.
+
+**Surgery.** `internal/surgeon` operates on raw pages (`RevertMetaPage`, `CopyPage`, `ClearPage` with overflow handling, freelist abandon/rebuild, meta validate/update) and `xray.go` finds page paths to keys/buckets. Raw page access is outside the default public surface, so the port is the opt-in Cargo feature `surgery` (off by default, no dependency) whose module owns the page casts; `internal/common.Page.Dump` lives there as `xray::dump_page`.
+
+**Failpoints and power loss.** `gofail` injects failures at named points (`mmap`, `munmap`, `mlock`, `ResizeFile`, `fdatasync`, `writeAt`, ENOSPC); the Rust port already has `cfg(any(test, debug_assertions))` fault hooks and T380 extends them so each `TestFailpoint_*` has a twin. `dmflakey` and the robustness rigs need device-mapper; the Rust port injects the same fault classes (drop/short/error writes, failed sync) deterministically through the Phase 43 `Options::open_file` hook, which is exactly the hermetic-opening use the reference documents for `OpenFile`.
+
+**Proof.** `tests/parity_contract.rs` turns the matrix into a gate: 282 rows, zero `Excluded`, every mapping citing an existing Rust artifact.

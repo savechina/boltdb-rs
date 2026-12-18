@@ -381,7 +381,7 @@ cargo nextest run --test api_surface
 grep -n 'StrictMode\|GoString' docs/specs/001-bolt-foundation/api-contract.md
 ```
 
-- Expect: `api-contract.md` §10 lists `DB.StrictMode`, `DB.String`, and `DB.GoString`; `tests/api_surface.rs` still proves every excluded item unreachable from external crates.
+- Expect: `api-contract.md` §9 lists `DB.StrictMode`, `DB.String`, and `DB.GoString` as Provided (Phase 42); §10 no longer names them, and `tests/api_surface.rs` still proves every excluded item unreachable from external crates.
 
 ### 38. Packageable crate (CER-010; slice 39.8; CD-6)
 
@@ -448,7 +448,6 @@ grep -c 'coverage repair pending' docs/specs/001-bolt-foundation/parity-matrix.m
 
 ```sh
 cargo nextest run --test transaction -E 'test(=fill_percent)'
-BBOLT_ROOT=/path/to/bbolt cargo nextest run --test interop -E 'test(=fill_percent)'
 ```
 
 - Expect: `fill_percent()` is `0.5` for new and opened buckets; `set_fill_percent(0.05)`/`(1.5)` act as `0.1`/`1.0`; a 1024-byte-page bucket with ~600 records has the Go-equal page count at `1.0` and `0.5`; children do not inherit the parent's value.
@@ -473,3 +472,44 @@ tests/go/bin/interop check target/tmp/compacted.db
 
 - Expect: the compacted file is logically equal to the source (same buckets, keys, values, sequences in order), passes the Go `check`, is no larger than the source after deletion churn, and a small `tx_max_size` yields several destination commits; a non-empty destination returns `Error::BucketExists` like the reference.
 - Result (2026-12-17): PASS — Go dump equality and `check` pass; churn space is reclaimed; small `tx_max_size` produces multiple meta generations; duplicate destination bucket names return `BucketExists`.
+
+### 47. Pluggable logging like the reference (FR-067a–FR-067c; Phase 43 T371/T372/T375)
+
+```sh
+cargo nextest run --test logger
+cargo nextest run --test log_facade
+tests/go/bin/interop log target/tmp/log.db
+```
+
+- Expect: a default open emits nothing; `env_logger::init()` (or `tracing_subscriber` + `tracing_log::LogTracer::init()`) makes the engine lines appear at target `boltdb` with no boltdb adapter; an installed `Logger` receives the reference lines and the facade stays silent (`Opening db file (...) with mode ...`, `Starting a new transaction [writable: true]`, `Committing transaction <id>`, `Creating bucket "widgets"`, `Putting key "foo"`); the Rust recording-logger lines are equal to the oracle `log` output after path normalization.
+- Result (2026-12-18): PASS — `tests/logger.rs` and `tests/log_facade.rs` pass (21 tests); default opens are silent, facade and installed-logger dispatch meet CD-14, and the recording logger matches the oracle `log` mode after path/pointer normalization.
+
+### 48. Write flag and open hook (FR-067d/FR-067e; Phase 43 T373/T374)
+
+```sh
+cargo nextest run --test transaction -E 'test(=write_flag)'
+cargo nextest run --test options -E 'test(=open_file_hook)'
+```
+
+- Expect: `write_flag` 0 is byte-identical to today's `write_to`; a non-zero flag re-opens the path through `open_file` with `O_RDONLY | flag`; the hook receives `O_RDWR | O_CREAT` and `Options::mode` on a writable open; the unset hook keeps the `OpenOptions` path byte-identical.
+- Result (2026-12-18): PASS — `tests/transaction.rs` write-flag cases and `tests/options.rs` open-hook cases pass; flag 0 preserves snapshot bytes, flag re-open outputs pass the Go `check`, and hook flags/mode/default-path assertions pass.
+
+### 49. Reference CLI as an example binary (FR-068a; Phase 44 T378)
+
+```sh
+cargo build --example bbolt --features surgery
+cargo nextest run --test cli_parity
+```
+
+- Expect: `examples/bbolt.rs` exposes the reference subcommands (`info`, `stats`, `dump`, `page`, `page-item`, `buckets`, `keys`, `get`, `pages`, `bench`, `compact`, `check`, `inspect`, `version`, `surgery …`) with the reference output and exit codes; `tests/cli_parity.rs` compares stdout/stderr/exit code with the Go CLI built from the oracle on the shared fixtures.
+- Result (2026-12-18): PASS — `tests/cli_parity.rs` builds the Rust example and Go CLI, all listed command comparisons pass (stdout, stderr, exit code), and compacted outputs pass Go `check`.
+
+### 50. Surgery feature, failpoints, and power loss (FR-068b–d; Phase 44 T379–T381)
+
+```sh
+cargo nextest run --features surgery --test surgery
+cargo nextest run --test failpoint --test powerfailure --test parity_contract
+```
+
+- Expect: every surgery product passes the Go `check`; each failpoint surfaces as an error or recovers like the reference (never a panic); every power-loss schedule leaves an openable, committed, `check`-clean generation; `tests/parity_contract.rs` reports 282 mapped / 0 excluded.
+- Result (2026-12-18): PASS — `tests/surgery.rs`, `tests/failpoint.rs`, `tests/powerfailure.rs`, and `tests/parity_contract.rs` pass; surgery products pass Go `check`, fault schedules preserve committed generations, and the parity matrix is 282 mapped / 0 excluded.

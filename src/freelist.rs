@@ -231,6 +231,20 @@ impl Freelist {
         self.reindex();
     }
 
+    #[cfg(test)]
+    /// Validate and initialize a sorted free-page release set. The Go hashmap
+    /// backend panics on unsorted input; this port returns `Error::Invalid`
+    /// (bounded deviation, FR-015).
+    pub fn init_checked(&mut self, ids: Vec<PgId>) -> Result<()> {
+        if matches!(self.backend, Backend::HashMap { .. })
+            && ids.windows(2).any(|pair| pair[0] > pair[1])
+        {
+            return Err(Error::Invalid);
+        }
+        self.init(ids);
+        Ok(())
+    }
+
     pub fn free_count(&self) -> usize {
         match &self.backend {
             Backend::Array { ids } => ids.len(),
@@ -710,5 +724,14 @@ mod tests {
         let mut g = Freelist::new_array();
         g.read_ids(decoded);
         assert_eq!(g.free_page_ids(), ids);
+    }
+
+    #[test]
+    fn hashmap_init_rejects_invalid_release() {
+        let mut f = Freelist::new_hashmap();
+        assert!(matches!(f.init_checked(vec![25, 5]), Err(Error::Invalid)));
+        assert_eq!(f.free_count(), 0);
+        assert!(f.init_checked(vec![5, 25]).is_ok());
+        assert_eq!(f.free_count(), 2);
     }
 }

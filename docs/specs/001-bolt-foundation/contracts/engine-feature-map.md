@@ -44,12 +44,22 @@ authoritative machine-readable evidence.
 | `Options.PageSize` | `Options::page_size` | FR-002 | `tests/file_format.rs` | ✅ |
 | `Options.NoSync` | `Options::no_sync`, `DB::set_no_sync` | FR-015 | `tests/options.rs` | ✅ |
 | `Options.String` | `core::fmt::Debug` for `Options` | FR-020 | `tests/api_contract.rs` | ✅ |
-| `Options.OpenFile` | not exposed | FR-010 | excluded test hook | ✗ |
+| `Options.OpenFile` | `Options::open_file(OpenFileHook)` receiving Go-style flags and the creation mode; `open_flags::{O_RDONLY, O_RDWR, O_CREAT}` (CD-13 FR-034 exception) | FR-067e | `tests/options.rs:open_file_hook_receives_reference_flags_and_mode`, `open_file_hook_injects_open_failure`, `open_file_default_path_is_unchanged`, `open_file_hook_wraps_file_to_observe_sync`, `open_file_hook_is_used_by_write_to_reopen` | ✅ Phase 43 T374 |
 | `Options.Mlock` | `Options::mlock` | FR-043 | `tests/options.rs` | ✅ |
-| `Options.Logger` | not exposed | FR-010 | excluded pluggable logging | ✗ |
+| `Options.Logger` | `Options::logger(Arc<dyn Logger>)` (discard logger when unset) | FR-067a/FR-067b | `tests/logger.rs:installed_logger_receives_open_begin_commit_lines`, `default_open_emits_no_output_and_discards`; `tests/log_facade.rs:installed_logger_suppresses_facade_output` | ✅ Phase 43 T371 |
 | `DB.Info` | `DB::info() -> Info { page_size, mapped_bytes }` (CD-11) | FR-066b | `tests/api_contract.rs:info_reports_page_size_and_mapping_length` | ✅ |
-| `DB.GoString`, `DB.String` | `Debug`/`Display` for `DB` | FR-066b | `tests/api_contract.rs:db_display_matches_reference_string` | ✅ |
-| `DB.Logger` | not exposed | FR-010 | excluded pluggable logging (`002-bolt-admin`) | ✗ |
+| `DB.String` | `Display` for `DB` (`DB<"<path>">`) | FR-066b | `tests/api_contract.rs:db_display_matches_reference_string` | ✅ |
+| `DB.GoString` | `Debug` for `DB` (Rust-specific adaptation: same text as `Display`; reference `GoString()` is `bolt.DB{path:"<path>"}`) | FR-066b | `tests/api_contract.rs:db_display_matches_reference_string` | ✅ |
+| `DB.Logger` | `DB::logger() -> Arc<dyn Logger>` | FR-067a | `tests/logger.rs:installed_logger_receives_open_begin_commit_lines` | ✅ Phase 43 T371 |
+| `Logger` (12 methods) | `pub trait Logger: Send + Sync` — six required `fmt::Arguments` methods, six defaulted `*f` aliases, `is_discard()` (CD-13 FR-034 exception) | FR-067a | `tests/logger.rs:logger_is_send_and_sync`, `engine_log_lines_are_go_equal_for_the_standard_script`; `tests/log_facade.rs:facade_receives_engine_lines_at_target_boltdb` | ✅ Phase 43 T371/T372 |
+| `DefaultLogger` (`EnableTimestamps`, `EnableDebug`) | `DefaultLogger::new()`/`with_writer`, `enable_timestamps` (UTC, CD-13), `enable_debug`; `fatal` exits 1, `panic` panics | FR-067a | `tests/logger.rs:default_logger_header_and_debug_gating`, `default_logger_timestamp_shape_is_utc`, `default_logger_fatal_exits_with_status_one`, `default_logger_panic_payload_is_the_message` | ✅ Phase 43 T371 |
+| Rust-specific: dispatch to the `log` facade | Unset `Options::logger` → `log::log!(target: "boltdb", …)` with the reference text; `env_logger`, `tracing` via `tracing-log`, `log4rs` integrate without an adapter or a new dependency; installed logger → facade silent (CD-14) | FR-067b | `tests/log_facade.rs:facade_receives_engine_lines_at_target_boltdb`, `facade_is_silent_without_a_backend`, `installed_logger_suppresses_facade_output` | ✅ Phase 43 T371/T372 |
+| `cmd/bbolt` commands (non-library) | `examples/bbolt.rs` (`info`, `stats`, `dump`, `page`, `page-item`, `buckets`, `keys`, `get`, `pages`, `bench`, `compact`, `check`, `inspect`, `version`, `surgery …`) over the public library; no shipped binary | FR-068a | `tests/cli_parity.rs` (`info_command_run` … `surgery_required_flags`, compared with the Go CLI) | ✅ Phase 44 T378 |
+| `internal/surgeon` (non-library) | opt-in `surgery` feature: `boltdb::surgery::{revert_meta_page, copy_page, clear_page, freelist_abandon, freelist_rebuild, meta_validate, meta_update, xray::{find_paths_to_key, find_paths_to_key_bucket, dump_page}}` | FR-068b | `tests/surgery.rs` (Go `check` clean) | ✅ Phase 44 T379 |
+| `tests/failpoint` (`gofail`) | `tests/failpoint.rs` through the `cfg(any(test, debug_assertions))` fault hooks | FR-068c | `tests/failpoint.rs:map_fail` … `issue72` | ✅ Phase 44 T380 |
+| `tests/dmflakey`, `tests/robustness` | `tests/common/powerfailure.rs` faulty-file harness via `Options::open_file` + `tests/powerfailure.rs` | FR-068d | `tests/powerfailure.rs:restart_from_power_failure_*` | ✅ Phase 44 T381 |
+| `internal/common.Page.Dump`, `TestFreelistHashmap_init_panics` | `surgery::xray::dump_page` + `src/freelist.rs` unit test (`Error::Invalid`, bounded deviation) | FR-068b | `page_dump_matches_reference_table`, `hashmap_init_rejects_invalid_release` | ✅ Phase 44 T379/T382 |
+| `Tx.WriteFlag` | `Tx::write_flag()` / `Tx::set_write_flag(i32)`; non-zero flags re-open the path with `O_RDONLY \| flag` through `open_file` | FR-067d | `tests/transaction.rs:write_flag_zero_keeps_snapshot_bytes`, `write_flag_nonzero_reopens_path_with_custom_flags`, `write_flag_nonzero_streams_live_data_pages`, `write_flag_is_per_transaction`, `write_flag_platform_parity` | ✅ Phase 43 T373 |
 | `Compact` | `boltdb::compact(dst, src, tx_max_size)` | FR-066i | `tests/transaction.rs:compact_output_is_logically_equal_and_go_readable`, `compact_reclaims_space_after_churn`, `compact_honors_tx_max_size_with_multiple_commits`, `compact_into_non_empty_destination_fails_like_reference`, `compact_preserves_sequences_and_nested_buckets` | ✅ |
 | `DB.SetOptions`, `Must*`, `Fill`, `CopyTempFile` | not exposed | FR-010 | excluded test helpers | ✗ |
 
@@ -183,21 +193,23 @@ authoritative machine-readable evidence.
 ## 11. Excluded administrative/diagnostic surface (FR-010)
 
 Pluggable logging (`DB.Logger`, `Options.Logger`, `Logger`, `DefaultLogger`),
-`Tx.WriteFlag`, `Options.OpenFile`, CLI, surgery, and repair are
-intentionally excluded. `Tx.Check`, `Tx.Page`, `Tx.Inspect`, `Bucket.Inspect`,
-`Bucket.Root`, `Bucket.FillPercent`, `DB.Info`, `DB.String`/`GoString`,
-`Bucket.MoveBucket`, `Tx.Copy`, and compaction moved in scope by CD-10
-(Phase 42, FR-066). Every excluded parity-matrix row
-cites FR-010; see [main-scope-gap-analysis.md](main-scope-gap-analysis.md) for
-the separate `main`-branch non-claim.
+`Tx.WriteFlag`, and `Options.OpenFile` were excluded by CD-10 and moved in scope
+by CD-12 (Phase 43, FR-067; owner instruction 2026-12-18) and are provided by
+T371–T374. Since CD-15 (Phase 44, FR-068) the reference CLI is ported as
+`examples/bbolt.rs` and surgery as the opt-in `surgery` feature; the Phase 44
+ports (CLI, surgery, failpoints, and power-loss schedules) are delivered by
+T378–T382 and tested by `tests/cli_parity.rs`, `tests/surgery.rs`,
+`tests/failpoint.rs`, and `tests/powerfailure.rs`. `Tx.Check`, `Tx.Page` (FR-066c–e),
+`Tx.Inspect`, `Bucket.Inspect`, `Bucket.Root`, `Bucket.FillPercent`,
+`DB.Info`, `DB.String`/`GoString`, `Bucket.MoveBucket`, `Tx.Copy`, and
+compaction moved in scope by CD-10 (Phase 42, FR-066).
 
-The complete classification of every exported `bbolt` v1.4.0 symbol (241: 209
-provided, 32 excluded) is the generated ledger
+The complete classification of every exported `bbolt` v1.4.0 symbol (241: 241
+provided, 0 excluded) is the generated ledger
 [reference-symbols.md](reference-symbols.md) (FR-065, `scripts/build-reference-symbol-ledger.py --check`,
 `tests/reference_surface.rs`). Every `Provided` symbol is required by the
-bidirectional contract test; only pluggable logging (`DB.Logger`,
-`Options.Logger`, `Logger`, `DefaultLogger`), `Options.OpenFile`, and
-`Tx.WriteFlag` remain excluded (CD-10).
+bidirectional contract test; no library symbol remains `Excluded` after Phase
+43 (T376) regenerated the ledger as 241 provided / 0 excluded (CD-12).
 
 ## 12. TLA+ model coverage
 
@@ -312,4 +324,5 @@ omissions (`Bucket::move_bucket`, `Bucket::root`, `Bucket::fill_percent`,
 `Tx::copy`) are provided by Phase 42 with recorded deviations (`CheckFailed`
 instead of a panic, `Info::mapped_bytes`, function-pointer stringers, a
 `Vec<CheckError>` result, `f64` fill percent); pluggable logging,
-`Tx.WriteFlag`, `OpenFile`, CLI, and repair surfaces stay excluded.
+`Tx.WriteFlag`, and `OpenFile` are provided by Phase 43 (FR-067, CD-12/CD-13);
+the CLI and surgery are ported outside the library surface; no CLI product is shipped (Phase 44, FR-068).

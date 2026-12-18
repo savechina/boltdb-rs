@@ -131,6 +131,65 @@ pub(crate) type Key = Vec<Byte>;
 /// Owned staged value bytes; public reads return borrowed `&[u8]`.
 pub(crate) type Value = Vec<Byte>;
 
+pub(crate) fn go_quote_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() + 2);
+    out.push('"');
+    let mut index = 0;
+    while index < bytes.len() {
+        match std::str::from_utf8(&bytes[index..]) {
+            Ok(rest) => {
+                for character in rest.chars() {
+                    append_go_escaped_char(&mut out, character);
+                }
+                break;
+            }
+            Err(error) => {
+                let valid = error.valid_up_to();
+                if valid > 0 {
+                    if let Ok(prefix) = std::str::from_utf8(&bytes[index..index + valid]) {
+                        for character in prefix.chars() {
+                            append_go_escaped_char(&mut out, character);
+                        }
+                    }
+                    index += valid;
+                } else {
+                    let _ = write!(out, "\\x{:02x}", bytes[index]);
+                    index += 1;
+                }
+            }
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn append_go_escaped_char(out: &mut String, character: char) {
+    use std::fmt::Write as _;
+    match character {
+        '"' => out.push_str("\\\""),
+        '\\' => out.push_str("\\\\"),
+        '\u{0007}' => out.push_str("\\a"),
+        '\u{0008}' => out.push_str("\\b"),
+        '\u{000c}' => out.push_str("\\f"),
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        '\t' => out.push_str("\\t"),
+        '\u{000b}' => out.push_str("\\v"),
+        c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+            let _ = write!(out, "\\x{:02x}", c as u32);
+        }
+        c if c == ' ' || (!c.is_control() && !c.is_whitespace()) => out.push(c),
+        c => {
+            let code = c as u32;
+            if code <= 0xffff {
+                let _ = write!(out, "\\u{code:04x}");
+            } else {
+                let _ = write!(out, "\\U{code:08x}");
+            }
+        }
+    }
+}
 ///
 /// 单元测试
 /// #[cfg(test)]

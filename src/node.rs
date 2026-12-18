@@ -428,6 +428,7 @@ impl NodeArena {
     ) -> (NodeId, Option<NodeId>) {
         let node = self
             .node(id)
+            // INVARIANT: `split_node_id` only receives live arena handles (PANIC-ALLOW).
             .unwrap_or_else(|| panic!("split: stale node handle {id:?}"));
         if node.inodes.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(page_size) {
             return (id, None);

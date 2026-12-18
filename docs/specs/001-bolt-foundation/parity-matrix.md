@@ -10,12 +10,17 @@ grep -RInE '^func (Test|Example|Benchmark)[A-Za-z0-9_]+\(' /path/to/bbolt --incl
 
 The parser found **282** unique entry points across the repository, including library, internal,
 CLI, failpoint, device-mapper, and robustness packages. The table maps every entry point to the
-existing Rust test/source unit, a required compact parity suite, or an explicitly excluded
-non-library surface. Foundation exclusions are administrative CLI, surgery, repair,
-pluggable logging, Go harness entries, and external device-mapper/fault-injection
-harnesses; the boundary was narrowed on 2026-12-17 by CD-10 (rows 45, 110, 134,
-191, 192, 245, 246, and 248 moved in scope in Phase 42, giving 238
-in-scope / 44 excluded).
+Rust test/source unit that proves it: all **282** rows cite existing executable evidence, so the
+matrix is **282 mapped / 0 excluded**. CD-15 (2026-12-18, FR-068, Phase 44) ported the 44 former
+FR-010 exclusions to `examples/bbolt.rs` + `tests/cli_parity.rs` (CLI commands), the opt-in
+`surgery` feature + `tests/surgery.rs`, `tests/failpoint.rs` through the debug fault hooks,
+`tests/powerfailure.rs` through the faulty-file schedule harness, and the internal helper unit
+tests in `src/common/page.rs` and `src/freelist.rs`; `tests/parity_contract.rs` enforces the
+counts and artifact mappings. (Pluggable logging moved in scope 2026-12-18 by CD-12; no Go test
+exercises `Logger`, `DefaultLogger`, `Options.OpenFile`, or `Tx.WriteFlag`, so no parity row
+exists for them — their evidence is the oracle `log` mode, FR-067f.) The boundary was narrowed
+on 2026-12-17 by CD-10 (rows 45, 110, 134, 191, 192, 245, 246, and 248 moved in scope in Phase
+42, giving 238 in-scope / 44 excluded before CD-15).
 
 | # | Upstream function | Reference file | Kind | Decision | Rust mapping / evidence |
 |--:|---|---|---|---|---|
@@ -69,34 +74,34 @@ in-scope / 44 excluded).
 | 48 | `TestBucket_Put_Multiple` | `bucket_test.go` | Test | Existing | model_test.rs:ordered_model_put_get_delete_order |
 | 49 | `TestBucket_Delete_Quick` | `bucket_test.go` | Test | Existing | file_format.rs:deleted_space_is_reused |
 | 50 | `BenchmarkBucket_CreateBucketIfNotExists` | `bucket_test.go` | Benchmark | Existing | api_contract.rs:bucket_lifecycle_and_errors; api_contract.rs:create_bucket_rejects_record_key |
-| 51 | `ExampleBucket_Put` | `bucket_test.go` | Example | Existing | examples/bucket_put.rs; examples/grouped_bucket_workflow.rs; transaction.rs:update_put_commit_reopen_view_get |
-| 52 | `ExampleBucket_Delete` | `bucket_test.go` | Example | Existing | examples/bucket_delete.rs; examples/grouped_bucket_workflow.rs; transaction.rs:delete_and_replace |
-| 53 | `ExampleBucket_ForEach` | `bucket_test.go` | Example | Existing | examples/bucket_for_each.rs; examples/grouped_bucket_workflow.rs; transaction.rs:cursor_traversal_and_for_each |
-| 54 | `TestCheckCommand_Run` | `cmd/bbolt/command_check_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 55 | `TestInspect` | `cmd/bbolt/command_inspect_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 56 | `TestSurgery_Freelist_Abandon` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 57 | `TestSurgery_Freelist_Rebuild` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 58 | `TestSurgery_Meta_Validate` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 59 | `TestSurgery_Meta_Update` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 60 | `TestSurgery_RevertMetaPage` | `cmd/bbolt/command_surgery_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 61 | `TestSurgery_CopyPage` | `cmd/bbolt/command_surgery_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 62 | `TestSurgery_ClearPage` | `cmd/bbolt/command_surgery_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 63 | `TestSurgery_ClearPageElements_Without_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 64 | `TestSurgery_ClearPageElements_With_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 65 | `TestSurgeryRequiredFlags` | `cmd/bbolt/command_surgery_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 66 | `TestInfoCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 67 | `TestStatsCommand_Run_EmptyDatabase` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 68 | `TestDumpCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 69 | `TestPageCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 70 | `TestPageItemCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 71 | `TestStatsCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 72 | `TestBucketsCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 73 | `TestKeysCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 74 | `TestGetCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 75 | `TestPagesCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 76 | `TestBenchCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 77 | `TestCompactCommand_Run` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
-| 78 | `TestCommands_Run_NoArgs` | `cmd/bbolt/main_test.go` | Test | Excluded — administrative CLI/inspection/repair surface (FR-010) | No Rust CLI/inspection/surgery wrapper in foundation |
+| 51 | `ExampleBucket_Put` | `bucket_test.go` | Example | Existing | examples/bucket_put.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:update_put_commit_reopen_view_get |
+| 52 | `ExampleBucket_Delete` | `bucket_test.go` | Example | Existing | examples/bucket_delete.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:delete_and_replace |
+| 53 | `ExampleBucket_ForEach` | `bucket_test.go` | Example | Existing | examples/bucket_for_each.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:cursor_traversal_and_for_each |
+| 54 | `TestCheckCommand_Run` | `cmd/bbolt/command_check_test.go` | Test | Existing | tests/cli_parity.rs:check_command_run |
+| 55 | `TestInspect` | `cmd/bbolt/command_inspect_test.go` | Test | Existing | tests/cli_parity.rs:inspect_command_run |
+| 56 | `TestSurgery_Freelist_Abandon` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/surgery.rs:freelist_abandon |
+| 57 | `TestSurgery_Freelist_Rebuild` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/surgery.rs:freelist_rebuild |
+| 58 | `TestSurgery_Meta_Validate` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/surgery.rs:meta_validate |
+| 59 | `TestSurgery_Meta_Update` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/surgery.rs:meta_update |
+| 60 | `TestSurgery_RevertMetaPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:revert_meta_page |
+| 61 | `TestSurgery_CopyPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:copy_page |
+| 62 | `TestSurgery_ClearPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:clear_page |
+| 63 | `TestSurgery_ClearPageElements_Without_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:clear_page_elements_without_overflow |
+| 64 | `TestSurgery_ClearPageElements_With_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:clear_page_elements_with_overflow |
+| 65 | `TestSurgeryRequiredFlags` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_required_flags |
+| 66 | `TestInfoCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:info_command_run |
+| 67 | `TestStatsCommand_Run_EmptyDatabase` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:stats_command_run_empty_database |
+| 68 | `TestDumpCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:dump_command_run |
+| 69 | `TestPageCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:page_command_run |
+| 70 | `TestPageItemCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:page_item_command_run |
+| 71 | `TestStatsCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:stats_command_run |
+| 72 | `TestBucketsCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:buckets_command_run |
+| 73 | `TestKeysCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:keys_command_run |
+| 74 | `TestGetCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:get_command_run |
+| 75 | `TestPagesCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:pages_command_run |
+| 76 | `TestBenchCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:bench_command_run |
+| 77 | `TestCompactCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:compact_command_run |
+| 78 | `TestCommands_Run_NoArgs` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:commands_run_no_args |
 | 79 | `TestConcurrentGenericReadAndWrite` | `concurrent_test.go` | Test | Existing | concurrency.rs:concurrent_readers_and_serialized_writer |
 | 80 | `TestConcurrentRepeatableRead` | `concurrent_test.go` | Test | Existing | concurrency.rs:long_lived_reader_pins_snapshot_during_churn |
 | 81 | `TestCursor_RepeatOperations` | `cursor_test.go` | Test | Existing | cursor_contract.rs:cursor_repeat_next_prev_keeps_working_at_boundaries |
@@ -115,8 +120,8 @@ in-scope / 44 excluded).
 | 94 | `TestCursor_QuickCheck_Reverse` | `cursor_test.go` | Test | Existing | btree_model.rs:random_10k_ops_match_model_and_reopen |
 | 95 | `TestCursor_QuickCheck_BucketsOnly` | `cursor_test.go` | Test | Existing | cursor_contract.rs:cursor_buckets_only_forward_and_reverse |
 | 96 | `TestCursor_QuickCheck_BucketsOnly_Reverse` | `cursor_test.go` | Test | Existing | cursor_contract.rs:cursor_buckets_only_forward_and_reverse |
-| 97 | `ExampleCursor` | `cursor_test.go` | Example | Existing | examples/cursor.rs; examples/grouped_cursor_workflow.rs; transaction.rs:cursor_traversal_and_for_each |
-| 98 | `ExampleCursor_reverse` | `cursor_test.go` | Example | Existing | examples/cursor_reverse.rs; examples/grouped_cursor_workflow.rs; cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev |
+| 97 | `ExampleCursor` | `cursor_test.go` | Example | Existing | examples/cursor.rs:main; examples/grouped_cursor_workflow.rs:main; transaction.rs:cursor_traversal_and_for_each |
+| 98 | `ExampleCursor_reverse` | `cursor_test.go` | Example | Existing | examples/cursor_reverse.rs:main; examples/grouped_cursor_workflow.rs:main; cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev |
 | 99 | `TestOpen` | `db_test.go` | Test | Existing | file_format.rs:open_creates_new_file_with_four_pages |
 | 100 | `TestOpen_MultipleGoroutines` | `db_test.go` | Test | Existing | platform_parity.rs:concurrent_blocking_opens_all_succeed |
 | 101 | `TestOpen_ErrPathRequired` | `db_test.go` | Test | Existing | api_parity.rs:open_path_errors_are_actionable_without_partial_database |
@@ -159,16 +164,16 @@ in-scope / 44 excluded).
 | 138 | `TestDB_BatchFull` | `db_test.go` | Test | Existing | batch.rs:batch_full_triggers_before_max_delay; batch.rs:batch_waits_for_delay_or_full_size |
 | 139 | `TestDB_BatchTime` | `db_test.go` | Test | Existing | options.rs:batch_reference_defaults; batch.rs:batch_delay_triggers_without_full_size |
 | 140 | `TestDBUnmap` | `db_test.go` | Test | Existing | src/db.rs:close_clears_mapping_and_data_size |
-| 141 | `ExampleDB_Update` | `db_test.go` | Example | Existing | examples/db_update.rs; examples/grouped_db_transaction_workflow.rs; transaction.rs:update_put_commit_reopen_view_get |
-| 142 | `ExampleDB_View` | `db_test.go` | Example | Existing | examples/db_view.rs; examples/grouped_db_transaction_workflow.rs; examples/foundation.rs |
-| 143 | `ExampleDB_Begin` | `db_test.go` | Example | Existing | examples/db_begin.rs; examples/grouped_db_transaction_workflow.rs; transaction.rs:manual_begin_writable_commit_reopen |
+| 141 | `ExampleDB_Update` | `db_test.go` | Example | Existing | examples/db_update.rs:main; examples/grouped_db_transaction_workflow.rs:main; transaction.rs:update_put_commit_reopen_view_get |
+| 142 | `ExampleDB_View` | `db_test.go` | Example | Existing | examples/db_view.rs:main; examples/grouped_db_transaction_workflow.rs:main; examples/foundation.rs:main |
+| 143 | `ExampleDB_Begin` | `db_test.go` | Example | Existing | examples/db_begin.rs:main; examples/grouped_db_transaction_workflow.rs:main; transaction.rs:manual_begin_writable_commit_reopen |
 | 144 | `BenchmarkDBBatchAutomatic` | `db_test.go` | Benchmark | Existing | batch.rs:batch_concurrent_callers_all_persist |
 | 145 | `BenchmarkDBBatchSingle` | `db_test.go` | Benchmark | Existing | batch.rs:batch_concurrent_callers_all_persist |
 | 146 | `BenchmarkDBBatchManual10x100` | `db_test.go` | Benchmark | Existing | batch.rs:batch_concurrent_callers_all_persist |
 | 147 | `TestOpenWithPreLoadFreelist` | `db_whitebox_test.go` | Test | Existing | options.rs:pre_load_freelist_gauges |
 | 148 | `TestMethodPage` | `db_whitebox_test.go` | Test | Existing — represented: page/meta codec units cover the whitebox format assertions | src/common/page.rs:page_header_round_trips_little_endian_fields; src/common/meta.rs:test_meta |
 | 149 | `TestPage_typ` | `internal/common/page_test.go` | Test | Existing | src/common/page.rs:page_typ_names_each_known_flag |
-| 150 | `TestPage_dump` | `internal/common/page_test.go` | Test | Excluded — internal debug/presentation helper (FR-010) | No production dump formatter; the hexdump helper is a debug-only presentation surface |
+| 150 | `TestPage_dump` | `internal/common/page_test.go` | Test | Existing | src/common/page.rs:page_dump_matches_reference_table; tests/cli_parity.rs:page_command_run |
 | 151 | `TestPgids_merge` | `internal/common/page_test.go` | Test | Existing | src/freelist.rs:merge_spans_sorts_dedups_and_coalesces |
 | 152 | `TestPgids_merge_quick` | `internal/common/page_test.go` | Test | Existing | src/freelist.rs:merge_spans_quick_matches_sorted_dedup |
 | 153 | `TestFreelistArray_allocate` | `internal/freelist/array_test.go` | Test | Existing | src/freelist.rs:array_allocate_contiguous; src/freelist.rs:array_allocate_no_contiguous |
@@ -200,15 +205,15 @@ in-scope / 44 excluded).
 | 179 | `Benchmark_FreelistRelease1000K` | `internal/freelist/freelist_test.go` | Benchmark | Existing | transaction.rs:freelist_reuses_pages_across_commits; durability_parity.rs:freelist_modes_share_inline_overflow_and_multipage_file_compatibility |
 | 180 | `Benchmark_FreelistRelease10000K` | `internal/freelist/freelist_test.go` | Benchmark | Existing | transaction.rs:freelist_reuses_pages_across_commits; durability_parity.rs:freelist_modes_share_inline_overflow_and_multipage_file_compatibility |
 | 181 | `Test_freelist_ReadIDs_and_getFreePageIDs` | `internal/freelist/freelist_test.go` | Test | Existing | src/freelist.rs:hashmap_allocate_exact_and_split; src/freelist.rs:array_allocate_contiguous |
-| 182 | `TestFreelistHashmap_init_panics` | `internal/freelist/hashmap_test.go` | Test | Excluded — internal debug/test helper (FR-010) | HashMap mode is covered by src/freelist.rs:hashmap_allocate_exact_and_split |
+| 182 | `TestFreelistHashmap_init_panics` | `internal/freelist/hashmap_test.go` | Test | Existing | src/freelist.rs:hashmap_init_rejects_invalid_release |
 | 183 | `TestFreelistHashmap_allocate` | `internal/freelist/hashmap_test.go` | Test | Existing | src/freelist.rs:hashmap_allocate_exact_and_split |
 | 184 | `TestFreelistHashmap_mergeWithExist` | `internal/freelist/hashmap_test.go` | Test | Existing | src/freelist.rs:hashmap_allocate_exact_and_split |
 | 185 | `TestFreelistHashmap_GetFreePageIDs` | `internal/freelist/hashmap_test.go` | Test | Existing | src/freelist.rs:hashmap_allocate_exact_and_split |
 | 186 | `Test_Freelist_Hashmap_Rollback` | `internal/freelist/hashmap_test.go` | Test | Existing | src/freelist.rs:rollback_restores |
 | 187 | `Benchmark_freelist_hashmapGetFreePageIDs` | `internal/freelist/hashmap_test.go` | Benchmark | Existing | src/freelist.rs:hashmap_allocate_exact_and_split |
-| 188 | `TestRevertMetaPage` | `internal/surgeon/surgeon_test.go` | Test | Excluded — administrative page/inspection/repair surface (FR-010) | No surgeon/xray API in foundation |
-| 189 | `TestFindPathsToKey` | `internal/surgeon/xray_test.go` | Test | Excluded — administrative page/inspection/repair surface (FR-010) | No surgeon/xray API in foundation |
-| 190 | `TestFindPathsToKey_Bucket` | `internal/surgeon/xray_test.go` | Test | Excluded — administrative page/inspection/repair surface (FR-010) | No surgeon/xray API in foundation |
+| 188 | `TestRevertMetaPage` | `internal/surgeon/surgeon_test.go` | Test | Existing | tests/surgery.rs:revert_meta_page |
+| 189 | `TestFindPathsToKey` | `internal/surgeon/xray_test.go` | Test | Existing | tests/surgery.rs:find_paths_to_key |
+| 190 | `TestFindPathsToKey_Bucket` | `internal/surgeon/xray_test.go` | Test | Existing | tests/surgery.rs:find_paths_to_key_bucket |
 | 191 | `TestTx_RecursivelyCheckPages_MisplacedPage` | `internal/tests/tx_check_test.go` | Test | Existing | transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages |
 | 192 | `TestTx_RecursivelyCheckPages_CorruptedLeaf` | `internal/tests/tx_check_test.go` | Test | Existing | transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages |
 | 193 | `TestManyDBs` | `manydbs_test.go` | Test | Existing — bounded deviation: 100 DBs × 10 commits vs reference 100 × 100 (AF-010, T253) | durability_parity.rs:many_databases_reference_workload_remains_isolated; durability_parity.rs:multiple_simultaneous_databases_remain_isolated |
@@ -248,21 +253,21 @@ in-scope / 44 excluded).
 | 227 | `TestSimulate_1000op_100p` | `simulation_test.go` | Test | Existing | durability_parity.rs:array_simulation_matrix_matches_ordered_model |
 | 228 | `TestSimulate_10000op_100p` | `simulation_test.go` | Test | Existing | durability_parity.rs:array_simulation_matrix_matches_ordered_model |
 | 229 | `TestSimulate_10000op_1000p` | `simulation_test.go` | Test | Existing | durability_parity.rs:array_simulation_matrix_matches_ordered_model |
-| 230 | `TestMain` | `tests/dmflakey/dmflakey_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | OS/device-specific fault injection |
-| 231 | `TestBasic` | `tests/dmflakey/dmflakey_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | OS/device-specific fault injection |
-| 232 | `TestDropWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | OS/device-specific fault injection |
-| 233 | `TestErrorWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | OS/device-specific fault injection |
-| 234 | `TestFailpoint_MapFail` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | Open/mapping rejection covered by recovery.rs and platform_parity.rs |
-| 235 | `TestFailpoint_UnmapFail_DbClose` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | platform_parity.rs:close_unmaps_and_post_close_handles_fail_without_panics |
-| 236 | `TestFailpoint_mLockFail` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | platform_parity.rs:mlock_growth_and_remap_remain_resource_safe |
-| 237 | `TestFailpoint_mLockFail_When_remap` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | platform_parity.rs:mlock_growth_and_remap_remain_resource_safe |
-| 238 | `TestFailpoint_ResizeFileFail` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | transaction.rs:mmap_growth_past_initial_size |
-| 239 | `TestFailpoint_LackOfDiskSpace` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | I/O failures preserve Error::Io source (errors.rs) |
-| 240 | `TestIssue72` | `tests/failpoint/db_failpoint_test.go` | Test | Excluded — external fault-injection harness (FR-010) | transaction.rs:mmap_growth_past_initial_size; options.rs:alloc_size_drives_remap_growth |
+| 230 | `TestMain` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:basic_reopens_after_faults |
+| 231 | `TestBasic` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:basic_reopens_after_faults |
+| 232 | `TestDropWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:drop_writes_schedule_preserves_committed_state |
+| 233 | `TestErrorWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:error_writes_schedule_preserves_committed_state |
+| 234 | `TestFailpoint_MapFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:map_fail |
+| 235 | `TestFailpoint_UnmapFail_DbClose` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:unmap_fail_db_close |
+| 236 | `TestFailpoint_mLockFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:mlock_fail |
+| 237 | `TestFailpoint_mLockFail_When_remap` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:mlock_fail_when_remap |
+| 238 | `TestFailpoint_ResizeFileFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:resize_file_fail |
+| 239 | `TestFailpoint_LackOfDiskSpace` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:lack_of_disk_space |
+| 240 | `TestIssue72` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:issue72 |
 | 241 | `TestTx_Rollback_Freelist` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | src/freelist.rs:restore_recovers_pre_commit_state; transaction.rs:rollback_discards_changes |
-| 242 | `TestMain` | `tests/robustness/main_test.go` | Test | Excluded — Go test-harness scaffolding (FR-010) | Cargo nextest owns Rust harness |
-| 243 | `TestRestartFromPowerFailureExt4` | `tests/robustness/powerfailure_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | Single-valid-meta recovery covered by recovery.rs:one_valid_meta_recovers |
-| 244 | `TestRestartFromPowerFailureXFS` | `tests/robustness/powerfailure_test.go` | Test | Excluded — external device-mapper/power-loss harness (FR-010) | Single-valid-meta recovery covered by recovery.rs:corrupt_higher_meta_recovers_from_valid_lower_meta |
+| 242 | `TestMain` | `tests/robustness/main_test.go` | Test | Existing | tests/powerfailure.rs:restart_from_power_failure_drop_writes |
+| 243 | `TestRestartFromPowerFailureExt4` | `tests/robustness/powerfailure_test.go` | Test | Existing | tests/powerfailure.rs:restart_from_power_failure_drop_writes |
+| 244 | `TestRestartFromPowerFailureXFS` | `tests/robustness/powerfailure_test.go` | Test | Existing | tests/powerfailure.rs:restart_from_power_failure_error_writes |
 | 245 | `TestTx_Check_CorruptPage` | `tx_check_test.go` | Test | Existing | transaction.rs:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages; transaction.rs:check_with_page_id_limits_to_subtree |
 | 246 | `TestTx_Check_WithNestBucket` | `tx_check_test.go` | Test | Existing | transaction.rs:check_reports_no_errors_on_every_rust_produced_file; transaction.rs:check_with_page_id_limits_to_subtree |
 | 247 | `TestTxStats_add` | `tx_stats_test.go` | Test | Existing | transaction.rs:stats_snapshot |
@@ -293,8 +298,8 @@ in-scope / 44 excluded).
 | 272 | `TestTx_CopyFile_Error_Normal` | `tx_test.go` | Test | Existing | api_parity.rs:write_to_propagates_data_writer_error |
 | 273 | `TestTx_Rollback` | `tx_test.go` | Test | Existing | transaction.rs:rollback_discards_changes; transaction.rs:manual_rollback_discards |
 | 274 | `TestTx_releaseRange` | `tx_test.go` | Test | Existing | src/freelist.rs:release_pending_pages_extent_between_readers; durability_parity.rs:freelist_modes_share_inline_overflow_and_multipage_file_compatibility |
-| 275 | `ExampleTx_Rollback` | `tx_test.go` | Example | Existing | examples/tx_rollback.rs; examples/grouped_tx_durability_workflow.rs; transaction.rs:manual_rollback_discards |
-| 276 | `ExampleTx_CopyFile` | `tx_test.go` | Example | Existing | examples/tx_copy_file.rs; examples/grouped_tx_durability_workflow.rs; transaction.rs:copy_file_and_same_file_rejection |
+| 275 | `ExampleTx_Rollback` | `tx_test.go` | Example | Existing | examples/tx_rollback.rs:main; examples/grouped_tx_durability_workflow.rs:main; transaction.rs:manual_rollback_discards |
+| 276 | `ExampleTx_CopyFile` | `tx_test.go` | Example | Existing | examples/tx_copy_file.rs:main; examples/grouped_tx_durability_workflow.rs:main; transaction.rs:copy_file_and_same_file_rejection |
 | 277 | `TestTxStats_GetAndIncAtomically` | `tx_test.go` | Test | Existing | transaction.rs:transaction_gauges_count_only_read_transactions |
 | 278 | `TestTxStats_Sub` | `tx_test.go` | Test | Existing | api_parity.rs:stats_difference_matches_component_wise_reference_semantics |
 | 279 | `TestTx_TruncateBeforeWrite` | `tx_test.go` | Test | Existing | transaction.rs:churn_keeps_file_bounded |
@@ -304,14 +309,14 @@ in-scope / 44 excluded).
 
 ## Decision summary
 
-- In-scope Rust validation coverage: **238** entry points — 10 direct public-example rows and 228 represented test/benchmark rows. Zero rows carry the former close-wait gap (AF-003/T259); bounded deviations remain documented on the stats, freelist-recovery, freelist-panic, and many-DB workload rows. These annotations qualify, rather than inflate, the coverage claim.
+- Rust validation coverage: **282** entry points mapped — all **282** with existing executable evidence (10 direct public-example rows, 228 represented test/benchmark rows, and the 44 Phase 44 ports); zero rows are `Excluded` or planned. Zero rows carry the former close-wait gap (AF-003/T259); bounded deviations remain documented on the stats, freelist-recovery, freelist-panic, and many-DB workload rows. These annotations qualify, rather than inflate, the coverage claim.
 - Lock timeout polling is a bounded timing deviation: `FLOCK_RETRY_INTERVAL` is 5 ms versus bbolt's 50 ms `flockRetryTimeout`; the `Timeout` outcome and lock semantics are unchanged (D11/T301).
 - Rewrite rule deviation (documented): the Rust arena rewrites a node when it is dirty (plus structural survivors), rather than rewriting every node materialized in a writable transaction; this preserves correctness while commit work stays proportional to touched paths.
 - Cursor delete-then-next deviation (CT-5): the Rust cursor returns the record occupying the deleted slot on `next`, while bbolt's node-backed leaf path may skip one record; the differential protocol excludes this step by name.
 - Move-into-descendant deviation (CT-4): `Tx::move_bucket` rejects moving a bucket into itself or its descendant with `Error::SameBuckets` before any change, whereas bbolt v1.4.0 accepts the move and loses the bucket; the safe rejection is intercepted in `tests/bucket_namespace.rs`.
 - Required new compact parity coverage: **0** entry points.
 - Direct public-example rows: **10**; grouped companion workflows: **4** (bucket, cursor, DB transaction forms, transaction durability). Grouped workflows supplement rather than replace direct example rows.
-- Explicitly excluded non-foundation surface: **44** entry points; every excluded decision cites FR-010. Phase 42 (T369) flipped rows 45, 110, 134, 191, 192, 245, 246, and 248 to in-scope (238 / 44), with their Go-port tests in place.
+- Formerly excluded non-foundation surface: **44** entry points; all are now mapped to existing ports since CD-15 (2026-12-18) and none is `Excluded`: CLI → `examples/bbolt.rs`/`tests/cli_parity.rs`, surgery → the `surgery` feature/`tests/surgery.rs`, failpoints → `tests/failpoint.rs`, dmflakey/robustness → `tests/powerfailure.rs`, internal helpers → unit tests (Phase 44, T378–T383). Phase 42 (T369) flipped rows 45, 110, 134, 191, 192, 245, 246, and 248 to in-scope (238 / 44 before CD-15). Phase 43 (CD-12, FR-067) adds the 32 non-engine library symbols without changing these counts: the Go corpus has no test for them.
 - Conversion-ledger reconciliation: **299** rows = 282 reference entries + 13 functional module-boundary rows + 4 grouped workflow rows.
 - Total audited entry points: **282**.
 

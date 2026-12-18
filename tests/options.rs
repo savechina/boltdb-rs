@@ -2,10 +2,192 @@
 //! no_freelist_sync + scan reconstruction, pre_load_freelist, mlock, mmap_flags.
 mod common;
 
-use boltdb::{DB, Error, Options};
+use boltdb::{DB, Error, OpenFileHook, Options, open_flags};
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
 
 fn opts() -> Options {
     Options::default().page_size(4096)
+}
+
+fn harmless_flag() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x1000000
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x80000
+    }
+    #[cfg(not(unix))]
+    {
+        0x4000
+    }
+}
+
+fn recording_hook(calls: Arc<Mutex<Vec<(PathBuf, i32, u32)>>>) -> OpenFileHook {
+    Arc::new(move |path, flags, mode| {
+        calls
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push((path.to_path_buf(), flags, mode));
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        if flags & open_flags::O_RDWR != 0 {
+            options.write(true).create(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(mode);
+            }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let extra = flags & !(open_flags::O_RDWR | open_flags::O_CREAT);
+            if extra != 0 {
+                options.custom_flags(extra);
+            }
+        }
+        options.open(path)
+    })
+}
+
+#[test]
+fn open_file_hook_receives_reference_flags_and_mode() {
+    let t = common::TempDb::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let hook = recording_hook(calls.clone());
+    let db = DB::open_with(t.path(), opts().mode(0o600).open_file(hook.clone())).unwrap();
+    db.close().unwrap();
+    {
+        let calls = calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1, open_flags::O_RDWR | open_flags::O_CREAT);
+        assert_eq!(calls[0].2, 0o600);
+    }
+    calls.lock().unwrap().clear();
+    let db = DB::open_with(t.path(), opts().read_only(true).open_file(hook)).unwrap();
+    db.close().unwrap();
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1, open_flags::O_RDONLY);
+}
+
+#[test]
+fn open_file_hook_injects_open_failure() {
+    let t = common::TempDb::new();
+    let hook: OpenFileHook =
+        Arc::new(|_, _, _| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)));
+    let result = DB::open_with(t.path(), opts().open_file(hook));
+    match result {
+        Err(Error::Io(error)) => assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied),
+        other => panic!("expected Io(PermissionDenied), got {other:?}"),
+    }
+    assert!(!t.path().exists());
+}
+
+#[test]
+fn open_file_hook_wraps_file_to_observe_sync_child() {
+    let Ok(path) = std::env::var("BOLTDB_OPTIONS_OPEN_FILE_CHILD") else {
+        return;
+    };
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let hook = recording_hook(calls.clone());
+    let db = DB::open_with(path, opts().open_file(hook)).unwrap();
+    assert_eq!(calls.lock().unwrap().len(), 1);
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.sync().unwrap();
+    db.close().unwrap();
+}
+
+#[test]
+fn open_file_hook_wraps_file_to_observe_sync() {
+    let t = common::TempDb::new();
+    let trace = t.dir().join("io.trace");
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "open_file_hook_wraps_file_to_observe_sync_child",
+            "--nocapture",
+        ])
+        .env("BOLTDB_OPTIONS_OPEN_FILE_CHILD", t.path())
+        .env("BOLTDB_TEST_IO_TRACE", &trace)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let trace = std::fs::read_to_string(&trace).unwrap();
+    assert!(
+        trace.lines().any(|line| line.starts_with("sync ")),
+        "{trace}"
+    );
+}
+
+#[test]
+fn open_file_default_path_is_unchanged() {
+    let default_db = common::TempDb::new();
+    let hooked_db = common::TempDb::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let hook = recording_hook(calls);
+    for (path, options) in [
+        (default_db.path(), opts()),
+        (hooked_db.path(), opts().open_file(hook.clone())),
+    ] {
+        let db = DB::open_with(path, options).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
+    assert_eq!(
+        std::fs::read(default_db.path()).unwrap(),
+        std::fs::read(hooked_db.path()).unwrap()
+    );
+}
+
+#[test]
+fn open_file_hook_is_used_by_write_to_reopen() {
+    let t = common::TempDb::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let hook = recording_hook(calls.clone());
+    let db = DB::open_with(t.path(), opts().open_file(hook)).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    calls.lock().unwrap().clear();
+    let tx = db.begin().unwrap();
+    let flag = harmless_flag();
+    tx.set_write_flag(flag);
+    let mut copy = Vec::new();
+    tx.write_to(&mut copy).unwrap();
+    let calls = calls.lock().unwrap();
+    assert!(
+        calls
+            .iter()
+            .any(|(_, flags, mode)| { *mode == 0 && *flags == (open_flags::O_RDONLY | flag) }),
+        "{calls:?}"
+    );
+    let copy_path = t.dir().join("write-flag-copy.db");
+    std::fs::write(&copy_path, &copy).unwrap();
+    common::go_check(&copy_path);
+    tx.rollback().unwrap();
+    db.close().unwrap();
 }
 
 #[test]

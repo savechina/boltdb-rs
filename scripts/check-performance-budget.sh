@@ -30,6 +30,7 @@ required_cases=(
   point_get
   ordered_range_scan
   update_commit
+  put_path_discard_logger
   remap_churn
   reader_writer_churn
 )
@@ -37,7 +38,9 @@ required_cases=(
 if [[ "$RECORD" -eq 1 ]]; then
   [[ -d "$ROOT" ]] || { echo "Criterion output not found: $ROOT" >&2; exit 1; }
   for case in "${required_cases[@]}"; do
-    matches=$(find "$ROOT" \( -path "*/$case/$BASELINE/benchmark.json" -o -path "*/$case/*/$BASELINE/benchmark.json" \) -print 2>/dev/null | wc -l | tr -d ' ')
+    lookup="$case"
+    [[ "$case" == "put_path_discard_logger" ]] && lookup="update_commit"
+    matches=$(find "$ROOT" \( -path "*/$lookup/$BASELINE/benchmark.json" -o -path "*/$lookup/*/$BASELINE/benchmark.json" \) -print 2>/dev/null | wc -l | tr -d ' ')
     if [[ "$matches" -eq 0 ]]; then
       echo "missing baseline: $case/$BASELINE/benchmark.json" >&2
       exit 1
@@ -85,10 +88,12 @@ def benchmark_json(case, label):
     estimate = document["mean"]["point_estimate"]
     return float(estimate) if isfinite(estimate) and estimate > 0 else None
 
-for case in required:
+case_alias = {"put_path_discard_logger": "update_commit"}
+for label in required:
+    case = case_alias.get(label, label)
     base = benchmark_json(case, baseline)
     if base is None:
-        failures.append(f"{case}: missing/invalid {baseline} baseline")
+        failures.append(f"{label}: missing/invalid {baseline} baseline")
         continue
     current_candidates = []
     for path in root.rglob("estimates.json"):
@@ -97,7 +102,7 @@ for case in required:
             continue
         current_candidates.append(path)
     if not current_candidates:
-        failures.append(f"{case}: no current Criterion report")
+        failures.append(f"{label}: no current Criterion report")
         continue
     current_path = max(current_candidates, key=lambda path: path.stat().st_mtime)
     with current_path.open() as f:
@@ -106,9 +111,9 @@ for case in required:
     budget = float(base) * 1.05
     status = "PASS" if current <= budget else "FAIL"
     ratio = current / base
-    print(f"{case}: base={base:.3f} current={current:.3f} ratio={ratio:.4f} {status}")
+    print(f"{label}: base={base:.3f} current={current:.3f} ratio={ratio:.4f} {status}")
     if current > budget:
-        failures.append(f"{case}: {ratio:.4f} exceeds 1.05 regression budget")
+        failures.append(f"{label}: {ratio:.4f} exceeds 1.05 regression budget")
 
 if failures:
     print("\nperformance budget failures:", file=sys.stderr)

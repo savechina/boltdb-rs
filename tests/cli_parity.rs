@@ -1,0 +1,407 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::OnceLock;
+
+use boltdb::{DB, Options};
+use tempfile::{TempDir, tempdir};
+
+mod common;
+
+struct Bins {
+    rust: PathBuf,
+    go: PathBuf,
+}
+
+struct Fixture {
+    _dir: TempDir,
+    path: PathBuf,
+    leaf_id: u64,
+}
+
+static BINS: OnceLock<Option<Bins>> = OnceLock::new();
+static FIXTURE: OnceLock<Fixture> = OnceLock::new();
+
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| manifest_dir().join("target"))
+}
+
+fn bins() -> Option<&'static Bins> {
+    BINS.get_or_init(|| {
+        let oracle = std::env::var("BBOLT_ROOT").ok()?;
+        if oracle.trim().is_empty() {
+            return None;
+        }
+        let oracle = PathBuf::from(oracle);
+        let manifest = manifest_dir();
+        let status = Command::new("cargo")
+            .args([
+                "build",
+                "--quiet",
+                "--example",
+                "bbolt",
+                "--features",
+                "surgery",
+            ])
+            .current_dir(&manifest)
+            .status()
+            .expect("build Rust CLI example");
+        assert!(status.success(), "cargo build --example bbolt failed");
+        let rust = target_dir().join("debug/examples/bbolt");
+        assert!(rust.is_file(), "missing Rust CLI at {}", rust.display());
+        let go = manifest.join("tests/go/bin/bbolt");
+        std::fs::create_dir_all(go.parent().unwrap()).unwrap();
+        let status = Command::new("go")
+            .args(["build", "-o", go.to_str().unwrap(), "./cmd/bbolt"])
+            .current_dir(&oracle)
+            .status()
+            .expect("build Go CLI");
+        assert!(status.success(), "go build ./cmd/bbolt failed");
+        Some(Bins { rust, go })
+    })
+    .as_ref()
+}
+
+fn fixture() -> &'static Fixture {
+    FIXTURE.get_or_init(|| {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("fixture.db");
+        let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            let foo_bucket = tx.create_bucket(b"foo")?;
+            foo_bucket.set_sequence(7)?;
+            foo_bucket.put(b"foo-0", b"val-foo-0")?;
+            foo_bucket.put(b"foo-1", b"val-foo-1")?;
+            foo_bucket.put(b"foo-2", b"val-foo-2")?;
+            let sub = foo_bucket.create_bucket(b"sub")?;
+            sub.put(b"inner", b"value")?;
+            let bar = tx.create_bucket(b"bar")?;
+            bar.put(b"k0", b"v0")?;
+            bar.put(b"k1", b"v1")?;
+            Ok(())
+        })
+        .unwrap();
+        let mut leaf_id = 0u64;
+        db.view(|tx| {
+            let mut id = 0u64;
+            while let Some(page) = tx.page(id)? {
+                if page.r#type == "leaf" && page.count >= 2 {
+                    leaf_id = page.id;
+                    break;
+                }
+                id += 1;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+        assert_ne!(leaf_id, 0, "fixture must contain a multi-item leaf page");
+        Fixture {
+            _dir: dir,
+            path,
+            leaf_id,
+        }
+    })
+}
+
+fn run(bin: &Path, args: &[&str]) -> Output {
+    Command::new(bin)
+        .args(args)
+        .output()
+        .unwrap_or_else(|error| panic!("run {}: {error}", bin.display()))
+}
+
+fn path_arg(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+fn compare(args: &[&str]) {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let rust = run(&bins.rust, args);
+    let go = run(&bins.go, args);
+    assert_eq!(
+        rust.status.code(),
+        go.status.code(),
+        "exit code differs for {args:?}\nrust stderr: {}\ngo stderr: {}",
+        String::from_utf8_lossy(&rust.stderr),
+        String::from_utf8_lossy(&go.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&rust.stdout),
+        String::from_utf8_lossy(&go.stdout),
+        "stdout differs for {args:?}"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&rust.stderr),
+        String::from_utf8_lossy(&go.stderr),
+        "stderr differs for {args:?}"
+    );
+}
+
+#[test]
+fn info_command_run() {
+    let f = fixture();
+    compare(&["info", &path_arg(&f.path)]);
+}
+
+#[test]
+fn stats_command_run_empty_database() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("empty.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.close().unwrap();
+    compare(&["stats", &path_arg(&path)]);
+}
+
+#[test]
+fn stats_command_run() {
+    let f = fixture();
+    compare(&["stats", &path_arg(&f.path)]);
+}
+
+#[test]
+fn dump_command_run() {
+    let f = fixture();
+    compare(&["dump", &path_arg(&f.path), "0"]);
+    compare(&["dump", &path_arg(&f.path), "1"]);
+}
+
+#[test]
+fn page_command_run() {
+    let f = fixture();
+    compare(&["page", &path_arg(&f.path), "0"]);
+    compare(&["page", &path_arg(&f.path), &f.leaf_id.to_string()]);
+}
+
+#[test]
+fn page_item_command_run() {
+    let f = fixture();
+    compare(&["page-item", &path_arg(&f.path), &f.leaf_id.to_string(), "0"]);
+    compare(&[
+        "page-item",
+        "--key-only",
+        &path_arg(&f.path),
+        &f.leaf_id.to_string(),
+        "0",
+    ]);
+}
+
+#[test]
+fn buckets_command_run() {
+    let f = fixture();
+    compare(&["buckets", &path_arg(&f.path)]);
+}
+
+#[test]
+fn keys_command_run() {
+    let f = fixture();
+    compare(&["keys", &path_arg(&f.path), "foo"]);
+    compare(&["keys", &path_arg(&f.path), "foo", "sub"]);
+}
+
+#[test]
+fn get_command_run() {
+    let f = fixture();
+    compare(&["get", &path_arg(&f.path), "foo", "foo-1"]);
+    compare(&["get", &path_arg(&f.path), "foo", "sub", "inner"]);
+}
+
+#[test]
+fn pages_command_run() {
+    let f = fixture();
+    compare(&["pages", &path_arg(&f.path)]);
+}
+
+#[test]
+fn bench_command_run() {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let dir = tempdir().unwrap();
+    for (name, bin) in [("rust", &bins.rust), ("go", &bins.go)] {
+        let path = dir.path().join(format!("{name}.db"));
+        let path = path_arg(&path);
+        let output = run(
+            bin,
+            &["bench", "-count", "10", "-batch-size", "10", "-path", &path],
+        );
+        assert_eq!(output.status.code(), Some(0), "{name} bench failed");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stdout.contains("# Write"), "{name}: {stdout}");
+        assert!(stdout.contains("# Read"), "{name}: {stdout}");
+        assert!(
+            stderr.contains("starting write benchmark."),
+            "{name}: {stderr}"
+        );
+        assert!(
+            stderr.contains("starting read benchmark."),
+            "{name}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn compact_command_run() {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let f = fixture();
+    let dir = tempdir().unwrap();
+    let rust_dst = dir.path().join("rust-compact.db");
+    let go_dst = dir.path().join("go-compact.db");
+    let rust = run(
+        &bins.rust,
+        &["compact", "-o", &path_arg(&rust_dst), &path_arg(&f.path)],
+    );
+    let go = run(
+        &bins.go,
+        &["compact", "-o", &path_arg(&go_dst), &path_arg(&f.path)],
+    );
+    assert_eq!(rust.status.code(), Some(0));
+    assert_eq!(go.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&rust.stdout),
+        String::from_utf8_lossy(&go.stdout)
+    );
+    common::go_check(&rust_dst);
+    common::go_check(&go_dst);
+}
+
+#[test]
+fn check_command_run() {
+    let f = fixture();
+    compare(&["check", &path_arg(&f.path)]);
+    compare(&["check", "--from-page", "3", &path_arg(&f.path)]);
+    let dir = tempdir().unwrap();
+    let corrupt = dir.path().join("corrupt.db");
+    let mut bytes = std::fs::read(&f.path).unwrap();
+    for offset in [16usize, 4096 + 16] {
+        bytes[offset..offset + 4].fill(0);
+    }
+    std::fs::write(&corrupt, bytes).unwrap();
+    compare(&["check", &path_arg(&corrupt)]);
+}
+
+#[test]
+fn inspect_command_run() {
+    let f = fixture();
+    compare(&["inspect", &path_arg(&f.path)]);
+}
+
+#[test]
+fn commands_run_no_args() {
+    compare(&[]);
+    compare(&["get"]);
+    compare(&["keys"]);
+}
+
+#[test]
+fn surgery_required_flags() {
+    let f = fixture();
+    let path = path_arg(&f.path);
+    for args in [
+        vec!["surgery", "copy-page", &path],
+        vec!["surgery", "clear-page", &path],
+        vec!["surgery", "clear-page-elements", &path],
+        vec!["surgery", "revert-meta-page", &path],
+        vec!["surgery", "freelist", "abandon", &path],
+        vec!["surgery", "freelist", "rebuild", &path],
+        vec!["surgery", "meta", "update", &path],
+    ] {
+        compare(&args);
+    }
+}
+
+#[test]
+fn surgery_commands_run() {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let f = fixture();
+    let dir = tempdir().unwrap();
+    for (name, bin) in [("rust", &bins.rust), ("go", &bins.go)] {
+        let validate = run(bin, &["surgery", "meta", "validate", &path_arg(&f.path)]);
+        assert_eq!(
+            validate.status.code(),
+            Some(0),
+            "{name} validate: {validate:?}"
+        );
+        let output = run(
+            bin,
+            &[
+                "surgery",
+                "freelist",
+                "abandon",
+                "--output",
+                &path_arg(&dir.path().join(format!("{name}-abandon.db"))),
+                &path_arg(&f.path),
+            ],
+        );
+        assert_eq!(output.status.code(), Some(0));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("freelist was abandoned"));
+    }
+}
+
+#[test]
+fn surgery_meta_update_repeated_fields_match_go() {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let f = fixture();
+    let dir = tempdir().unwrap();
+    for (name, bin) in [("rust", &bins.rust), ("go", &bins.go)] {
+        let output = dir.path().join(format!("{name}-meta-update.db"));
+        let result = run(
+            bin,
+            &[
+                "surgery",
+                "meta",
+                "update",
+                &path_arg(&f.path),
+                "--output",
+                &path_arg(&output),
+                "--meta-page",
+                "0",
+                "--fields",
+                "root:50",
+                "--fields",
+                "freelist:40",
+                "--fields",
+                "pgid:600",
+            ],
+        );
+        assert_eq!(result.status.code(), Some(0), "{name}: {result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("meta page 0 has been updated"),
+            "{name}: {}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        let bytes = std::fs::read(&output).unwrap();
+        let base = 16;
+        assert_eq!(
+            u64::from_le_bytes(bytes[base + 16..base + 24].try_into().unwrap()),
+            50
+        );
+        assert_eq!(
+            u64::from_le_bytes(bytes[base + 32..base + 40].try_into().unwrap()),
+            40
+        );
+        assert_eq!(
+            u64::from_le_bytes(bytes[base + 40..base + 48].try_into().unwrap()),
+            600
+        );
+    }
+}

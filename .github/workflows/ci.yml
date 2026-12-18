@@ -97,6 +97,9 @@ jobs:
       - name: Run tests
         if: runner.os != 'Windows'
         run: cargo nextest run
+      - name: Run tests with surgery feature
+        if: runner.os != 'Windows'
+        run: cargo nextest run --features surgery
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
         # Windows resolves System32's WSL stub before Git Bash for shell-based

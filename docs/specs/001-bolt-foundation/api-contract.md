@@ -6,7 +6,7 @@
 
 This contract is the public source of truth for exports, signatures, ownership, errors, and sample shapes. No functional implementation slice is accepted while an affected entry is undefined.
 
-> **Compatibility boundary (2026-12-11; counters updated 2026-12-17)**: this contract targets bbolt v1.4.0 only. It does not claim parity with bbolt `main`, later releases, or unreleased API. The compatibility boundary includes the standard engine plus inspection, consistency check (`Tx::check`), strict mode, page information, per-bucket fill percent, `Info`, `Bucket::root`/`move_bucket`, `Tx::copy`, and `boltdb::compact` (CD-10, FR-066); only pluggable logging, `Options::open_file`, `Tx::write_flag`, custom `OpenFile` hooks, CLI, surgery, and repair remain excluded. `TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the reference (CD-3, T340). The complete classification of every exported `bbolt` v1.4.0 symbol (241: 209 provided, 32 excluded) is the generated ledger `contracts/reference-symbols.md` (FR-065, CD-8, 2026-12-17); §§9–10 are its human-readable summary.
+> **Compatibility boundary (2026-12-11; counters updated 2026-12-18)**: this contract targets bbolt v1.4.0 only. It does not claim parity with bbolt `main`, later releases, or unreleased API. The compatibility boundary includes the standard engine plus inspection, consistency check (`Tx::check`), strict mode, page information, per-bucket fill percent, `Info`, `Bucket::root`/`move_bucket`, `Tx::copy`, and `boltdb::compact` (CD-10, FR-066); pluggable logging (`Logger`, `DefaultLogger`, `Options::logger`, `DB::logger`), `Options::open_file`, and `Tx::write_flag` are added by CD-12 (FR-067, Phase 43); the reference CLI, surgery feature, and fault-injection harnesses are ported outside the library surface by CD-15 (FR-068, Phase 44). `TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the reference (CD-3, T340). The complete classification of every exported `bbolt` v1.4.0 symbol (241: 241 provided / 0 excluded) is the generated ledger `contracts/reference-symbols.md` (FR-065, CD-8, 2026-12-17); §§9–10 are its human-readable summary.
 
 > **2026-12-01 design simplification (FR-034/FR-040, research §16)**: the public form is **concrete structs with inherent methods** (the bbolt-rs sealed-trait adoption was reverted as over-engineering for the single-backend foundation). The concrete-struct signatures in §§1–6 below are therefore the authoritative public form again. Read-only enforcement is a runtime check; one private backend seam internally; `bumpalo`/type-state deferred.
 
@@ -15,14 +15,26 @@ This contract is the public source of truth for exports, signatures, ownership, 
 ```rust
 pub use crate::bucket::{Bucket, BucketStats, BucketStructure};
 pub use crate::cursor::{Cursor, Entry};
-pub use crate::db::{compact, DB, FreelistType, Info, Options, Stats};
+pub use crate::db::{compact, DB, FreelistType, Info, OpenFileHook, Options, Stats};
 pub use crate::errors::{Error, Result};
+pub use crate::logger::{DefaultLogger, Logger};
 pub use crate::tx::{CheckError, CheckOptions, PageInfo, Tx, TxStats, hex_kv_stringer};
+
+/// Go-style open flags passed to `OpenFileHook` (reference `syscall` values per host).
+pub mod open_flags {
+    pub const O_RDONLY: i32 = 0;
+    pub const O_RDWR: i32 = 2;
+    pub const O_CREAT: i32 = 0o100; // Linux; 0o400 on macOS (cfg per host)
+}
 
 pub const MAX_KEY_SIZE: usize = 32 * 1024;
 pub const MAX_VALUE_SIZE: usize = (1usize << 31) - 2;
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+// Opt-in raw-page repair/xray surface (FR-068b, CD-15); absent without the feature.
+#[cfg(feature = "surgery")]
+pub mod surgery;
 ```
 
 The current `DbApi`, `TxApi`, `BucketApi`, `CursorApi`, `RawDB`, `RawTx`, `RawBucket`, `RawCursor`, `NodeArena`, `NodeId`, `Node`, `Page`, page IDs, and `Byte`/`Bytes` aliases are not public API.
@@ -109,7 +121,7 @@ impl DB {
 pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> Result<()>;
 ```
 
-`DB` implements `Display` and `Debug` with the reference text `DB<"<path>">`. `DB::info()` reports the selected page size and the current mapping length in bytes (CD-11). `DB::strict_mode()`/`set_strict_mode` control strict-mode commits; a clean writable commit passes, while a check finding returns `Error::CheckFailed` and rolls back without publishing metadata (CD-11). Read-only databases are unaffected. `compact(dst, src, tx_max_size)` walks `src` in one read transaction, recreates buckets with sequences and `fill_percent = 1.0`, commits `dst` in batches when the accumulated key+value bytes exceed a non-zero `tx_max_size`, and returns the first error (including `BucketExists` for an existing source bucket name) after rolling back the open destination transaction.
+`DB` implements `Display` as `DB<"<path>">` (matching reference `DB.String()`), and `Debug` with the same text as a documented Rust-specific adaptation (the reference `DB.GoString()` returns `bolt.DB{path:"<path>"}`). `DB::info()` reports the selected page size and the current mapping length in bytes (CD-11). `DB::strict_mode()`/`set_strict_mode` control strict-mode commits; a clean writable commit passes, while a check finding returns `Error::CheckFailed` and rolls back without publishing metadata (CD-11). Read-only databases are unaffected. `compact(dst, src, tx_max_size)` walks `src` in one read transaction, recreates buckets with sequences and `fill_percent = 1.0`, commits `dst` in batches when the accumulated key+value bytes exceed a non-zero `tx_max_size`, and returns the first error (including `BucketExists` for an existing source bucket name) after rolling back the open destination transaction.
 
 ### Option builder
 
@@ -128,10 +140,15 @@ impl Options {
     pub fn mlock(self, enabled: bool) -> Self;
     /// Creation mode for a new database file (Unix permission bits, umask-applied).
     pub fn mode(self, value: u32) -> Self;
+    /// Per-database diagnostic sink (FR-067a). When unset, engine diagnostics go to
+    /// the `log` facade (`target: "boltdb"`), silent until the app installs a backend (CD-14).
+    pub fn logger(self, logger: std::sync::Arc<dyn Logger>) -> Self;
+    /// Caller-supplied database file opener receiving Go-style flags and the creation mode (FR-067e).
+    pub fn open_file(self, hook: OpenFileHook) -> Self;
 }
 ```
 
-Defaults are timeout zero (wait indefinitely), no grow-sync/freelist-sync/preload/read-only/no-sync/mlock, `FreelistType::Array`, no explicit initial mapping, the host page size, and creation mode `0o666` (the reference `Open(path, mode, options)` takes the mode from the caller; `Options::mode` is that parameter — FR-064, implemented by Phase 41 T356). `mode` is applied only when a new file is created, is ignored on non-Unix hosts, and never changes an existing file or the destination of `Tx::copy_file`, which preserves the source mode. `mlock` returns `Error::UnsupportedPlatform` on platforms where the pinned reference does not support it. `mmap_flags` is raw because it intentionally maps host mmap behavior.
+Defaults are timeout zero (wait indefinitely), no grow-sync/freelist-sync/preload/read-only/no-sync/mlock, `FreelistType::Array`, no explicit initial mapping, the host page size, the discard logger, no open hook, and creation mode `0o666` (the reference `Open(path, mode, options)` takes the mode from the caller; `Options::mode` is that parameter — FR-064, implemented by Phase 41 T356). `mode` is applied only when a new file is created, is ignored on non-Unix hosts, and never changes an existing file or the destination of `Tx::copy_file`, which preserves the source mode. `mlock` returns `Error::UnsupportedPlatform` on platforms where the pinned reference does not support it. `mmap_flags` is raw because it intentionally maps host mmap behavior.
 
 ## 4. Transaction contract
 
@@ -144,6 +161,9 @@ impl<'tx> Tx<'tx> {
     pub fn db(&self) -> DB;
     pub fn size(&self) -> u64;
     pub fn is_writable(&self) -> bool;
+    /// Raw re-open flag used by `write_to`/`copy_file` (0 = pinned snapshot; reference `Tx.WriteFlag`, FR-067d).
+    pub fn write_flag(&self) -> i32;
+    pub fn set_write_flag(&self, flag: i32);
 
     pub fn bucket(&self, name: &[u8]) -> Option<Bucket<'tx>>;
     pub fn create_bucket(&self, name: &[u8]) -> Result<Bucket<'tx>>;
@@ -413,7 +433,7 @@ I/O errors preserve their source through `std::io::Error`; they are not flattene
 
 ## 9. Reference mapping policy
 
-Every exported symbol of the pinned reference is classified in the generated ledger [`contracts/reference-symbols.md`](contracts/reference-symbols.md) (241 symbols: 209 `Provided`, 32 `Excluded`; regenerated by `scripts/build-reference-symbol-ledger.py --oracle <bbolt>` and checked by `tests/reference_surface.rs`). Summary of the provided adaptations:
+Every exported symbol of the pinned reference is classified in the generated ledger [`contracts/reference-symbols.md`](contracts/reference-symbols.md) (241 symbols: 241 `Provided`, 0 `Excluded` once Phase 43 lands — 209/32 at Phase 42 closure; regenerated by `scripts/build-reference-symbol-ledger.py --oracle <bbolt>` and checked by `tests/reference_surface.rs`). Summary of the provided adaptations:
 
 | Reference form | Foundation form |
 |---|---|
@@ -437,9 +457,16 @@ Every exported symbol of the pinned reference is classified in the generated led
 | `Tx.Check(opts...)` → `<-chan error`, `CheckOption`/`WithKVStringer`/`WithPageId`/`KVStringer`/`HexKVStringer` | `Tx::check(CheckOptions) -> Vec<CheckError>`; `CheckOptions { page_id: Option<u64>, key_to_string: fn(&[u8]) -> String, value_to_string: fn(&[u8]) -> String }` with `CheckOptions::page_id(Option<u64>)`, `hex_kv_stringer()` default (CD-11: vector and function pointers instead of a channel and a trait; FR-066f, Phase 42) |
 | `DB.StrictMode` (panics on check failure) | `DB::strict_mode()` / `DB::set_strict_mode(bool)`; commit returns `Error::CheckFailed` and rolls back (CD-11; FR-066g, Phase 42) |
 | `DB.Info` → `Info { Data uintptr, PageSize int }` | `DB::info() -> Info { page_size: usize, mapped_bytes: usize }` (CD-11; FR-066b, Phase 42) |
-| `DB.String()` / `DB.GoString()` | `Display`/`Debug` for `DB`: `DB<path>` (FR-066b, Phase 42) |
+| `DB.String()` | `Display` for `DB`: `DB<"<path>">` (FR-066b, Phase 42) |
+| `DB.GoString()` | `Debug` for `DB`: same text as `Display` (Rust-specific adaptation; reference `GoString()` returns `bolt.DB{path:"<path>"}`) (FR-066b, Phase 42) |
 | `Tx.Copy(w)` (deprecated) | `Tx::copy(w)` `#[deprecated]` alias of `Tx::write_to` (FR-066h, Phase 42) |
 | `Compact(dst, src, txMaxSize)` | `boltdb::compact(dst: &DB, src: &DB, tx_max_size: u64) -> Result<()>` (FR-066i, Phase 42) |
+| `Logger` interface (`Debug`/`Debugf`, `Info`/`Infof`, `Warning`/`Warningf`, `Error`/`Errorf`, `Fatal`/`Fatalf`, `Panic`/`Panicf`) | `pub trait Logger: Send + Sync` — `debug`, `info`, `warning`, `error`, `fatal`, `panic` take `std::fmt::Arguments<'_>`; `debugf`, `infof`, `warningf`, `errorf`, `fatalf`, `panicf` are defaulted aliases; `is_discard()` is the reference `lg != discardLogger` guard (CD-13 FR-034 exception; FR-067a, Phase 43 T371) |
+| `DefaultLogger` (`Logger` field, `EnableTimestamps`, `EnableDebug`) | `DefaultLogger::new()` (stderr) / `DefaultLogger::with_writer(Box<dyn Write + Send>)`, `enable_timestamps(&self)` (UTC, CD-13), `enable_debug(&self)`; `fatal`/`fatalf` exit with status 1, `panic`/`panicf` panic with the message (Rust-specific: no exported sink field; FR-067a, Phase 43 T371) |
+| `Options.Logger`, `DB.Logger()` | `Options::logger(Arc<dyn Logger>)`, `DB::logger() -> Arc<dyn Logger>`; unset means the internal discard logger (FR-067a/FR-067b, Phase 43 T371) |
+| Rust-specific dispatch (no reference symbol) | Unset `Options::logger` → engine diagnostics go to the `log` facade (`target: "boltdb"`; Debug/Info/Warn/Error with the reference text), so `env_logger`, `tracing` via `tracing-log`, `log4rs`, and `simplelog` integrate without an adapter and nothing is emitted without a backend; installed logger → that logger only, facade silent (CD-14, FR-067b, Phase 43 T371/T372) |
+| `Tx.WriteFlag` | `Tx::write_flag() -> i32` / `Tx::set_write_flag(i32)`; non-zero flags re-open the path through `open_file` with `O_RDONLY \| flag` (FR-067d, Phase 43 T373) |
+| `Options.OpenFile func(string, int, os.FileMode) (*os.File, error)` | `pub type OpenFileHook = Arc<dyn Fn(&Path, i32, u32) -> io::Result<File> + Send + Sync>` with `Options::open_file` and `boltdb::open_flags::{O_RDONLY, O_RDWR, O_CREAT}` (CD-13 FR-034 exception; FR-067e, Phase 43 T374) |
 | `Tx.WriteTo` returning `(int64, error)` | `Tx::write_to` returning `Result<()>` (AF-017) |
 | `Tx.CopyFile(path, mode)` | `Tx::copy_file(path)` preserving the source mode (AF-017) |
 | `Cursor` methods returning `(key, value)` nil pairs | `Option<Entry<'tx>>` with `Entry::value() -> Option<&'tx [u8]>` |
@@ -452,18 +479,8 @@ Empty bucket names, empty record keys, oversized keys/values, wrong bucket-kind 
 
 ## 10. Excluded reference surface
 
-The authoritative list is the `Excluded` rows of [`contracts/reference-symbols.md`](contracts/reference-symbols.md) (32 symbols after Phase 42; 62 before it). Every exclusion below names those rows; additions require a new spec-reviewed compatibility decision.
+No library symbol of the pinned bbolt v1.4.0 package is excluded: all 241 exported symbols are `Provided` (FR-065/FR-067). This section names no ledger symbol. Non-library packages—such as the reference CLI, the internal surgery tooling, and the test harnesses—are outside the public library surface and are ported outside the library ledger by the example binary, the opt-in surgery feature, and integration tests (FR-068, Phase 44). Additions to this section require a new spec-reviewed compatibility decision.
 
-| Excluded reference surface | Symbols | Reason |
-|---|---|---|
-| Pluggable logging | `DB.Logger`, `Options.Logger`, `Logger` (interface and its 12 methods), `DefaultLogger` (and its 14 methods) | logging workflows need a public trait or callback design that FR-034 reserves; follow-up spec `002-bolt-admin` (CD-10) |
-| Custom file opener | `Options.OpenFile` | test/injection hook (FR-010) |
-| Write re-open flag | `Tx.WriteFlag` | `write_to` reads the pinned snapshot without re-opening the path; a custom-flags re-open path is follow-up spec `002-bolt-admin` (CD-10) |
-| Surgery, repair, CLI | `cmd/bbolt`, `internal/surgeon`, device-mapper/fault-injection harnesses | non-library packages (FR-010; parity-matrix exclusions) |
-
-The 32 excluded ledger symbols named here are `DB.Logger`, `Options.OpenFile`, `Options.Logger`, `Tx.WriteFlag`, `Logger`, `Logger.Debug`, `Logger.Debugf`, `Logger.Error`, `Logger.Errorf`, `Logger.Info`, `Logger.Infof`, `Logger.Warning`, `Logger.Warningf`, `Logger.Fatal`, `Logger.Fatalf`, `Logger.Panic`, `Logger.Panicf`, `DefaultLogger`, `DefaultLogger.EnableTimestamps`, `DefaultLogger.EnableDebug`, `DefaultLogger.Debug`, `DefaultLogger.Debugf`, `DefaultLogger.Info`, `DefaultLogger.Infof`, `DefaultLogger.Error`, `DefaultLogger.Errorf`, `DefaultLogger.Warning`, `DefaultLogger.Warningf`, `DefaultLogger.Fatal`, `DefaultLogger.Fatalf`, `DefaultLogger.Panic`, and `DefaultLogger.Panicf`.
-
-Phase 42 (T361–T370) is closed: every `Provided` row is required by `tests/reference_surface.rs`, and the ledger has 209 provided / 32 excluded symbols.
 
 ## 11. Sample shapes
 
@@ -543,7 +560,10 @@ db.sync()?;
 - Every signature has rustdoc covering behavior, errors, transaction requirements, lifetime, and thread constraints.
 - Every exported public item and every production struct under `src/` (including `pub(crate)`/private structs) and each field carries the documentation required by FR-063: exported items cover purpose plus observable behavior, errors, and transaction/lifetime/ownership/thread constraints where applicable; structs and fields cover role, invariants, units, and ownership/lifetime where applicable.
 - `scripts/check-doc-comments.sh` and `tests/documentation_contract.rs` fail CI when any required documentation comment is missing, independently of the `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` warning gate (SC-033; see [contracts/documentation-coverage.md](contracts/documentation-coverage.md)).
-- Every excluded item is unreachable from external crates.
+- Every excluded item is unreachable from external crates (after Phase 43 none in the library; raw page access only under the `surgery` feature).
+- `tests/cli_parity.rs` builds `examples/bbolt.rs` and compares its output with the Go CLI; `tests/surgery.rs` runs only under `--features surgery` (FR-068a/b).
+- `tests/failpoint.rs` proves the debug fault hooks return `Error::Io` or recover cleanly without panics; `tests/powerfailure.rs` proves each schedule leaves an openable committed generation passing `Tx::check` (FR-068c/d).
+- `tests/parity_contract.rs` fails when `parity-matrix.md` carries an `Excluded` row, a planned row, or a mapping without an existing Rust artifact, or when the conversion ledger disagrees with the 282 mapped / 0 excluded counts (FR-068e).
 - Any internal storage/tree trait remains private, is limited to one future-backend seam, and cannot be implemented or named by external crates.
 - Every major workflow has a compiling doctest or example.
 - Existing partial code that cannot implement this contract without weakening it is replaced internally; the contract is not changed to match old code.

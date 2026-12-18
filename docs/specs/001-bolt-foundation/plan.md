@@ -974,6 +974,8 @@ DX verdict: the plan improves API clarity, but current getting-started documenta
 The plan is strategically sound: it targets a real compatibility gap, pins the reference, and prioritizes correctness before performance. The largest product risk is not scope ambition but trust: a storage library with unsound concurrency or unreadable files has no adoption path. The approved D2–D7 decisions reduce that risk. No scope expansion is recommended until the MVP (Setup + Foundation + US1) proves safe open/recovery.
 ## Live DX Audit — 2026-12-01 (`/devex-review`)
 
+*Historical snapshot; later phases added CI, docs, CHANGELOG/SECURITY, and tracked `docs/specs`, so the current-state claims below are superseded.*
+
 Measured on the working tree at `3dde8ec` (dirty: formatting-only changes plus untracked test artifacts). Evidence sources: TESTED = commands run or pages driven in a headless browser; INFERRED = read from files. Product type: Library/SDK. Boomerang baseline: `/plan-devex-review` 2026-11-30 (rubric `agent-ready-v1`, comparable).
 
 ### Getting-started audit (TESTED)
@@ -1541,6 +1543,8 @@ unchanged. Eight normative decisions (D1–D8) were resolved and recorded in
 
 ### Test review
 
+*Historical 2026-12-14 snapshot: the `[GAP]` items below were subsequently closed by their mapped tasks.*
+
 ```
 CODE PATHS                                            USER FLOWS
 [+] src/db.rs                                         [+] Open/update/view/close
@@ -1604,13 +1608,13 @@ missing outside coverage, not a clean review. The native record is the
 - [x] **T271** — formal `Bucket::move_bucket` omission.
 - [x] **T272** — ffs frontier amendment.
 - [x] **T273** — rebalance statistics exclusion and regression test.
-- [ ] **T259** — pending-transaction close synchronization and tests.
-- [ ] **T260** — ENOSPC/meta-write/fsync/resize failure injection.
-- [ ] **T261** — true cross-process lock test.
-- [ ] **T266** — machine-readable fuzz evidence emitter and release-gate dependency.
-- [ ] **T274** — FR/SC traceability appendix.
-- [ ] **T275** — dead public error surface cleanup.
-- [ ] **T276** — test robustness (missing Go/fixtures, flag-effect, timing).
+- [x] **T259** — pending-transaction close synchronization and tests.
+- [x] **T260** — ENOSPC/meta-write/fsync/resize failure injection.
+- [x] **T261** — true cross-process lock test.
+- [x] **T266** — machine-readable fuzz evidence emitter and release-gate dependency.
+- [x] **T274** — FR/SC traceability appendix.
+- [x] **T275** — dead public error surface cleanup.
+- [x] **T276** — test robustness (missing Go/fixtures, flag-effect, timing).
 
 ### Completion summary
 
@@ -2486,7 +2490,7 @@ CD-1 to CD-6 are recorded and confirmed in `spec.md` "Decision record
 closure (`T347` and the T341 regeneration commit) ticks the ten closure gates
 of the 2026-12-15 findings.
 
-## Public-Surface Compatibility Repair Architecture: PCA-001–PCA-006 (2026-12-17, `$plan-ceo-review` + `$plan-eng-review`)
+## Public-Surface Compatibility Repair and Reference Feature Architecture: PCA-001–PCA-007 (2026-12-17, `$plan-ceo-review` + `$plan-eng-review`)
 
 ### CEO review (HOLD SCOPE)
 
@@ -2542,7 +2546,7 @@ CODE PATHS                                                     EVIDENCE
 [+] check (T366)                                               [GAP→T366] 4 tests incl. Go-equal messages on corrupted files
 [+] strict mode (T367)                                         [GAP→T367] 3 tests incl. rollback preserves prior state
 [+] compact (T368)                                             [GAP→T368] 5 tests incl. Go check + logical equality
-COVERAGE: 0/12 new paths tested today (all are planned Phase 41/42 tests)
+COVERAGE (pre-implementation snapshot, 2026-12-17): 0/12 new paths tested; all 12 are now covered by Phase 41/42 tests
 ```
 
 Regression rule: no existing behavior changes except the split threshold type (`f32` → `f64`) which is value-identical for the default `0.5`; the differential, fuzz, DST, and Kani suites plus the Go interop `check`/`stats` on every produced file remain the regression proof.
@@ -2557,9 +2561,9 @@ Synthesized from this review's findings; see `tasks.md` Phase 41 (T356–T360) a
 
 ### NOT in scope
 
-- Pluggable logging (`Logger`, `DefaultLogger`, `Options::logger`, `DB::logger`): needs a public trait or callback design decision (FR-034) — follow-up spec `002-bolt-admin`.
-- `Tx.WriteFlag` custom-flags re-open path for `write_to` — follow-up spec `002-bolt-admin`.
-- `Options::open_file` custom file opener — test hook, stays excluded.
+- Pluggable logging (`Logger`, `DefaultLogger`, `Options::logger`, `DB::logger`): needs a public trait or callback design decision (FR-034) — follow-up spec `002-bolt-admin`. (Superseded 2026-12-18 by CD-12: in scope of this foundation, Phase 43.)
+- `Tx.WriteFlag` custom-flags re-open path for `write_to` — follow-up spec `002-bolt-admin`. (Superseded 2026-12-18 by CD-12.)
+- `Options::open_file` custom file opener — test hook, stays excluded. (Superseded 2026-12-18 by CD-12.)
 - `cmd/bbolt`, `internal/surgeon`, device-mapper/fault-injection harnesses — non-library packages (FR-010).
 - Crate version bump — stays `0.0.1` (CD-6).
 
@@ -2587,25 +2591,327 @@ Synthesized from this review's findings; see `tasks.md` Phase 41 (T356–T360) a
 - Parallelization: 3 lanes (Engine, Tx, DB), evidence and closure sequential
 - Lake Score: N/A (no completeness-scored questions asked)
 
+## Remaining Reference Surface Architecture: Logger, WriteFlag, OpenFile — PCA-008 (2026-12-18, `$plan-ceo-review` + `$plan-eng-review`)
+
+**Trigger.** After Phase 41/42 closed (`759d535`), the ledger stands at 209 provided / 32 excluded: `Logger` (12 methods), `DefaultLogger` (14 methods), `Options.Logger`, `DB.Logger`, `Tx.WriteFlag`, and `Options.OpenFile`. The owner instructed (and confirmed on 2026-12-18c: CD-12 supersedes the CD-10 deferral — nothing is deferred, all 32 live in this spec): "bbolt all feature had implemented by boltdb-rs rust ports v1.4.0 all and not in database engine feature, need for database feature" — the non-engine symbols are database features (observability of engine failures, page-cache-friendly copies, hermetic opening) and belong in this foundation. `$speckit-analyze` confirmed 66 FRs / 36 SCs / 367 tasks with zero open tasks and zero uncited requirements; the only gap is the 32-symbol deferral, now recorded as **PCA-008**.
+
+### CEO review (HOLD SCOPE + owner-directed addition)
+
+- Premise: "100% v1.4.0" is false while 32 exported symbols are excluded; leaving them to a follow-up spec would hold the claim at 86.7%.
+- Existing leverage: `log = "0.4"` is already a dependency (one facade call), `memmap2` exposes `lock`/`unlock` errors, `OpenOptionsExt::custom_flags` exists on Unix, `src/testing.rs` already hosts recording helpers, and `tests/go/interop/main.go` already runs reference scripts.
+- Dream state: a Rust port whose public surface is the complete v1.4.0 library, with Go-equal diagnostics, so an operator migrating from bbolt keeps their logging and copy behavior.
+- Mode handoff: `Mode: HOLD SCOPE; approved decisions: CD-12 (owner instruction 2026-12-18).` The owner's instruction is the scope approval; no expansion beyond the 32 symbols is proposed (surgery, repair, CLI stay out). No new approach decision was needed.
+- Alternatives (CD-12): keep the 32 out of this spec (rejected — contradicts the instruction) vs implement all 32 in this foundation (chosen).
+
+### Engineering review
+
+**Scope challenge** — 8+ files and 2+ new types (Logger trait, DefaultLogger, OpenFileHook, open_flags module), so the complexity gate was applied with the recommended defaults (AskUserQuestion is unavailable in this session; "confirm defaults" is the owner's standing instruction):
+
+- D1 arrangement: Original arrangement (one `src/logger.rs` module owning the trait and `DefaultLogger`; `open_flags` beside `OpenFileHook` in `src/db.rs`) vs a smaller one (fold `DefaultLogger` into `db.rs`). Original chosen: `db` keeps lifecycle and mapping ownership (Constitution IV), `logger.rs` owns the sink policy, and no second module ever formats messages.
+- D2 no feature cut: all four features are owner-mandated; deferring any one re-opens the 100% claim.
+
+**Finding PCA-008 [CRITICAL for the compatibility claim, confidence 9/10]** — `contracts/reference-symbols.md` lines for `Logger.*`, `DefaultLogger.*`, `Options.Logger`, `DB.Logger`, `Tx.WriteFlag`, `Options.OpenFile` are `Excluded`; `src/db.rs:1328` is the only diagnostic (`log::debug!`) while the oracle logs ~60 sites (`db.go:206-1213`, `tx.go:172-571`, `bucket.go:150-506`); `src/tx.rs:2165 write_to` ignores any re-open flag; `src/db.rs:463-471` always builds `OpenOptions` itself.
+
+### Architecture (two shapes before one)
+
+```
+ caller                                   engine
+ ┌─────────────── Options::logger(Arc<dyn Logger>) ─────────────┐   │
+ │                                            RawDB.logger ────▼──┤
+ │  Arc<dyn Logger> ──┐                       DB::logger() ───────►│ (discard by default)
+ │                    ▼                                             │
+ │  DefaultLogger { writer: Mutex<Box<dyn Write+Send>>,           │
+ │                  timestamps: AtomicBool, debug: AtomicBool }   │
+ │  DiscardLogger (crate-private, is_discard() == true)           │
+ │                                                                  │
+ │  sites: db.rs (open/mmap/grow/sync/mlock)  tx.rs (begin/commit/ │
+ │  allocate/write/writeMeta)  bucket.rs (create/delete/move/put/  │
+ │  delete) ── go_quote_bytes, go_os, go_arch ──► dispatch ────── │
+ │                                                    │           │
+ │   dispatch(logger, level, args): installed logger ◄─┘           │
+ │     !is_discard() → logger.<level>(args); else                  │
+ │     log::log!(target: "boltdb", level, "{args}")  (silent until   │
+ │     the application installs env_logger / tracing-log / log4rs) │
+ └──────────────────────────────────────────────────────────────────┘
+ Options::open_file(OpenFileHook) ──► RawDB::new (O_RDWR|O_CREAT / O_RDONLY, mode)
+ Tx::set_write_flag(i32) ──► Tx::write_to (0: pinned snapshot; ≠0: re-open O_RDONLY|flag)
+```
+
+- Shape A (chosen): `pub trait Logger: Send + Sync` with six required `fmt::Arguments<'_>` methods and six defaulted `*f` aliases; `is_discard()` is the `lg != discardLogger` guard. Shape B: twelve required `&str` methods — forces a `format!` allocation at every site even when discarding. Shape C: route everything through the global `log` facade — cannot carry per-database state (`Options.Logger` is per `DB`) and provides no `DefaultLogger`. Depth argument: Shape A hides formatting policy behind one trait; callers pass `format_args!`, nothing is formatted until a sink writes.
+- FR-034 (`no public traits, no dyn`) conflicts with A; the owner's directive wins with the narrow CD-13 exception: `Logger` and `OpenFileHook` are the only public `dyn` surfaces because Go models exactly these two as an interface and a func value.
+- Red flags screened: information leakage — message text lives only at the engine sites (no second copy in docs; the oracle is the test) · split ownership — one logger owner (`RawDB`), one dispatch helper in `src/logger.rs` · two ways to do one task — diagnostics have one rule (installed logger, else `log` facade; the Session 2026-12-18c adapter was dropped as a second way), and `write_to` keeps exactly one snapshot path (flag 0) and one re-open path (flag ≠ 0) · hand-synced list — `EXPECTED_PROVIDED/EXCLUDED` in `tests/reference_surface.rs` are an intentional tripwire against the ledger header and are updated only in T376.
+- Recorded deviations (CD-13): UTC timestamps (`DefaultLogger`), unobservable munmap failure (`memmap2` infallible drop), `fatal` exits 1 / `panic` panics only on user invocation (never on engine paths), non-Unix hosts ignore unknown open-flag bits.
+
+### Code quality
+
+- `go_quote_bytes` lives in `src/common/types.rs` beside the other format helpers (single source of truth for `%q`); `go_os`/`go_arch` in `src/os.rs` beside `MAX_MAP_SIZE`.
+- `Options` keeps `Debug`/`Clone`; `Debug` becomes manual (prints the logger as set/unset, like the reference `%p`). `RawDB.logger: Option<Arc<dyn Logger>>` so `Default` stays derivable.
+- No new dependency; the `log` dependency is removed in T372 if machete reports it unused after the facade call is replaced.
+- Edge cases: a logger that panics inside `fatal`/`panic` (documented, user-invoked); a closed stderr (`let _ = writeln!`, reference parity); `set_write_flag` after `write_to` (applies to the next copy); `open_file` returning a file that is not lockable (the existing `lock_with_timeout` error path applies).
+
+### Test review
+
+```
+CODE PATHS                                                      VALUE CARDS
+[+] src/logger.rs
+  ├── Logger trait (12 methods, is_discard)  [GAP→T371]          protects=send+sync sink contract; fails_when=a method is removed or not Sync;
+  │                                                                 why_new=no logger exists; seam=none; no_claim=none beyond protects
+  ├── DefaultLogger header/timestamp/debug    [GAP→T371]          protects=`LEVEL: msg`, UTC stamp shape, debug gating; fails_when=header or gate flips;
+  │                                                                 why_new=new type; seam=none; no_claim=local-time parity (UTC by CD-13)
+  ├── DefaultLogger fatal → exit(1)           [GAP→T371]          protects=exit status 1 after writing; fails_when=return instead of exit;
+  │                                                                 why_new=needs subprocess probe; seam=existing env-guarded probe pattern
+  └── DefaultLogger panic → panic!(msg)       [GAP→T371]          protects=payload equals message; fails_when=payload gains a prefix
+[+] src/db.rs / src/tx.rs / src/bucket.rs
+  ├── ~60 reference log sites                 [GAP→T372/T375]     protects=Go-equal level+text for standard script and 2 failure sites;
+  │                                                                 fails_when=text drifts or a site is dropped; why_new=oracle `log` mode is the independent
+  │                                                                 reference; seam=RecordingLogger (test-only); no_claim=munmap failure (unobservable)
+  ├── dispatch → installed logger / log facade [GAP→T371]          protects=target `boltdb` + levels + text reach a capturing backend;
+  │                                                                 silent without one; installed logger suppresses the facade;
+  │                                                                 fails_when=records carry another target or both channels fire
+  ├── discard guard (no formatting)           [GAP→T372]          protects=zero output by default; fails_when=debug formats when discarding
+  └── go_quote_bytes / go_os / go_arch        [GAP→T372]          protects=Go %q and GOOS/GOARCH names; fails_when=escaping differs
+[+] src/tx.rs write_to
+  ├── flag 0 → pinned snapshot (unchanged)    [★★★ EXISTING snapshot tests + T373 byte-equality]
+  ├── flag ≠ 0 → re-open with custom_flags    [GAP→T373]          protects=hook sees O_RDONLY|flag, mode 0; output Go-checkable;
+  │                                                                 fails_when=snapshot path used or flag ignored
+  └── non-Unix ignore                         [GAP→T373]          protects=no error on unknown bits
+[+] src/db.rs RawDB::new
+  ├── hook set → O_RDWR|O_CREAT / O_RDONLY    [GAP→T374]          protects=reference flags+mode reach the hook; lock still applied
+  └── hook unset → OpenOptions (unchanged)    [★★★ EXISTING open tests + T374 byte-identity]
+
+USER FLOWS
+[+] Migrate a bbolt user's logging            [GAP→T371/T375]     same lines they saw with DefaultLogger (minus timestamps' zone)
+[+] Copy a 100 GB database with O_DIRECT      [GAP→T373]           flag path exercised; alignment by the staging buffer
+[+] Hermetic test with an injected opener     [GAP→T374]           failure injection without filesystem
+
+COVERAGE: 3/17 paths tested today (18%)  |  GAPS: 14 (0 E2E, 0 eval)  |  all gaps owned by T371–T375
+```
+
+- Regression rule: `write_to` flag 0 and the unset `open_file` path are the existing behaviors at risk; T373/T374 carry byte-identity tests as required proof.
+- Performance: debug sites on `put`/`delete` sit on the hot path; the `is_discard()` guard keeps the default path allocation-free, and T376 adds a put-path budget row for the discard logger.
+- Oracle: `tests/go/interop/main.go` gains a `log` mode (T375); the Rust `RecordingLogger` output is compared line by line after path normalization.
+
+### Failure modes
+
+| Path | Production failure | Handling | User sees |
+|---|---|---|---|
+| Open with a logger | lock failure | logged `failed to lock db file…` + `Error::DatabaseLocked` | explicit error and log line |
+| Commit with a logger | write error | logged per step + `Error` | explicit error and log line |
+| `write_to` flag ≠ 0 | `O_DIRECT` with wrong alignment | `Error::Io(EINVAL)` from the read | explicit error (documented) |
+| `open_file` hook | hook returns a non-lockable file | existing lock error path | explicit error |
+| DefaultLogger sink | closed stderr | write ignored (reference parity) | silent by design (documented) |
+
+No path is silent without both a test and an error: the only silent case (sink write) is the reference's own behavior and is tested as such.
+
+### NOT in scope
+
+- Surgery, repair, CLI (`cmd/bbolt`, `internal/surgeon`) — non-library packages.
+- Local-time timestamps and observable munmap failure — CD-13 deviations.
+- Native `tracing` spans (`txid`/`writable`/bucket fields) and a `tracing` dependency — `tracing-log` already routes the facade records as text events; spans need a design across transaction lifetimes and are a documented non-goal of this spec (owner confirmation 2026-12-18e: nothing moves to a follow-up spec). No `env_logger`/`tracing`/`tracing-log` dependency: backends are application-side.
+
+### What already exists
+
+- `src/db.rs:1328` single `log::debug!` (replaced, not duplicated), `src/testing.rs` helpers, `tests/go/interop/main.go` script runner, `tests/options.rs`/`tests/transaction.rs` byte-identity tests, `scripts/check-performance-budget.sh`.
+
+### Worktree parallelization strategy
+
+| Step | Modules touched | Depends on |
+|---|---|---|
+| T371 Logger surface | `src/logger.rs`, `src/db.rs` (Options/RawDB fields), `src/lib.rs`, `src/testing.rs` | — |
+| T372 Diagnostics | `src/db.rs`, `src/tx.rs`, `src/bucket.rs`, `src/common/types.rs`, `src/os.rs`, `Cargo.toml` | T371 |
+| T373 Write flag | `src/tx.rs` | T372 (shares `tx.rs`) |
+| T374 Open hook | `src/db.rs`, `src/lib.rs` | T371 (shares `db.rs` with T372) |
+| T375 Oracle evidence | `tests/go/interop/main.go`, `tests/logger.rs` | T371–T374 |
+| T376 Surface/evidence | ledger script, `tests/reference_surface.rs`, `tests/api_surface.rs`, docs, evidence | T371–T375 |
+| T377 Closure | `spec.md`, `quickstart.md`, `CHANGELOG.md` | T376 |
+
+Sequential after T371: `Lane Engine: T372 → T373 → T374`, then `T375 → T376 → T377`.
+
+### Implementation Tasks
+
+Synthesized from this review's findings; the authoritative list is `tasks.md` Phase 43 (T371–T377).
+
+- [x] **T371 (P1, human: ~1d / CC: ~20min)** — `src/logger.rs` — Logger trait, DefaultLogger, `Options::logger`, `DB::logger`, `RecordingLogger`
+- [x] **T372 (P1, human: ~2d / CC: ~40min)** — engine — reference log sites, `%q`/GOOS/GOARCH helpers, discard guard, facade removal
+- [x] **T373 (P1, human: ~1d / CC: ~20min)** — `src/tx.rs` — `Tx::write_flag`/`set_write_flag`, re-open copy path
+- [x] **T374 (P1, human: ~4h / CC: ~15min)** — `src/db.rs` — `OpenFileHook`, `Options::open_file`, `open_flags`
+- [x] **T375 (P1, human: ~4h / CC: ~15min)** — oracle — `log` mode and line-equality tests
+- [ ] **T376 (P1, human: ~4h / CC: ~15min)** — surface/evidence — ledger 241/0, contract tests, docs, evidence
+- [ ] **T377 (P1, human: ~1h / CC: ~10min)** — closure — gate 8, status, full gate
+
+### Decision ledger
+
+| ID | Choice | State | Answer / scope |
+|---|---|---|---|
+| D1 | Module arrangement | approved | Original arrangement (own `src/logger.rs`) — recommended default, owner's "confirm defaults" |
+| D2 | Feature cut | declined | No cut; all 32 symbols are owner-mandated (CD-12) |
+| D3 | Logger shape | approved | Shape A: `fmt::Arguments` trait, 6 required + 6 aliases (CD-13 FR-034 exception) |
+| D4 | WriteFlag semantics | approved | 0 = snapshot (unchanged); ≠0 = re-open with raw flags through the hook |
+| D5 | OpenFile shape | approved | Go-shaped `(path, flags i32, mode u32)` hook + `open_flags` constants |
+| D6 | Diagnostics channel | approved | One dispatch rule: installed logger receives everything, otherwise the `log` facade (target `boltdb`); the ad-hoc `log::debug!` is replaced by the shared helper; the `log` dependency is the default channel (CD-14) |
+| D7 | Timestamps | approved | UTC, recorded as CD-13 deviation |
+| D8 | Evidence | approved | Oracle `log` mode; SC-016 counts unchanged |
+| D9 | Rust logger crates | approved | Rust-native (CD-14): unset logger routes to the `log` facade, no adapter type; `env_logger`/`tracing-log`/`log4rs` integrate automatically; native `tracing` spans are a documented non-goal (no follow-up spec) |
+
+Approval readiness: PASS — D1–D8 cite the recommended defaults applied under the owner's standing "confirm defaults" instruction and CD-12; implementation is complete (T371–T375) and T376–T377 evidence/closure remain pending a clean committed tree.
+
+### Unresolved decisions
+
+None in this review. DX review findings from 2026-12-17 (average 7.1/10) remain open as follow-up work outside Phase 43 scope.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is (owner-directed addition; no reduction)
+- Reality rows: 7/7 tier-1 rows emitted (`premise-table` unverified=0, `already-done` Phase 41/42 at `759d535`, `surface-check` `go doc -all` 122 exports, `binding-decisions` CD-10 superseded by CD-12, `numbers` 209/32 → 241/0, `deferred-asks` surgery/repair/CLI, `pr-count` 1 lane-sequenced PR per task)
+- Architecture Review: 1 issue (PCA-008, the 32-symbol gap) — mapped to T371–T376
+- Code Quality Review: 0 new issues beyond PCA-008 (FR-034 exception recorded as CD-13)
+- Test Review: diagram produced, 14 gaps identified — all owned by T371–T375
+- Performance Review: 0 issues; one budget row added (put path with discard logger)
+- NOT in scope: written
+- What already exists: written
+- TODOS.md updates: 0 items proposed
+- Failure modes: 0 critical gaps flagged
+- Unresolved decisions: 0 in this review
+- Outside voice: unavailable — not attempted this run; the two previous runs recorded `custom_provider_requires_model` and an incomplete native fallback
+- Parallelization: 2 lanes (Logger, Engine), evidence and closure sequential
+- Lake Score: N/A (no completeness-scored questions asked)
+
+## Parity Completion Architecture: CLI Example, Surgery Feature, Fault Injection — PCA-009 (2026-12-18, `$speckit-clarify` + `$plan-eng-review`)
+
+**Trigger.** Owner instruction: "fix all parity-matrix.md gaps not parity, full map to rust ports". `parity-matrix.md` carries 282 reference entry points: 238 with existing Rust evidence and 44 `Excluded` by FR-010 (25 CLI command tests, 3 surgeon, 7 failpoints, 6 dmflakey/robustness, 2 internal helpers, 1 Go harness `TestMain`). Recorded as **PCA-009**: the 100% claim is false while 44 rows have no Rust port.
+
+**CEO review (HOLD SCOPE + owner-directed addition).** `Mode: HOLD SCOPE; approved decisions: CD-15 (owner instruction 2026-12-18f).` Alternatives: keep the 44 excluded (rejected — contradicts the instruction) vs ship a CLI product (rejected — the crate is a library, Constitution II) vs port everything as example/feature/test artifacts (chosen). No new approach decision beyond CD-15.
+
+### Architecture
+
+```
+ reference package                 Rust port (Phase 44)                      gate
+ ─────────────────────             ───────────────────────────────────────   ──────────────────────────
+ cmd/bbolt (Cobra CLI)      ──►    examples/bbolt.rs  (public library only;   tests/cli_parity.rs
+                                    info stats dump page page-item buckets     vs Go CLI built from the
+                                    keys get pages bench compact check         oracle (stdout/stderr/exit)
+                                    inspect version surgery …)
+ internal/surgeon           ──►    #[cfg(feature = "surgery")] mod surgery;    tests/surgery.rs (feature)
+ internal/common.Page.Dump           raw page access confined here (safe decode); + Go `check` on products
+                                    xray::{find_paths_to_key*, dump_page}
+ tests/failpoint (gofail)   ──►    cfg(any(test, debug_assertions)) hooks     tests/failpoint.rs
+                                    + missing hooks (mlock/munmap/ENOSPC)
+ tests/dmflakey, robustness ──►    tests/common/powerfailure.rs: FaultyFile   tests/powerfailure.rs
+                                    open-hook harness via Options::open_file;
+                                    deterministic faults via debug hooks (bounded adaptation)
+ internal/freelist hashmap  ──►    src/freelist.rs unit test (Error::Invalid;  bounded deviation FR-015)
+ parity-matrix.md           ──►    tests/parity_contract.rs                   282 mapped / 0 excluded
+```
+
+- Two shapes: (A) a shipped `boltdb` CLI binary — rejected: turns the library into a product and widens the public surface; (B) an example binary + an opt-in feature — chosen: same behavior, zero default surface. Depth argument: `surgery` hides every raw-page cast behind one feature-gated module; the default build exposes nothing new.
+- Red flags: importable internals — raw page access is reachable only with `--features surgery` (the module is `#[cfg(feature)]`, so the default build fails to import it; `tests/reference_surface.rs` keeps an import-failure probe) · hand-synced list — the matrix is the single source of truth and `tests/parity_contract.rs` derives its counts from the file, never from a second list · two ways to do one task — the example's `surgery` subcommands call `boltdb::surgery` (no second implementation).
+- Constitution check: I simplicity — one feature, one example, one harness module; II API — additive, pre-1.0, feature-gated, documented before stabilization; III file format — unchanged, surgery writes the reference layout and every product is Go-`check`ed; IV architecture — `surgery` owns raw pages, `examples/` own command parsing, tests own fault schedules; V test-first — every port red-first with the Go oracle as reference; VI Rust quality — checked byte decoding with no `unsafe` page casts or allowlist entries, no `unwrap`, rustdoc per FR-063; VII docs — rustdoc, `docs/arch.md` section, `quickstart.md` 49–50.
+
+### Test review (value cards)
+
+```
+[+] examples/bbolt.rs
+  ├── 15 command + usage paths         [GAP→T378]  protects=output/exit code equal to the Go CLI on shared fixtures;
+  │                                                  fails_when=text, JSON, or exit code drifts; why_new=no CLI exists;
+  │                                                  seam=example binary built by the test; no_claim=flags not exercised by the Go tests
+[+] src/surgery.rs (feature)
+  ├── 7 repair ops + xray + dump_page  [GAP→T379]  protects=reference semantics; every product Go-`check` clean;
+  │                                                  fails_when=a page cast or layout step is wrong; seam=feature flag;
+  │                                                  no_claim=products on files the Go surgeon itself rejects
+[+] tests/failpoint.rs                 [GAP→T380]  protects=Error::Io or reference recovery, never a panic;
+  │                                                  fails_when=a hook is missing or the outcome differs; seam=debug fault hooks
+[+] tests/powerfailure.rs              [GAP→T381]  protects=reopen → committed generation → check clean under every
+  │                                                  schedule; fails_when=a torn/short write corrupts a meta; seam=open_file hook;
+  │                                                  no_claim=real dmflakey timing (deterministic schedules instead)
+[+] tests/parity_contract.rs           [GAP→T383]  protects=282 rows, 0 Excluded, every mapping cites an existing
+                                                     artifact; fails_when=a row regresses to Excluded or cites a missing fn
+COVERAGE: 0/5 new paths tested today  |  GAPS: 5 (0 E2E, 0 eval)  |  all owned by T378–T383
+```
+
+- Regression rule: the default build must stay byte-identical — T383 proves the feature-less build exposes no new symbol (`tests/reference_surface.rs` import probe) and T384 runs the gate with and without `surgery`.
+
+### Failure modes
+
+| Path | Production failure | Handling | User sees |
+|---|---|---|---|
+| `examples/bbolt.rs check` | corrupt database | reference error text, exit 1 | explicit output |
+| `surgery::copy_page` | source page out of range | `Error::Invalid`, file untouched | explicit error |
+| failpoint hook | fault fires mid-commit | `Error::Io`; prior generation intact | explicit error |
+| `FaultyFile` schedule (debug-hook faults) | torn meta write | reopen selects the other meta; `check` clean | none (recovered) |
+
+No silent failure without both a test and an error path.
+
+### NOT in scope
+
+- A shipped `boltdb` CLI binary, repair tooling, device-mapper rigs, native `tracing` spans (documented non-goals).
+
+### What already exists
+
+- `cfg(any(test, debug_assertions))` fault hooks (`src/db.rs`, `src/tx.rs`), `Options::open_file` (Phase 43 T374), `tests/common/page_graph.rs`, `tests/examples_contract.rs` (example build/run pattern), `scripts/build-conversion-ledger.py` (mapping validator), the Go oracle harness.
+
+### Worktree parallelization strategy
+
+| Step | Modules touched | Depends on |
+|---|---|---|
+| T379 surgery feature | `Cargo.toml`, `src/surgery.rs`, `src/lib.rs`, `tests/surgery.rs` | — |
+| T378 CLI example | `examples/bbolt.rs`, `tests/cli_parity.rs` | T379 (surgery subcommands) |
+| T380 failpoints | `src/db.rs`, `src/tx.rs` (hooks), `tests/failpoint.rs` | Phase 43 T372 (shared files) |
+| T381 power loss | `tests/common/powerfailure.rs`, `tests/powerfailure.rs` | Phase 43 T374 |
+| T382 helper ports | `src/common/page.rs`, `src/freelist.rs` (tests) | T379 |
+| T383 contract/evidence | `parity-matrix.md`, `tests/parity_contract.rs`, docs, evidence | T378–T382 |
+| T384 closure | `spec.md`, `quickstart.md`, `CHANGELOG.md` | T383 |
+
+`Lane Surgery: T379 → T378`, `Lane Faults: T380 → T381` (after Phase 43), then `T382 → T383 → T384`.
+
+### Implementation Tasks
+
+Synthesized from this review; the authoritative list is `tasks.md` Phase 44 (T378–T384).
+
+- [x] **T378 (P1, human: ~3d / CC: ~1h)** — `examples/bbolt.rs` — reference CLI commands + `tests/cli_parity.rs`
+- [x] **T379 (P1, human: ~3d / CC: ~1h)** — `src/surgery.rs` — opt-in surgery feature + `tests/surgery.rs`
+- [x] **T380 (P1, human: ~1d / CC: ~25min)** — hooks — `tests/failpoint.rs`
+- [x] **T381 (P1, human: ~2d / CC: ~40min)** — harness — `tests/powerfailure.rs`
+- [x] **T382 (P2, human: ~3h / CC: ~10min)** — unit tests — page dump table, hashmap init
+- [ ] **T383 (P1, human: ~1d / CC: ~30min)** — `tests/parity_contract.rs`, matrix closure, docs, evidence
+- [ ] **T384 (P1, human: ~1h / CC: ~10min)** — closure
+
+### Decision ledger
+
+| ID | Choice | State | Answer / scope |
+|---|---|---|---|
+| D10 | Port shape for non-library packages | approved | Example binary + opt-in feature + test harness (CD-15) — recommended default under the owner's standing "confirm defaults" |
+| D11 | Raw page access boundary | approved | Only under `surgery`; default build exposes nothing (Constitution II/IV) |
+| D12 | Fault injection mechanism | approved | Debug hooks for failpoints and deterministic power-loss write/fsync faults; `open_file` `FaultyFile` records hook flags/mode and schedule metadata (no device-mapper; bounded adaptation because `OpenFileHook` returns `std::fs::File`) |
+| D13 | Proof | approved | `tests/parity_contract.rs` + regenerated conversion ledger (282 mapped / 0 excluded) |
+
+Approval readiness: PASS — D10–D13 cite CD-15 and the recommended defaults; implementation is complete (T378–T382) and T383–T384 evidence/closure remain pending a clean committed tree.
+
+### Unresolved decisions
+
+None in this review.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is (owner-directed addition)
+- Architecture Review: 1 issue (PCA-009) mapped to T378–T383 · Code Quality: 0 new · Test Review: 5 gaps, all owned · Performance: 0
+- NOT in scope / What already exists: written · Failure modes: 0 critical gaps · TODOS.md: 0
+- Outside voice: unavailable (not attempted; prior runs failed) · Parallelization: 2 lanes, contract/closure sequential
+- Lake Score: N/A
 
 ## GSTACK REVIEW REPORT
 
+**Status note (2026-12-18):** PCA-001–PCA-007 were resolved by T356–T370. PCA-008 (32 formerly excluded library symbols) is implemented and tested by Phase 43 (T371–T377); PCA-009 (44 formerly excluded non-library entry points) is implemented and tested by Phase 44 (T378–T384). Closure gates 8–9 and clean-tree evidence freshness remain pending T376/T377/T383/T384 because no commit is made without explicit owner authorization — see `spec.md` "Remediation status (2026-12-18 — implementation complete; clean-tree evidence closure pending)".
+
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 1 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; Phase 41 repair + owner-requested Phase 42 expansion (30 symbols), logging/WriteFlag/OpenFile deferred to `002-bolt-admin` |
-| Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model`; no external process started; native fallback incomplete within five minutes |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 6 | ISSUES OPEN | 13 issues (PCA-001–PCA-007 across two audits), 0 critical gaps; Phase 41 T356–T360 and Phase 42 T361–T370 appended; architecture recorded 2026-12-17 (`$plan-ceo-review` + `$plan-eng-review`) |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; owner-directed Phase 42 (30 symbols), Phase 43 (32 symbols, CD-12), and Phase 44 (44 non-library entry points, CD-15) |
+| Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model` (2026-12-17); native fallback incomplete within five minutes; not attempted 2026-12-18 — missing coverage |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | ISSUES OPEN (closure pending) | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 implemented by Phase 43 and PCA-009 implemented by Phase 44; closure gates 8–9 and clean-tree evidence closure pending (T376/T377/T383/T384) |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN | average 7.1/10; 6 friction findings |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN (follow-up) | average 7.1/10; 6 friction findings; outside Phase 41–44 scope |
 
-**OUTSIDE COVERAGE:** unavailable — Claude Code could not run (custom provider
-requires a model; no call made) and the native fallback produced no complete
-report within five minutes; native review only, recorded as missing coverage
-rather than clean.
+**OUTSIDE COVERAGE:** unavailable — no external reviewer ran for the 2026-12-17 or 2026-12-18 reviews (Claude Code requires a provider model; native fallback produced no complete report within five minutes on 2026-12-17 and was not attempted on 2026-12-18); native review only, recorded as missing coverage rather than clean.
 
-**VERDICT:** CEO CLEARED; eng + DX reviews required — the engine is a full port of
-the standard surface; the seven audit findings are mapped to Phase 41 (surface
-ledger, `Open` mode, parity evidence) and Phase 42 (ten reference features);
-pre-beta release readiness waits for T356–T370.
+**VERDICT:** CEO CLEARED; eng review closure required — PCA-008 and PCA-009 implementations are complete in Phase 43 (T371–T377) and Phase 44 (T378–T384), while closure gates 8–9 remain open until a clean committed tree regenerates the evidence and T376/T377/T383/T384 close. DX review findings (average 7.1/10; 6 friction items) remain open as follow-up work outside Phase 41–44 scope.
 
 NO UNRESOLVED DECISIONS

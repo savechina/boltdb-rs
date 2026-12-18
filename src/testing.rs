@@ -1,8 +1,67 @@
 use std::ops::{Deref, DerefMut};
+use std::sync::{Arc, Mutex};
 
 use tempfile::{Builder, NamedTempFile};
 
-use crate::{DB, db::Options};
+use crate::{DB, Logger, db::Options};
+
+/// Test-only logger that records rendered `LEVEL: message` lines.
+#[derive(Clone, Default)]
+pub(crate) struct RecordingLogger {
+    /// Shared lines recorded by every clone of this logger.
+    lines: Arc<Mutex<Vec<String>>>,
+}
+
+impl RecordingLogger {
+    /// Create an empty recording logger.
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Return a snapshot of the recorded lines.
+    pub(crate) fn lines(&self) -> Vec<String> {
+        self.lines
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    fn record(&self, level: &str, args: std::fmt::Arguments<'_>) {
+        self.lines
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(format!("{level}: {args}"));
+    }
+}
+
+impl Logger for RecordingLogger {
+    fn debug(&self, args: std::fmt::Arguments<'_>) {
+        self.record("DEBUG", args);
+    }
+
+    fn error(&self, args: std::fmt::Arguments<'_>) {
+        self.record("ERROR", args);
+    }
+
+    fn info(&self, args: std::fmt::Arguments<'_>) {
+        self.record("INFO", args);
+    }
+
+    fn warning(&self, args: std::fmt::Arguments<'_>) {
+        self.record("WARN", args);
+    }
+
+    fn fatal(&self, args: std::fmt::Arguments<'_>) {
+        self.record("FATAL", args);
+        std::process::exit(1);
+    }
+
+    fn panic(&self, args: std::fmt::Arguments<'_>) {
+        let message = args.to_string();
+        self.record("PANIC", args);
+        panic!("{message}");
+    }
+}
 
 pub(crate) fn temp_file() -> crate::Result<NamedTempFile> {
     let temp_file = Builder::new().prefix("boltdb-").suffix(".db").tempfile()?;

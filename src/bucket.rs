@@ -138,16 +138,9 @@ impl<'tx> Bucket<'tx> {
     /// Create a nested bucket, returning the existing handle if present.
     /// Requires a writable transaction even when the bucket already exists.
     pub fn create_bucket_if_not_exists(&self, name: &[u8]) -> crate::Result<Bucket<'tx>> {
-        self.state.check_open()?;
-        if !self.state.is_writable() {
-            return Err(crate::errors::Error::TxNotWritable);
-        }
         let mut path = self.path.clone();
         path.push(name.to_vec());
-        if self.state.bucket_exists(&path) {
-            return Ok(Bucket::new(self.state.clone(), path));
-        }
-        self.state.create_bucket(&path)?;
+        self.state.create_bucket_if_not_exists(&path)?;
         Ok(Bucket::new(self.state.clone(), path))
     }
     /// Look up a nested bucket.

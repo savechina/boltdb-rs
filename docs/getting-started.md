@@ -289,7 +289,7 @@ fn main() -> boltdb::Result<()> {
 ## Diagnostics, strict mode, and compaction
 
 `db.info()` reports the page size and current mapping length; `DB` formats as
-`DB<"path">`. Buckets expose a transaction-local fill percentage
+`DB<"<path>">`. Buckets expose a transaction-local fill percentage
 (`fill_percent`/`set_fill_percent`, clamped at use), root page id (`root`), and
 recursive structure (`inspect`/`tx.inspect`). `tx.page(id)` classifies pages as
 `free`, `meta`, `leaf`, `branch`, or `freelist`. `tx.check(CheckOptions::default())`
@@ -321,8 +321,42 @@ Strict mode runs `check` during writable commits and returns
 `Error::CheckFailed` (rolling back) instead of publishing a corrupt generation.
 `compact(dst, src, tx_max_size)` preserves buckets, sequences, and records while
 reclaiming space; a non-zero `tx_max_size` bounds each destination transaction.
-Only pluggable logging, `Tx.WriteFlag`, and custom `OpenFile` hooks remain
-outside the compatibility boundary.
+
+### Logging and file-opening hooks
+
+An application backend installed through the `log` facade receives engine
+diagnostics at target `boltdb`; `env_logger::init()` is a minimal setup, and
+`tracing_log::LogTracer::init()` connects `tracing-subscriber` to the same
+facade. A per-database `boltdb::Logger` installed with `Options::logger`
+receives every diagnostic instead and keeps the facade silent. Without either
+sink a default open stays silent.
+
+```rust,no_run
+use boltdb::{DB, Options};
+
+fn main() -> boltdb::Result<()> {
+    env_logger::init();
+    let db = DB::open_with("app.db", Options::default())?;
+    db.update(|tx| {
+        tx.create_bucket(b"widgets")?.put(b"foo", b"bar")?;
+        Ok(())
+    })?;
+    db.close()
+}
+```
+
+`Tx::write_flag`/`set_write_flag` control the raw read-only re-open flag used
+by `write_to` and `copy_file` (zero keeps the pinned snapshot byte-identical;
+non-zero re-opens the path with the raw flag and streams live pages through a
+page-aligned buffer). `Options::open_file` installs a caller-supplied opener
+receiving Go-style flags and the creation mode without changing the default
+`OpenOptions` path. The reference CLI is the example binary `examples/bbolt.rs`
+(`info`, `stats`, `dump`, `page`, `page-item`, `buckets`, `keys`, `get`,
+`pages`, `bench`, `compact`, `check`, `inspect`, `version`, and the `surgery`
+group); surgery is the opt-in `surgery` Cargo feature, and deterministic
+failpoint/power-loss tests live in `tests/failpoint.rs` and
+`tests/powerfailure.rs` (FR-068, Phase 44). No CLI product is shipped and repair
+tooling remains outside the default library surface.
 
 ## Caveats
 

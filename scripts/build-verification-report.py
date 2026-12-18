@@ -63,7 +63,7 @@ def run_nextest() -> tuple[dict[str, bool], bool]:
         "not (test(verification_manifest_pins_both_implementations_and_report_contract))"
     )
     process = subprocess.run(
-        ["cargo", "nextest", "run", "-E", expression, "--message-format", "libtest-json-plus"],
+        ["cargo", "nextest", "run", "--features", "surgery", "--no-fail-fast", "-E", expression, "--message-format", "libtest-json-plus"],
         cwd=ROOT,
         env=env,
         text=True,

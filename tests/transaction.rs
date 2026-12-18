@@ -2,8 +2,10 @@
 //! read-your-writes, rollback, read-only rejection, key validation.
 mod common;
 
-use boltdb::{DB, Error, Options, Tx};
+use boltdb::{DB, Error, OpenFileHook, Options, Tx, open_flags};
+use std::path::PathBuf;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -3088,4 +3090,170 @@ fn compact_preserves_sequences_and_nested_buckets() {
         Ok(())
     })
     .unwrap();
+}
+
+fn flag_harmless() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x1000000
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x80000
+    }
+    #[cfg(not(unix))]
+    {
+        0x4000
+    }
+}
+
+fn recording_open_hook(calls: Arc<Mutex<Vec<(PathBuf, i32, u32)>>>) -> OpenFileHook {
+    Arc::new(move |path, flags, mode| {
+        calls
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push((path.to_path_buf(), flags, mode));
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        if flags & open_flags::O_RDWR != 0 {
+            options.write(true).create(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(mode);
+            }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let extra = flags & !(open_flags::O_RDWR | open_flags::O_CREAT);
+            if extra != 0 {
+                options.custom_flags(extra);
+            }
+        }
+        options.open(path)
+    })
+}
+
+fn seed_write_flag_tree(db: &DB) {
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"data")?;
+        for index in 0..300u32 {
+            bucket.put(format!("k{index:04}").as_bytes(), &[index as u8; 100])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn write_flag_zero_keeps_snapshot_bytes() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    seed_write_flag_tree(&db);
+    let tx = db.begin().unwrap();
+    let mut before = Vec::new();
+    tx.write_to(&mut before).unwrap();
+    db.update(|tx| {
+        tx.bucket(b"data")
+            .unwrap()
+            .put(b"k0000", b"changed value")?;
+        Ok(())
+    })
+    .unwrap();
+    let mut after = Vec::new();
+    tx.write_to(&mut after).unwrap();
+    assert_eq!(before, after);
+    tx.rollback().unwrap();
+    db.close().unwrap();
+}
+
+#[test]
+fn write_flag_nonzero_reopens_path_with_custom_flags() {
+    let t = common::TempDb::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let hook = recording_open_hook(calls.clone());
+    let db = DB::open_with(t.path(), opts().open_file(hook)).unwrap();
+    seed_write_flag_tree(&db);
+    calls.lock().unwrap().clear();
+    let flag = flag_harmless();
+    let tx = db.begin().unwrap();
+    tx.set_write_flag(flag);
+    let mut copy = Vec::new();
+    tx.write_to(&mut copy).unwrap();
+    let calls = calls.lock().unwrap();
+    assert!(
+        calls
+            .iter()
+            .any(|(_, flags, mode)| *mode == 0 && *flags == (open_flags::O_RDONLY | flag)),
+        "{calls:?}"
+    );
+    let copy_path = t.dir().join("custom-flags-copy.db");
+    std::fs::write(&copy_path, &copy).unwrap();
+    common::go_check(&copy_path);
+    tx.rollback().unwrap();
+    db.close().unwrap();
+}
+
+#[test]
+fn write_flag_nonzero_streams_live_data_pages() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    seed_write_flag_tree(&db);
+    let tx = db.begin().unwrap();
+    tx.set_write_flag(flag_harmless());
+    let mut copy = Vec::new();
+    tx.write_to(&mut copy).unwrap();
+    tx.rollback().unwrap();
+    db.close().unwrap();
+    let copy_path = t.dir().join("live-data-copy.db");
+    std::fs::write(&copy_path, &copy).unwrap();
+    common::go_check(&copy_path);
+    let copy = DB::open_with(&copy_path, opts()).unwrap();
+    copy.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"data").unwrap().get(b"k0001"),
+            Some([1u8; 100].as_slice())
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn write_flag_is_per_transaction() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let first = db.begin().unwrap();
+    assert_eq!(first.write_flag(), 0);
+    first.set_write_flag(flag_harmless());
+    assert_eq!(first.write_flag(), flag_harmless());
+    let second = db.begin().unwrap();
+    assert_eq!(second.write_flag(), 0);
+    second.rollback().unwrap();
+    first.rollback().unwrap();
+    let third = db.begin().unwrap();
+    assert_eq!(third.write_flag(), 0);
+    third.rollback().unwrap();
+}
+
+#[test]
+fn write_flag_platform_parity() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    seed_write_flag_tree(&db);
+    let tx = db.begin().unwrap();
+    tx.set_write_flag(flag_harmless());
+    let mut copy = Vec::new();
+    tx.write_to(&mut copy).unwrap();
+    assert!(!copy.is_empty());
+    tx.rollback().unwrap();
+    db.close().unwrap();
 }

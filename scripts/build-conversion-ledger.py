@@ -276,7 +276,7 @@ def preserve_verification_status(rows: list[dict[str, Any]]) -> None:
             continue
         if previous.get("latest") in {"pass", "failed", "pending"}:
             row["verification"]["latest"] = previous["latest"]
-        for field in ("command", "evidence"):
+        for field in ("dynamic", "command", "evidence"):
             if previous.get(field):
                 row["verification"][field] = previous[field]
 

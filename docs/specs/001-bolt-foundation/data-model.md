@@ -475,6 +475,46 @@ evidence       : Absent → baseline(first run) → enforced ; Recorded(clean) �
 - Lock order (`docs/arch.md` §7a): `rwlock → meta_lock → current_mapping → meta0/meta1 → freelist`. Readers and the writer-begin path share the order; no cycle exists because no path acquires `meta_lock` while holding a later lock.
 - The page walk reads only the transaction's `MappingSnapshot`; materialized pages are read under the `node_arena` lock as today.
 
+## Logging, file-opening, and parity-port model (FR-067/FR-068, 2026-12-18, `$speckit-plan`)
+
+### Entities
+
+- **`Logger`** (public trait, `Send + Sync`): six required methods taking `fmt::Arguments<'_>` (`debug`, `error`, `info`, `warning`, `fatal`, `panic`), six defaulted `*f` aliases, and `is_discard() -> bool` (default `false`). No state.
+- **`DefaultLogger`** (public struct): `writer: Mutex<Box<dyn Write + Send>>` (stderr by default), `timestamps: AtomicBool` (UTC `YYYY/MM/DD HH:MM:SS ` prefix), `debug_enabled: AtomicBool` (debug lines off by default). Lines are `LEVEL: message\n`; `fatal`/`fatalf` exit with status 1 after writing; `panic`/`panicf` panic with the message after writing.
+- **`DiscardLogger`** (crate-private singleton): `is_discard() == true`; writes nothing; returned by `DB::logger()` when no logger is installed.
+- **`Level`** (crate-private enum): `Debug`, `Info`, `Warning`, `Error` — the only levels the engine emits.
+- **`Options.logger: Option<Arc<dyn Logger>>`**, **`RawDB.logger: Option<Arc<dyn Logger>>`**, **`Options.open_file: Option<OpenFileHook>`** (`Arc<dyn Fn(&Path, i32, u32) -> io::Result<File> + Send + Sync>`), **`open_flags::{O_RDONLY, O_RDWR, O_CREAT}`** (Go `syscall` values per host).
+- **Transaction write flag**: `write_flag: i32` on the transaction state (default 0); read by `write_to`/`copy_file`.
+- **Parity ports (FR-068)**: `examples/bbolt.rs` (stateless command parser over public `DB`), `boltdb::surgery` (feature-gated; operates on raw pages of a file opened for exclusive writing), `tests/common/powerfailure.rs::FaultyFile` (test-only `File` wrapper with a `Schedule`), debug fault hooks (`cfg(any(test, debug_assertions))`).
+
+### States and transitions
+
+```
+diagnostic dispatch (one helper, src/logger.rs):
+  logger installed (is_discard() == false) ──► logger.<level>(args)          facade silent
+  logger unset     (is_discard() == true)  ──► log::log!(target: "boltdb", …)  silent until a backend exists
+  engine never calls fatal/panic
+
+write_to copy path:
+  write_flag == 0    ──► pinned snapshot read (unchanged bytes)
+  write_flag != 0    ──► open_file(path, O_RDONLY | flag, 0) → stream data pages (page-aligned buffer)
+
+power-loss harness:
+  schedule armed ──► writes forwarded/dropped/shortened/errored per stage ──► schedule released ──► reopen without hook
+```
+
+### Validation rules
+
+- Installing a logger changes no durable byte; the default build emits nothing without a backend.
+- `fatal`/`panic` are user-invoked only; `scripts/check-panic-allowlist.sh` carries one audited entry (`DefaultLogger::panic`).
+- `open_file` receives `O_RDWR | O_CREAT` (writable) or `O_RDONLY` (read-only) and `Options::mode`; the lock is still taken on the returned file; unset keeps the `OpenOptions` path byte-identical.
+- Every surgery product must pass the Go `check`; every power-loss schedule must leave a committed, `check`-clean generation; the matrix has 282 mapped / 0 excluded rows.
+
+### Synchronization
+
+- `Logger: Send + Sync`; `DefaultLogger` serializes lines behind the writer mutex and reads its flags with `AtomicBool`; the `log` facade is process-global, so facade tests live in their own test binary with a once-installed capture.
+- `FaultyFile` is `Send + Sync` and deterministic (schedule index, no clocks); debug hooks are reset after each test.
+
 ## Cross-references
 
 - [`hidden-state-inventory.md`](hidden-state-inventory.md) — FR-047/SC-021

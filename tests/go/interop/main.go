@@ -4,9 +4,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -251,6 +254,8 @@ func main() {
 		must(db.Close())
 	case "replay":
 		runReplay(path, os.Args[3])
+	case "log":
+		runLogMode(path)
 	case "diff":
 		raw, err := os.ReadFile(os.Args[3])
 		must(err)
@@ -535,6 +540,39 @@ func main() {
 	default:
 		panic("unknown mode")
 	}
+}
+
+func runLogMode(path string) {
+	lg := &bolt.DefaultLogger{Logger: log.New(os.Stdout, "LOG ", 0)}
+	lg.EnableDebug()
+	logOptions := func(timeout time.Duration) *bolt.Options {
+		return &bolt.Options{
+			Logger:       lg,
+			Timeout:      timeout,
+			FreelistType: bolt.FreelistArrayType,
+			PageSize:     os.Getpagesize(),
+		}
+	}
+
+	db, err := bolt.Open(path, 0666, logOptions(0))
+	must(err)
+	tx, err := db.Begin(true)
+	must(err)
+	b, err := tx.CreateBucket([]byte("widgets"))
+	must(err)
+	must(b.Put([]byte("foo"), []byte("bar")))
+	must(b.Delete([]byte("foo")))
+	must(tx.Commit())
+	must(db.Sync())
+	must(db.Close())
+
+	missing := filepath.Join(filepath.Dir(path), "missing-dir", filepath.Base(path))
+	_, _ = bolt.Open(missing, 0666, logOptions(0))
+
+	holder, err := bolt.Open(path, 0666, nil)
+	must(err)
+	_, _ = bolt.Open(path, 0666, logOptions(50*time.Millisecond))
+	must(holder.Close())
 }
 
 func writeSnapshots(path, oddPath, evenPath string, copyFile bool) {
