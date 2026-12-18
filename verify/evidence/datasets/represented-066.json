@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-066",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestInfoCommand_Run",
+        "ledger_row": "bbolt-test-066",
+        "source_path": "cmd/bbolt/main_test.go"
+      }
+    ],
+    "reference": {
+      "path": "cmd/bbolt/main_test.go",
+      "entry": "TestInfoCommand_Run",
+      "parity_row": 66,
+      "ledger_row": "bbolt-test-066"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-066",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-066",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestInfoCommand_Run must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:b5646383783008968cfc6c7d0ca2f843d2c0a2039beed73fdc16483d455a1e56"
+}

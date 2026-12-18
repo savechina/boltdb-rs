@@ -8,7 +8,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "97ab211ff51b3585ff59c2870d67ab7e4c2fcc5f"
+    "revision": "dbb7481620bd88167ed225df79e737a1477aa2d4"
   },
   "tool_versions": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -403,6 +403,131 @@
       "sha256": "sha256:160430297067414b863c84960602949cf5bafad551554780a9df65940c054114"
     },
     {
+      "id": "represented-054",
+      "path": "verify/evidence/datasets/represented-054.json",
+      "sha256": "sha256:da83594ee63acc90e17a6e37b96704fdf7a5259c0c30f8c802a8e546c8d314fe"
+    },
+    {
+      "id": "represented-055",
+      "path": "verify/evidence/datasets/represented-055.json",
+      "sha256": "sha256:4214fe6f329e89fb39911167e733f6a6e68b3b3bf298cfbb0137fb22f9ce0f71"
+    },
+    {
+      "id": "represented-056",
+      "path": "verify/evidence/datasets/represented-056.json",
+      "sha256": "sha256:d17080d8c6ad428a5aa0758219b19f7654c029271fcbf5692858aaa96c80801e"
+    },
+    {
+      "id": "represented-057",
+      "path": "verify/evidence/datasets/represented-057.json",
+      "sha256": "sha256:6db65a6a10ada69908d95ac8096d0c0571db3d7ea53a17e52923a107a855ef5b"
+    },
+    {
+      "id": "represented-058",
+      "path": "verify/evidence/datasets/represented-058.json",
+      "sha256": "sha256:2d078c7f8eaef78a1aec524d44011b2ab72eb405fa3d1c4a800d872cf942939b"
+    },
+    {
+      "id": "represented-059",
+      "path": "verify/evidence/datasets/represented-059.json",
+      "sha256": "sha256:8c2648f502fd166a27273b82cd08e166c8749b203084d658767372c5fb4e4a13"
+    },
+    {
+      "id": "represented-060",
+      "path": "verify/evidence/datasets/represented-060.json",
+      "sha256": "sha256:b3036c8328cdd5eec5eb1c52a99e6f074623da8461080fb22d809ccff32ae677"
+    },
+    {
+      "id": "represented-061",
+      "path": "verify/evidence/datasets/represented-061.json",
+      "sha256": "sha256:5d91c1396773b58579140c862d6015879e9ba678f26f49f40a09901be4c24854"
+    },
+    {
+      "id": "represented-062",
+      "path": "verify/evidence/datasets/represented-062.json",
+      "sha256": "sha256:e0243264fc890d460350998f4b681fd06a668dedeeac6d84209c2c30929194e7"
+    },
+    {
+      "id": "represented-063",
+      "path": "verify/evidence/datasets/represented-063.json",
+      "sha256": "sha256:1bd076f0e97f0ab04fca66faff08db1cd493b7a73c2da02a192af960e409aee1"
+    },
+    {
+      "id": "represented-064",
+      "path": "verify/evidence/datasets/represented-064.json",
+      "sha256": "sha256:b9b89bd6234b646f39e0047563cc698f0c10b358751aeffc95194fcf3b2904b9"
+    },
+    {
+      "id": "represented-065",
+      "path": "verify/evidence/datasets/represented-065.json",
+      "sha256": "sha256:e181fdd3aa3c459718e0a459fcabd3a4abbd9ebd89b8ffa2b59bce032175d5e9"
+    },
+    {
+      "id": "represented-066",
+      "path": "verify/evidence/datasets/represented-066.json",
+      "sha256": "sha256:b5646383783008968cfc6c7d0ca2f843d2c0a2039beed73fdc16483d455a1e56"
+    },
+    {
+      "id": "represented-067",
+      "path": "verify/evidence/datasets/represented-067.json",
+      "sha256": "sha256:f3e94ed906fc5ef4140216420b0bf59df177fec7ec8e015c23a10781a89a5f86"
+    },
+    {
+      "id": "represented-068",
+      "path": "verify/evidence/datasets/represented-068.json",
+      "sha256": "sha256:1ba1d757ee9702eb858b5e3706b6506483e1076554bde76789e973ed31646131"
+    },
+    {
+      "id": "represented-069",
+      "path": "verify/evidence/datasets/represented-069.json",
+      "sha256": "sha256:06300c1528fb08faa602c596f84f127efcc1f303919efcf4c53eea16d94cde71"
+    },
+    {
+      "id": "represented-070",
+      "path": "verify/evidence/datasets/represented-070.json",
+      "sha256": "sha256:c2b26dec9489ac488ca82bf46fe341dadcb14afd7f7ec3b3a432439a6bf324cc"
+    },
+    {
+      "id": "represented-071",
+      "path": "verify/evidence/datasets/represented-071.json",
+      "sha256": "sha256:d78256fb939a1bea1c61afa13820ab85934ae7f76d8db8c145e304613b8955af"
+    },
+    {
+      "id": "represented-072",
+      "path": "verify/evidence/datasets/represented-072.json",
+      "sha256": "sha256:4401d87e4bcdb67c1af44ecd50ffc07327da962dfe6adf86f25ea4b356a51763"
+    },
+    {
+      "id": "represented-073",
+      "path": "verify/evidence/datasets/represented-073.json",
+      "sha256": "sha256:5ea7f0da9baac4c64678ea6be8c89f2fe488a890e9946823f166dd37b80a2810"
+    },
+    {
+      "id": "represented-074",
+      "path": "verify/evidence/datasets/represented-074.json",
+      "sha256": "sha256:808f782adcfaf1525f1c3abe07da4622da559114df10c7db5e33503a5973d5d8"
+    },
+    {
+      "id": "represented-075",
+      "path": "verify/evidence/datasets/represented-075.json",
+      "sha256": "sha256:1f426986c2117773100c544848a28e3b6979e98827b24afce828f20ad01e447a"
+    },
+    {
+      "id": "represented-076",
+      "path": "verify/evidence/datasets/represented-076.json",
+      "sha256": "sha256:fcafce3ea4b6e528df30f0bb96567f85fec67b891d1c4fb9dc65a94c3d74a254"
+    },
+    {
+      "id": "represented-077",
+      "path": "verify/evidence/datasets/represented-077.json",
+      "sha256": "sha256:80ed2d9dc71c7a2f6ab80350d21b4a2be7997ed8dd7e5bf1d186668e2b1d64a6"
+    },
+    {
+      "id": "represented-078",
+      "path": "verify/evidence/datasets/represented-078.json",
+      "sha256": "sha256:10c0fb483c001d29e788ecb576264ca487754c851fe4f3fe82be7940f101e81a"
+    },
+    {
       "id": "represented-079",
       "path": "verify/evidence/datasets/represented-079.json",
       "sha256": "sha256:6fa977d8991722534f2fec4150717a65d2c589e790aaa22252217b6398652750"
@@ -733,6 +858,11 @@
       "sha256": "sha256:a47791c1c7f144855bc2ea99976f6aaed9a63692a7ca312641d7e778776af478"
     },
     {
+      "id": "represented-150",
+      "path": "verify/evidence/datasets/represented-150.json",
+      "sha256": "sha256:2ffc3474f6d857519db7d29e195c8572e2afb76e0c9c55f08188283372063ff9"
+    },
+    {
       "id": "represented-151",
       "path": "verify/evidence/datasets/represented-151.json",
       "sha256": "sha256:c98e32adee446793db8dc2fd359f625102d9c24313a8957f1b6d4592d73bebac"
@@ -888,6 +1018,11 @@
       "sha256": "sha256:542730ad94646d2eb054b4cac5dce7abb427315d90e03c8a7d2e65dfabf5dd14"
     },
     {
+      "id": "represented-182",
+      "path": "verify/evidence/datasets/represented-182.json",
+      "sha256": "sha256:6c35ff0a78a09860212600aa7037096fd528e137562ec02a0186f95b3ef4e82a"
+    },
+    {
       "id": "represented-183",
       "path": "verify/evidence/datasets/represented-183.json",
       "sha256": "sha256:de58c6a68d793c51339aec68de0848fe701abbdf53c183745cd245f1455367ea"
@@ -911,6 +1046,21 @@
       "id": "represented-187",
       "path": "verify/evidence/datasets/represented-187.json",
       "sha256": "sha256:de175f99ca3dbdecc19838b0fa32883a6d713ae659970f7f8ac21a84cab42927"
+    },
+    {
+      "id": "represented-188",
+      "path": "verify/evidence/datasets/represented-188.json",
+      "sha256": "sha256:2c7e2dc77618a3b773fb84d8f2cb1ed8e0d08caafa951ea5e4c65cc06e85612b"
+    },
+    {
+      "id": "represented-189",
+      "path": "verify/evidence/datasets/represented-189.json",
+      "sha256": "sha256:f77679c50417e6a50a36af8d869d318472d7676a3378fe9c7ff3716a1b27327c"
+    },
+    {
+      "id": "represented-190",
+      "path": "verify/evidence/datasets/represented-190.json",
+      "sha256": "sha256:1c93269c180bfbf63310729637af0b09fb0140f04e01373ce6d789efa3e30239"
     },
     {
       "id": "represented-191",
@@ -1108,9 +1258,79 @@
       "sha256": "sha256:06a9df0c905b5bf070e18bad2baa73a36510ca71d050af04e128fda3377a53b8"
     },
     {
+      "id": "represented-230",
+      "path": "verify/evidence/datasets/represented-230.json",
+      "sha256": "sha256:9e6f99342998254caa97956afc01e1b27e58a0faa398dcb46be71c7c9a801d94"
+    },
+    {
+      "id": "represented-231",
+      "path": "verify/evidence/datasets/represented-231.json",
+      "sha256": "sha256:a5bb89cb6fb845c7b93abb27455b3aa6c8b8cfacd3a6a0af423c473f42332128"
+    },
+    {
+      "id": "represented-232",
+      "path": "verify/evidence/datasets/represented-232.json",
+      "sha256": "sha256:3c462dd850064045f08d82425f31df7d097234546cc4bbe9430d6ff9a378697f"
+    },
+    {
+      "id": "represented-233",
+      "path": "verify/evidence/datasets/represented-233.json",
+      "sha256": "sha256:196bd7b52cf3b6504a1e0a3bafc6fb0485332c7d8f8a9acf24c56f0e2a98b36b"
+    },
+    {
+      "id": "represented-234",
+      "path": "verify/evidence/datasets/represented-234.json",
+      "sha256": "sha256:3d3807fd6ab1b93c9f16b3ba8dba95f76758b67332d728e4dde70e7490a3527a"
+    },
+    {
+      "id": "represented-235",
+      "path": "verify/evidence/datasets/represented-235.json",
+      "sha256": "sha256:18c34e14cf1054f47768b712fdd5e5504e099e0d95148fe5eb4fd79eb63ee4de"
+    },
+    {
+      "id": "represented-236",
+      "path": "verify/evidence/datasets/represented-236.json",
+      "sha256": "sha256:004622f81ac27742d9e57e8537664d011cc16f9393c9c1771ac55facfe6a7f1f"
+    },
+    {
+      "id": "represented-237",
+      "path": "verify/evidence/datasets/represented-237.json",
+      "sha256": "sha256:9d76300ecdd8b5069ee1ef44714a5747663060469a853c3ab9ac67b412f91bd9"
+    },
+    {
+      "id": "represented-238",
+      "path": "verify/evidence/datasets/represented-238.json",
+      "sha256": "sha256:4337acc4a0b002b13c2af77843579656961f32b8aea7d0978eaadadd54a72bb2"
+    },
+    {
+      "id": "represented-239",
+      "path": "verify/evidence/datasets/represented-239.json",
+      "sha256": "sha256:39fc1ff2db371ce23f44e9651a7a32b428b50e89090ef3175248e12a1acf6d02"
+    },
+    {
+      "id": "represented-240",
+      "path": "verify/evidence/datasets/represented-240.json",
+      "sha256": "sha256:fe65a2bc98e42fc38eb3d3077e214941ad4b4f99677c91722a0f21c8374c92f4"
+    },
+    {
       "id": "represented-241",
       "path": "verify/evidence/datasets/represented-241.json",
       "sha256": "sha256:5a448ce24050119579556ef593bad76a262cf896a16a1fd6ec6d76652a6e7acc"
+    },
+    {
+      "id": "represented-242",
+      "path": "verify/evidence/datasets/represented-242.json",
+      "sha256": "sha256:108b71d035f70dfb0f1236af147a460be5976dae7f82a5cfb630fe537993f78d"
+    },
+    {
+      "id": "represented-243",
+      "path": "verify/evidence/datasets/represented-243.json",
+      "sha256": "sha256:8a668ba2dc5badf093515d58ec343c0e839d3008b6508b567882c77bf319d9ec"
+    },
+    {
+      "id": "represented-244",
+      "path": "verify/evidence/datasets/represented-244.json",
+      "sha256": "sha256:510612d67ba5261d58cc2ad4ff2a25dd05e0d55495398c413b78c3d77270eeb0"
     },
     {
       "id": "represented-245",

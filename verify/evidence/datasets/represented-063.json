@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-063",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestSurgery_ClearPageElements_Without_Overflow",
+        "ledger_row": "bbolt-test-063",
+        "source_path": "cmd/bbolt/command_surgery_test.go"
+      }
+    ],
+    "reference": {
+      "path": "cmd/bbolt/command_surgery_test.go",
+      "entry": "TestSurgery_ClearPageElements_Without_Overflow",
+      "parity_row": 63,
+      "ledger_row": "bbolt-test-063"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-063",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-063",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestSurgery_ClearPageElements_Without_Overflow must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:1bd076f0e97f0ab04fca66faff08db1cd493b7a73c2da02a192af960e409aee1"
+}

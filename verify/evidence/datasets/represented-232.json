@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-232",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestDropWritesExt4",
+        "ledger_row": "bbolt-test-232",
+        "source_path": "tests/dmflakey/dmflakey_test.go"
+      }
+    ],
+    "reference": {
+      "path": "tests/dmflakey/dmflakey_test.go",
+      "entry": "TestDropWritesExt4",
+      "parity_row": 232,
+      "ledger_row": "bbolt-test-232"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-232",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-232",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestDropWritesExt4 must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:3c462dd850064045f08d82425f31df7d097234546cc4bbe9430d6ff9a378697f"
+}

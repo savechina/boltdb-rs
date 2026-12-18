@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-243",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestRestartFromPowerFailureExt4",
+        "ledger_row": "bbolt-test-243",
+        "source_path": "tests/robustness/powerfailure_test.go"
+      }
+    ],
+    "reference": {
+      "path": "tests/robustness/powerfailure_test.go",
+      "entry": "TestRestartFromPowerFailureExt4",
+      "parity_row": 243,
+      "ledger_row": "bbolt-test-243"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-243",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-243",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestRestartFromPowerFailureExt4 must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:8a668ba2dc5badf093515d58ec343c0e839d3008b6508b567882c77bf319d9ec"
+}

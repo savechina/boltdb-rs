@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-061",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestSurgery_CopyPage",
+        "ledger_row": "bbolt-test-061",
+        "source_path": "cmd/bbolt/command_surgery_test.go"
+      }
+    ],
+    "reference": {
+      "path": "cmd/bbolt/command_surgery_test.go",
+      "entry": "TestSurgery_CopyPage",
+      "parity_row": 61,
+      "ledger_row": "bbolt-test-061"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "file-bytes",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-061",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-061",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestSurgery_CopyPage must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:5d91c1396773b58579140c862d6015879e9ba678f26f49f40a09901be4c24854"
+}

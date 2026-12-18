@@ -1,12 +1,18 @@
 {
   "schema_version": 1,
-  "generated": "2026-12-16",
-  "scope": "AF-013 process and quality requirements without a direct task citation",
+  "generated": "2026-12-18",
+  "scope": "AF-013 process and quality requirements plus Phase 40–44 rows (FR-063–FR-068, SC-033–SC-038)",
   "requirements": [
     {
       "id": "FR-008",
       "kind": "behavior",
-      "tasks": ["T026", "T030", "T031", "T034", "T035"],
+      "tasks": [
+        "T026",
+        "T030",
+        "T031",
+        "T034",
+        "T035"
+      ],
       "evidence": [
         "tests/transaction.rs",
         "tests/api_parity.rs",
@@ -18,7 +24,12 @@
     {
       "id": "FR-009",
       "kind": "behavior",
-      "tasks": ["T026", "T032", "T033", "T042"],
+      "tasks": [
+        "T026",
+        "T032",
+        "T033",
+        "T042"
+      ],
       "evidence": [
         "tests/transaction.rs",
         "tests/btree_engine.rs",
@@ -29,7 +40,12 @@
     {
       "id": "FR-017",
       "kind": "behavior",
-      "tasks": ["T016", "T024", "T026", "T034"],
+      "tasks": [
+        "T016",
+        "T024",
+        "T026",
+        "T034"
+      ],
       "evidence": [
         "tests/file_format.rs",
         "tests/transaction.rs",
@@ -40,7 +56,14 @@
     {
       "id": "FR-023",
       "kind": "process",
-      "tasks": ["T006", "T016", "T026", "T028", "T042", "T044"],
+      "tasks": [
+        "T006",
+        "T016",
+        "T026",
+        "T028",
+        "T042",
+        "T044"
+      ],
       "evidence": [
         "tests/api_contract.rs",
         "tests/transaction.rs",
@@ -52,7 +75,12 @@
     {
       "id": "FR-029",
       "kind": "process",
-      "tasks": ["T011", "T014", "T034", "T239"],
+      "tasks": [
+        "T011",
+        "T014",
+        "T034",
+        "T239"
+      ],
       "evidence": [
         "src/node.rs",
         "tests/btree_engine.rs",
@@ -64,7 +92,10 @@
     {
       "id": "FR-030",
       "kind": "quality",
-      "tasks": ["T006", "T010"],
+      "tasks": [
+        "T006",
+        "T010"
+      ],
       "evidence": [
         "src/lib.rs",
         "tests/api_contract.rs"
@@ -74,7 +105,12 @@
     {
       "id": "FR-034",
       "kind": "quality",
-      "tasks": ["T011", "T040", "T239", "T256"],
+      "tasks": [
+        "T011",
+        "T040",
+        "T239",
+        "T256"
+      ],
       "evidence": [
         "src/lib.rs",
         "tests/api_contract.rs",
@@ -85,7 +121,12 @@
     {
       "id": "SC-001",
       "kind": "quality",
-      "tasks": ["T018", "T110", "T112", "T200"],
+      "tasks": [
+        "T018",
+        "T110",
+        "T112",
+        "T200"
+      ],
       "evidence": [
         "tests/interop.rs",
         "tests/file_format.rs",
@@ -96,7 +137,12 @@
     {
       "id": "SC-002",
       "kind": "quality",
-      "tasks": ["T026", "T027", "T034", "T035"],
+      "tasks": [
+        "T026",
+        "T027",
+        "T034",
+        "T035"
+      ],
       "evidence": [
         "tests/transaction.rs",
         "tests/recovery.rs",
@@ -107,7 +153,11 @@
     {
       "id": "SC-004",
       "kind": "quality",
-      "tasks": ["T102", "T146", "T150"],
+      "tasks": [
+        "T102",
+        "T146",
+        "T150"
+      ],
       "evidence": [
         "tests/concurrency.rs",
         "tests/zero_copy_read.rs",
@@ -118,7 +168,11 @@
     {
       "id": "SC-006",
       "kind": "quality",
-      "tasks": ["T027", "T155", "T294"],
+      "tasks": [
+        "T027",
+        "T155",
+        "T294"
+      ],
       "evidence": [
         "tests/api_parity.rs",
         "tests/platform_parity.rs",
@@ -130,7 +184,11 @@
     {
       "id": "SC-007",
       "kind": "quality",
-      "tasks": ["T040", "T063", "T257"],
+      "tasks": [
+        "T040",
+        "T063",
+        "T257"
+      ],
       "evidence": [
         "docs/getting-started.md",
         "examples/foundation.rs",
@@ -141,7 +199,13 @@
     {
       "id": "SC-008",
       "kind": "quality",
-      "tasks": ["T006", "T016", "T026", "T028", "T042"],
+      "tasks": [
+        "T006",
+        "T016",
+        "T026",
+        "T028",
+        "T042"
+      ],
       "evidence": [
         "tests/api_contract.rs",
         "tests/transaction.rs",
@@ -152,7 +216,11 @@
     {
       "id": "SC-009",
       "kind": "quality",
-      "tasks": ["T063", "T239", "T256"],
+      "tasks": [
+        "T063",
+        "T239",
+        "T256"
+      ],
       "evidence": [
         "docs/arch.md",
         "docs/project-layout.md",
@@ -163,7 +231,13 @@
     {
       "id": "SC-010",
       "kind": "quality",
-      "tasks": ["T016", "T026", "T028", "T042", "T044"],
+      "tasks": [
+        "T016",
+        "T026",
+        "T028",
+        "T042",
+        "T044"
+      ],
       "evidence": [
         "tests/file_format.rs",
         "tests/transaction.rs",
@@ -175,7 +249,11 @@
     {
       "id": "SC-030",
       "kind": "quality",
-      "tasks": ["T185", "T201", "T246"],
+      "tasks": [
+        "T185",
+        "T201",
+        "T246"
+      ],
       "evidence": [
         "tests/verification_contract.rs",
         "verify/evidence/conversion-ledger.json",
@@ -186,7 +264,16 @@
     {
       "id": "FR-063",
       "kind": "quality",
-      "tasks": ["T348", "T349", "T350", "T351", "T352", "T353", "T354", "T355"],
+      "tasks": [
+        "T348",
+        "T349",
+        "T350",
+        "T351",
+        "T352",
+        "T353",
+        "T354",
+        "T355"
+      ],
       "evidence": [
         "docs/specs/001-bolt-foundation/contracts/documentation-coverage.md",
         "scripts/check-doc-comments.sh",
@@ -199,7 +286,16 @@
     {
       "id": "SC-033",
       "kind": "quality",
-      "tasks": ["T348", "T349", "T350", "T351", "T352", "T353", "T354", "T355"],
+      "tasks": [
+        "T348",
+        "T349",
+        "T350",
+        "T351",
+        "T352",
+        "T353",
+        "T354",
+        "T355"
+      ],
       "evidence": [
         "scripts/check-doc-comments.sh",
         "tests/documentation_contract.rs",
@@ -211,7 +307,10 @@
     {
       "id": "FR-064",
       "kind": "behavior",
-      "tasks": ["T356", "T360"],
+      "tasks": [
+        "T356",
+        "T360"
+      ],
       "evidence": [
         "tests/options.rs",
         "tests/api_surface.rs",
@@ -222,7 +321,10 @@
     {
       "id": "FR-065",
       "kind": "quality",
-      "tasks": ["T358", "T360"],
+      "tasks": [
+        "T358",
+        "T360"
+      ],
       "evidence": [
         "tests/reference_surface.rs",
         "tests/api_surface.rs",
@@ -230,23 +332,30 @@
         "docs/specs/001-bolt-foundation/api-contract.md",
         ".github/workflows/ci.yml"
       ],
-      "note": "The generated 241-symbol reference ledger is checked bidirectionally against api-contract.md §§1–10, excluded receivers fail external compilation, and CI runs the live ledger check against the pinned Go oracle."
+      "note": "The generated 241-symbol reference ledger is checked bidirectionally against api-contract.md §§1–10, non-library paths fail external compilation, and CI runs the live ledger check against the pinned Go oracle."
     },
     {
       "id": "SC-034",
       "kind": "quality",
-      "tasks": ["T358", "T360"],
+      "tasks": [
+        "T358",
+        "T360"
+      ],
       "evidence": [
         "tests/reference_surface.rs",
         "tests/api_surface.rs",
         "docs/specs/001-bolt-foundation/contracts/reference-symbols.md"
       ],
-      "note": "Every exported bbolt v1.4.0 symbol is classified exactly once as provided or excluded; the contract test rejects removed, added, or unclassified symbols and §10 drift."
+      "note": "Every exported bbolt v1.4.0 symbol is classified exactly once as provided (241/0 after Phase 43); the contract test rejects removed, added, or unclassified symbols and §10 drift."
     },
     {
       "id": "SC-035",
       "kind": "quality",
-      "tasks": ["T356", "T357", "T360"],
+      "tasks": [
+        "T356",
+        "T357",
+        "T360"
+      ],
       "evidence": [
         "tests/options.rs",
         "tests/transaction.rs",
@@ -257,10 +366,20 @@
     {
       "id": "FR-066",
       "kind": "behavior",
-      "tasks": ["T361", "T362", "T363", "T364", "T365", "T366", "T367", "T368", "T369", "T370"],
+      "tasks": [
+        "T361",
+        "T362",
+        "T363",
+        "T364",
+        "T365",
+        "T366",
+        "T367",
+        "T368",
+        "T369",
+        "T370"
+      ],
       "evidence": [
         "tests/transaction.rs",
-        "tests/interop.rs",
         "docs/specs/001-bolt-foundation/api-contract.md",
         "docs/specs/001-bolt-foundation/contracts/engine-feature-map.md"
       ],
@@ -269,14 +388,116 @@
     {
       "id": "SC-036",
       "kind": "quality",
-      "tasks": ["T361", "T362", "T363", "T364", "T365", "T366", "T367", "T368", "T369", "T370"],
+      "tasks": [
+        "T361",
+        "T362",
+        "T363",
+        "T364",
+        "T365",
+        "T366",
+        "T367",
+        "T368",
+        "T369",
+        "T370"
+      ],
       "evidence": [
         "tests/transaction.rs",
-        "tests/interop.rs",
         "verify/evidence/conversion-ledger.json",
         "docs/specs/001-bolt-foundation/contracts/reference-symbols.md"
       ],
-      "note": "FR-066 features have public API coverage and Go-oracle evidence: Tx::check messages match Go on corrupted fixtures, compact output is Go-readable and logically equal, fill-percent page counts match Go at 0.1/0.5/0.7/1.0, move-bucket precedence matches, and the ledger classifies 209 provided / 32 excluded."
+      "note": "FR-066 features have public API coverage and Go-oracle evidence: Tx::check messages match Go on corrupted fixtures, compact output is Go-readable and logically equal, fill-percent page counts match Go at 0.1/0.5/0.7/1.0, move-bucket precedence matches, and the ledger classified 209 provided / 32 excluded at Phase 42 closure (241/0 after Phase 43)."
+    },
+    {
+      "id": "FR-067",
+      "kind": "behavior",
+      "tasks": [
+        "T371",
+        "T372",
+        "T373",
+        "T374",
+        "T375",
+        "T376",
+        "T377"
+      ],
+      "evidence": [
+        "tests/logger.rs",
+        "tests/log_facade.rs",
+        "tests/transaction.rs",
+        "tests/options.rs",
+        "docs/specs/001-bolt-foundation/contracts/engine-log-catalog.md",
+        "docs/specs/001-bolt-foundation/contracts/reference-symbols.md"
+      ],
+      "note": "Pluggable Logger/DefaultLogger diagnostics, reference-text engine log sites, Tx::write_flag snapshot re-open, and Options::open_file are public with Go-oracle log/diagnostic evidence and a 241 provided / 0 excluded ledger."
+    },
+    {
+      "id": "SC-037",
+      "kind": "quality",
+      "tasks": [
+        "T371",
+        "T372",
+        "T373",
+        "T374",
+        "T375",
+        "T376",
+        "T377"
+      ],
+      "evidence": [
+        "tests/logger.rs",
+        "tests/log_facade.rs",
+        "tests/transaction.rs",
+        "tests/options.rs",
+        "docs/specs/001-bolt-foundation/contracts/engine-feature-map.md",
+        "docs/specs/001-bolt-foundation/contracts/reference-symbols.md"
+      ],
+      "note": "All 32 formerly excluded symbols are provided; logging dispatch and oracle log lines match, write_flag 0 stays byte-identical while nonzero re-opens through open_file, and hook flags/mode and default-path behavior are verified."
+    },
+    {
+      "id": "FR-068",
+      "kind": "behavior",
+      "tasks": [
+        "T378",
+        "T379",
+        "T380",
+        "T381",
+        "T382",
+        "T383",
+        "T384"
+      ],
+      "evidence": [
+        "examples/bbolt.rs",
+        "tests/cli_parity.rs",
+        "src/surgery.rs",
+        "tests/surgery.rs",
+        "tests/failpoint.rs",
+        "tests/powerfailure.rs",
+        "tests/common/powerfailure.rs",
+        "tests/parity_contract.rs",
+        "verify/evidence/conversion-ledger.json"
+      ],
+      "note": "The reference CLI example, opt-in surgery feature, debug fault hooks, power-loss schedules, and parity contract port all 44 formerly excluded entry points with 282 mapped / 0 excluded."
+    },
+    {
+      "id": "SC-038",
+      "kind": "quality",
+      "tasks": [
+        "T378",
+        "T379",
+        "T380",
+        "T381",
+        "T382",
+        "T383",
+        "T384"
+      ],
+      "evidence": [
+        "tests/cli_parity.rs",
+        "tests/surgery.rs",
+        "tests/failpoint.rs",
+        "tests/powerfailure.rs",
+        "tests/parity_contract.rs",
+        "verify/evidence/conversion-ledger.json",
+        "docs/specs/001-bolt-foundation/parity-matrix.md"
+      ],
+      "note": "CLI output/exit parity is checked against the Go CLI, surgery products pass Go check, failpoint and power-loss schedules preserve committed generations, and parity_contract passes with 282 mapped / 0 excluded."
     }
   ]
 }

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-236",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFailpoint_mLockFail",
+        "ledger_row": "bbolt-test-236",
+        "source_path": "tests/failpoint/db_failpoint_test.go"
+      }
+    ],
+    "reference": {
+      "path": "tests/failpoint/db_failpoint_test.go",
+      "entry": "TestFailpoint_mLockFail",
+      "parity_row": 236,
+      "ledger_row": "bbolt-test-236"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-236",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-236",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFailpoint_mLockFail must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:004622f81ac27742d9e57e8537664d011cc16f9393c9c1771ac55facfe6a7f1f"
+}

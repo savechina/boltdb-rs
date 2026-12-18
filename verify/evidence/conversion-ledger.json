@@ -2637,6 +2637,8 @@
         "examples/bucket_put.rs"
       ],
       "rust_targets": [
+        "examples/bucket_put.rs:main",
+        "examples/grouped_bucket_workflow.rs:main",
         "tests/transaction.rs:update_put_commit_reopen_view_get"
       ],
       "comparator": {
@@ -2689,6 +2691,8 @@
         "examples/bucket_delete.rs"
       ],
       "rust_targets": [
+        "examples/bucket_delete.rs:main",
+        "examples/grouped_bucket_workflow.rs:main",
         "tests/transaction.rs:delete_and_replace"
       ],
       "comparator": {
@@ -2740,6 +2744,8 @@
         "examples/bucket_for_each.rs"
       ],
       "rust_targets": [
+        "examples/bucket_for_each.rs:main",
+        "examples/grouped_bucket_workflow.rs:main",
         "tests/transaction.rs:cursor_traversal_and_for_each"
       ],
       "comparator": {
@@ -2776,33 +2782,32 @@
         "parity_row": 54
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-054",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-054.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:check_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=check_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=check_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2825,33 +2830,32 @@
         "parity_row": 55
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-055",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-055.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:inspect_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=inspect_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=inspect_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2875,34 +2879,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-056",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-056.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:freelist_abandon"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=freelist_abandon)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=freelist_abandon)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2926,34 +2929,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-057",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-057.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:freelist_rebuild"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=freelist_rebuild)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=freelist_rebuild)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2979,33 +2981,32 @@
         "FR-001",
         "FR-002",
         "FR-003",
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-058",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-058.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:meta_validate"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=meta_validate)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=meta_validate)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3031,33 +3032,32 @@
         "FR-001",
         "FR-002",
         "FR-003",
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-059",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-059.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:meta_update"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=meta_update)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=meta_update)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3084,34 +3084,33 @@
         "FR-002",
         "FR-003",
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-060",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-060.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:revert_meta_page"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=revert_meta_page)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=revert_meta_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3135,7 +3134,6 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-036",
         "FR-042"
@@ -3143,27 +3141,27 @@
       "inputs": {
         "fixture": "represented-061",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-061.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:copy_page"
+      ],
       "comparator": {
-        "mode": "semantic-event",
+        "mode": "file-bytes",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=copy_page)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=copy_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3187,34 +3185,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-062",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-062.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:clear_page"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=clear_page)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=clear_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3238,34 +3235,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-063",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-063.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:clear_page_elements_without_overflow"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=clear_page_elements_without_overflow)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=clear_page_elements_without_overflow)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3289,34 +3285,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-064",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-064.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:clear_page_elements_with_overflow"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=clear_page_elements_with_overflow)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=clear_page_elements_with_overflow)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3339,33 +3334,32 @@
         "parity_row": 65
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-065",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-065.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:surgery_required_flags"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=surgery_required_flags)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=surgery_required_flags)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3388,33 +3382,32 @@
         "parity_row": 66
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-066",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-066.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:info_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=info_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=info_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3437,34 +3430,33 @@
         "parity_row": 67
       },
       "contracts": [
-        "FR-010",
         "FR-038",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-067",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-067.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:stats_command_run_empty_database"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=stats_command_run_empty_database)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=stats_command_run_empty_database)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3487,33 +3479,32 @@
         "parity_row": 68
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-068",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-068.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:dump_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=dump_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=dump_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3537,34 +3528,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-069",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-069.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:page_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=page_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=page_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3588,34 +3578,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-070",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-070.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:page_item_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=page_item_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=page_item_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3638,34 +3627,33 @@
         "parity_row": 71
       },
       "contracts": [
-        "FR-010",
         "FR-038",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-071",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-071.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:stats_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=stats_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=stats_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3688,7 +3676,6 @@
         "parity_row": 72
       },
       "contracts": [
-        "FR-010",
         "FR-011",
         "FR-035",
         "FR-042"
@@ -3696,27 +3683,27 @@
       "inputs": {
         "fixture": "represented-072",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-072.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:buckets_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=buckets_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=buckets_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3739,33 +3726,32 @@
         "parity_row": 73
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-073",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-073.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:keys_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=keys_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=keys_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3789,34 +3775,33 @@
       },
       "contracts": [
         "FR-009",
-        "FR-010",
         "FR-013",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-074",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-074.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:get_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=get_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=get_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3840,34 +3825,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-075",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-075.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:pages_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=pages_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=pages_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3890,33 +3874,32 @@
         "parity_row": 76
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-076",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-076.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:bench_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=bench_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=bench_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3939,33 +3922,32 @@
         "parity_row": 77
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-077",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-077.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:compact_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=compact_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=compact_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3988,33 +3970,32 @@
         "parity_row": 78
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-078",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-078.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative CLI/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "tests/cli_parity.rs:commands_run_no_args"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=commands_run_no_args)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative CLI/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=commands_run_no_args)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -4955,6 +4936,8 @@
         "examples/cursor.rs"
       ],
       "rust_targets": [
+        "examples/cursor.rs:main",
+        "examples/grouped_cursor_workflow.rs:main",
         "tests/transaction.rs:cursor_traversal_and_for_each"
       ],
       "comparator": {
@@ -5004,6 +4987,8 @@
         "examples/cursor_reverse.rs"
       ],
       "rust_targets": [
+        "examples/cursor_reverse.rs:main",
+        "examples/grouped_cursor_workflow.rs:main",
         "tests/cursor_contract.rs:cursor_delete_preserves_position_for_next_and_prev"
       ],
       "comparator": {
@@ -7190,6 +7175,8 @@
         "examples/db_update.rs"
       ],
       "rust_targets": [
+        "examples/db_update.rs:main",
+        "examples/grouped_db_transaction_workflow.rs:main",
         "tests/transaction.rs:update_put_commit_reopen_view_get"
       ],
       "comparator": {
@@ -7237,7 +7224,11 @@
       "rust_artifacts": [
         "examples/db_view.rs"
       ],
-      "rust_targets": [],
+      "rust_targets": [
+        "examples/db_view.rs:main",
+        "examples/foundation.rs:main",
+        "examples/grouped_db_transaction_workflow.rs:main"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
@@ -7284,6 +7275,8 @@
         "examples/db_begin.rs"
       ],
       "rust_targets": [
+        "examples/db_begin.rs:main",
+        "examples/grouped_db_transaction_workflow.rs:main",
         "tests/transaction.rs:manual_begin_writable_commit_reopen"
       ],
       "comparator": {
@@ -7623,34 +7616,35 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-150",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-150.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — internal debug/presentation helper (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "src/common/page.rs",
+        "tests/cli_parity.rs"
+      ],
+      "rust_targets": [
+        "src/common/page.rs:page_dump_matches_reference_table",
+        "tests/cli_parity.rs:page_command_run"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=page_dump_matches_reference_table)' && cargo nextest run -E 'test(=page_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — internal debug/presentation helper (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=page_dump_matches_reference_table)' && cargo nextest run -E 'test(=page_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9255,34 +9249,33 @@
       },
       "contracts": [
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-182",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-182.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — internal debug/test helper (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "src/freelist.rs"
+      ],
+      "rust_targets": [
+        "src/freelist.rs:hashmap_init_rejects_invalid_release"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=hashmap_init_rejects_invalid_release)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — internal debug/test helper (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=hashmap_init_rejects_invalid_release)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9565,34 +9558,33 @@
         "FR-002",
         "FR-003",
         "FR-004",
-        "FR-010",
         "FR-019",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-188",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-188.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative page/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:revert_meta_page"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=revert_meta_page)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=revert_meta_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9615,33 +9607,32 @@
         "parity_row": 189
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-189",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-189.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative page/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:find_paths_to_key"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=find_paths_to_key)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=find_paths_to_key)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -9664,7 +9655,6 @@
         "parity_row": 190
       },
       "contracts": [
-        "FR-010",
         "FR-011",
         "FR-035",
         "FR-042"
@@ -9672,27 +9662,27 @@
       "inputs": {
         "fixture": "represented-190",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-190.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — administrative page/inspection/repair surface (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/surgery.rs"
+      ],
+      "rust_targets": [
+        "tests/surgery.rs:find_paths_to_key_bucket"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=find_paths_to_key_bucket)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — administrative page/inspection/repair surface (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=find_paths_to_key_bucket)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11640,33 +11630,32 @@
         "parity_row": 230
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-230",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-230.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:basic_reopens_after_faults"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=basic_reopens_after_faults)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=basic_reopens_after_faults)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11689,33 +11678,32 @@
         "parity_row": 231
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-231",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-231.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:basic_reopens_after_faults"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=basic_reopens_after_faults)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=basic_reopens_after_faults)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11738,33 +11726,32 @@
         "parity_row": 232
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-232",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-232.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:drop_writes_schedule_preserves_committed_state"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=drop_writes_schedule_preserves_committed_state)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=drop_writes_schedule_preserves_committed_state)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11787,33 +11774,32 @@
         "parity_row": 233
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-233",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-233.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:error_writes_schedule_preserves_committed_state"
+      ],
       "comparator": {
-        "mode": "semantic-event",
-        "schema": "verify/evidence/schemas/result-event.schema.json",
+        "mode": "error-kind",
+        "schema": "verify/evidence/schemas/error-kind.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=error_writes_schedule_preserves_committed_state)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=error_writes_schedule_preserves_committed_state)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11836,33 +11822,32 @@
         "parity_row": 234
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-234",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-234.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:map_fail"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=map_fail)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=map_fail)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11885,33 +11870,32 @@
         "parity_row": 235
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-235",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-235.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:unmap_fail_db_close"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=unmap_fail_db_close)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=unmap_fail_db_close)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11936,7 +11920,6 @@
       "contracts": [
         "FR-006",
         "FR-007",
-        "FR-010",
         "FR-014",
         "FR-033",
         "FR-042",
@@ -11946,27 +11929,27 @@
       "inputs": {
         "fixture": "represented-236",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-236.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:mlock_fail"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=mlock_fail)'",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=mlock_fail)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -11991,7 +11974,6 @@
       "contracts": [
         "FR-006",
         "FR-007",
-        "FR-010",
         "FR-014",
         "FR-033",
         "FR-042",
@@ -12001,27 +11983,27 @@
       "inputs": {
         "fixture": "represented-237",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-237.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:mlock_fail_when_remap"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=mlock_fail_when_remap)'",
         "formal": null,
         "dst": "tests/concurrency.rs",
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=mlock_fail_when_remap)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12044,33 +12026,32 @@
         "parity_row": 238
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-238",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-238.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:resize_file_fail"
+      ],
       "comparator": {
-        "mode": "semantic-event",
+        "mode": "file-bytes",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=resize_file_fail)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=resize_file_fail)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12093,33 +12074,32 @@
         "parity_row": 239
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-239",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-239.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:lack_of_disk_space"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=lack_of_disk_space)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=lack_of_disk_space)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12142,33 +12122,32 @@
         "parity_row": 240
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-240",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-240.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external fault-injection harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/failpoint.rs"
+      ],
+      "rust_targets": [
+        "tests/failpoint.rs:issue72"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=issue72)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external fault-injection harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=issue72)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12245,33 +12224,32 @@
         "parity_row": 242
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-242",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-242.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — Go test-harness scaffolding (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:restart_from_power_failure_drop_writes"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=restart_from_power_failure_drop_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — Go test-harness scaffolding (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=restart_from_power_failure_drop_writes)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12294,33 +12272,32 @@
         "parity_row": 243
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-243",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-243.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:restart_from_power_failure_drop_writes"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=restart_from_power_failure_drop_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=restart_from_power_failure_drop_writes)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12343,33 +12320,32 @@
         "parity_row": 244
       },
       "contracts": [
-        "FR-010",
         "FR-042"
       ],
       "inputs": {
         "fixture": "represented-244",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": null
+        "dataset": "verify/evidence/datasets/represented-244.json"
       },
-      "coverage": "excluded",
-      "exclusion": {
-        "requirement": "FR-010",
-        "reason": "Excluded — external device-mapper/power-loss harness (FR-010)"
-      },
-      "rust_artifacts": [],
-      "rust_targets": [],
+      "coverage": "represented",
+      "rust_artifacts": [
+        "tests/powerfailure.rs"
+      ],
+      "rust_targets": [
+        "tests/powerfailure.rs:restart_from_power_failure_error_writes"
+      ],
       "comparator": {
         "mode": "semantic-event",
         "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "dynamic": "cargo nextest run -E 'test(=restart_from_power_failure_error_writes)'",
         "formal": null,
         "dst": null,
         "property": null,
-        "latest": "excluded",
-        "command": "FR-010 exclusion: Excluded — external device-mapper/power-loss harness (FR-010)",
+        "latest": "pass",
+        "command": "cargo nextest run -E 'test(=restart_from_power_failure_error_writes)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -13923,6 +13899,8 @@
         "examples/tx_rollback.rs"
       ],
       "rust_targets": [
+        "examples/grouped_tx_durability_workflow.rs:main",
+        "examples/tx_rollback.rs:main",
         "tests/transaction.rs:manual_rollback_discards"
       ],
       "comparator": {
@@ -13972,6 +13950,8 @@
         "examples/tx_copy_file.rs"
       ],
       "rust_targets": [
+        "examples/grouped_tx_durability_workflow.rs:main",
+        "examples/tx_copy_file.rs:main",
         "tests/transaction.rs:copy_file_and_same_file_rejection"
       ],
       "comparator": {

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "id": "represented-190",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "reference-case",
+        "entry": "TestFindPathsToKey_Bucket",
+        "ledger_row": "bbolt-test-190",
+        "source_path": "internal/surgeon/xray_test.go"
+      }
+    ],
+    "reference": {
+      "path": "internal/surgeon/xray_test.go",
+      "entry": "TestFindPathsToKey_Bucket",
+      "parity_row": 190,
+      "ledger_row": "bbolt-test-190"
+    }
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "semantic-event",
+    "final_state": [
+      {
+        "ledger_row": "bbolt-test-190",
+        "requires": "PASS"
+      }
+    ],
+    "errors": [],
+    "executable": {
+      "ledger_row": "bbolt-test-190",
+      "requires_rust_status": "PASS"
+    }
+  },
+  "invariants": [
+    "named Rust executable evidence for TestFindPathsToKey_Bucket must pass",
+    "dataset identity and hash are preserved by the release bundle"
+  ],
+  "sha256": "sha256:1c93269c180bfbf63310729637af0b09fb0140f04e01373ce6d789efa3e30239"
+}
