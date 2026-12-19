@@ -8,7 +8,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "dbb7481620bd88167ed225df79e737a1477aa2d4"
+    "revision": "cfeed2d598f78fc55fd69d10673d25e49bf6e32f"
   },
   "tool_versions": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
