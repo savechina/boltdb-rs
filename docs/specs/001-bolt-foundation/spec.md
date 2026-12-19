@@ -726,6 +726,24 @@ A read-only cross-artifact review of `spec.md`, `plan.md`, `tasks.md`, and their
 
 **Status:** all findings above were remediated on 2026-12-18; no engine, file-format, transaction, or public API behavior changed.
 
+### Concurrency Safety Review Findings (2026-12-20)
+
+A read-only review of the implemented concurrency model (locking architecture, Send/Sync guarantees, file locking, mmap snapshot lifecycle, and test coverage) against FR-006/FR-007/FR-032/FR-040, US4, and the Go bbolt v1.4.0 concurrency contract. The implementation is sound — concurrent readers, serialized writers, immutable mapping snapshots, zero `unsafe impl Send/Sync`, documented lock ordering (`writer → trees → node_arena → meta → {freelist, dataref, file, stats}`), and cross-process file locking all hold. The findings below are test-coverage and documentation gaps, not engine defects.
+
+| ID | Severity | Finding | Resolution |
+|---|---|---|---|
+| CRF-001 | MEDIUM | No test proves a writer open is rejected while read-only handles hold shared file locks. `tests/options.rs:307` (`pre_load_freelist_gauges`) co-opens two read-only DBs sequentially on one thread; no test exercises concurrent read-only opens plus a writer open asserting `Error::Timeout` or lock conflict. | Phase 45 T385: add concurrent shared-lock test in `tests/concurrency.rs`. |
+| CRF-002 | MEDIUM | No multi-thread cursor traversal test on separate read transactions. `shared_read_handles_allocate_without_race` covers `get`/`for_each` on a shared Tx; concurrent `cursor()` iteration across threads with a growing dataset is untested. | Phase 45 T386: add multi-thread cursor iteration test in `tests/concurrency.rs`. |
+| CRF-003 | MEDIUM | No concurrent close-race test. Close vs a blocked `begin_writable` is tested, but close racing in-flight `view`/`update`/`batch` from other threads, or close racing close from multiple clones, is untested. | Phase 45 T387: add close-race tests in `tests/concurrency.rs`. |
+| CRF-004 | LOW | Batch concurrency tests cover batch-vs-batch only. No test mixes concurrent `batch()` callers with concurrent `update()`/`view()` callers. | Phase 45 T388: add batch + update/view mixing test in `tests/batch.rs`. |
+| CRF-005 | LOW | Concurrent tests only exercise successful commits. No multi-thread test of a failed or rolled-back writer racing readers (single-threaded failed-commit snapshot test exists in `tests/zero_copy_read.rs:70`). | Phase 45 T388: add failed-writer + concurrent readers test in `tests/concurrency.rs`. |
+| CRF-006 | INFO | `RawDB.rwlock` is a plain `parking_lot::Mutex<()>`, not `RwLock` (unlike Go bbolt's `DB.rwlock RWMutex`); readers never take a DB-wide read lock. Coordination is via `meta_lock` RwLock + per-Tx mapping snapshots + freelist reader pins. This is a documented structural divergence that preserves bbolt guarantees. | No engine change; record in `docs/arch.md` lock-order section (T389). |
+| CRF-007 | INFO | `MappingSnapshot::slice_tx` uses `transmute` for lifetime branding (`&[u8]` → `&'tx [u8]`); bounded-checked, SAFETY-commented, and allowlisted under FR-045. `Tx` arena branding in `src/tx.rs:243` likewise. No `unsafe impl Send/Sync` exists anywhere in `src/`. | No action; audit trail already exists via `scripts/check-allowlist.sh`. |
+| CRF-008 | INFO | Source `#[cfg(test)]` unit tests contain zero thread-based tests; all true concurrency testing lives in `tests/` integration crate. Acceptable per Constitution V (integration coverage is the correct venue). | No action; boundary recorded in T389. |
+| CRF-009 | INFO | `tests/go/main.go` is a demo program with no Go concurrency tests; `tests/go/interop/` has no goroutines or sync usage. bbolt's `TestDB_Concurrent*` etc. are not mirrored as Go oracle tests — Rust's own concurrency suite substitutes. | Record the reference-coverage boundary in `parity-matrix.md` header note (T389). |
+
+**Status:** open — recorded 2026-12-20; remediation assigned to Phase 45 (T385–T390). No CRITICAL findings; the concurrency model is sound for the published `v0.0.1` contract.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open, Validate, and Recover a Compatible Database (Priority: P1)

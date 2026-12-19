@@ -2912,6 +2912,50 @@ None in this review.
 - Outside voice: unavailable (not attempted; prior runs failed) · Parallelization: 2 lanes, contract/closure sequential
 - Lake Score: N/A
 
+## Concurrency Hardening Architecture: Test-Coverage Closure — CRF-001–CRF-009 (2026-12-20)
+
+### Architecture
+
+No engine or public API change. The concurrency model is verified sound: `RawDB.rwlock: Arc<Mutex<()>>` serializes writers; `meta_lock: RwLock<()>` mirrors bbolt `metalock` for reader/writer begin exclusion; `current_mapping: Arc<RwLock<Option<MappingSnapshot>>>` swaps immutable mmap generations; `freelist: Arc<Mutex<Freelist>>` pins reader TxIds; all public handles are `Send + Sync` by construction with zero `unsafe impl`. The documented lock order is `writer → trees → node_arena → meta → {freelist, dataref, file, stats}`.
+
+The remediation adds five integration tests that reach untested concurrent scenarios and records two documentation boundaries:
+
+1. **Shared read-lock + writer rejection** (T385/CRF-001): two read-only opens hold the `fs4` shared lock; a writer open with timeout must be rejected; after drop, writer open succeeds.
+2. **Multi-thread cursor traversal** (T386/CRF-002): 16 threads iterate `cursor()` forward and reverse on separate read Tx snapshots while a writer churns; each sweep must be internally consistent.
+3. **Close-race** (T387/CRF-003): `close()` waits for active `view`/`update`; late callers get `DatabaseNotOpen`; close from two clones is idempotent; no deadlock or panic.
+4. **Batch + update/view mixing** and **failed writer + readers** (T388/CRF-004/CRF-005): batch coalescing never drops or duplicates writes when concurrent `update`/`view` callers interleave; a rolling-back writer never leaks partial state to concurrent readers.
+5. **Structural divergence documentation** (T389/CRF-006–CRF-009): the `Mutex<()>` vs `RWMutex` writer-lock divergence and the Go-reference concurrency-test absence are recorded in `docs/arch.md` and `parity-matrix.md`.
+
+### Test review (value cards)
+
+- T385: proves `fs4` shared/exclusive interplay — the only untested file-lock combination. Value: catches accidental lock-mode regressions.
+- T386: proves cursor snapshot reads under concurrent churn — extends `shared_read_handles_allocate_without_race` (which only covers `get`/`for_each`). Value: catches cursor stack/scratch race regressions.
+- T387: proves close-waits-for-transactions is deadlock-free under real racing — extends the sequential close tests. Value: catches Condvar/wait-order bugs.
+- T388: proves batch + update never lose writes when interleaved and rollback isolation under concurrent readers. Value: catches batch-coalescing vs writer-lock interaction bugs.
+- T389: prevents future reviewers from flagging the documented `Mutex` vs `RWMutex` divergence as a defect.
+
+### Failure modes
+
+- False negative risk: tests may pass even with subtle races (timing-dependent). Mitigation: bounded iterations (40 loops) + `cargo nextest` retry + Shuttle DST already covers the pin/snapshot protocol deterministically.
+- Platform variance: `fs4` lock semantics differ Windows/Unix; the shared-lock test relies on `lock_shared` which both support. CI matrix (ubuntu/macos/windows) covers this.
+
+### NOT in scope
+
+- No engine source changes (`src/` untouched).
+- No Loom or Miri thread-model coverage (Shuttle DST remains the deterministic scheduler).
+- No new public API, feature flags, or dependencies.
+- No performance benchmark changes.
+
+### Implementation Tasks
+
+Mapped to Phase 45 T385–T390 in `tasks.md`.
+
+### Completion summary
+
+- Architecture Review: 0 issues (test-only) · Code Quality: 0 · Test Review: 5 gaps, all owned (T385–T388) · Performance: 0
+- Parallelization: 5 independent lanes (T385–T389 [P]), closure sequential (T390)
+- Lake Score: N/A
+
 ## GSTACK REVIEW REPORT
 
 **Status note (2026-12-18):** PCA-001–PCA-007 were resolved by T356–T370. PCA-008 (32 formerly excluded library symbols) is closed by Phase 43 (T371–T377), and PCA-009 (44 formerly excluded non-library entry points) is closed by Phase 44 (T378–T384). Closure gates 8–9 are ticked, the evidence bundle is bound to the committed implementation revision, and the CER-005 freshness guard passes — see `spec.md` "Remediation status (2026-12-18 — closed)".

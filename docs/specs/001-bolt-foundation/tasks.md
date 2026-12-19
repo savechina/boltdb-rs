@@ -1047,3 +1047,37 @@ Then:          T382 → T383 → T384
 **Independent test criteria**: each task's tests are red before the port and green after; T378 proves output equality with the Go CLI; T379 proves Go-`check`-clean results on every surgery product; T380/T381 prove the reference fault outcomes (error or recovery, never a panic, always a committed generation); T383 proves the matrix, ledger, docs, and evidence agree (282 mapped / 0 excluded); T384 runs the full gate with and without the `surgery` feature.
 
 **MVP scope**: T378–T382 deliver the five port families; T383–T384 are the required contract/evidence and closure steps.
+
+## Phase 45: Concurrency Hardening — Shared-Lock, Cursor, Close-Race, and Batch-Mix Tests (2026-12-20, CRF-001–CRF-009)
+
+**Purpose**: close the concurrency test-coverage gaps found by the 2026-12-20 concurrency safety review (spec.md "Concurrency Safety Review Findings"). The engine is sound — no production-code change is expected. All tasks add integration tests that prove the already-implemented concurrency contract under scenarios the current suite does not reach: shared read-lock + writer rejection, multi-thread cursor traversal, close racing in-flight transactions, batch mixed with update/view, and a failed writer racing readers. INFO findings (CRF-006 through CRF-009) are recorded as documentation/boundary notes.
+
+**Tests**: REQUIRED and red-first per task: each test fails (or does not exist) before the task and passes after. No engine source file is touched; all changes are in `tests/` and documentation.
+
+- [ ] T385 CRF-001 Shared read-lock + writer rejection: add `writer_open_rejected_while_shared_read_locks_held` to `tests/concurrency.rs` — create a database, open two read-only `DB::open` handles from separate threads (both must succeed under the shared `fs4` lock), then attempt a read-write `DB::open_with` with a short timeout (50 ms) from a third thread and assert `Error::Timeout`; drop both read-only handles and retry the writer open, asserting success; assert no corruption on reopen.
+- [ ] T386 CRF-002 Multi-thread cursor traversal: add `concurrent_cursors_iterate_consistent_snapshots` to `tests/concurrency.rs` — seed 256 records, spawn 16 threads each opening a read transaction and iterating a full `cursor()` sweep (`first` → `next`) plus a `seek`+`prev` reverse sweep, while one writer thread commits growth churn (adding 64 new keys); each reader must observe a consistent snapshot (either exactly the seed set or the seed set plus a prefix of new keys, never partial or missing seed records).
+- [ ] T387 CRF-003 Close-race tests: add `close_racing_in_flight_view_and_update` to `tests/concurrency.rs` — clone the `DB`, spawn one thread looping `view()`, one thread looping `update()`, and one thread calling `close()` after a short delay; assert `close()` waits for active transactions (Constitution V / FR-039), subsequent `view`/`update` calls return `Error::DatabaseNotOpen`, no panic or deadlock occurs, and the file reopens cleanly; add `concurrent_close_from_multiple_clones` — two clones each calling `close()` from separate threads, assert idempotent success and lock release.
+- [ ] T388 CRF-004 + CRF-005 Batch mixing and failed-writer racing readers: add `batch_mixes_with_concurrent_update_and_view` to `tests/batch.rs` — 4 threads call `db.batch()`, 4 threads call `db.update()`, 4 threads call `db.view()` concurrently; assert all 12 callers return Ok, every batch and update write persists, and every view sees a consistent snapshot; add `failed_writer_racing_readers_preserves_last_committed_state` to `tests/concurrency.rs` — one writer thread runs `db.update()` with a callback returning `Err` (rollback path), while 8 reader threads loop `view()`; assert readers always see the seed state (no partial write leaks) and the database reopens cleanly.
+- [ ] T389 CRF-006 through CRF-009 Documentation and boundary recording: update `docs/arch.md` lock-order section to explicitly note the structural divergence (plain `Mutex<()>` writer lock vs Go bbolt's `RWMutex`; readers coordinate via `meta_lock` + mapping snapshots + freelist pins, not a DB-wide read lock); update `parity-matrix.md` header note to record that Go reference tests contain no concurrency coverage and Rust's own concurrency suite substitutes as the oracle; no engine or test change.
+- [ ] T390 Close Phase 45: set the 2026-12-20 concurrency review remediation status to closed in `spec.md`, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run --test concurrency --test batch`, `cargo nextest run`, and `cargo test --doc`; confirm the five new tests are green.
+
+### Phase 45 Dependencies & Execution Order
+
+- All test tasks (T385–T388) are independent of each other and may run in parallel ([P]); they touch disjoint test functions.
+- T389 is independent (documentation only).
+- T390 depends on T385–T389.
+
+### Phase 45 Parallel Execution Example
+
+```text
+Lane A:  T385 [P]
+Lane B:  T386 [P]
+Lane C:  T387 [P]
+Lane D:  T388 [P]
+Lane E:  T389 [P]
+Then:    T390
+```
+
+**Independent test criteria**: T385 proves shared/exclusive lock interplay; T386 proves cursor snapshot consistency under churn; T387 proves close waits for active transactions and is idempotent across clones; T388 proves batch/update/view mixing and failed-writer isolation; T389 records the structural divergence and reference-coverage boundary.
+
+**MVP scope**: T385–T388 deliver the five concurrency tests; T389–T390 are documentation and closure.
