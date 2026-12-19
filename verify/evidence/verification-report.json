@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "eb5cc86e721bda6a5f2ab3441293fd3ea9b72551"
+    "revision": "99577be4451721e27eac9d6ef06f4913958b9bc9"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -18,7 +18,7 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:89c2b2e806ec9d6490fb5c3152630476b075ee10969015ca1a976ee996a122ef",
+    "manifest_sha256": "sha256:3f4c822ef57f08c9c1adc640ba48f2bcce53eadab1610f3d087c8cc925c4d8ec",
     "ledger_sha256": "sha256:6b0fd62705430ea0e516b673a8c5e5560f8e298f85ad389ca1be53f62fcdfb7b",
     "dataset_sha256": "sha256:ad9d89fb91de7886d612acce33265ac696dcad72536c8f5859d72619bc51f942"
   },
