@@ -2424,7 +2424,7 @@ bucket_stats(path)
 ### CD-5 — mutation gate and evidence inventory (slice 39.5, T342)
 
 ```text
-cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist.rs --timeout 120 --output target/mutants
+cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist.rs --timeout 120 --output target/mutants --test-tool nextest
   → mutants.out/{outcomes.json, mutants.json, caught.txt, missed.txt, timeout.txt, unviable.txt}
   → scripts/mutation-budget.py → verify/evidence/mutation/last-run.json
        named   : functions matching rebalance|merge|split|spill|seek|next|prev → caught+timeout ≥ 0.90

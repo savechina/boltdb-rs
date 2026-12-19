@@ -12,7 +12,7 @@ cargo mutants \
   --file src/freelist.rs \
   --timeout 120 \
   --output target/mutants \
-  -- cargo nextest run || mutant_status=$?
+  --test-tool nextest || mutant_status=$?
 
 python3 scripts/mutation-budget.py target/mutants/mutants.out
 

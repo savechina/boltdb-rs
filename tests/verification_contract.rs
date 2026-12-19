@@ -1016,7 +1016,7 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "--file src/freelist.rs",
         "--timeout 120",
         "--output target/mutants",
-        "cargo nextest run",
+        "--test-tool nextest",
         "scripts/mutation-budget.py",
     ] {
         assert!(runner.contains(needle), "mutation runner lacks {needle}");
