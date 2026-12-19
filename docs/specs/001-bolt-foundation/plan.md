@@ -2736,8 +2736,8 @@ Synthesized from this review's findings; the authoritative list is `tasks.md` Ph
 - [x] **T373 (P1, human: ~1d / CC: ~20min)** — `src/tx.rs` — `Tx::write_flag`/`set_write_flag`, re-open copy path
 - [x] **T374 (P1, human: ~4h / CC: ~15min)** — `src/db.rs` — `OpenFileHook`, `Options::open_file`, `open_flags`
 - [x] **T375 (P1, human: ~4h / CC: ~15min)** — oracle — `log` mode and line-equality tests
-- [ ] **T376 (P1, human: ~4h / CC: ~15min)** — surface/evidence — ledger 241/0, contract tests, docs, evidence
-- [ ] **T377 (P1, human: ~1h / CC: ~10min)** — closure — gate 8, status, full gate
+- [x] **T376 (P1, human: ~4h / CC: ~15min)** — surface/evidence — ledger 241/0, contract tests, docs, evidence
+- [x] **T377 (P1, human: ~1h / CC: ~10min)** — closure — gate 8, status, full gate
 
 ### Decision ledger
 
@@ -2753,7 +2753,7 @@ Synthesized from this review's findings; the authoritative list is `tasks.md` Ph
 | D8 | Evidence | approved | Oracle `log` mode; SC-016 counts unchanged |
 | D9 | Rust logger crates | approved | Rust-native (CD-14): unset logger routes to the `log` facade, no adapter type; `env_logger`/`tracing-log`/`log4rs` integrate automatically; native `tracing` spans are a documented non-goal (no follow-up spec) |
 
-Approval readiness: PASS — D1–D8 cite the recommended defaults applied under the owner's standing "confirm defaults" instruction and CD-12; implementation is complete (T371–T375) and T376–T377 evidence/closure remain pending a clean committed tree.
+Approval readiness: PASS — D1–D8 cite the recommended defaults applied under the owner's standing "confirm defaults" instruction and CD-12; implementation and evidence closure are complete (T371–T377), and gate 8 is ticked.
 
 ### Unresolved decisions
 
@@ -2815,17 +2815,17 @@ None in this review. DX review findings from 2026-12-17 (average 7.1/10) remain 
   │                                                  fails_when=text, JSON, or exit code drifts; why_new=no CLI exists;
   │                                                  seam=example binary built by the test; no_claim=flags not exercised by the Go tests
 [+] src/surgery.rs (feature)
-  ├── 7 repair ops + xray + dump_page  [GAP→T379]  protects=reference semantics; every product Go-`check` clean;
+  ├── 7 repair ops + xray + dump_page  [CLOSED T379] protects=reference semantics; every product Go-`check` clean;
   │                                                  fails_when=a page cast or layout step is wrong; seam=feature flag;
   │                                                  no_claim=products on files the Go surgeon itself rejects
-[+] tests/failpoint.rs                 [GAP→T380]  protects=Error::Io or reference recovery, never a panic;
+[+] tests/failpoint.rs                 [CLOSED T380] protects=Error::Io or reference recovery, never a panic;
   │                                                  fails_when=a hook is missing or the outcome differs; seam=debug fault hooks
-[+] tests/powerfailure.rs              [GAP→T381]  protects=reopen → committed generation → check clean under every
+[+] tests/powerfailure.rs              [CLOSED T381] protects=reopen → committed generation → check clean under every
   │                                                  schedule; fails_when=a torn/short write corrupts a meta; seam=open_file hook;
   │                                                  no_claim=real dmflakey timing (deterministic schedules instead)
-[+] tests/parity_contract.rs           [GAP→T383]  protects=282 rows, 0 Excluded, every mapping cites an existing
+[+] tests/parity_contract.rs           [CLOSED T383] protects=282 rows, 0 Excluded, every mapping cites an existing
                                                      artifact; fails_when=a row regresses to Excluded or cites a missing fn
-COVERAGE: 0/5 new paths tested today  |  GAPS: 5 (0 E2E, 0 eval)  |  all owned by T378–T383
+COVERAGE: 5/5 new paths tested and closed  |  GAPS: 0  |  owned by T378–T383
 ```
 
 - Regression rule: the default build must stay byte-identical — T383 proves the feature-less build exposes no new symbol (`tests/reference_surface.rs` import probe) and T384 runs the gate with and without `surgery`.
@@ -2872,8 +2872,8 @@ Synthesized from this review; the authoritative list is `tasks.md` Phase 44 (T37
 - [x] **T380 (P1, human: ~1d / CC: ~25min)** — hooks — `tests/failpoint.rs`
 - [x] **T381 (P1, human: ~2d / CC: ~40min)** — harness — `tests/powerfailure.rs`
 - [x] **T382 (P2, human: ~3h / CC: ~10min)** — unit tests — page dump table, hashmap init
-- [ ] **T383 (P1, human: ~1d / CC: ~30min)** — `tests/parity_contract.rs`, matrix closure, docs, evidence
-- [ ] **T384 (P1, human: ~1h / CC: ~10min)** — closure
+- [x] **T383 (P1, human: ~1d / CC: ~30min)** — `tests/parity_contract.rs`, matrix closure, docs, evidence
+- [x] **T384 (P1, human: ~1h / CC: ~10min)** — closure
 
 ### Decision ledger
 
@@ -2884,7 +2884,7 @@ Synthesized from this review; the authoritative list is `tasks.md` Phase 44 (T37
 | D12 | Fault injection mechanism | approved | Debug hooks for failpoints and deterministic power-loss write/fsync faults; `open_file` `FaultyFile` records hook flags/mode and schedule metadata (no device-mapper; bounded adaptation because `OpenFileHook` returns `std::fs::File`) |
 | D13 | Proof | approved | `tests/parity_contract.rs` + regenerated conversion ledger (282 mapped / 0 excluded) |
 
-Approval readiness: PASS — D10–D13 cite CD-15 and the recommended defaults; implementation is complete (T378–T382) and T383–T384 evidence/closure remain pending a clean committed tree.
+Approval readiness: PASS — D10–D13 cite CD-15 and the recommended defaults; implementation and evidence closure are complete (T378–T384), and gate 9 is ticked.
 
 ### Unresolved decisions
 
@@ -2900,18 +2900,18 @@ None in this review.
 
 ## GSTACK REVIEW REPORT
 
-**Status note (2026-12-18):** PCA-001–PCA-007 were resolved by T356–T370. PCA-008 (32 formerly excluded library symbols) is implemented and tested by Phase 43 (T371–T377); PCA-009 (44 formerly excluded non-library entry points) is implemented and tested by Phase 44 (T378–T384). Closure gates 8–9 and clean-tree evidence freshness remain pending T376/T377/T383/T384 because no commit is made without explicit owner authorization — see `spec.md` "Remediation status (2026-12-18 — implementation complete; clean-tree evidence closure pending)".
+**Status note (2026-12-18):** PCA-001–PCA-007 were resolved by T356–T370. PCA-008 (32 formerly excluded library symbols) is closed by Phase 43 (T371–T377), and PCA-009 (44 formerly excluded non-library entry points) is closed by Phase 44 (T378–T384). Closure gates 8–9 are ticked, the evidence bundle is bound to the committed implementation revision, and the CER-005 freshness guard passes — see `spec.md` "Remediation status (2026-12-18 — closed)".
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; owner-directed Phase 42 (30 symbols), Phase 43 (32 symbols, CD-12), and Phase 44 (44 non-library entry points, CD-15) |
 | Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model` (2026-12-17); native fallback incomplete within five minutes; not attempted 2026-12-18 — missing coverage |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | ISSUES OPEN (closure pending) | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 implemented by Phase 43 and PCA-009 implemented by Phase 44; closure gates 8–9 and clean-tree evidence closure pending (T376/T377/T383/T384) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN (follow-up) | average 7.1/10; 6 friction findings; outside Phase 41–44 scope |
 
 **OUTSIDE COVERAGE:** unavailable — no external reviewer ran for the 2026-12-17 or 2026-12-18 reviews (Claude Code requires a provider model; native fallback produced no complete report within five minutes on 2026-12-17 and was not attempted on 2026-12-18); native review only, recorded as missing coverage rather than clean.
 
-**VERDICT:** CEO CLEARED; eng review closure required — PCA-008 and PCA-009 implementations are complete in Phase 43 (T371–T377) and Phase 44 (T378–T384), while closure gates 8–9 remain open until a clean committed tree regenerates the evidence and T376/T377/T383/T384 close. DX review findings (average 7.1/10; 6 friction items) remain open as follow-up work outside Phase 41–44 scope.
+**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review findings (average 7.1/10; 6 friction items) remain open as follow-up work outside Phase 41–44 scope.
 
 NO UNRESOLVED DECISIONS

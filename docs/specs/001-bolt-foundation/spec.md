@@ -686,25 +686,23 @@ are binding until the owner overrides them.
 - [x] 5. PCA-005: rows 30, 38, 39, 84, 121, and 194 cite tests that assert the reference error kind; `scripts/build-conversion-ledger.py` and `verify/evidence/conversion-ledger.json` are regenerated; FR-058 carries the assertion-class rule.
 - [x] 6. Documentation and evidence: `contracts/engine-feature-map.md` gains the `Open` mode row and the ledger row; `verify/evidence/requirements-traceability.json` carries FR-064/FR-065/SC-034/SC-035, and `docs/verification.md` carries the reference-ledger and documentation-coverage gates; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, and rustdoc `-D warnings` pass.
 - [x] 7. PCA-007 (Phase 42): the ten features of FR-066 are public with Go-port tests; the Go oracle passes `check`/`stats` on every Rust-produced file including compacted and fill-percent variants; the ledger classifies 209 provided / 32 excluded; parity rows 45, 110, 134, 191, 192, 245, 246, and 248 are in scope with passing evidence; `SC-015`/`SC-016` counts are updated; the full gate passes.
-- [ ] 8. FR-067 (Phase 43): the 32 formerly excluded symbols are `Provided` (ledger 241 provided / 0 excluded, `--check` byte-identical); a default open emits nothing (no stderr; no facade record unless the application installed a backend) and, with a capturing `log` backend installed, the engine's Open/Begin/Commit lines arrive at target `boltdb`; the recording logger's lines for the standard Open/Begin/CreateBucket/Put/Delete/Commit script and the two Open failure sites are Go-equal against the oracle `log` mode; `write_flag` 0 is byte-identical to today's `write_to` and a non-zero flag re-opens the path through `open_file` with `O_RDONLY | flag`; the `open_file` hook receives `O_RDWR | O_CREAT` / `O_RDONLY` with the creation mode; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, the performance budget (put path with the discard logger), and `cargo machete` pass.
-- [ ] 9. FR-068 (Phase 44): `tests/parity_contract.rs` passes with 282 rows mapped / 0 excluded and every mapping citing an existing Rust artifact; `tests/cli_parity.rs` output equals the Go CLI on the shared fixtures; `tests/surgery.rs` passes under `--features surgery` and every produced file passes the Go `check`; `tests/failpoint.rs` and `tests/powerfailure.rs` pass with the reference outcomes; `scripts/build-conversion-ledger.py` regenerates with 282 mapped rows; the full gate passes with and without the `surgery` feature.
+- [x] 8. FR-067 (Phase 43): the 32 formerly excluded symbols are `Provided` (ledger 241 provided / 0 excluded, `--check` byte-identical); a default open emits nothing (no stderr; no facade record unless the application installed a backend) and, with a capturing `log` backend installed, the engine's Open/Begin/Commit lines arrive at target `boltdb`; the recording logger's lines for the standard Open/Begin/CreateBucket/Put/Delete/Commit script and the two Open failure sites are Go-equal against the oracle `log` mode; `write_flag` 0 is byte-identical to today's `write_to` and a non-zero flag re-opens the path through `open_file` with `O_RDONLY | flag`; the `open_file` hook receives `O_RDWR | O_CREAT` / `O_RDONLY` with the creation mode; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, the performance budget (put path with the discard logger), and `cargo machete` pass.
+- [x] 9. FR-068 (Phase 44): `tests/parity_contract.rs` passes with 282 rows mapped / 0 excluded and every mapping citing an existing Rust artifact; `tests/cli_parity.rs` output equals the Go CLI on the shared fixtures; `tests/surgery.rs` passes under `--features surgery` and every produced file passes the Go `check`; `tests/failpoint.rs` and `tests/powerfailure.rs` pass with the reference outcomes; `scripts/build-conversion-ledger.py` regenerates with 282 mapped rows; the full gate passes with and without the `surgery` feature.
 
 ### Remediation status (2026-12-17 — closed)
 
 **Closed.** Phase 41 (`T356`–`T360`) implemented CD-7–CD-9 and closed gates
 1–6; Phase 42 (`T361`–`T370`) implemented CD-10/CD-11 and closed gate 7.
 
-### Remediation status (2026-12-18 — implementation complete; clean-tree evidence closure pending)
+### Remediation status (2026-12-18 — closed)
 
-**Implementation complete; clean-tree closure pending.** Phase 43 (`T371`–`T375`) and
-Phase 44 (`T378`–`T382`) are implemented and tested: the 32 library symbols are provided
+**Closed.** Phase 43 (`T371`–`T377`) and Phase 44 (`T378`–`T384`) are implemented,
+tested, and closed, with gates 8–9 ticked. The 32 library symbols are provided
 (ledger 241 provided / 0 excluded), the parity matrix is 282 mapped / 0 excluded, the
-reference CLI/surgery/failpoint/power-loss tests pass, and the evidence bundle has been
-regenerated from the current tests with a PASS verdict. The remaining closure steps
-(`T376`, `T377`, `T383`, `T384`) require committing the implementation and evidence on a
-clean tree so the CER-005 freshness guard can pass; no commit is made without explicit user
-authorization. Until that commit, gates 8 and 9 remain unchecked and the evidence bundle's
-recorded revision intentionally stays at the previous commit.
+reference CLI/surgery/failpoint/power-loss tests pass, and the evidence bundle is bound
+to the committed implementation revision with a PASS verdict. The CER-005 freshness guard
+passes on the committed tree, and the closure gates pass for both the default and
+`--features surgery` configurations.
 
 ### Cross-Artifact Review Findings (2026-12-18 — remediated)
 
