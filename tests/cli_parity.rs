@@ -1,8 +1,10 @@
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
 
 use boltdb::{DB, Options};
+use fs4::fs_std::FileExt;
 use tempfile::{TempDir, tempdir};
 
 mod common;
@@ -39,6 +41,21 @@ fn bins() -> Option<&'static Bins> {
         }
         let oracle = PathBuf::from(oracle);
         let manifest = manifest_dir();
+        // Nextest runs each test in its own process, so several test processes
+        // can initialize `BINS` at once. Serialize the shared example output
+        // paths so one process never replaces a binary another is executing.
+        let lock_path = target_dir().join(".cli_parity_build.lock");
+        if let Some(parent) = lock_path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&lock_path)
+            .expect("open cli parity build lock");
+        <std::fs::File as FileExt>::lock_exclusive(&lock).expect("lock cli parity build");
         let status = Command::new("cargo")
             .args([
                 "build",
@@ -62,6 +79,7 @@ fn bins() -> Option<&'static Bins> {
             .status()
             .expect("build Go CLI");
         assert!(status.success(), "go build ./cmd/bbolt failed");
+        drop(lock);
         Some(Bins { rust, go })
     })
     .as_ref()
