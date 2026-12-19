@@ -492,8 +492,9 @@ fatal or panic logger methods.
 `Tx::write_flag`/`set_write_flag` keep a raw per-transaction re-open flag. Zero
 reads the pinned transaction snapshot exactly as before; a non-zero flag
 re-opens the database path read-only with that raw flag (or through
-`Options::open_file`) and streams live data pages through a page-aligned
-staging buffer. `Options::open_file` installs a caller-supplied opener
+`Options::open_file`) and streams live data pages through a bounded heap
+staging buffer; on Windows, after invoking the opener, it reads through the
+database's locked handle because mandatory locks reject a fresh handle. `Options::open_file` installs a caller-supplied opener
 receiving Go-style flags and the creation mode; an unset hook keeps the
 existing `OpenOptions` path unchanged. The durable file format is unchanged.
 

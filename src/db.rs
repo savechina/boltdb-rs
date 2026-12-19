@@ -183,7 +183,7 @@ pub(crate) struct RawDB {
 
     /// Shared OS file handle; the inner `Option` lets `close` release the file
     /// even while clones keep the shared `RawDB` alive.
-    file: Option<Arc<Mutex<Option<File>>>>,
+    pub(crate) file: Option<Arc<Mutex<Option<File>>>>,
 
     /// Current committed mapping generation (FR-033). The read-write lock
     /// protects only snapshot cloning and replacement; each read transaction

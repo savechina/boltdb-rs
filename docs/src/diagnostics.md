@@ -366,7 +366,9 @@ file:
   was captured when the transaction started; it does not change even if another
   writer commits.
 - A non-zero value re-opens the database path read-only with that raw flag and
-  streams the live data pages through a page-aligned staging buffer.
+  streams the live data pages through a bounded heap staging buffer. On
+  Windows, after invoking the opener, it reads through the already-locked
+  database handle because mandatory file locks reject a fresh read handle.
 
 ```rust,no_run
 use boltdb::{DB, Options};

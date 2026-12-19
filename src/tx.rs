@@ -45,6 +45,29 @@ enum EntryKind {
 /// stack local: Windows rejects oversized/aligned stack frames in test threads.
 const WRITE_FLAG_BUFFER_LEN: usize = 65536;
 
+fn stream_file_data<R, W>(
+    mut reader: R,
+    mut writer: W,
+    offset: u64,
+    data_len: usize,
+    chunk_size: usize,
+) -> crate::Result<()>
+where
+    R: std::io::Read + std::io::Seek,
+    W: std::io::Write,
+{
+    reader.seek(std::io::SeekFrom::Start(offset))?;
+    let mut buffer = vec![0u8; WRITE_FLAG_BUFFER_LEN];
+    let mut remaining = data_len;
+    while remaining > 0 {
+        let want = remaining.min(chunk_size);
+        reader.read_exact(&mut buffer[..want])?;
+        writer.write_all(&buffer[..want])?;
+        remaining -= want;
+    }
+    Ok(())
+}
+
 /// Lazy node cache for one bucket path, mirroring bbolt v1.4.0 `Bucket`
 /// (`bucket.go`) caches with arena handles. `root_node` handles inline buckets,
 /// whose page id is zero and therefore cannot use the page-id cache alone.
@@ -2431,17 +2454,27 @@ impl<'tx> Tx<'tx> {
                 let data = self.state.read_range(meta_bytes, data_len)?;
                 w.write_all(&data)?;
             } else {
-                use std::io::{Read, Seek, SeekFrom};
-                let mut file = self.state.db.open_file_for_read(flag)?;
-                file.seek(SeekFrom::Start(meta_bytes))?;
-                let mut buffer = vec![0u8; WRITE_FLAG_BUFFER_LEN];
-                let chunk_size = ps.min(buffer.len());
-                let mut remaining = data_len;
-                while remaining > 0 {
-                    let want = remaining.min(chunk_size);
-                    file.read_exact(&mut buffer[..want])?;
-                    w.write_all(&buffer[..want])?;
-                    remaining -= want;
+                let chunk_size = ps.min(WRITE_FLAG_BUFFER_LEN);
+                #[cfg(not(windows))]
+                {
+                    let mut file = self.state.db.open_file_for_read(flag)?;
+                    stream_file_data(&mut file, &mut w, meta_bytes, data_len, chunk_size)?;
+                }
+                #[cfg(windows)]
+                {
+                    // Mandatory Windows locks reject reads from a freshly
+                    // opened handle; invoke the opener, then stream through the
+                    // database's already-locked handle.
+                    let _reopened = self.state.db.open_file_for_read(flag)?;
+                    let file = self
+                        .state
+                        .db
+                        .file
+                        .as_ref()
+                        .ok_or(crate::Error::DatabaseNotOpen)?;
+                    let mut guard = file.lock();
+                    let locked = guard.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
+                    stream_file_data(locked, &mut w, meta_bytes, data_len, chunk_size)?;
                 }
             }
         }
