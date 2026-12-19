@@ -12,7 +12,7 @@ The implementation will expose an inherent public facade (`DB`, `Tx`, `Bucket`, 
 
 The 2026-12-06 completion design adds an industrial conversion-equivalence program: keep the Cargo package `boltdb-rs` while exposing the importable library target `boltdb`; provide a machine-readable Go/Rust conversion ledger and external verification bundle; require provenance and the same evidence ladder for LLM-assisted artifacts; and publish ten direct plus grouped runnable Rust workflows for every in-scope bbolt example.
 
-The 2026-12-06 Kani design expands bounded formal coverage from the page-header sample to every Kani-eligible feature behavior. Harnesses live only at `verify/formal/kani/<feature>.rs`, are mounted into the production crate under `#[cfg(kani)]`, and are inventoried by `verify/formal/kani/harnesses.json`. `verify/formal/src/` remains Verus-only; there is no separate samples tree. The release/integrated gate pins Kani 0.68.0 with CBMC 6.11.0 and fails rather than skips when the toolchain is absent or mismatched; non-Kani I/O, mapping, locking, and concurrency behaviors remain owned by Verus, TLA+, fuzz, Shuttle/ffs, and integration tests.
+The 2026-12-06 Kani design expands bounded formal coverage from the page-header sample to every Kani-eligible feature behavior. Harnesses live only at `verify/formal/kani/<feature>.rs`, are mounted into the production crate under `#[cfg(kani)]`, and are inventoried by `verify/formal/kani/harnesses.json`. `verify/formal/src/` remains Verus-only; there is no separate samples tree. The release/integrated gate pins Kani 0.68.0 with CBMC 6.11.0 and fails rather than skips when the toolchain is absent or mismatched; non-Kani I/O, mapping, locking, and concurrency behaviors remain owned by Verus, TLA+, fuzz, Shuttle, and integration tests (ffs is deferred per FR-055).
 
 The 2026-12-14 remediation design answers the engineering review and cross-artifact audit findings ERF-001 to ERF-023 (section "Remediation Architecture" at the end of this file). It is decision-parametric: the common trunk (regression tests, one reference cursor, live-state bucket freeing, binary search, parity-free meta recovery, release-hook gating) is designed in full, and decisions ED2–ED10 are confirmed by the owner on 2026-12-14 (ED2–ED8 defaults; ED9 keep and actively wire `bytes`/`fnv`/non-derive `bytemuck` with zero `cargo-machete` ignores; ED10 Shape A common constants in `src/common/types.rs`). Phase 38 (`tasks.md` `T302`–`T337`) implements the remediation.
 
@@ -89,6 +89,9 @@ src/
 ├── node.rs                 # In-memory tree mutation/rebalance/spill logic
 ├── freelist.rs             # Page accounting, persistence encodings, allocation
 ├── errors.rs               # Public Error and Result
+├── logger.rs               # Logger/DefaultLogger and log-facade dispatch
+├── check.rs                # Consistency checker backing Tx::check
+├── surgery.rs              # Opt-in raw-page repair/xray surface
 ├── os.rs                   # Platform limits and platform-specific storage support
 └── common/                 # Meta, page, inode, bucket-header, and shared type encoding
 
@@ -107,6 +110,7 @@ tests/
 └── fixtures/bbolt/v1.4.0/  # Versioned files generated from the pinned reference
 
 examples/
+├── bbolt.rs                           # Reference CLI example (library-only product)
 ├── foundation.rs                      # General onboarding sample (not one of the ten direct mappings)
 ├── bucket_put.rs                      # Direct: ExampleBucket_Put
 ├── bucket_delete.rs                   # Direct: ExampleBucket_Delete
@@ -134,8 +138,13 @@ verify/
 │       ├── harnesses.json  # Named harness inventory
 │       └── <feature>.rs    # One bounded Kani harness file per feature
 ├── specs/
-│   ├── Bolt.tla            # TLA+ commit protocol model
-│   └── Bolt.cfg
+│   ├── BoltCommon.tla      # Shared TLA+ definitions and state helpers
+│   ├── BoltCommit.tla      # Commit-protocol TLA+ model
+│   ├── BoltCommit.cfg      # Commit-model TLC configuration
+│   ├── BoltBtree.tla       # Coupled B+tree TLA+ model
+│   ├── BoltBtree.cfg       # B+tree-model TLC configuration
+│   ├── outcomes.json       # Expected TLC outcomes for clean and defect runs
+│   └── tla2tools.json      # Pinned TLC toolchain
 └── evidence/
     ├── manifest.json       # Pinned revisions, tool versions, datasets, comparator profiles
     ├── conversion-ledger.json # Authoritative equivalence/provenance ledger
@@ -538,7 +547,7 @@ B) Explicit Tx operation
 
 State: approved  
 Actual answer: B — Explicit Tx operation, user chat answer on 2026-12-01.  
-Accepted scope: `Tx::move_bucket(child, source, destination)` is the only public move operation; remove `Bucket::move_bucket`. `None` source selects the transaction root, `None` destination promotes the child to the root, and both `None` addresses the same root and returns `SameBuckets`. Preserve reference error order: closed DB, read-only transaction, different DB, missing source bucket, incompatible source value, same destination namespace, existing destination bucket, incompatible destination value.  
+Accepted scope: `Tx::move_bucket(child, source, destination)` is the only public move operation; remove `Bucket::move_bucket`. `None` source selects the transaction root, `None` destination promotes the child to the root, and both `None` addresses the same root and returns `SameBuckets`. Preserve reference error order: closed DB, read-only transaction, different DB, missing source bucket, incompatible source value, same destination namespace, existing destination bucket, incompatible destination value. (Historical 2026-12-01 decision; superseded 2026-12-17 by CD-10/T363: both `Tx::move_bucket` and `Bucket::move_bucket` are provided and share one implementation.)
 History: New contract gap found during code-quality review.
 
 ## Test review
@@ -1110,8 +1119,7 @@ Key conclusions:
 
 - The standard engine surface is implemented and tested; the public API is a
   documented idiomatic adaptation, not a literal Go signature copy.
-- Excluded surface is intentional and cited by FR-010 (admin/diagnostic/CLI/
-  page-level/repair/pluggable logging, plus the `Bucket::move_bucket` duplicate).
+- Historical exclusion list at this checkpoint was cited by FR-010 (admin/diagnostic/CLI/page-level/repair/pluggable logging, plus the `Bucket::move_bucket` duplicate); Phases 42–44 closed these exclusions (241 provided / 0 excluded; 282 mapped / 0 excluded).
 - Open engine gaps: close-with-active-transaction (T259), deterministic
   ENOSPC/meta/fsync/resize injection (T260), true cross-process lock (T261),
   machine-readable fuzz evidence (T266), and the business-logic gap tests (T284).
@@ -1160,7 +1168,7 @@ path, and verification ladder.
 | Persona | Journey | Primary friction |
 |---|---|---|
 | Rust application developer | discover → install → open → write/read → debug → upgrade | package name vs import path; durability flags |
-| Go bbolt migrator | evaluate → map API → open existing file → migrate calls → verify | `Bucket::move_bucket` omission; `get` Option; `write_to` return; excluded admin API |
+| Go bbolt migrator | evaluate → map API → open existing file → migrate calls → verify | both move forms provided (legacy `Bucket::move_bucket` omission superseded); `get` Option; `write_to` return; CLI example and opt-in surgery feature |
 | Agent / CI integrator | add dependency → run gates → parse evidence → repair | short error strings; complex verification ladder |
 | Contributor | read architecture → change a module → run proofs | many formal tools; module ownership |
 
@@ -1409,7 +1417,7 @@ Provenance is a ledger field, not a substitute for evidence. Every materially LL
 5. pass human review and signed/recorded ledger update;
 6. regenerate or remove the artifact if provenance, source contract, or evidence becomes stale.
 
-The formal stack remains complementary: TLA+/PlusCal for hidden-state action systems, Verus for supported deductive properties, Kani for bounded panic/UB/bounds checks, Shuttle/ffs for deterministic concurrency, proptest/fuzz for real-path sampled evidence, and Go fixtures for compatibility. No layer alone is called “Go-equivalent.”
+The formal stack remains complementary: TLA+/PlusCal for hidden-state action systems, Verus for supported deductive properties, Kani for bounded panic/UB/bounds checks, Shuttle for deterministic concurrency (ffs deferred per FR-055), proptest/fuzz for real-path sampled evidence, and Go fixtures for compatibility. No layer alone is called “Go-equivalent.”
 
 ### Delivery phases (for `$speckit-tasks`)
 
@@ -1436,7 +1444,7 @@ Each phase passes format/lint/tests/docs first; release acceptance additionally 
 
 ### Decision boundary
 
-FR-062 expands Kani from the single page-header sample to every Kani-eligible feature behavior. Kani remains a bounded local-property tool, not a replacement for Verus, TLA+, fuzz, Shuttle/ffs, or the pinned Go oracle. The normative rules are in [contracts/kani-coverage.md](contracts/kani-coverage.md); this section fixes the implementation plan.
+FR-062 expands Kani from the single page-header sample to every Kani-eligible feature behavior. Kani remains a bounded local-property tool, not a replacement for Verus, TLA+, fuzz, Shuttle (ffs deferred per FR-055), or the pinned Go oracle. The normative rules are in [contracts/kani-coverage.md](contracts/kani-coverage.md); this section fixes the implementation plan.
 
 ### Kani feature inventory
 
@@ -1537,7 +1545,9 @@ unchanged. Eight normative decisions (D1–D8) were resolved and recorded in
 4. [INFORMATIONAL] (confidence: 8/10) `src/tx.rs:1485` — AF-002: v1.4.0 also
    exposes `Bucket::move_bucket`, but FR-035 intentionally keeps one move
    surface. Disposition: accepted as an intentional omission (D2), recorded in
-   FR-010/FR-035 and the API contract.
+   FR-010/FR-035 and the API contract. (Superseded 2026-12-17 by CD-10/T363:
+   `Bucket::move_bucket` is provided and shares one implementation with
+   `Tx::move_bucket`.)
 5. [INFORMATIONAL] (confidence: 8/10) `src/db.rs:403` — AF-015: `no_grow_sync`
    is exposed but untested, and commit-time meta-write/fsync failure has no
    injection seam. Disposition: partial; T263 adds the growth-path test, T260
@@ -1589,7 +1599,7 @@ missing outside coverage, not a clean review. The native record is the
 | ID | Choice | Answer | Task |
 |---|---|---|---|
 | D1 | Compatibility target | v1.4.0 standard-engine only; no `main` claim | T270 |
-| D2 | Bucket move surface | Keep `Tx::move_bucket` only; record the omission | T271 |
+| D2 | Bucket move surface | Historical: keep `Tx::move_bucket` only; superseded 2026-12-17 by CD-10/T363 (both `Tx::move_bucket` and `Bucket::move_bucket` provided) | T271 |
 | D3 | Close contract | `DB::close` waits for active transactions | T259 |
 | D4 | Deterministic frontier | Shuttle required; ffs deferred, not retained | T272 |
 | D5 | Failure injection | Add ENOSPC/resize/meta/fsync injection | T260 |
@@ -1607,7 +1617,7 @@ missing outside coverage, not a clean review. The native record is the
 - [x] **T268** — parity-matrix accounting, FR-010 citations, and reclassification (`docs/specs/001-bolt-foundation/parity-matrix.md`).
 - [x] **T269** — rustdoc CI gate and Kani documentation sync.
 - [x] **T270** — compatibility claim boundary and `main` gap analysis.
-- [x] **T271** — formal `Bucket::move_bucket` omission.
+- [x] **T271** — formal `Bucket::move_bucket` omission (superseded 2026-12-17 by CD-10/T363: both move forms provided).
 - [x] **T272** — ffs frontier amendment.
 - [x] **T273** — rebalance statistics exclusion and regression test.
 - [x] **T259** — pending-transaction close synchronization and tests.
