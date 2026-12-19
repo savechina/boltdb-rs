@@ -749,7 +749,7 @@ fn crate_manifest_metadata_and_package_include_are_complete() {
         "repository = \"https://github.com/savechina/boltdb-rs\"",
         "documentation = \"https://docs.rs/boltdb-rs\"",
         "readme = \"README.md\"",
-        "keywords = [\"boltdb\", \"bbolt\", \"embedded-database\", \"key-value\", \"btree\"]",
+        "keywords = [\"boltdb\", \"bbolt\", \"embedded-database\", \"key-value\", \"database\"]",
         "categories = [\"database-implementations\"]",
         "include = [\"/src/**\", \"/examples/**\", \"/LICENSE\", \"/README.md\", \"/Cargo.toml\"]",
     ] {
