@@ -355,8 +355,10 @@ receiving Go-style flags and the creation mode without changing the default
 `pages`, `bench`, `compact`, `check`, `inspect`, `version`, and the `surgery`
 group); surgery is the opt-in `surgery` Cargo feature, and deterministic
 failpoint/power-loss tests live in `tests/failpoint.rs` and
-`tests/powerfailure.rs` (FR-068, Phase 44). No CLI product is shipped and repair
-tooling remains outside the default library surface.
+`tests/powerfailure.rs`. No CLI product is shipped and repair tooling remains
+outside the default library surface. The mdBook guide expands these surfaces in
+its [diagnostics chapter](src/diagnostics.md). For the architecture decisions
+behind these boundaries, see the [global architecture design record](arch.md).
 
 ## Caveats
 
@@ -397,8 +399,11 @@ The four grouped workflows combine related examples:
 | `grouped_db_transaction_workflow` | DB_Update, DB_View, DB_Begin | managed and manual transaction flow | `managed read: mode = managed`<br>`explicit read: mode = explicit, committed = true` |
 | `grouped_tx_durability_workflow` | Tx_Rollback, Tx_CopyFile | rollback versus durable snapshot | `backup kept committed=true and omitted rejected bucket` |
 
-`examples/foundation.rs` is the generic T007 open/update/view sample; it is not
-one of the ten bbolt mappings and is not part of the conversion-ledger inventory.
+`examples/foundation.rs` is the generic open/update/view sample; it is not one
+of the ten bbolt mappings and is not part of the conversion-ledger inventory.
+The reference CLI example `examples/bbolt.rs` (`cargo run --example bbolt`),
+listed under [Logging and file-opening hooks](#logging-and-file-opening-hooks),
+is likewise outside this catalog.
 
 ## Validation
 
@@ -406,7 +411,7 @@ one of the ten bbolt mappings and is not part of the conversion-ledger inventory
 cargo test                              # unit + integration + Go interop + fixtures
 cargo run --example foundation          # generic open/update/view workflow
 scripts/run-examples.sh                 # all 10 direct + 4 grouped bbolt usage samples
-scripts/run-fuzz.sh                     # 8 structured public-API fuzz targets
+scripts/run-fuzz.sh                     # 10 structured public-API fuzz targets
 scripts/run-integrated-verification.sh  # wide property (1,024) + DST (4,096) + formal + fuzz
 cargo bench --bench foundation -- --save-baseline zero-copy-v1
 cargo bench --bench foundation -- --quick  # bounded Criterion smoke

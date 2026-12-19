@@ -1,13 +1,19 @@
 # boltdb-rs
 
-`boltdb-rs` is a pure-Rust embedded key/value store modeled on
-[etcd-io/bbolt](https://github.com/etcd-io/bbolt) (BoltDB). It keeps one
-database in one file on disk, supports ACID transactions, nested buckets,
-ordered cursors, and hot backups.
+`boltdb-rs` is a pure-Rust embedded key/value store. It is a port of
+[etcd-io/bbolt](https://github.com/etcd-io/bbolt), the Go library that
+succeeded the original BoltDB project. This crate implements bbolt's API and
+file format, so databases written by Go bbolt can be opened by `boltdb-rs`, and
+databases written by `boltdb-rs` can be opened by Go bbolt.
 
-The file format is compatible with **bbolt v1.4.0**. A database written by Go
-bbolt can be opened by `boltdb-rs`, and a database written by `boltdb-rs` can be
-opened by Go bbolt.
+The file format is compatible with **bbolt v1.4.0**. That is the version we
+guarantee compatibility with.
+
+**What "embedded" and "ACID" mean here:** the database runs inside your
+process (no server, no network), and every transaction either completes fully
+or rolls back. With the default sync settings, a committed write survives a
+crash or power loss, and an interrupted write leaves the previous committed
+state intact.
 
 ## The 60-second version
 
@@ -52,46 +58,90 @@ hello = world
 The same file can be opened again on the next run; the write was committed when
 the `update` closure returned `Ok(())`.
 
+## How a database file works
+
+A boltdb-rs database is a single file on disk. Understanding a few core ideas
+makes the rest of the API click:
+
+**Pages.** The file is divided into fixed-size blocks called pages, typically
+4096 bytes each. Every piece of data, every bucket, every index lives in one or
+more pages.
+
+**B+tree.** Keys within a bucket are kept sorted in a tree of pages. A
+**B+tree** is a balanced tree where all the actual records live at the leaves,
+and internal pages hold only keys and pointers. This makes range scans and
+ordered iteration fast.
+
+**Meta pages.** The first two pages of the file are meta pages. They point to
+the current root of the tree and track the transaction ID. Every commit writes
+a new meta page, alternating between the two, so there is always a valid
+snapshot on disk.
+
+**Freelist.** When pages are no longer needed, they go on a freelist instead of
+being deleted. The file does not shrink; freed pages are reused by future
+writes. This keeps the file layout stable and avoids costly reorganization.
+
+**Memory mapping (mmap).** Reads go through a memory-mapped view of the file.
+The operating system maps the file into your process's address space, so
+reading a key feels like reading from memory. The OS handles paging data in and
+out of the file.
+
+**Pin.** A read transaction captures a snapshot of the database at a specific
+point in time. That snapshot is "pinned": the memory mapping stays valid and
+unchanged for the lifetime of the transaction, even if another thread or
+process writes new data. When the transaction ends, the pin is released.
+
+These ideas come from bbolt. boltdb-rs implements them in Rust with the same
+file format, so the two are interchangeable.
+
 ## Why use it
 
 - **Embedded**: no server, no network protocol, no separate process.
-- **Single file**: copy the database file for a consistent backup.
+- **Single file**: back it up with `write_to` or `copy_file`, or copy the file while no writer is active.
 - **ACID**: writers are serialized, readers see a stable snapshot.
 - **Ordered**: keys are byte-sorted, so cursors and range scans are cheap.
 - **bbolt-compatible**: existing bbolt v1.4.0 files and tooling remain usable.
 - **Rust-native**: `Result`, `Option`, lifetimes, and `Send + Sync` handles.
 
-## What this guide covers
+## Where to start
 
-The guide is organized for the fastest path from "install" to "use it in an
-application":
+This guide is organized for different paths:
 
-1. [Getting started](getting-started.md) builds a working program.
-2. [Public API at a glance](api.md) maps every public type and method.
-3. [Workload fit and platform limits](limits.md) records when the engine fits,
-   where it does not, and the bbolt caveats that matter in production.
-4. [Transactions](transactions.md), [buckets](buckets.md), and
-   [cursors](cursors.md) cover the daily API.
-5. [Backups and durability](durability.md) covers commits, locks, snapshots,
-   and read-only mode.
-6. [Runnable examples](examples.md) lists the complete example catalog,
-   including direct bbolt mappings and multi-step workflows.
-7. [Compatibility](compatibility.md) records the pinned bbolt version and the
-   supported claim boundary.
-8. [Troubleshooting](troubleshooting.md) maps common errors to fixes.
+- **New to boltdb-rs?** Start with [Getting started](getting-started.md). It
+  builds a working program in five minutes.
+- **Migrating from Go bbolt?** Read
+  [bbolt compatibility and migration](compatibility.md) for API differences and
+  error mapping, then skim [Public API at a glance](api.md) to see the Rust
+  spelling.
+- **Choosing boltdb-rs for a project?** Check
+  [Workload fit and platform limits](limits.md) to see when the engine fits and
+  where it does not.
+- **Debugging or diagnosing issues?** See
+  [Diagnostics, logging, and repair](diagnostics.md) for consistency checks,
+  strict mode, compaction, logging, and the `surgery` feature. Then
+  [Troubleshooting](troubleshooting.md) maps common errors to fixes.
+
+The rest of the guide covers the daily API in depth:
+[Transactions](transactions.md), [Buckets and records](buckets.md),
+[Cursors](cursors.md), [Backups and durability](durability.md),
+[Statistics](statistics.md), and [Runnable examples](examples.md).
 
 ## Requirements
 
-- Rust 1.85 or newer for the library (`cargo check --lib --all-features`).
-- The repository's full test suite uses a newer stable toolchain because the
-  Shuttle test dependency requires Rust 1.87+.
+- Rust 1.85 or newer for the library.
 - Unix is the primary target for file locking and `mlock`; see
   [compatibility](compatibility.md) for platform notes.
+
+The repository's full test suite uses a newer stable toolchain because the
+Shuttle test dependency requires Rust 1.87+. That does not affect applications
+using the crate.
 
 ## Reference material
 
 - Upstream Go documentation: <https://pkg.go.dev/go.etcd.io/bbolt>
 - Upstream bbolt README: <https://github.com/etcd-io/bbolt>
+- Global architecture and design record: <https://github.com/savechina/boltdb-rs/blob/master/docs/arch.md>
+- Go-to-Rust migration notes: <https://github.com/savechina/boltdb-rs/blob/master/docs/migration.md>
 - Local API docs: run `cargo doc --open` in the repository.
 
 The rest of this book assumes you know Rust and have used a key/value store

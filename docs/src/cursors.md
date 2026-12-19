@@ -1,7 +1,7 @@
 # Cursors, prefix scans, and ranges
 
-Keys in a bucket are stored in byte order. A cursor gives you a position in that
-order, with constant-time movement to the next or previous entry.
+Keys in a bucket are stored in byte order. A cursor gives you a position in
+that order and cheap movement to the next or previous entry.
 
 ## Forward and backward traversal
 
@@ -49,12 +49,15 @@ fn main() -> boltdb::Result<()> {
 }
 ```
 
-`first`, `last`, and `seek` position the cursor. `next` and `prev` return
-`None` at the boundary and leave the cursor on the first/last valid entry.
+`first`, `last`, and `seek` position the cursor. `next` returns `None` when
+the cursor is on the last key (the cursor stays there). `prev` returns `None`
+when the cursor is on the first key (the cursor stays there).
 
 ## Prefix scans
 
-Combine `seek(prefix)` with `starts_with`:
+Combine `seek(prefix)` with `starts_with` to visit every key that shares a
+prefix. This works because all keys sharing a prefix sort together in byte
+order:
 
 ```rust,no_run
 fn scan_prefix(db: &boltdb::DB, prefix: &[u8]) -> boltdb::Result<()> {
@@ -77,9 +80,6 @@ fn scan_prefix(db: &boltdb::DB, prefix: &[u8]) -> boltdb::Result<()> {
     })
 }
 ```
-
-This is the Rust equivalent of bbolt's `bytes.HasPrefix` scan. It works because
-all keys sharing a prefix sort together.
 
 ## Range scans
 
@@ -107,7 +107,7 @@ fn scan_range(db: &boltdb::DB, min: &[u8], max: &[u8]) -> boltdb::Result<()> {
 }
 ```
 
-For an inclusive upper bound, use `if item.key() > max { break; }`.
+For an inclusive upper bound `[min, max]`, use `if item.key() > max { break; }`.
 
 A time-range query can use RFC 3339 UTC keys:
 
@@ -158,16 +158,33 @@ if let Some(entry) = cursor.seek(b"user:1000") {
 
 ## Deleting while iterating
 
-`Cursor::delete()` deletes the currently positioned record, but bbolt documents
-that deleting during iteration can skip an entry when the cursor advances. If
-you need to delete a set of keys:
+In boltdb-rs, `Cursor::delete()` removes the record the cursor is positioned
+on and keeps the cursor at that slot. The next call to `next()` returns the
+successor (the entry that was after the deleted one), and `prev()` returns the
+predecessor. No entries are skipped. This is a tested contract.
 
-1. collect the keys into `Vec<Vec<u8>>` during the read pass, then
-2. delete them by key in a writable transaction.
+```rust,no_run
+db.update(|tx| {
+    let b = tx.bucket(b"events").expect("events");
+    let cursor = b.cursor();
+    let mut entry = cursor.seek(b"old:");
+    while let Some(item) = entry {
+        if !item.key().starts_with(b"old:") {
+            break;
+        }
+        cursor.delete()?;
+        entry = cursor.next();
+    }
+    Ok(())
+})?;
+```
 
-This avoids depending on cursor-skip behavior and keeps the transaction short.
+Collecting keys first and deleting in a separate pass is still a useful
+pattern when you want to keep the write transaction short. See
+[Workload fit](limits.md#cursor-deletion-caveat) for that approach.
 
-`Cursor::delete()` rejects nested-bucket entries and read-only transactions.
+`Cursor::delete()` rejects nested-bucket entries (returns `IncompatibleValue`)
+and read-only transactions (returns `TxNotWritable`).
 
 ## Copy before the transaction ends
 
@@ -186,5 +203,10 @@ db.view(|tx| {
     Ok(())
 })?;
 ```
+
+## See also
+
+- [Diagnostics](diagnostics.md) for `tx.check`, `tx.page`, and `tx.inspect`
+  when a scan misbehaves.
 
 Next: [Backups, durability, and read-only mode](durability.md).

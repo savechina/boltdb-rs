@@ -1,18 +1,21 @@
 # Backups, durability, and read-only mode
 
-`boltdb-rs` uses copy-on-write pages and publishes a commit only after the new
-meta page and data pages are written. A committed transaction is durable when
-the normal sync path is enabled.
+Writes in boltdb-rs never overwrite live data in place. Every commit writes new
+pages and then updates a small meta page that points at the new state. This is
+called copy-on-write. If a failure happens before the meta page pointer flips,
+the old data stays intact. By default, every commit flushes data to disk before
+returning (fsync), so committed writes survive a crash or power loss.
 
-## What a commit means
+## What a commit does
 
-A writable transaction writes new pages, updates the meta page, and syncs the
-file. On success, readers that start afterwards see the new snapshot. On error,
-the old meta page remains valid and the transaction is not published.
+A writable transaction allocates new pages for the changed data, writes them to
+the file, and then updates one of the two meta pages to point at the new root.
+On success, readers that start afterwards see the new snapshot. On error, the
+old meta page is still valid and the transaction is not visible.
 
-Two meta pages are maintained so that one valid copy is enough to recover. A
-database with both meta pages invalid is rejected as `Invalid`; a checksum
-failure is reported as `Checksum`.
+Two meta pages are kept so that one valid copy is enough to recover. A database
+where both meta pages are invalid is rejected as `Invalid`. A checksum failure
+on a meta page is reported as `Checksum`.
 
 ## Durability options
 
@@ -24,6 +27,7 @@ let db = DB::open_with(
     "app.db",
     Options::default()
         .page_size(4096)
+        .mode(0o640)
         .timeout(Duration::from_secs(2)),
 )?;
 # Ok::<(), boltdb::Error>(())
@@ -33,15 +37,17 @@ let db = DB::open_with(
 |---|---|
 | `timeout` | Another process may hold the database lock. |
 | `read_only` | A process only reads; writers are rejected. |
-| `no_sync` | Bulk loading or disposable data. A crash can lose recent commits. |
-| `no_grow_sync` | You understand the filesystem and want to skip truncate sync on growth. |
+| `mode` | A newly created database file needs specific Unix permission bits. The umask still applies, and existing files keep their mode. |
+| **`no_sync`** | **Bulk loading or disposable data. A crash can lose recent commits. Do not enable for normal data.** |
+| `no_grow_sync` | Skip the flush after the file grows. Leave off unless you know your filesystem guarantees durability without it. |
 | `no_freelist_sync` | You accept a full freelist re-sync during recovery. |
 | `freelist_type` | You need the hash-map freelist under heavy fragmentation. |
 | `initial_mmap_size` | You want to reduce reader/writer remap interference. |
 | `mlock` | You need the mapping resident on Unix. |
 
-**Do not enable `no_sync` for normal data.** It removes the durability guarantee
-that most applications expect from an ACID store.
+The `logger` and `open_file` options install diagnostics and file-opening
+hooks. Most users leave `write_flag` at zero. See
+[Diagnostics](diagnostics.md#write-flags-and-file-open-hooks).
 
 ## File locking
 
@@ -55,8 +61,7 @@ use boltdb::{DB, Options};
 let db = DB::open_with(
     "app.db",
     Options::default().timeout(Duration::from_millis(500)),
-)
-.expect("database is locked by another process");
+)?;
 # let _ = db;
 ```
 
@@ -84,7 +89,7 @@ fn main() -> boltdb::Result<()> {
 }
 ```
 
-The resulting file is a complete Bolt database and can be opened directly. The
+The resulting file is a complete database file and can be opened directly. The
 snapshot is consistent even while other transactions commit.
 
 For a file-to-file copy with a temporary file and atomic replace, use
@@ -99,8 +104,26 @@ tx.rollback()?;
 `copy_file` rejects copying the source database onto itself and rejects a
 symlink at the final destination component.
 
-**Do not use a plain `cp` on a live database file.** You can capture a torn
-state. Use `write_to` or `copy_file`.
+**Do not use a plain `cp` on a live database file.** You can capture a
+half-written file. Use `write_to` or `copy_file`.
+
+Both snapshot exports honor `Tx::write_flag()`, which is zero by default. With
+zero, the snapshot is read from the pinned mapping and stays stable even if
+later commits advance the file. A non-zero flag re-opens the database path
+read-only with that raw flag and streams the data pages from that descriptor
+instead. Set it with `tx.set_write_flag(flag)` before taking the snapshot.
+See [Diagnostics](diagnostics.md#write-flags-and-file-open-hooks).
+
+## Restoring a backup
+
+To restore from a backup:
+
+1. Stop all writers (close the database or stop the process).
+2. Verify the backup with `cargo run --example bbolt -- check backup.db` or by
+   opening it and reading a few keys.
+3. Replace the live database file with the verified backup, or open the backup
+   directly because it is a normal database file.
+4. Restart the service and confirm your application reads the expected keys.
 
 ## Read-only mode
 
@@ -136,11 +159,5 @@ let db = DB::open("app.db")?;
 db.sync()?;
 db.close()?;
 ```
-
-## Statistics
-
-`DB::stats()`, `Tx::stats()`, and `Bucket::stats()` show freelist, transaction,
-page, and tree counters. See [Statistics](statistics.md) for the fields and an
-interval-measurement example.
 
 Next: [Statistics](statistics.md).

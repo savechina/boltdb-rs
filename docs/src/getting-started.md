@@ -81,7 +81,8 @@ existing file rather than recreated in memory.
 
 ## Step 4: Open, write, read, close
 
-The same flow in four lines of API:
+Now the same flow, shortened. `DB::open(path)` uses `Options::default()`, so
+you can skip the options builder when you do not need to change anything:
 
 ```rust,no_run
 use boltdb::{DB, Options};
@@ -102,37 +103,47 @@ fn main() -> boltdb::Result<()> {
 }
 ```
 
-`DB::open(path)` uses `Options::default()`. `DB::open_with(path, options)` is
-the builder form when you need to change one of these:
+### Options you might change
+
+Most applications start with `Options::default()` and only change a few
+settings. Here are the four options beginners reach for most often:
 
 | Option | Default | What it does |
 |---|---|---|
-| `page_size(usize)` | OS page size | Overrides the database page size. Use `4096` when creating fixtures shared with Go tests. |
-| `read_only(bool)` | `false` | Opens without write access; mutating transactions return `DatabaseReadOnly`. |
-| `timeout(Duration)` | zero | Waits this long for the cross-process file lock. Zero waits forever. |
-| `no_sync(bool)` | `false` | Skips `fsync` after commits. Fast, but a crash can lose recent commits. Bulk-load only. |
-| `no_grow_sync(bool)` | `false` | Skips the truncate sync when growing the file. |
-| `no_freelist_sync(bool)` | `false` | Skips syncing the freelist; recovery may need a full database re-sync. |
-| `pre_load_freelist(bool)` | `false` | Loads free pages while opening. Writers always load them. |
-| `freelist_type(FreelistType)` | `Array` | `Array` is compact; `HashMap` is faster under fragmentation. |
-| `initial_mmap_size(u64)` | `0` | Reserves an initial mapping size in bytes. |
-| `mmap_flags(i32)` | `0` | Passes OS mmap flags, for example `MAP_POPULATE`. |
-| `mlock(bool)` | `false` | Locks the mapping in memory on Unix. |
+| `read_only(bool)` | `false` | Opens without write access. Mutating transactions return `DatabaseReadOnly`. Useful for backups or read-only replicas. |
+| `timeout(Duration)` | zero | Waits this long for the cross-process file lock. Zero waits forever. Set a timeout when multiple processes might open the same file. |
+| `no_sync(bool)` | `false` | Skips `fsync` after commits. Faster, but a crash can lose recent commits. Use only for bulk loads where you can afford to redo the work. |
+| `mode(u32)` | `0o666` | Unix permission bits for a newly created database file. The process umask still applies, existing files keep their mode, and non-Unix hosts ignore the value. |
 
-A common explicit configuration:
+Reads go through a memory-mapped view of the file, so the operating system
+handles caching and paging. See
+[How a database file works](introduction.md#how-a-database-file-works) for the
+mental model.
+
+For the full list of options, including freelist, mmap, logging, and file-open
+hooks, see [Options in the API reference](api.md#options).
+
+### A common explicit configuration
+
+A typical production setup might set a lock timeout and choose the HashMap
+freelist for better performance under fragmentation:
 
 ```rust,no_run
 use std::time::Duration;
 use boltdb::{DB, FreelistType, Options};
 
 let options = Options::default()
-    .page_size(4096)
     .timeout(Duration::from_secs(2))
     .freelist_type(FreelistType::HashMap);
 
 let db = DB::open_with("app.db", options)?;
 # Ok::<(), boltdb::Error>(())
 ```
+
+**Note:** `page_size` only applies when creating a new database file. Once the
+file exists, the page size is read from the file's meta pages and cannot be
+changed. If you need a specific page size for compatibility with Go bbolt
+fixtures, set it on the first open.
 
 ## Step 5: Keep values alive correctly
 

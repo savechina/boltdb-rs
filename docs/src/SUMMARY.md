@@ -15,6 +15,7 @@
 - [Cursors, prefix scans, and ranges](cursors.md)
 - [Backups, durability, and read-only mode](durability.md)
 - [Statistics](statistics.md)
+- [Diagnostics, logging, and repair](diagnostics.md)
 
 # Examples
 

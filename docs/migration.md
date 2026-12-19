@@ -15,14 +15,20 @@ migration work is API spelling and durability vocabulary.
 | `bucket.Put(key, value)` | `bucket.put(key, value)` | Borrowed slices; the crate owns staged bytes. |
 | `bucket.Delete(key)` | `bucket.delete(key)` | Deleting an absent record is a no-op. |
 | `tx.WriteTo(w)` | `tx.write_to(w)` | Returns `Result<()>`; I/O errors are not discarded. |
-| `tx.CopyFile(path, mode)` | `tx.copy_file(path, mode)` | Writes a complete snapshot through a temp file and atomic replace. |
-| `bucket.MoveBucket(child, src, dst)` | `tx.move_bucket(child, src, dst)` | `Bucket::move_bucket` is intentionally omitted. `None` addresses the root; both `None` returns `Error::SameBuckets`. |
+| `tx.CopyFile(path, mode)` | `tx.copy_file(path)` | Takes only the destination path: preserves the source file's Unix mode, writes a complete snapshot through a temp file, and atomically replaces the destination. |
+| `tx.MoveBucket(child, src, dst)` / `bucket.MoveBucket(child, dst)` | `tx.move_bucket(child, src, dst)` / `bucket.move_bucket(key, dst)` | Both forms are provided and share one implementation with the Go error precedence. `None` addresses the root; both `None` returns `Error::SameBuckets`. |
 | `tx.ForEach` / `bucket.ForEach` | `tx.for_each` / `bucket.for_each` | Callback receives a borrowed key and optional value. |
 | `bolt.Options{...}` | `Options::default().page_size(...)` | Builder methods return `Options`. |
+| `bucket.FillPercent` / `bucket.SetFillPercent` | `bucket.fill_percent()` / `bucket.set_fill_percent(value)` | Clamped to `[0.1, 1.0]` at use; defaults to `0.5`. |
+| `DB.Info` / `DB.String` / `DB.GoString` | `db.info()` / `Display` / `Debug` | `Info` reports page size and mapped byte length; `Debug` mirrors `Display` (`DB<"<path>">`) as a Rust-specific adaptation of Go `GoString`. |
+| `Tx.Inspect` / `Bucket.Inspect` / `Tx.Page` / `Tx.Check` | `tx.inspect()` / `bucket.inspect()` / `tx.page(id)` / `tx.check(CheckOptions)` | Inspection returns `BucketStructure`; page information returns `Option<PageInfo>`; check returns `Vec<CheckError>` with Go-equal messages. |
+| `DB.StrictMode` | `db.strict_mode()` / `db.set_strict_mode(bool)` | A failed consistency check returns `Error::CheckFailed` and rolls back instead of panicking. |
+| `Compact(dst, src, txMaxSize)` | `boltdb::compact(&dst, &src, tx_max_size)` | Recreates buckets and records with sequences preserved and `fill_percent = 1.0`; rolls back the open destination transaction on error. |
+| `Tx.Copy` (deprecated) | `tx.copy(w)` | Deprecated alias of `tx.write_to(w)`. |
+| `Logger` / `DefaultLogger` / `Options.Logger` / `DB.Logger` | `Logger` / `DefaultLogger` / `Options::logger` / `DB::logger` | An unset logger routes diagnostics to the `log` facade at target `boltdb`; direct `DefaultLogger` timestamps use UTC, and its `fatal`/`panic` methods follow the reference exit/panic contract. |
+| `Tx.WriteFlag` / `Options.OpenFile` | `tx.write_flag`/`set_write_flag` / `Options::open_file` | A non-zero flag re-opens the path read-only through `open_file`; the hook receives Go-style flags and the creation mode. |
 
-Administrative, inspection, surgery, page-level, repair, CLI, compaction, and
-pluggable-logging surfaces are intentionally excluded. See
-`specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`.
+All **241** exported bbolt v1.4.0 library symbols are provided (241 provided / 0 excluded). Inspection, consistency check, strict mode, page information, fill percent, compaction, logging, `Tx::write_flag`, and `Options::open_file` are part of the library surface. The reference CLI commands are available through the `examples/bbolt.rs` example binary, and raw-page repair/xray is available through the opt-in `surgery` Cargo feature (`boltdb::surgery`); neither ships a CLI product or repair tool. The 282-entry-point parity matrix is **282 mapped / 0 excluded**. The claim is limited to pinned bbolt v1.4.0; bbolt `main`-only APIs and behaviors are not claimed (see `specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`). The architecture and decision record is [`arch.md`](arch.md).
 
 Rust reads are tied to the transaction lifetime:
 
@@ -42,7 +48,7 @@ db.view(|tx| {
 
 | Option | Behavior |
 |---|---|
-| `Options::no_sync(true)` | Skips the per-commit data fsync. Close still performs a final fsync as a safety net, so the last commit may become durable on close rather than at commit return. |
+| `Options::no_sync(true)` | Skips per-commit fsyncs for data, freelist, and metadata. Close still performs a final fsync as a safety net, so the last commit may become durable on close rather than at commit return. |
 | `Options::no_grow_sync(true)` | Skips fsync when the file grows. Existing-page commits still use the normal fsync path. |
 | `Options::no_freelist_sync(true)` | Omits the freelist page; open reconstructs free pages by reachability. The meta carries `PgidNoFreelist`. |
 | `Options::read_only(true)` | Read transactions only; writable begin/update returns `Error::DatabaseReadOnly`. |
@@ -59,8 +65,8 @@ include the operation context in their `Display` text, for example:
 invalid database
 database not open
 bucket not found
-transaction is not writable
-timed out waiting for file lock
+tx not writable
+timeout
 ```
 
 `Error` is not `PartialEq`; match variants with `matches!` or pattern matching.

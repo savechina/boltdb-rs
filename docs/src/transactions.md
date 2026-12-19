@@ -47,27 +47,29 @@ db.update(|tx| {
 })?;
 ```
 
-Return an error to choose rollback explicitly:
+**If the closure returns `Err`, nothing is saved.** Return an error to reject
+the transaction explicitly:
 
 ```rust,no_run
 let result = db.update(|tx| {
     let users = tx.create_bucket_if_not_exists(b"users")?;
     users.put(b"alice", b"1")?;
-    if reject() {
+    if users.get(b"alice") == Some(b"1".as_slice()) {
+        // Reject after a write: returning Err discards the put.
         return Err(boltdb::Error::Invalid);
     }
     Ok(())
 });
-# fn reject() -> bool { false }
 ```
 
-If the closure returns `Err`, no staged change is published.
+Returning `Err` discards every write the closure made, no matter how many
+`put` or `delete` calls ran before the error.
 
 ## Read-only transactions: `view`
 
 `db.view(|tx| ...)` starts a read-only transaction and always rolls it back
-after the closure returns. Reads are zero-copy views into the transaction's
-mapping snapshot.
+after the closure returns. Reads point directly into the memory-mapped file, so
+no data is copied.
 
 ```rust,no_run
 db.view(|tx| {
@@ -111,9 +113,12 @@ println!("{:?}", bucket.get(b"runs"));
 tx.rollback()?;
 ```
 
-`commit` and `rollback` consume the `Tx`. Dropping a still-open transaction also
-rolls it back. Live `Bucket` and `Cursor` handles become stale after the
-transaction closes and return `TxClosed` when used.
+`commit` and `rollback` consume the `Tx`. Dropping a still-open transaction
+also rolls it back.
+
+**After a transaction closes, its handles become stale.** Mutating operations
+(`put`, `delete`, `cursor.delete`) return `Error::TxClosed`. Read operations
+(`get`, cursor `first`, `last`, `next`, `prev`, `seek`) return `None`.
 
 ## Batch writes
 
@@ -150,9 +155,63 @@ fn main() -> boltdb::Result<()> {
 append to an external `Vec` or increment an external counter without accounting
 for retries.
 
-## Isolation and deadlocks
+## Using from multiple threads
 
-The rules are the same as bbolt:
+`DB` is `Clone + Send + Sync`. Clone it (or wrap it in an `Arc`) and share it
+across threads. Each thread opens its own transactions:
+
+```rust,no_run
+use boltdb::{DB, Options};
+use std::thread;
+
+fn main() -> boltdb::Result<()> {
+    let db = DB::open_with("app.db", Options::default())?;
+
+    db.update(|tx| {
+        tx.create_bucket_if_not_exists(b"counters")?
+            .put(b"n", b"0")?;
+        Ok(())
+    })?;
+
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let db = db.clone();
+            thread::spawn(move || -> boltdb::Result<()> {
+                db.update(|tx| {
+                    let counters = tx.bucket(b"counters").expect("counters");
+                    let n = counters
+                        .get(b"n")
+                        .and_then(|v| std::str::from_utf8(v).ok())
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(0);
+                    counters.put(b"n", (n + 1).to_string().as_bytes())?;
+                    Ok(())
+                })
+            })
+        })
+        .collect();
+
+    for h in handles {
+        h.join().unwrap()?;
+    }
+
+    db.view(|tx| {
+        let n = tx.bucket(b"counters")
+            .expect("counters")
+            .get(b"n")
+            .map(|v| String::from_utf8_lossy(v).into_owned());
+        println!("counters.n = {n:?}");
+        Ok(())
+    })?;
+
+    db.close()
+}
+```
+
+Readers use `view`, writers use `update` or `batch`. The writer lock
+serializes commits automatically.
+
+## Isolation and deadlocks
 
 - One writable transaction at a time.
 - Many read-only transactions at a time.
@@ -176,5 +235,22 @@ then write in a new transaction.
 `tx.on_commit(callback)` registers a callback that runs only after a successful
 commit. It is useful for cache invalidation or metrics, but the callback should
 be fast and must not assume the transaction is still usable.
+
+## Diagnostics
+
+`tx.check(options)` runs a consistency checker and returns every finding as a
+`Vec<CheckError>`. An empty vector means no problems were found.
+
+`tx.page(id)` classifies one page. `tx.inspect()` returns a recursive
+structural snapshot of the bucket tree.
+
+`tx.write_flag()` returns the raw re-open flag used by `tx.write_to` and
+`tx.copy_file`. The default is 0, which reads the pinned snapshot. A non-zero
+value re-opens the database file with that flag. `tx.set_write_flag(flag)`
+sets the flag for the next call. `tx.copy(writer)` is a deprecated alias of
+`tx.write_to`; prefer `write_to`.
+
+The wider diagnostics surface, including strict mode and the full
+`CheckOptions` API, is covered in [Diagnostics](diagnostics.md).
 
 Next: [Buckets and records](buckets.md).

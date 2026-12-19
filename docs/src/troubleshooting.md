@@ -7,6 +7,8 @@ bugs.
 
 | Error | Cause | Fix |
 |---|---|---|
+| `Io` | A file operation failed. The wrapped `std::io::Error` has the details. | Read the inner I/O error for permissions, disk space, or device details. |
+| `DatabaseNotOpen` | The database was used before `open` or after `close`. | Open the database first, or keep the handle inside the open lifetime. |
 | `Timeout` | Another process holds the database lock. | Close the other handle or set `Options::timeout`. |
 | `BucketNotFound` | You opened or deleted a bucket that does not exist. | Create it first, or check `tx.bucket(name)` / `parent.bucket(name)`. |
 | `BucketExists` | `create_bucket` was called for an existing bucket. | Use `create_bucket_if_not_exists`. |
@@ -16,12 +18,14 @@ bugs.
 | `ValueTooLarge` | Value exceeds 2 GiB - 2. | Store large blobs outside the database or split them. |
 | `TxNotWritable` | Write attempted in a read-only transaction. | Use `db.update`, `db.begin_writable`, or a mutable `Tx`. |
 | `DatabaseReadOnly` | Database opened with `read_only(true)`. | Reopen without read-only mode to write. |
-| `TxClosed` | Bucket or cursor used after commit/rollback. | Keep the handle inside the transaction; recreate it later. |
-| `Invalid` | Both meta pages are invalid, or an invalid state was detected. | Verify the file is a Bolt database; restore a backup. |
-| `VersionMismatch` | File was created by an incompatible Bolt version. | Open it with the matching bbolt version or migrate it. |
+| `TxClosed` | A mutating operation on a bucket or cursor after commit/rollback. Reads (`get`, cursor movement) return `None` instead. | Keep the handle inside the transaction; recreate it later. |
+| `Invalid` | Both meta pages are invalid, or the file is not a boltdb-rs database. | Verify the file is a database; restore a backup. |
+| `VersionMismatch` | File was created by an incompatible bbolt version. | Open it with the matching bbolt version or migrate it. |
 | `Checksum` | Meta page checksum failed. | Restore from a known-good backup. |
+| `FreePagesNotLoaded` | `Tx::page` was called without a loaded freelist. | Open with `pre_load_freelist(true)` (writable transactions always load it), then retry. |
 | `InvalidMapping` | The file could not be mapped correctly. | Check file size, permissions, and platform support. |
-| `IncompatibleValue` | A key is a value but you treated it as a bucket, or vice versa. | Check `cursor`/`for_each` values; `None` means a child bucket. |
+| `CheckFailed` | Strict mode found consistency problems during a commit. | Run `tx.check(CheckOptions::default())` to see the findings. The last good commit is still intact. |
+| `IncompatibleValue` | Bucket/value kind mismatch. For example, trying to create a bucket where a value already exists, or treating a child bucket as a plain value. | Check `cursor`/`for_each` entries: `value` is `None` for a child bucket. |
 | `SameBuckets` | `move_bucket` source and destination are the same. | Move to a different namespace. |
 | `DifferentDB` | `move_bucket` crossed database handles. | Move only within one `Tx`. |
 | `UnsupportedPlatform` | A platform-only option such as `mlock` was used. | Remove the option on this platform. |
@@ -70,7 +74,7 @@ assert_eq!(bucket.get(b"empty"), Some(b"".as_slice()));
 Do not use `unwrap_or_default()` when the difference matters; it collapses both
 cases into an empty slice.
 
-## Borrowed values outlive the transaction
+## Compiler error: value does not live long enough
 
 This does not compile because the value borrows `tx`:
 
@@ -144,7 +148,11 @@ println!(
 ```
 
 For long-running workloads with heavy churn, consider `FreelistType::HashMap`
-and occasional offline compaction with bbolt tooling.
+and occasional compaction: open a fresh destination database and run
+`boltdb::compact(&dst, &src, 0)` to rewrite the data without free space, then
+close both files and swap them. A non-zero third argument bounds each
+destination transaction. See
+[Diagnostics: Compaction](diagnostics.md#compaction).
 
 ## A commit succeeded but data is missing after a crash
 
@@ -155,6 +163,19 @@ durable workloads should use the defaults.
 On Linux, ext4 fast commit in kernels 5.10 through 5.16 has known crash
 consistency issues. Use kernel 5.17 or newer, or disable ext4 fast commit, for
 durable workloads. See [Workload fit and limits](limits.md).
+
+## Checking a database file
+
+If you suspect corruption or want to verify a backup, run the built-in
+consistency check:
+
+```sh
+cargo run --example bbolt -- check <file>
+```
+
+This walks every page and reports structural problems. You can also call
+`tx.check(CheckOptions::default())` from code. See
+[Diagnostics: Consistency checks](diagnostics.md#consistency-checks).
 
 ## Still stuck
 

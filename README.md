@@ -16,6 +16,10 @@ fixture corpus and bidirectional interop tests).
 - Creation-mode control with `Options::mode(u32)` (Unix permission bits for new files).
 - `Send + Sync` handles; mapping-snapshot reads bounded by the transaction
   lifetime, with checked little-endian page decoding.
+- Diagnostics and repair surfaces: inspection (`tx.inspect`/`tx.page`),
+  `tx.check` with strict mode, `compact`, pluggable logging and open hooks, the
+  reference CLI as `examples/bbolt.rs`, and raw-page surgery behind the opt-in
+  `surgery` feature.
 
 ## Installation
 
@@ -34,9 +38,9 @@ library MSRV separately.
 
 ## Documentation
 
-- [mdBook guide](https://renyan.org/boltdb/rs/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, and troubleshooting. Read it locally with `mdbook serve docs`.
-- [Getting started](docs/getting-started.md) — synced quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
-- [Architecture](docs/arch.md) — storage engine, transaction lifecycle, lock ordering, and verification boundaries.
+- [mdBook guide](https://renyan.org/boltdb/rs/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, diagnostics/hooks/repair ([diagnostics chapter](docs/src/diagnostics.md)), and troubleshooting. Read it locally with `mdbook serve docs`.
+- [Global architecture design record](docs/arch.md) — primary design decisions (ADR), rejected alternatives, superseded directions, storage engine, transaction lifecycle, lock ordering, and verification boundaries.
+- [Single-page quick reference](docs/getting-started.md) — condensed quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
 - [Project layout](docs/project-layout.md) — source tree and generated-state rules.
 - [Go to Rust migration](docs/migration.md) — API differences, durability options, and error mapping.
 - [Verification ladder](docs/verification.md) — gate commands, expected results, and invariant ownership.
@@ -114,21 +118,25 @@ Pinned reference: etcd-io/bbolt **v1.4.0**, commit
 `tests/fixtures/bbolt/v1.4.0/` for the Go-generated fixture corpus and
 `tests/go/interop/` for the bidirectional Go↔Rust harness.
 
-**Compatibility claim boundary.** The claim is limited to the pinned v1.4.0
-library surface. It is not a claim against bbolt `main`, later releases, or
-unreleased API. Inspection (`Tx::inspect`/`Bucket::inspect`), consistency
-check (`Tx::check`), strict mode, page information (`Tx::page`), per-bucket fill
-percent, `Info`, `Bucket::root`/`move_bucket`, deprecated `Tx::copy`, and
-`boltdb::compact` are available (FR-066). Pluggable logging (`Logger`,
-`DefaultLogger`, `Options::logger`, `DB::logger`), `Tx::write_flag`/
-`set_write_flag`, and `Options::open_file` are provided by FR-067 (Phase 43),
-bringing the reference ledger to 241 provided / 0 excluded. The reference CLI is
-ported as `examples/bbolt.rs` and surgery as the opt-in `surgery` feature, with
-failpoint and power-loss schedules in `tests/failpoint.rs` and
-`tests/powerfailure.rs` (FR-068, Phase 44); no CLI product is shipped and repair
-tooling remains outside the default library surface.
-`TxStats::split`, `rebalance`, and `rebalance_time_ns` are counted like the
-reference; bounded workload deviations are annotated in the parity matrix.
+**What is covered.** The compatibility claim is limited to the pinned v1.4.0
+library surface and file format. It is not a claim against bbolt `main`, later
+releases, or unreleased API. All 241 exported bbolt v1.4.0 library symbols are
+provided, and every one of the 282 reference entry points in the parity matrix
+has a Rust mapping.
+
+The library includes inspection (`Tx::inspect`/`Bucket::inspect`), consistency
+checks (`Tx::check`), strict mode, page information (`Tx::page`), per-bucket fill
+percent, `Info`, `Bucket::root`/`move_bucket`, deprecated `Tx::copy`,
+`boltdb::compact`, pluggable logging (`Logger`, `DefaultLogger`, `Options::logger`,
+`DB::logger`), `Tx::write_flag`/`set_write_flag`, and `Options::open_file`. The
+reference CLI is available as the `examples/bbolt.rs` example binary, and raw-page
+repair/xray is available behind the opt-in `surgery` Cargo feature. No CLI or
+repair tool is shipped as a product, and raw-page access is not part of the
+default library build. `TxStats::split`, `rebalance`, `rebalance_time_ns`,
+statistics, and commit safety behavior are covered by Go-interoperability tests.
+
+Bounded deviations and the full decision record live in
+[`docs/arch.md`](docs/arch.md) and [`docs/migration.md`](docs/migration.md).
 Main-only API and behavior are inventoried in
 [`docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`](docs/specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md).
 
@@ -140,8 +148,9 @@ Go compatibility, and deterministic transaction schedules.
 ## Runnable usage examples
 
 Every in-scope bbolt v1.4.0 example has a direct Rust sample under `examples/`.
-The same catalog, with behavior notes and stable output, is maintained in
-[`docs/getting-started.md`](docs/getting-started.md).
+The same catalog, with behavior notes and stable output, is maintained in the
+[mdBook examples chapter](docs/src/examples.md) and the
+[`docs/getting-started.md`](docs/getting-started.md) quick reference.
 
 | bbolt example | Rust command |
 |---|---|

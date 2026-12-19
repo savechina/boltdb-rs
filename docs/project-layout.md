@@ -17,7 +17,7 @@ tests/
   fixtures/          bbolt v1.4.0 file-format corpus
 examples/            Ten direct bbolt mappings, four grouped workflows, plus foundation
 benches/             Criterion release and smoke workloads
-fuzz/                Separate cargo-fuzz workspace with eight public-API targets
+fuzz/                Separate cargo-fuzz workspace with ten public-API targets
 verify/              Verification: formal crate, models, and evidence bundle
   formal/            One formal crate: Verus proofs (src/) + Kani harnesses (kani/)
     verus.json       Pinned Verus toolchain
@@ -28,7 +28,7 @@ verify/              Verification: formal crate, models, and evidence bundle
   specs/             TLA+/PlusCal state-machine models (BoltCommon.tla, BoltCommit.tla/.cfg, BoltBtree.tla/.cfg, outcomes.json)
   evidence/          Dataset/schema/ledger/report equivalence bundle
 scripts/             Re-entry points for examples, fuzz, formal, benchmarks, and the integrated gate
-docs/                Getting-started, architecture, and feature specifications
+docs/                User guide (src/), architecture design record, migration, verification, and specs/
 ```
 
 `verify/formal/` is a lone out-of-workspace crate (depends only on pinned
@@ -66,7 +66,8 @@ the stable-toolchain Proptest gate.
 
 Generated state belongs under `target/`, `fuzz/target/`, `fuzz/corpus/`,
 `fuzz/artifacts/`, and `verify/formal/target/`; it is never committed. Go interop
-executables (`tests/go/bin/`) and local scratch databases are also ignored. The
-pinned specification, checklist, contract, parity, and task documents under
-`docs/specs/` are local source-of-truth artifacts and remain intentionally
-ignored by Git; `/docs/specs/` stays in `.gitignore` (T254).
+executables (`tests/go/bin/`) and local scratch databases are also ignored.
+The pinned specification, checklist, contract, parity, and task documents under
+`docs/specs/` are tracked source-of-truth artifacts. The global architecture
+design record is [`docs/arch.md`](arch.md); the user-facing guide is
+[`docs/src/introduction.md`](src/introduction.md).
