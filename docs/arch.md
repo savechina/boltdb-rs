@@ -295,6 +295,19 @@ Rules:
 - Shared transaction byte allocation happens under the `byte_arena` mutex; node
   allocation happens under `node_arena`. Ownership and explicit locks let
   `RawDB`/`RawTx` derive `Send`/`Sync` without unsafe opt-outs.
+- **Divergence from Go bbolt (CRF-006):** `RawDB.rwlock` is a plain
+  `parking_lot::Mutex<()>`, not a `RWMutex`; readers never take a database-wide
+  read lock. Reader/writer begin exclusion is `meta_lock`, snapshot isolation is
+  each transaction's `MappingSnapshot`, and page reuse waits on `freelist`
+  reader pins. This different internal lock shape preserves bbolt's
+  serialized-writer/concurrent-reader guarantee.
+- **Concurrency boundary (CRF-007, CRF-008):** `RawDB`/`RawTx` contain no
+  `unsafe impl Send`/`Sync`; only the FR-045 allowlisted mapping/arena
+  boundaries remain (including `MappingSnapshot::slice_tx` lifetime branding,
+  §8a). All thread-based concurrency coverage lives in integration suites
+  (`tests/concurrency.rs`, `tests/deterministic_simulation.rs`,
+  `tests/batch.rs`, `tests/platform_parity.rs`, `tests/zero_copy_read.rs`);
+  source `#[cfg(test)]` unit tests remain single-threaded model checks.
 
 ## 7b. Statistics mapping (T074)
 

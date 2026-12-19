@@ -481,3 +481,338 @@ fn thirty_two_old_readers_do_not_block_remap_churn() {
     }
     drop(readers);
 }
+
+#[test]
+fn writer_open_rejected_while_shared_read_locks_held() {
+    let t = common::TempDb::new();
+    let path = t.path();
+    {
+        let db = DB::open_with(&path, opts()).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"shared")?.put(b"seed", b"value")?;
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
+
+    let p1 = path.clone();
+    let first = thread::spawn(move || DB::open_with(p1, opts().read_only(true)));
+    let p2 = path.clone();
+    let second = thread::spawn(move || DB::open_with(p2, opts().read_only(true)));
+    let ro1 = first.join().unwrap().expect("first read-only open");
+    let ro2 = second.join().unwrap().expect("second read-only open");
+    assert!(ro1.is_read_only());
+    assert!(ro2.is_read_only());
+    for reader in [&ro1, &ro2] {
+        reader
+            .view(|tx| {
+                let bucket = tx.bucket(b"shared").ok_or(Error::BucketNotFound)?;
+                assert_eq!(bucket.get(b"seed"), Some(b"value".as_slice()));
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    match DB::open_with(&path, opts().timeout(Duration::from_millis(50))) {
+        Err(Error::Timeout) => {}
+        Err(other) => panic!("expected Timeout while shared read locks are held, got {other}"),
+        Ok(_) => panic!("writer open unexpectedly succeeded while shared read locks were held"),
+    }
+
+    drop(ro1);
+    drop(ro2);
+
+    let writer = DB::open_with(&path, opts().timeout(Duration::from_millis(250))).unwrap();
+    writer
+        .update(|tx| {
+            tx.bucket(b"shared").unwrap().put(b"post", b"ok")?;
+            Ok(())
+        })
+        .unwrap();
+    writer.close().unwrap();
+
+    let reopened = DB::open_with(&path, opts()).unwrap();
+    reopened
+        .view(|tx| {
+            let bucket = tx.bucket(b"shared").unwrap();
+            assert_eq!(bucket.get(b"seed"), Some(b"value".as_slice()));
+            assert_eq!(bucket.get(b"post"), Some(b"ok".as_slice()));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn concurrent_cursors_iterate_consistent_snapshots() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.set_no_sync(true);
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"records")?;
+        for i in 0..256u32 {
+            let key = format!("record-{i:03}");
+            let value = format!("seed-{i}");
+            bucket.put(key.as_bytes(), value.as_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    let db = Arc::new(db);
+    let barrier = Arc::new(std::sync::Barrier::new(17));
+    let mut handles = Vec::new();
+    for _ in 0..16 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || {
+            barrier.wait();
+            for _ in 0..4 {
+                db.view(|tx| {
+                    let bucket = tx.bucket(b"records").unwrap();
+                    let cursor = bucket.cursor();
+                    let mut forward = Vec::new();
+                    let mut entry = cursor.first();
+                    while let Some(current) = entry {
+                        forward.push((
+                            current.key().to_vec(),
+                            current.value().expect("record value").to_vec(),
+                        ));
+                        entry = cursor.next();
+                    }
+                    assert!(
+                        (256..=320).contains(&forward.len()),
+                        "snapshot has unexpected size {}",
+                        forward.len()
+                    );
+                    for (index, (key, value)) in forward.iter().enumerate().take(256) {
+                        assert_eq!(key.as_slice(), format!("record-{index:03}").as_bytes());
+                        assert_eq!(value.as_slice(), format!("seed-{index}").as_bytes());
+                    }
+                    for (index, (key, value)) in forward.iter().enumerate().skip(256) {
+                        assert_eq!(key.as_slice(), format!("record-{index:03}").as_bytes());
+                        assert_eq!(value.as_slice(), format!("new-{index}").as_bytes());
+                    }
+
+                    let last_key = forward.last().expect("non-empty snapshot").0.clone();
+                    let reverse_cursor = bucket.cursor();
+                    let mut reverse = Vec::new();
+                    let mut entry = reverse_cursor.seek(&last_key);
+                    while let Some(current) = entry {
+                        reverse.push((
+                            current.key().to_vec(),
+                            current.value().expect("record value").to_vec(),
+                        ));
+                        entry = reverse_cursor.prev();
+                    }
+                    reverse.reverse();
+                    assert_eq!(reverse, forward, "forward and reverse sweeps disagree");
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    let writer = {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        thread::spawn(move || {
+            barrier.wait();
+            for i in 256..320u32 {
+                let key = format!("record-{i:03}");
+                let value = format!("new-{i}");
+                db.update(|tx| {
+                    tx.bucket(b"records")
+                        .unwrap()
+                        .put(key.as_bytes(), value.as_bytes())?;
+                    Ok(())
+                })
+                .unwrap();
+            }
+        })
+    };
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    writer.join().unwrap();
+
+    db.view(|tx| {
+        let bucket = tx.bucket(b"records").unwrap();
+        assert_eq!(bucket.stats().key_n, 320);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn close_racing_in_flight_view_and_update() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let reader = db.begin().unwrap();
+    let writer = db.begin_writable().unwrap();
+    writer
+        .bucket(b"b")
+        .unwrap()
+        .put(b"uncommitted", b"x")
+        .unwrap();
+    assert_eq!(
+        reader.bucket(b"b").unwrap().get(b"k"),
+        Some(b"v".as_slice())
+    );
+
+    let closer = db.clone();
+    let (done_tx, done_rx) = mpsc::channel();
+    let close_handle = thread::spawn(move || {
+        done_tx.send(closer.close()).unwrap();
+    });
+    while db.is_open() {
+        thread::yield_now();
+    }
+    assert!(matches!(db.view(|_| Ok(())), Err(Error::DatabaseNotOpen)));
+    assert!(matches!(db.update(|_| Ok(())), Err(Error::DatabaseNotOpen)));
+    assert!(
+        done_rx.recv_timeout(Duration::from_millis(100)).is_err(),
+        "close completed before active transactions finished"
+    );
+
+    writer.rollback().unwrap();
+    reader.rollback().unwrap();
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("close did not wake after active transactions ended")
+        .unwrap();
+    close_handle.join().unwrap();
+    assert!(!db.is_open());
+
+    let reopened = DB::open_with(t.path(), opts()).unwrap();
+    reopened
+        .view(|tx| {
+            let bucket = tx.bucket(b"b").unwrap();
+            assert_eq!(bucket.get(b"k"), Some(b"v".as_slice()));
+            assert!(bucket.get(b"uncommitted").is_none());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn concurrent_close_from_multiple_clones() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let barrier = Arc::new(std::sync::Barrier::new(2));
+    let c1 = db.clone();
+    let b1 = barrier.clone();
+    let first = thread::spawn(move || {
+        b1.wait();
+        c1.close()
+    });
+    let c2 = db.clone();
+    let b2 = barrier;
+    let second = thread::spawn(move || {
+        b2.wait();
+        c2.close()
+    });
+    assert!(first.join().unwrap().is_ok());
+    assert!(second.join().unwrap().is_ok());
+    assert!(!db.is_open());
+    assert!(matches!(db.view(|_| Ok(())), Err(Error::DatabaseNotOpen)));
+
+    let reopened = DB::open_with(t.path(), opts().timeout(Duration::from_millis(250))).unwrap();
+    reopened
+        .view(|tx| {
+            assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"v".as_slice()));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn failed_writer_racing_readers_preserves_last_committed_state() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.set_no_sync(true);
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"b")?;
+        for i in 0..8u32 {
+            bucket.put(format!("seed-{i}").as_bytes(), b"stable")?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    let db = Arc::new(db);
+    let barrier = Arc::new(std::sync::Barrier::new(9));
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || {
+            barrier.wait();
+            for _ in 0..40 {
+                db.view(|tx| {
+                    let bucket = tx.bucket(b"b").unwrap();
+                    for i in 0..8u32 {
+                        assert_eq!(
+                            bucket.get(format!("seed-{i}").as_bytes()),
+                            Some(b"stable".as_slice())
+                        );
+                    }
+                    assert!(
+                        bucket.get(b"leak").is_none(),
+                        "failed writer leaked uncommitted state"
+                    );
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }));
+    }
+    let writer = {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        thread::spawn(move || {
+            barrier.wait();
+            for _ in 0..40 {
+                let result = db.update(|tx| {
+                    tx.bucket(b"b").unwrap().put(b"leak", b"bad")?;
+                    Err::<(), Error>(Error::Invalid)
+                });
+                assert!(matches!(result, Err(Error::Invalid)));
+            }
+        })
+    };
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    writer.join().unwrap();
+
+    let db = Arc::try_unwrap(db).expect("all reader threads joined");
+    db.close().unwrap();
+
+    let reopened = DB::open_with(t.path(), opts()).unwrap();
+    reopened
+        .view(|tx| {
+            let bucket = tx.bucket(b"b").unwrap();
+            for i in 0..8u32 {
+                assert_eq!(
+                    bucket.get(format!("seed-{i}").as_bytes()),
+                    Some(b"stable".as_slice())
+                );
+            }
+            assert!(bucket.get(b"leak").is_none());
+            Ok(())
+        })
+        .unwrap();
+}

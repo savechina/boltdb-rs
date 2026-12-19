@@ -22,6 +22,13 @@ exists for them — their evidence is the oracle `log` mode, FR-067f.) The bound
 on 2026-12-17 by CD-10 (rows 45, 110, 134, 191, 192, 245, 246, and 248 moved in scope in Phase
 42, giving 238 in-scope / 44 excluded before CD-15).
 
+Concurrency reference boundary (CRF-009): this repository's Go files
+(`tests/go/main.go`, `tests/go/interop/`) are demo/interop programs, not Go test
+suites, and contain no concurrency tests. Rows for bbolt concurrent tests
+therefore map to the Rust concurrency suites (`tests/concurrency.rs`,
+`tests/deterministic_simulation.rs`, `tests/batch.rs`, `tests/platform_parity.rs`,
+`tests/zero_copy_read.rs`), which are the executable concurrency oracle.
+
 | # | Upstream function | Reference file | Kind | Decision | Rust mapping / evidence |
 |--:|---|---|---|---|---|
 | 1 | `TestTx_allocatePageStats` | `allocate_test.go` | Test | Existing | transaction.rs:writable_bucket_stats_include_staged_edits |

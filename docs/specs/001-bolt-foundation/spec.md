@@ -742,7 +742,7 @@ A read-only review of the implemented concurrency model (locking architecture, S
 | CRF-008 | INFO | Source `#[cfg(test)]` unit tests contain zero thread-based tests; all true concurrency testing lives in `tests/` integration crate. Acceptable per Constitution V (integration coverage is the correct venue). | No action; boundary recorded in T389. |
 | CRF-009 | INFO | `tests/go/main.go` is a demo program with no Go concurrency tests; `tests/go/interop/` has no goroutines or sync usage. bbolt's `TestDB_Concurrent*` etc. are not mirrored as Go oracle tests — Rust's own concurrency suite substitutes. | Record the reference-coverage boundary in `parity-matrix.md` header note (T389). |
 
-**Status:** open — recorded 2026-12-20; remediation assigned to Phase 45 (T385–T390). No CRITICAL findings; the concurrency model is sound for the published `v0.0.1` contract.
+**Status:** all findings above were remediated in Phase 45 (T385–T390) on 2026-12-20; no engine, file-format, transaction, or public API behavior changed. No CRITICAL findings; the concurrency model is sound for the published `v0.0.1` contract.
 
 ## User Scenarios & Testing *(mandatory)*
 
