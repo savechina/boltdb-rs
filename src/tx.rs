@@ -39,12 +39,11 @@ enum EntryKind {
     Bucket,
 }
 
-/// Page-aligned staging storage used for the write-flag re-open read path.
-#[repr(align(65536))]
-struct AlignedPageBuffer {
-    /// Aligned byte storage read from the re-opened database file.
-    bytes: [u8; 65536],
-}
+/// Heap staging buffer used for the write-flag re-open read path.
+///
+/// This is deliberately allocated as a `Vec<u8>` rather than a large aligned
+/// stack local: Windows rejects oversized/aligned stack frames in test threads.
+const WRITE_FLAG_BUFFER_LEN: usize = 65536;
 
 /// Lazy node cache for one bucket path, mirroring bbolt v1.4.0 `Bucket`
 /// (`bucket.go`) caches with arena handles. `root_node` handles inline buckets,
@@ -2435,13 +2434,13 @@ impl<'tx> Tx<'tx> {
                 use std::io::{Read, Seek, SeekFrom};
                 let mut file = self.state.db.open_file_for_read(flag)?;
                 file.seek(SeekFrom::Start(meta_bytes))?;
-                let mut buffer = AlignedPageBuffer { bytes: [0; 65536] };
-                let chunk_size = ps.min(buffer.bytes.len());
+                let mut buffer = vec![0u8; WRITE_FLAG_BUFFER_LEN];
+                let chunk_size = ps.min(buffer.len());
                 let mut remaining = data_len;
                 while remaining > 0 {
                     let want = remaining.min(chunk_size);
-                    file.read_exact(&mut buffer.bytes[..want])?;
-                    w.write_all(&buffer.bytes[..want])?;
+                    file.read_exact(&mut buffer[..want])?;
+                    w.write_all(&buffer[..want])?;
                     remaining -= want;
                 }
             }

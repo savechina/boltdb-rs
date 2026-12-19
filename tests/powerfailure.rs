@@ -203,8 +203,10 @@ fn restart_from_power_failure_drop_writes() {
             Ok(())
         })
         .unwrap();
+        db.close().unwrap();
         snapshots.push(std::fs::read(&source).unwrap());
         for generation in 0..6 {
+            let db = DB::open_with(&source, opts()).unwrap();
             db.update(|tx| {
                 let bucket = tx.bucket(b"data").ok_or(Error::BucketNotFound)?;
                 let key = format!("gen-{generation}");
@@ -212,9 +214,9 @@ fn restart_from_power_failure_drop_writes() {
                 Ok(())
             })
             .unwrap();
+            db.close().unwrap();
             snapshots.push(std::fs::read(&source).unwrap());
         }
-        db.close().unwrap();
     }
     for (generation, snapshot) in snapshots.iter().enumerate() {
         let path = t.dir().join(format!("generation-{generation}.db"));

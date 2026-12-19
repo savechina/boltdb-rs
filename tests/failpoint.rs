@@ -119,6 +119,7 @@ fn failpoint_unmap_fail_child() {
     assert!(matches!(error, Error::Io(_)));
 }
 
+#[cfg(unix)]
 #[test]
 fn mlock_fail() {
     let t = common::TempDb::new();
@@ -131,6 +132,7 @@ fn mlock_fail() {
     db.close().unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn failpoint_mlock_open_child() {
     let Ok(path) = std::env::var(CHILD_DB) else {
@@ -140,6 +142,7 @@ fn failpoint_mlock_open_child() {
     assert!(matches!(result, Err(Error::Io(_))));
 }
 
+#[cfg(unix)]
 #[test]
 fn mlock_fail_when_remap() {
     let t = common::TempDb::new();
@@ -156,6 +159,7 @@ fn mlock_fail_when_remap() {
     common::go_check(&t.path());
 }
 
+#[cfg(unix)]
 #[test]
 fn failpoint_mlock_remap_child() {
     let Ok(path) = std::env::var(CHILD_DB) else {

@@ -292,14 +292,23 @@ pub(crate) fn log_with(logger: Option<&Arc<dyn Logger>>, level: Level, args: fmt
 
 pub(crate) fn go_error(value: &impl fmt::Display) -> String {
     let text = value.to_string();
-    let mut chars = text.chars();
-    let Some(first) = chars.next() else {
-        return text;
-    };
-    let mut out = String::with_capacity(text.len());
-    out.extend(first.to_lowercase());
-    out.extend(chars);
-    out
+    #[cfg(windows)]
+    {
+        // Windows syscall text from Go preserves the leading capital
+        // ("The system cannot find the path specified.").
+        text
+    }
+    #[cfg(not(windows))]
+    {
+        let mut chars = text.chars();
+        let Some(first) = chars.next() else {
+            return text;
+        };
+        let mut out = String::with_capacity(text.len());
+        out.extend(first.to_lowercase());
+        out.extend(chars);
+        out
+    }
 }
 
 fn utc_timestamp() -> String {
