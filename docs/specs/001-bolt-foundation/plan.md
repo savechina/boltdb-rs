@@ -36,9 +36,9 @@ The 2026-12-15 documentation coverage design implements FR-063/SC-033 (section "
 
 **Performance Goals**: Correctness, recovery, compatibility, and memory-safety gates come first. Then record a host-local release baseline for point reads, range scans, writes, remap churn, and concurrent readers/writers; prove no per-record mapping-byte copies and no old-reader remap blocking; enforce a 5% regression budget on the representative suite.
 
-**Constraints**: bbolt v1.4.0 compatibility; atomic/durable commits according to selected options; one writable transaction at a time; panic-free expected failures; transaction-bounded byte views; no network/distributed access; no administration/diagnostic/repair/compaction/CLI surface. Kani covers only bounded local invariants; every Kani-eligible feature behavior has a manifest-registered harness, every non-Kani feature names another executable verification owner, Kani is required for release evidence but optional for ordinary consumers and local test loops.
+**Constraints**: bbolt v1.4.0 compatibility; atomic/durable commits according to selected options; one writable transaction at a time; panic-free expected failures; transaction-bounded byte views; no network/distributed access. The complete pinned v1.4.0 library surface includes inspection, consistency check, strict mode, compaction, logging, `Tx::write_flag`, and `Options::open_file` (FR-066–FR-067); the reference CLI is an example binary and raw-page surgery is behind the opt-in `surgery` feature, with no shipped CLI or repair product and no claim for bbolt `main`-only APIs (FR-068). Kani covers only bounded local invariants; every Kani-eligible feature behavior has a manifest-registered harness, every non-Kani feature names another executable verification owner, Kani is required for release evidence but optional for ordinary consumers and local test loops.
 
-**Scale/Scope**: Complete standard engine API excluding excluded diagnostics; representative reference tests, cross-implementation fixtures, at least 10,000 randomized ordered-tree operations, 32 concurrent readers with one writer, and failure/recovery scenarios.
+**Scale/Scope**: Complete pinned bbolt v1.4.0 library surface including inspection, diagnostics, compaction, logging, write flag, and open hook, plus the 282-entry-point parity ports (reference CLI example, opt-in surgery feature, failpoint and power-loss tests); representative reference tests, cross-implementation fixtures, at least 10,000 randomized ordered-tree operations, 32 concurrent readers with one writer, and failure/recovery scenarios.
 
 ## Constitution Check
 
@@ -46,12 +46,12 @@ The 2026-12-15 documentation coverage design implements FR-063/SC-033 (section "
 
 | Principle | Initial check | Post-design check | Evidence |
 |---|---|---|---|
-| I. First-Principles Simplicity | PASS | PASS WITH JUSTIFIED INTERNAL SEAM | The design reuses the existing page/node/transaction architecture, exposes no public traits, adds no async or distributed mode, and defers tuning until measured. One private `SpillSink` seam is retained for the user-selected future-storage evolution boundary. |
+| I. First-Principles Simplicity | PASS | PASS WITH JUSTIFIED INTERNAL SEAM | The design reuses the existing page/node/transaction architecture, uses concrete public structs except the two reference-mandated public `dyn` extension points (`Logger` and `OpenFileHook`; FR-034/CD-13 exception), adds no async or distributed mode, and defers tuning until measured. One private `SpillSink` seam is retained for the user-selected future-storage evolution boundary. |
 | II. Library API Compatibility | PASS | PASS | `api-contract.md` is the normative v0 baseline and must be completed before functional slices; later changes require SemVer review. |
 | III. bbolt File Format Compatibility | PASS | PASS | Compatibility is pinned to etcd-io/bbolt v1.4.0 commit `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`; `contracts/file-format.md` defines layout and fixtures. |
 | IV. Architecture Quality | **FAIL (2026-12-02 audit)** | **PASS (this design)** | The shipped foundation used an ordered-map staging engine: `node` did not own in-memory tree changes and `cursor` did not traverse the tree (audit K1/K2). This plan restores the mandated architecture — a live page-oriented B+tree: `node` owns put/del/split/rebalance/deref, `cursor` owns page/node-stack traversal, `bucket` owns lazy materialization, with multi-level recursive spill. Locking/mapping/recovery/freelist/atomic-commit layers are retained. |
 | V. Test-First and Compatibility Verification | PASS | PASS | Interface/sample, model, format, recovery, and concurrency tests precede implementation acceptance; no test may be weakened to match current behavior. FR-062 adds a manifest-first Kani contract: harness inventory and release gate are defined before coverage expands, and proof count is never used as coverage evidence. |
-| VI. Rust Engineering Quality | PASS WITH MIGRATION | PASS WITH MIGRATION | Expected failures return errors; safe little-endian field decoding, `memmap2`, `fs4`, and `parking_lot` eliminate hand-written casting. The final gate is an unsafe allowlist audit with only documented mapping/arena findings; temporary unsafe boundaries remain private, documented, and tested. Performance follows correctness and uses a fixed baseline budget. |
+| VI. Rust Engineering Quality | PASS WITH MIGRATION | PASS WITH MIGRATION | Expected failures return errors; safe little-endian field decoding, `memmap2`, `fs4`, and `parking_lot` eliminate hand-written casting. The final gate is an unsafe allowlist audit with only documented mapping/arena findings; temporary unsafe boundaries remain private, documented, and tested. The only public panic/process-exit exception is the direct-call bbolt-parity `DefaultLogger::panic`/`panicf` (and `fatal`/`fatalf` exit), documented with `# Panics`/`# Process exit`, audited by `scripts/check-panic-allowlist.sh`, and permitted by the narrow Constitution VI v1.3.0 amendment; engine paths never call them. Performance follows correctness and uses a fixed baseline budget. |
 | VII. Documentation and Interface Examples | PASS | PASS | `api-contract.md` and `quickstart.md` require runnable examples for major workflows; public items require rustdoc before merge. FR-063/SC-033 extend this to every production struct and field under `src/`, enforced by `scripts/check-doc-comments.sh` and fixture contract tests alongside the independent rustdoc warning gate. |
 
 ## Project Structure
@@ -182,7 +182,7 @@ Authoritative inventory: `api-contract.md §13`. Summary:
 | Errors | `thiserror` | `Io(#[from] io::Error)` preserves source |
 | Checksum / page size / flags | local FNV-1a / `page_size` / `bitflags` | exact primitives, no custom unsafe |
 
-Dependency status (T248/T299): `once_cell` → `std::sync::OnceLock`; `memoffset` → `core::mem::offset_of!`; `bytes`, `fnv`, and `bytemuck` are retained by explicit user decision as manual-code/future-use dependencies, not active codec paths, and are the only `cargo-machete` ignores; `log` remains for internal diagnostics. Final gates: unsafe allowlist audit, pinned `cargo machete`, and panic-source allowlist. Net: safe codecs and crate-owned unsafe confined to mapping/arena boundaries, same format output.
+Dependency status (ED9/T299, updated 2026-12-14): `once_cell` → `std::sync::OnceLock`; `memoffset` → `core::mem::offset_of!`; `fnv` backs the metadata checksum (`fnv::FnvHasher`), `bytes` backs `PageBuf`/`SharedBytes` page and inline storage, and non-derive `bytemuck` zeroes page/slot buffers; all are actively wired with zero `cargo-machete` ignores. `log` remains the default diagnostic facade. Final gates: unsafe allowlist audit, pinned `cargo machete`, and panic-source allowlist. Net: safe codecs and crate-owned unsafe confined to mapping/arena boundaries, same format output.
 
 ### Rust-native internal design (not Go transliteration)
 
@@ -190,7 +190,7 @@ Dependency status (T248/T299): `once_cell` → `std::sync::OnceLock`; `memoffset
 - **Zero-copy reads**: keys/values are `&'tx [u8]` slices into an immutable `Arc<Mmap>` mapping snapshot owned by the read transaction; writes materialize only touched paths and stage owned `Vec<u8>` pages for copy-on-write commit.
 - **Traversal**: cursor stack is a `Vec` of borrowed page/node frames with owned indices; iteration uses checked `count()` guards (no `u32` underflow), single mutable borrow per step.
 - **Value types**: stats are plain `i64` snapshot structs (`Clone+Copy`), not live atomics; options are a private-field builder; errors are one `thiserror` enum.
-- **One private seam**: a single private `SpillSink` spill boundary for future storage evolution (FR-034); no public traits.
+- **One private seam**: a single private `SpillSink` spill boundary for future storage evolution (FR-034); no public traits except the two reference-mandated `Logger` and `OpenFileHook` extension points (FR-034/CD-13 exception).
 
 ### Performance by design (within the correctness-first gate)
 
@@ -245,7 +245,7 @@ The bbolt-rs reference carries **12 public traits + 14 private traits + 65 publi
 |---|---|---|
 | Second backend (memory) | ONE private `SpillSink` trait seam | **Keep** — single justified seam |
 | Compile-time read-only safety | type-state generic / trait split | **Defer** — runtime check matches reference; additive later |
-| Public extension / test substitution | public traits | **Drop** — no consumer; concrete suffices |
+| Public extension / test substitution | public traits | **Drop** — no consumer; concrete suffices except the FR-034/CD-13 `Logger` and `OpenFileHook` extension points |
 | Multiple handle flavors (owned/borrowed) | `TxImpl`/`TxRef` split | **Drop** — one `Arc` handle per concept |
 | Arena performance | `bumpalo` byte arena | **Use** for transaction-lifetime byte slices; live nodes use the hand-written generational slab; further allocator upgrades only after measurement (FR-025) |
 
@@ -261,7 +261,7 @@ Handles must be **thin** (`Arc` wrapper ≈ one pointer) — neither god-structs
 - **Internal**: `Arc<RawDB>`/`Arc<RawTx>` + `parking_lot` (`Send + Sync` by construction, no `unsafe impl`); ONE private `SpillSink` seam; live `NodeArena`, mapped read cursors, and write-path node staging; safe little-endian codec; freelist enum.
 - **Naming taxonomy**: public handles use bare bbolt-facing names; shared private state uses `RawDB`/`RawTx`/`RawBucket`/`RawCursor`; live tree storage uses `NodeArena`/`NodeId`/`Node`/`Inode`/`ElemRef`; page/bucket codecs use `Page`/`OwnedPage`/`BranchPageElement`/`LeafPageElement`/`InBucket`/`Meta`; staging uses `*Stage` and serialized whole-node payloads use `NodeData`; preserve bbolt `Inode`, `InBucket`, and `ElemRef` names. Prohibit new `*Inner`, `*Tree`, `*Impl`, `RawPage`, `RawNode`, `NodeEntry`, `NodeItem`, `NodeElem`, and `BTreeArena`.
 - **Escape prevention**: `'tx` lifetimes (compile-time) — no sealing-trait machinery needed.
-- **Deps**: memmap2/fs4/parking_lot/thiserror/page_size/bitflags; local FNV-1a; `bumpalo` byte arena; `log` diagnostics; `bytemuck`/`bytes`/`fnv` retained by explicit user decision for manual code/future use (not active codec paths; `Pod`/`Zeroable` derives prohibited).
+- **Deps**: std little-endian codec, memmap2/fs4/parking_lot/thiserror/page_size/bitflags, `fnv` metadata checksum, `bumpalo` byte arena, `bytes` page/inline storage, non-derive `bytemuck` zeroing, and `log` as the default diagnostics facade (ED9); `Pod`/`Zeroable` derives and typed wire casts remain prohibited.
 
 ### Pros / cons of simplifying
 
@@ -1029,7 +1029,7 @@ Score **1/10**. A 10: Keep-a-Changelog CHANGELOG, semver + MSRV policy, `cargo-s
 
 - No CI: `.github/` absent (GitHub API 404). `cargo fmt --check` passes. `cargo clippy --all-targets -- -D warnings` fails with 310 error lines across 12 kinds; plain `cargo build` emits 212 warnings. `cargo nextest run`: 26/26 pass (handoff). Edition 2024 declared; MSRV undeclared; no `rust-toolchain.toml`.
 - `tests/common/mod.rs` is empty; `src/testing.rs` helpers are `#[cfg(test)]` so integration tests cannot reuse them; `tests/` mixes Go sources (`main.go`, `go.mod`) with Rust tests. Hygiene: `src/common/.mod.rs.swp`, `tests/test.db`, `tests/boltdb_test` are untracked artifacts; `docs/specs` is intentionally gitignored, so the SDD artifacts remain local review inputs rather than committed files. T254 keeps that ignore by explicit user decision.
-- Historical review: 12 direct dependencies at audit time; `once_cell` and `bytes` were candidates to drop. Current state (2026-12-10, T248): 11 direct dependencies; `bytemuck`, `bytes`, and `fnv` are retained by explicit user decision for manual code/future use, not active codec paths.
+- Historical review (2026-12-10, T248): 12 direct dependencies at audit time; `once_cell` and `bytes` were candidates to drop. Then-current state: 11 direct dependencies; `bytemuck`, `bytes`, and `fnv` were retained for manual code/future use, not active codec paths. Superseded by ED9 (2026-12-14): those crates are now actively wired with zero `cargo-machete` ignores (FR-045).
 
 Score **3/10**. A 10: GitHub Actions on 3 OS (fmt, clippy `-D warnings`, nextest, doctests, MSRV 1.85 + stable, `cargo-semver-checks`, `cargo-deny`), shared `tests/common` helpers, local gitignored SDD artifacts, ignore rules for `*.db`/`*.swp`.
 
@@ -1097,6 +1097,8 @@ Reading: the plan scored the *intended* post-implementation experience; the live
 6. **Hygiene.** Keep `docs/specs` local and gitignored per explicit user decision, track `.specify` so the workflow remains reviewable, and ignore `*.db`, `*.swp`, test binaries.
 
 ## bbolt Engine Feature Map and TLA+ Gap Analysis (2026-12-11)
+
+> **Historical gap snapshot (superseded by Phases 39–44):** The open gaps and exclusions listed below were closed by Phases 39–44; current status is 241 provided / 0 excluded (FR-065–FR-067) and 282 mapped / 0 excluded (FR-068).
 
 The complete bbolt v1.4.0 engine feature → Rust port inventory is
 [`contracts/engine-feature-map.md`](contracts/engine-feature-map.md). It maps
@@ -1704,7 +1706,7 @@ Applies to ERF-001 to ERF-004 and ERF-011. The cursor (CT-2) and bucket-namespac
 | `rebalance`: threshold `page_size × fill / 2` and more than `minKeys` entries; empty node: `parent.del(key)`, remove child, free, rebalance parent; merge with the key-adjacent sibling (`useNextSibling = childIndex == 0`), reparent materialized children, `left.inodes += right.inodes`, `parent.del(right.key)`, free right, rebalance parent; a root with one child collapses. | Threshold uses the default fill; the survivor is never marked for rewrite; removed nodes are released without their pages; the collapsed child's page leaks. | The reference rebalance, expressed as four arena operations: `merge_into(left, right)`, `remove_node(node)`, `collapse_root(root, source)` (materializing an untouched lone child via `NodeSource`), `split_node(node)`. Each marks its survivors for rewrite, calls `NodeSource::evict(pgid)` for removed/collapsed nodes so `RawBucket.nodes` never returns stale `NodeId`s (ERF-023), and returns the pages of removed nodes. |
 | `spill`: children first, then `split` (no split at `MinKeysPerPage × 2` entries or below one page; threshold `page_size × fill`); each split node frees its old page, allocates, writes, and only then inserts its parent separator; a new root is spilled last. | Split inserts a page-0 placeholder separator; spill overwrites it and de-duplicates equal keys. | The reference order; no placeholder exists, so the de-duplication pass is deleted. |
 | `free()` returns the node's old page when it is not zero. | `release()` drops the node. | Every removal path returns `Vec<PgId>`; the transaction passes them to `SpillSink::free`. |
-| Split minimum `MinKeysPerPage × 2` for leaves and branches; `fill_percent` parameter drives both split and rebalance (`src/tx.rs` passes `DEFAULT_FILL_PERCENT` because `Bucket.FillPercent` is excluded by `api-contract.md §10`). | Leaf minimum is 1 (a leaf splits above two entries); rebalance ignores `fill_percent`. | Reference constants from `src/common/types.rs` (ED10); one internal `fill_percent` parameter threads split and rebalance. |
+| Split minimum `MinKeysPerPage × 2` for leaves and branches; at this 2026-12-14 snapshot `fill_percent` used `DEFAULT_FILL_PERCENT` because `Bucket.FillPercent` was excluded by `api-contract.md §10`. Since CD-10/FR-066a (Phase 42), the public per-bucket `Bucket::fill_percent`/`set_fill_percent` surface supplies this parameter. | Leaf minimum is 1 (a leaf splits above two entries); rebalance ignores `fill_percent`. | Reference constants from `src/common/types.rs` (ED10); one internal `fill_percent` parameter threads split and rebalance. |
 
 Sibling and child resolution goes through one small seam, a `NodeSource` (`materialize(parent, pgid)` checking `arena.contains(id)` + `evict(pgid)`) implemented by the transaction (node cache, then mapping snapshot), so rebalance never sees an unmaterialized sibling or a stale cached `NodeId` and the arena stays independent of transaction state. `T310`–`T311` also update `verify/formal/kani/node_arena.rs` (`adopt_fields` → `collapse_root`) and `src/formal_pin.rs` so Kani and congruence pins stay green (ERF-023).
 
@@ -2440,7 +2442,7 @@ cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist
 
 | Contract | Delta | Slice |
 |---|---|---|
-| `api-contract.md` §10 | `DB.StrictMode`, `DB.String`, `DB.GoString` excluded (applied) | T344 verifies reachability |
+| `api-contract.md` §10 | At Phase 39, `DB.StrictMode`, `DB.String`, `DB.GoString` were excluded; Phase 42 later provided them (FR-066b/g; §10 now names no library symbol) | T344 verifies reachability |
 | `api-contract.md` header/§8/§11 | counters counted; D6 wording retired | T340 |
 | `contracts/engine-feature-map.md` | `Bucket.Stats`/`DB.Stats`/`Tx.Stats`/`TxStats` rows re-marked ◐ with the CER references (applied); ✅ with the new proofs; `RawDB.meta_lock` row | T338, T339, T340 |
 | `contracts/industrial-verification.md` §5 | ten fuzz targets, seed rule, interop `stats` mode, mutation evidence (applied) | T339, T341, T342 |
@@ -2492,6 +2494,8 @@ of the 2026-12-15 findings.
 
 ## Public-Surface Compatibility Repair and Reference Feature Architecture: PCA-001–PCA-007 (2026-12-17, `$plan-ceo-review` + `$plan-eng-review`)
 
+> **Historical review snapshot (Phase 41/42 baseline):** Where this section says pluggable logging, `Tx.WriteFlag`, `OpenFile`, surgery, repair, CLI, or fault-injection surfaces remain excluded or are follow-up `002-bolt-admin` candidates, those statements are superseded by CD-12 (Phase 43) and CD-15 (Phase 44). Current scope is recorded in `spec.md` and `tasks.md`.
+
 ### CEO review (HOLD SCOPE)
 
 **Premise.** The owner asked whether every bbolt database feature is compatible with the Rust port and whether the spec is repaired where it is not. The real problem is not the engine (every traced behavior matches the oracle) but the *boundary*: the declared compatibility claim had no proof of completeness and two parity rows passed on adjacent tests. Doing nothing leaves a claim ("complete standard surface") that cannot be audited and will be falsified by the next symbol a user looks for.
@@ -2506,7 +2510,7 @@ no creation-mode option             (Phase 41); 30 missing features      pre-bet
 
 **What already exists.** The parity matrix and generator (`scripts/build-conversion-ledger.py`), `tests/api_surface.rs` export/method/exclusion inventories with compile-failure probes, the Go oracle harness (`tests/go/bin/interop` with `check`/`stats`), per-bucket tree state in `RawTx`, and `fill_percent` already parameterized in `NodeArena::split`/`rebalance`. The repair reuses all of it; the ledger generator is the only new script.
 
-**Scope decisions (CEO).** Mode HOLD SCOPE: the audit found gaps inside the declared scope (Phase 41) and the owner then asked which unimplemented features to add (Phase 42, a bounded expansion confined to the pinned library surface). Rejected additions: pluggable logging (needs a public trait or callback design that FR-034 reserves), `Tx.WriteFlag` (a custom-flags re-open path for one method), `OpenFile` (test hook) — follow-up spec `002-bolt-admin`. No deferrals inside Phase 41/42.
+**Scope decisions (CEO).** Mode HOLD SCOPE: the audit found gaps inside the declared scope (Phase 41) and the owner then asked which unimplemented features to add (Phase 42, a bounded expansion confined to the pinned library surface). Rejected additions: pluggable logging (needs a public trait or callback design that FR-034 reserves), `Tx.WriteFlag` (a custom-flags re-open path for one method), `OpenFile` (test hook) — follow-up spec `002-bolt-admin`. No deferrals inside Phase 41/42. (Historical decision: CD-12 later moved all 32 symbols into this foundation as Phase 43, and CD-15 added the Phase 44 CLI/surgery/fault ports.)
 
 **10x check.** The 10x is not more features; it is a parity claim a user can verify with one command (`scripts/build-reference-symbol-ledger.py --check` + `cargo nextest run --test reference_surface`), plus `Tx::check`/`compact`, which let a Rust user verify and maintain a database without the Go toolchain.
 
@@ -2584,7 +2588,7 @@ Synthesized from this review's findings; see `tasks.md` Phase 41 (T356–T360) a
 - Test Review: diagram produced, 12 gaps identified (all mapped to tasks)
 - Performance Review: 0 issues found
 - NOT in scope: written; What already exists: written
-- TODOS.md updates: 0 items proposed (follow-ups recorded as spec `002-bolt-admin` candidates in spec.md)
+- TODOS.md updates: 0 items proposed (follow-ups recorded as spec `002-bolt-admin` candidates in spec.md at this historical checkpoint; all were subsequently delivered by Phases 43–44)
 - Failure modes: 0 critical gaps flagged
 - Unresolved decisions: 0 in this review (CD-7–CD-11 auto-decided to the recommended defaults; owner standing instruction "confirm defaults")
 - Outside voice: unavailable — Claude Code reported `custom_provider_requires_model` (no call made); native fallback produced no complete report within five minutes; recorded as missing coverage
@@ -2593,7 +2597,7 @@ Synthesized from this review's findings; see `tasks.md` Phase 41 (T356–T360) a
 
 ## Remaining Reference Surface Architecture: Logger, WriteFlag, OpenFile — PCA-008 (2026-12-18, `$plan-ceo-review` + `$plan-eng-review`)
 
-**Trigger.** After Phase 41/42 closed (`759d535`), the ledger stands at 209 provided / 32 excluded: `Logger` (12 methods), `DefaultLogger` (14 methods), `Options.Logger`, `DB.Logger`, `Tx.WriteFlag`, and `Options.OpenFile`. The owner instructed (and confirmed on 2026-12-18c: CD-12 supersedes the CD-10 deferral — nothing is deferred, all 32 live in this spec): "bbolt all feature had implemented by boltdb-rs rust ports v1.4.0 all and not in database engine feature, need for database feature" — the non-engine symbols are database features (observability of engine failures, page-cache-friendly copies, hermetic opening) and belong in this foundation. `$speckit-analyze` confirmed 66 FRs / 36 SCs / 367 tasks with zero open tasks and zero uncited requirements; the only gap is the 32-symbol deferral, now recorded as **PCA-008**.
+**Trigger.** After Phase 41/42 closed (`759d535`), the ledger stands at 209 provided / 32 excluded: `Logger` (12 methods), `DefaultLogger` (14 methods), `Options.Logger`, `DB.Logger`, `Tx.WriteFlag`, and `Options.OpenFile`. The owner instructed (and confirmed on 2026-12-18c: CD-12 supersedes the CD-10 deferral — nothing is deferred, all 32 live in this spec): "bbolt all feature had implemented by boltdb-rs rust ports v1.4.0 all and not in database engine feature, need for database feature" — the non-engine symbols are database features (observability of engine failures, page-cache-friendly copies, hermetic opening) and belong in this foundation. At the Phase 42 checkpoint, `$speckit-analyze` confirmed 66 FRs / 36 SCs / 367 tasks with zero open tasks and zero uncited requirements; the only gap was the 32-symbol deferral, now recorded as **PCA-008** (Phase 43 later brings the final totals to 68 FRs / 38 SCs / 384 tasks).
 
 ### CEO review (HOLD SCOPE + owner-directed addition)
 
@@ -2646,7 +2650,7 @@ Synthesized from this review's findings; see `tasks.md` Phase 41 (T356–T360) a
 
 - `go_quote_bytes` lives in `src/common/types.rs` beside the other format helpers (single source of truth for `%q`); `go_os`/`go_arch` in `src/os.rs` beside `MAX_MAP_SIZE`.
 - `Options` keeps `Debug`/`Clone`; `Debug` becomes manual (prints the logger as set/unset, like the reference `%p`). `RawDB.logger: Option<Arc<dyn Logger>>` so `Default` stays derivable.
-- No new dependency; the `log` dependency is removed in T372 if machete reports it unused after the facade call is replaced.
+- No new dependency; the existing `log` dependency remains the Rust-native default diagnostic channel (CD-14), and the ad-hoc facade call is replaced by the shared dispatch helper.
 - Edge cases: a logger that panics inside `fatal`/`panic` (documented, user-invoked); a closed stderr (`let _ = writeln!`, reference parity); `set_write_flag` after `write_to` (applies to the next copy); `open_file` returning a file that is not lockable (the existing `lock_with_timeout` error path applies).
 
 ### Test review

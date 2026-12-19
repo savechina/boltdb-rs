@@ -30,12 +30,12 @@ comm -23 /tmp/api-v140.txt /tmp/api-main.txt   # removed on main
 |---|---|---|
 | `Options.MaxSize`, `DB.MaxSize`, `ErrMaxSizeReached`, `DB.growSize` | Data-file size limit and growth policy | Not implemented; out of scope |
 | `Options.NoStatistics` | Optional statistics collection | Not implemented; out of scope |
-| `(*Page).IsValidPage` | Exported page-validity helper | Not implemented; page-level surface excluded by FR-010 |
+| `(*Page).IsValidPage` | Exported page-validity helper | Not implemented; main-only helper (v1.4.0 `Tx::page` is provided by FR-066e) |
 | `(*Pgids).Merge` (pointer receiver) | Receiver change on an exported helper | Not implemented; internal page accounting remains private |
-| `(*Bucket).String` | Bucket formatting | Not implemented; diagnostic formatting excluded by FR-010 |
+| `(*Bucket).String` | Bucket formatting | Not implemented; main-only diagnostic formatting (v1.4.0 `DB` presentation is provided by FR-066b) |
 | `noCopy`, `(*Bucket).Lock/Unlock` | Copy-prevention guard for `Bucket` | Not implemented; Rust ownership makes the value-copy hazard unrepresentable |
 | `openBucket`, `bucketContainsBucket`, `sameFile`, `newBucket`, `initializeBucket` | Internal helpers | Not public API; no port obligation |
-| `cmd/bbolt bench` command and option structs | CLI surface | Excluded by FR-010 |
+| `cmd/bbolt bench` command and option structs | CLI surface | Not claimed beyond v1.4.0; the pinned v1.4.0 CLI including `bench` is ported in `examples/bbolt.rs` (FR-068a) |
 
 ## 3. Behavior and edge-case changes on `main`
 
@@ -44,7 +44,7 @@ comm -23 /tmp/api-v140.txt /tmp/api-main.txt   # removed on main
 | Cyclic `MoveBucket` protection (`bucketContainsBucket`) | `TestTx_MoveBucket_Cyclic`, `TestTx_MoveBucket_Cyclic_WithInlineBucket`, `TestTx_MoveBucket_MultipleTimes_Cyclic` | Not claimed; v1.4.0 move semantics remain the oracle |
 | Operations after a bucket move in the same transaction | `TestBucket_Write_after_MoveBucket`, `TestBucket_MoveBucket_PreservesSequence` | Not claimed |
 | `DeleteBucket` no longer skips child buckets | `d0fa177` | Not claimed; v1.4.0 behavior is pinned |
-| `Tx.Check` hardening: fast check, reachable freed overflow, empty branch, writable-transaction discouragement | `TestTx_Check_*`, `TestFindPathsToKey_*`, `TestTx_RecursivelyCheckBucket` | Excluded administrative/diagnostic surface (FR-010) |
+| `Tx.Check` hardening: fast check, reachable freed overflow, empty branch, writable-transaction discouragement | `TestTx_Check_*`, `TestFindPathsToKey_*`, `TestTx_RecursivelyCheckBucket` | Not claimed; v1.4.0 `Tx::check` is provided by FR-066f, while this main-only hardening is outside scope |
 | Meta-page update lock (`tx: add missing lock on meta page update`, #989) | Concurrent meta update paths | Not claimed; the Rust engine has its own documented publication boundary |
 | `MaxSize` open/grow rejection and Windows mmap-with-max-size behavior | `TestDB_MaxSize*`, `TestDB_WindowsMMapReadsAndWritesWithMaxSize` | Not claimed |
 | Large-object limits moved to `internal/common` (`MaxMapSize`, `MaxAllocSize`); huge-value regression | `TestDB_HugeValue` | Not claimed |
@@ -68,9 +68,7 @@ comm -23 /tmp/api-v140.txt /tmp/api-main.txt   # removed on main
 
 ## 5. Conclusion
 
-- The v1.4.0 corpus (282 entry points: 238 in-scope, 44 formerly excluded by FR-010 after
-  Phase 42 flipped rows 45, 110, 134, 191, 192, 245, 246, 248)
-  remains the only behavioral oracle for this foundation. Phase 43 (CD-12,
+- The v1.4.0 corpus (282 entry points: 238 in-scope before Phase 44, with the 44 formerly FR-010-excluded rows ported in Phase 44) remains the only behavioral oracle for this foundation. Phase 43 (CD-12,
   FR-067) adds the 32 non-engine library symbols without changing these
   counts: the Go corpus has no test for them. Phase 44 (CD-15, FR-068) has
   ported all 44 formerly excluded non-library entry points (CLI example,

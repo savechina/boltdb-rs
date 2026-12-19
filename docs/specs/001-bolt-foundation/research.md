@@ -2,14 +2,14 @@
 
 ## 1. Public API architecture
 
-**Decision** (re-simplified 2026-12-01, constitution I): Use **concrete public structs with inherent methods** (`DB`, `Tx`, `Bucket`, `Cursor`, `Entry`) — no public traits, no `dyn` trait objects. Internally use ONE private backend trait seam at the durable-page/staged-node boundary for future backend evolution; ship one file backend. Read-only enforcement is a runtime check (`TxNotWritable`/`DatabaseReadOnly`), matching the reference. (FR-034/FR-040; see §16.)
+**Decision** (re-simplified 2026-12-01, constitution I; narrowed exception CD-13 on 2026-12-18): Use **concrete public structs with inherent methods** (`DB`, `Tx`, `Bucket`, `Cursor`, `Entry`) — no general public trait ecosystem or `dyn` surfaces, except the two reference-mandated extension points `Logger` and `OpenFileHook` (FR-034/CD-13; §26). Internally use ONE private backend trait seam at the durable-page/staged-node boundary for future backend evolution; ship one file backend. Read-only enforcement is a runtime check (`TxNotWritable`/`DatabaseReadOnly`), matching the reference. (FR-034/FR-040; see §16.)
 
 **Rationale**: The bbolt-rs sealed-trait pattern (§15) was adopted then re-evaluated against constitution I (Occam). Its ~26 traits are justified by multi-backend/multi-handle/public-extension scope we do not have. Concrete structs + one private seam give the smallest design that satisfies the contract; soundness comes from ownership (Arc + locks + arena + lifetimes), not from a trait ecosystem.
 
 **Alternatives considered**:
 
 - bbolt-rs sealed public traits + Rw split + `*IApi` + sealing (§15): superseded 2026-12-01 as over-engineering for the foundation scope.
-- Open public traits: rejected — open extension surface, no consumer.
+- Open public traits: rejected as a general extension surface — no consumer; the two reference-required `Logger` and `OpenFileHook` exception points are recorded in CD-13 and §26.
 - Compile-time read-only type-state: deferred — additive, SemVer-reviewed enhancement; runtime check matches reference now.
 
 ## 2. Rust ownership and error model
@@ -68,13 +68,13 @@
 
 **Alternatives considered**:
 
-- Add serde/logging/async frameworks: rejected because those workflows are out of scope.
+- Add serde/async frameworks: rejected because those workflows are out of scope; logging integration uses the existing `log` facade plus the FR-067 parity `Logger` extension points without adding a backend dependency.
 - Replace typed whole-struct casting: adopted 2026-12-01, revised 2026-12-06 — the implementation review found alignment/bounds safety defects, and final zero-unsafe policy requires explicit little-endian field readers/writers rather than `Pod` implementations.
 - Add a new benchmark dependency now: rejected; Criterion is already present and correctness gates still precede benchmarks.
 
 ## 7. Standard API scope
 
-**Decision**: Include database/bucket/transaction statistics, explicit sync, copy-to-writer, and copy-to-file workflows. Exclude deep inspection, page metadata, repair/surgery, consistency-check APIs, compaction, pluggable logging, and command-line tools. Exclude deprecated reference aliases in favor of one non-deprecated workflow.
+**Decision** (2026-12-01 baseline): Include database/bucket/transaction statistics, explicit sync, copy-to-writer, and copy-to-file workflows. Exclude deep inspection, page metadata, repair/surgery, consistency-check APIs, compaction, pluggable logging, and command-line tools. Exclude deprecated reference aliases in favor of one non-deprecated workflow. (Historical scope: superseded by CD-10/CD-12/CD-15 — current scope provides inspection, page information, consistency check, strict mode, compaction, logging, `Tx::copy`, and the example CLI/opt-in surgery ports; see §25–§27 and current `spec.md`.)
 
 **Rationale**: Statistics and copy/export are ordinary application workflows. Inspection and repair expose durable page structure or operational maintenance and are outside the clarified foundation.
 
@@ -582,6 +582,8 @@ Decisions ED2–ED8 in `spec.md §Engineering Review Findings` were confirmed by
 
 ## 25. Public-surface compatibility repair design (PCA-001–PCA-007, 2026-12-17, `$speckit-clarify` + `$plan-ceo-review` + `$plan-eng-review`)
 
+> **Historical audit snapshot (superseded):** This section records the 2026-12-17 Phase 41/42 baseline (179 provided / 62 excluded before Phase 42; 209 provided / 32 excluded at Phase 42 closure). Phase 43 (CD-12) moved all 32 library symbols into scope, and Phase 44 (CD-15) ported the 44 non-library entry points. Current status is **241 provided / 0 excluded** and **282 mapped / 0 excluded** (see `spec.md` decision record and `contracts/reference-symbols.md`). Statements below that logging, `Tx.WriteFlag`, `OpenFile`, `Compact`, surgery, repair, `Tx.Check`, or CLI remain excluded or are follow-up `002-bolt-admin` work are historical and superseded by Phases 43–44.
+
 **Question.** Is every bbolt v1.4.0 database feature compatible with the Rust port, and is the spec repaired where it is not? The audit enumerated the exported `bbolt` package surface with a Go-source parser (`scripts/build-reference-symbol-ledger.py`) and cross-checked the result against `go doc -all`: 241 symbols — package-level types/functions/constants/vars, public fields, methods, interface methods, and the `bbolt/errors` package aliased by `errors.go`. 179 are provided by the foundation, 62 are excluded. Every engine behavior traced during the audit (`Bucket::get` on a nested-bucket key, read-only `commit`, sequence wrap, freelist transition flush at open, read-only open never creating a file, page-size discovery, statistics fields and `Sub`/`difference` gauge rule) matches the reference. The gaps are at the boundary and in its evidence, not in the engine.
 
 **Why a generated ledger rather than a hand list (CD-8).** CER-009 showed that a hand-maintained §10 drifts: `Tx.WriteFlag`, `Options.String`, `BucketStructure`, `DefaultFillPercent`, `Logger`/`DefaultLogger`, `Bucket.MoveBucket`, `Compact`, and the `Open` mode parameter were all absent while `tests/api_surface.rs` passed, because the test only checked that twelve hard-coded tokens appear in the contract. Alternatives considered:
@@ -602,7 +604,7 @@ The classification (symbol → `Provided` form or `Excluded` reason) is a dict i
 
 ### 25.1 Reference feature implementation design (PCA-007, CD-10/CD-11, Phase 42)
 
-**Why these 30 symbols and not the other 32.** The 62 unimplemented symbols split by cost and risk: the engine-adjacent set is format-neutral, testable against the oracle, and needs no new design principle; pluggable logging needs a public trait or callback design (FR-034 reserves the public shape), `Tx.WriteFlag` needs a custom-flags re-open path for one method, and `OpenFile` is a test hook. The owner asked which features to implement; the default implements the first set now and names the second as the follow-up spec `002-bolt-admin`.
+**Why these 30 symbols and not the other 32.** The 62 unimplemented symbols split by cost and risk: the engine-adjacent set is format-neutral, testable against the oracle, and needs no new design principle; pluggable logging needs a public trait or callback design (FR-034 reserves the public shape), `Tx.WriteFlag` needs a custom-flags re-open path for one method, and `OpenFile` is a test hook. The owner asked which features to implement; the default implemented the first set and named the second as the follow-up spec `002-bolt-admin` at this Phase 42 checkpoint. (Superseded by CD-12/Phase 43: all 32 are now provided; see §26.)
 
 **Fill percent.** Go stores `FillPercent` on the `Bucket` handle and reads it from `node.bucket` at split/rebalance time (`node.go:237-243`, `:375`), clamping to `[0.1, 1.0]`. The Rust engine already passes a fill parameter to `NodeArena::split`/`rebalance`; the port stores the value on the per-path transaction state `RawBucket` so every handle of a bucket in one transaction shares it (CT-6 deviation: Go handles are independent). `compact` relies on this: it sets `1.0` on each destination bucket for the densest pages. The threshold is computed in `f64` (`int(page_size × fill)`, `int(page_size × fill / 2)`) to reproduce Go's `float64` arithmetic exactly; the previous `f32` computation was value-identical only for the default.
 

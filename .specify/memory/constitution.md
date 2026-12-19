@@ -1,9 +1,27 @@
 <!--
 Sync Impact Report:
-- Version: 1.1.0 → 1.2.0 (MINOR — materially expanded Principle I with
+- Version: 1.2.0 → 1.3.0 (MINOR — added a narrow reference-parity
+  compatibility exception to Principle VI for direct-call logger panic and
+  process-exit methods; no principle was removed or weakened)
+- Modified principles: VI. Rust Engineering Quality
+- Added principles: None
+- Removed principles: None
+- Added sections: None
+- Removed sections: None
+- Templates requiring updates: None
+- Deferred items: None
+- Amendment (2026-12-19): Motivation — FR-067a/CD-13 requires the public
+  `DefaultLogger::panic`/`panicf` methods to panic with the supplied message
+  and `DefaultLogger::fatal`/`fatalf` to exit with status 1 for pinned bbolt
+  v1.4.0 parity. Compatibility impact — additive public logger methods only;
+  engine, transaction, recovery, and default-silent paths remain panic-free.
+  Migration/rollback — remove this exception and change FR-067a/these methods
+  only through a MAJOR governance or API decision with migration notes.
+  Affected principle: VI. Rust Engineering Quality.
+- Previous amendment: 1.1.0 → 1.2.0 (MINOR — materially expanded Principle I with
   Occam's Razor: entities are not multiplied unnecessarily; reviewed Jento
   crates constitution and adopted only its core simplicity rule)
-- Modified principles: I. Code Simplicity First → I. First-Principles Simplicity
+- Modified principles (1.2.0): I. Code Simplicity First → I. First-Principles Simplicity
 - Added principles:
   - II. Library API Compatibility
   - III. bbolt File Format Compatibility
@@ -13,8 +31,6 @@ Sync Impact Report:
   - VII. Documentation and Interface Examples
 - Added sections: Additional Constraints, Development Workflow, Governance
 - Removed sections: None
-- Templates requiring updates: None
-- Deferred items: None
 - Provenance: ZenSpace Rust engineering constitution and AGENTS.md guidance were reviewed;
   principles were adapted to boltdb-rs as an etcd-io/bbolt-compatible Rust library.
   First-principles refinement incorporates the core model of state, transition,
@@ -119,7 +135,13 @@ platform I/O requires it; each unsafe block or function MUST have a safety comme
 the invariants that make it sound. Errors MUST be represented in `src/errors.rs` with
 `thiserror`, propagated through `Result<T, Error>`, and mapped to bbolt-equivalent failure
 semantics. Panics are prohibited in public API paths for invalid input or expected I/O
-failure; panics are limited to unreachable internal invariants and tests. Hot paths MUST
+failure; panics are limited to unreachable internal invariants and tests. The sole
+public-API exception is the pinned bbolt v1.4.0 logger parity contract: direct calls
+to `DefaultLogger::panic`/`panicf` MUST panic with the supplied message, and direct
+calls to `DefaultLogger::fatal`/`fatalf` MUST exit with status 1 after writing the
+line. Those methods MUST document `# Panics` or `# Process exit`, the panic MUST be
+covered by one audited allowlist entry, and no engine, transaction, recovery, or
+default-silent path may call them. Hot paths MUST
 minimize allocation and copying after correctness is established, and measured optimizations
 MUST include a benchmark or test scenario. New dependencies MUST be minimal, actively
 maintained, and justified in the pull request.
@@ -190,4 +212,4 @@ All pull requests MUST verify simplicity, API compatibility, file-format compati
 architecture, testing, Rust quality, and documentation requirements. Unavoidable complexity or
 a compatibility exception MUST be justified in the change and reviewed explicitly.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 1.3.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-19

@@ -40,7 +40,7 @@ Coverage semantics:
 - `direct`: one source contract maps to a named executable Rust artifact; all ten Go examples use direct runnable examples.
 - `represented`: multiple related source contracts map to one broader Rust model/differential/interop/property artifact; all covered contracts are listed.
 - `benchmark-derived`: workload/data shape is reused for correctness/model/property validation; timing is never transferred as correctness.
-- `excluded`: FR-010 names the excluded administrative/diagnostic/repair capability.
+- `excluded`: a validated out-of-scope capability; after Phases 43–44 every pinned v1.4.0 library symbol and every parity-matrix entry point is mapped with zero rows excluded.
 
 CI MUST reject duplicate IDs, missing files/artifacts, unpinned references, pending latest runs, unnamed comparators, incomplete provenance, and in-scope rows without executable evidence.
 

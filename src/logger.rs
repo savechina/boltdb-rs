@@ -32,9 +32,19 @@ pub trait Logger: Send + Sync {
     fn warning(&self, args: fmt::Arguments<'_>);
 
     /// Write a fatal-level diagnostic and terminate the process.
+    ///
+    /// # Process exit
+    ///
+    /// Implementations terminate the process after emitting the diagnostic.
     fn fatal(&self, args: fmt::Arguments<'_>);
 
     /// Write a panic-level diagnostic and panic with its message.
+    ///
+    /// # Panics
+    ///
+    /// Implementations panic with the formatted message after emitting it.
+    /// This is the direct-call bbolt-parity exception in Constitution VI;
+    /// engine paths never call this method.
     fn panic(&self, args: fmt::Arguments<'_>);
 
     /// Defaulted alias for [`Logger::debug`].
@@ -192,11 +202,23 @@ impl Logger for DefaultLogger {
         self.write_line("WARN", &args.to_string());
     }
 
+    /// Write a fatal-level line and terminate the process.
+    ///
+    /// # Process exit
+    ///
+    /// Exits the current process with status 1 after writing the `FATAL:` line.
     fn fatal(&self, args: fmt::Arguments<'_>) {
         self.write_line("FATAL", &args.to_string());
         std::process::exit(1);
     }
 
+    /// Write a panic-level line and panic with its message.
+    ///
+    /// # Panics
+    ///
+    /// Panics with the formatted message after writing it. This is the
+    /// direct-call bbolt-parity exception in Constitution VI; engine paths
+    /// never call this method.
     #[allow(clippy::panic)]
     fn panic(&self, args: fmt::Arguments<'_>) {
         let message = args.to_string();

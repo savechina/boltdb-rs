@@ -190,7 +190,7 @@ authoritative machine-readable evidence.
 | Freelist reconstruction after no-sync | `src/freelist.rs` | FR-016 | `tests/options.rs` | ✅ |
 | Interrupted commit / ENOSPC / fsync failure | `src/db.rs` | FR-015, FR-046 | `tests/api_parity.rs`, `tests/recovery.rs`, `src/db.rs` unit tests | ✅ (T260) |
 
-## 11. Excluded administrative/diagnostic surface (FR-010)
+## 11. Formerly excluded administrative/diagnostic surface (FR-010; now provided by FR-066–FR-068)
 
 Pluggable logging (`DB.Logger`, `Options.Logger`, `Logger`, `DefaultLogger`),
 `Tx.WriteFlag`, and `Options.OpenFile` were excluded by CD-10 and moved in scope

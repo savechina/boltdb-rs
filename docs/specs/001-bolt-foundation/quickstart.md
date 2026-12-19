@@ -69,7 +69,7 @@ Expected: observable values and copied bytes match the pinned reference behavior
 
 ### 7. Memory-safety and dependency gate
 
-Verify the FR-045 unsafe allowlist: page/meta/freelist/node decoding is pure-safe little-endian; integration tests, examples, and benchmarks contain no unsafe; the library has only the documented writable-file mapping and transaction-arena lifetime boundaries. Mapping/locking go through `memmap2`/`fs4`; internal locks use `parking_lot` (no poisoning panics). Confirm `once_cell`/`memoffset` are replaced by std and `bytemuck`/`bytes`/`fnv` are retained by explicit user decision (T248) as manual-code/future-use dependencies, not active codec paths. Internal unsafe in dependencies is allowed.
+Verify the FR-045 unsafe allowlist: page/meta/freelist/node decoding is pure-safe little-endian; integration tests, examples, and benchmarks contain no unsafe; the library has only the documented writable-file mapping and transaction-arena lifetime boundaries. Mapping/locking go through `memmap2`/`fs4`; internal locks use `parking_lot` (no poisoning panics). Confirm `once_cell`/`memoffset` are replaced by std and `bytemuck`/`bytes`/`fnv` are actively wired under ED9 (`fnv` for the metadata checksum, `bytes` for page and inline storage, non-derive `bytemuck` for page/slot zeroing) with zero `cargo-machete` ignores. Internal unsafe in dependencies is allowed.
 
 Run `scripts/check-allowlist.sh` and the `unsafe_audit_matches_fr045_allowlist` test. The script permits exactly four audited operations: two writable-file `memmap2` constructors and two lifetime-branding transitions in src/db.rs and src/tx.rs.
 
@@ -374,14 +374,14 @@ grep -c '^- \[ \]' docs/specs/001-bolt-foundation/checklists/*.md
 - Expect: the 17 ERF-013 items are ticked with their passing test names (or remain open with a stated reason), the spec's 2026-12-14 remediation status records the re-certification, and every citation check still passes.
 - Failure expectation before the fix: 17 unticked rows name existing tests as "evidence required".
 
-### 37. Excluded surface complete (CER-009; slice 39.7)
+### 37. Reference surface completeness (CER-009; slice 39.7; Phase 42–43)
 
 ```sh
 cargo nextest run --test api_surface
 grep -n 'StrictMode\|GoString' docs/specs/001-bolt-foundation/api-contract.md
 ```
 
-- Expect: `api-contract.md` §9 lists `DB.StrictMode`, `DB.String`, and `DB.GoString` as Provided (Phase 42); §10 no longer names them, and `tests/api_surface.rs` still proves every excluded item unreachable from external crates.
+- Expect: `api-contract.md` §9 lists `DB.StrictMode`, `DB.String`, and `DB.GoString` as Provided (Phase 42); after Phase 43 the ledger has 241 Provided / 0 Excluded, §10 names no library symbol, and `tests/api_surface.rs` plus `tests/reference_surface.rs` prove every non-public surface remains unreachable.
 
 ### 38. Packageable crate (CER-010; slice 39.8; CD-6)
 
@@ -431,8 +431,8 @@ python3 scripts/build-reference-symbol-ledger.py --oracle "$BBOLT_ROOT" --check
 cargo nextest run --test reference_surface
 ```
 
-- Expect: the ledger reports 241 symbols (209 provided, 32 excluded after Phase 42) and `--check` is byte-identical; the contract test passes with and without `BBOLT_ROOT` (the live check is skipped, never failed open, when unset); removing a §10 token or a ledger row fails the test.
-- Result (2026-12-17): PASS — 241 symbols, 209 provided / 32 excluded; `tests/reference_surface.rs` checks both directions and negative fixtures, and `tests/api_surface.rs` is ledger-driven.
+- Expect: the ledger reports 241 symbols (241 provided, 0 excluded after Phase 43) and `--check` is byte-identical; the contract test passes with and without `BBOLT_ROOT` (the live check is skipped, never failed open, when unset); removing a ledger row or changing a classification fails the test.
+- Result (2026-12-19): PASS — 241 symbols, 241 provided / 0 excluded; `tests/reference_surface.rs` checks both directions and negative fixtures, and `tests/api_surface.rs` is ledger-driven. (The Phase 42 closure result was 209 provided / 32 excluded before CD-12.)
 
 ### 43. Parity assertion-class coverage (PCA-003–PCA-005; slice 41.2; CD-9)
 
