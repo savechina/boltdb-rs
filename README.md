@@ -38,6 +38,7 @@ library MSRV separately.
 
 ## Documentation
 
+- [Manual documentation](https://renyan.org/projects/boltdb/) — project handbook and documentation portal.
 - [mdBook guide](https://renyan.org/boltdb/rs/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, diagnostics/hooks/repair ([diagnostics chapter](docs/src/diagnostics.md)), and troubleshooting. Read it locally with `mdbook serve docs`.
 - [Global architecture design record](docs/arch.md) — primary design decisions (ADR), rejected alternatives, superseded directions, storage engine, transaction lifecycle, lock ordering, and verification boundaries.
 - [Single-page quick reference](docs/getting-started.md) — condensed quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
