@@ -232,6 +232,7 @@ exit 0
             .env("RELEASE_TEST_REAL_GIT", &self.real_git)
             .env("RELEASE_TEST_REAL_CARGO", &self.real_cargo)
             .env("RELEASE_TEST_STUB_LOG", &self.log)
+            .env("BBOLT_ROOT", &self.root)
             .env("RELEASE_TEST_STATE", &self.state)
             .env("TMPDIR", self.dir.path());
         command

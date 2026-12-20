@@ -8,7 +8,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test test-nextest test-doc fmt fmt-check clippy lint doc \
+.PHONY: help build test test-nextest test-doc test-doc-surgery fmt fmt-check clippy clippy-surgery lint doc doc-surgery \
 	machete gates-lint verify verify-verus verify-tla verify-kani \
 	verify-integrated verify-bbolt fuzz mutation bench perf-budget \
 	perf-record examples evidence-validate ledger-check release
@@ -25,8 +25,10 @@ test: ## Quick local tests (cargo test; no external tools; minutes)
 	cargo test
 test-nextest: ## Full CI gate (nextest + --features surgery; needs cargo-nextest)
 	cargo nextest run && cargo nextest run --features surgery
-test-doc: ## Documentation tests (cargo test --doc; CI gate)
-	cargo test --doc
+test-doc: ## Documentation tests (default + surgery feature; CI gate)
+	cargo test --doc && cargo test --doc --features surgery
+test-doc-surgery: ## Surgery-feature doctests (CI/release gate)
+	cargo test --doc --features surgery
 examples: ## Run all 14 catalog examples (minutes)
 	scripts/run-examples.sh
 
@@ -37,10 +39,14 @@ fmt: ## Format all Rust sources (cargo fmt)
 	cargo fmt
 fmt-check: ## CI format gate (cargo fmt --check)
 	cargo fmt --check
-clippy: ## CI lint gate (cargo clippy --all-targets -- -D warnings)
-	cargo clippy --all-targets -- -D warnings
-doc: ## CI rustdoc gate (RUSTDOCFLAGS='-D warnings' cargo doc --no-deps)
-	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+clippy: ## CI lint gate (default + all features)
+	cargo clippy --all-targets -- -D warnings && cargo clippy --all-targets --all-features -- -D warnings
+clippy-surgery: ## All-features (surgery) Clippy gate
+	cargo clippy --all-targets --all-features -- -D warnings
+doc: ## CI rustdoc gate (default + all features)
+	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+doc-surgery: ## All-features (surgery) rustdoc gate
+	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 machete: ## Unused-dependency check (needs cargo-machete; CI lint gate)
 	cargo machete
 gates-lint: ## Static audits: unsafe + panic allowlists + doc comments (seconds)

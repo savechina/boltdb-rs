@@ -161,6 +161,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
     for command in [
         "cargo fmt --check",
         "cargo clippy --all-targets -- -D warnings",
+        "cargo clippy --all-targets --all-features -- -D warnings",
         "scripts/check-panic-allowlist.sh",
         "scripts/check-doc-comments.sh",
         "scripts/build-reference-symbol-ledger.py --check",
@@ -168,7 +169,9 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "cargo nextest run",
         "cargo nextest run --features surgery",
         "cargo test --doc",
+        "cargo test --doc --features surgery",
         "cargo doc --no-deps",
+        "cargo doc --no-deps --all-features",
         "RUSTDOCFLAGS: \"-D warnings\"",
         "scripts/run-examples.sh",
         "scripts/run-fuzz.sh",
@@ -201,8 +204,9 @@ fn ci_workflow_is_single_per_step_pipeline() {
     let doc_job = &ci[doc_start..doc_end];
     assert!(
         doc_job.contains("cargo doc --no-deps")
+            && doc_job.contains("cargo doc --no-deps --all-features")
             && doc_job.contains("RUSTDOCFLAGS: \"-D warnings\""),
-        "the independent rustdoc warning gate must remain in the doc job"
+        "the independent rustdoc warning gate must cover default and all-features in the doc job"
     );
     for platform in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         assert!(
@@ -993,12 +997,47 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "scripts/mutation-budget.py",
         "scripts/run-mutation-budget.sh",
         "verify/evidence/schemas/mutation-evidence.schema.json",
+        "verify/evidence/mutation/last-run.json",
     ] {
         assert!(
             root().join(path).is_file(),
             "mutation budget artifact is missing: {path}"
         );
     }
+    let evidence = read_json(root().join("verify/evidence/mutation/last-run.json"));
+    assert_eq!(require_string(&evidence, "schema_version"), "1");
+    let evidence_budget = evidence.get("budget").expect("mutation evidence budget");
+    assert_eq!(
+        evidence_budget.get("named_ratio").and_then(Value::as_f64),
+        Some(0.90)
+    );
+    assert_eq!(
+        evidence_budget.get("overall_ratio").and_then(Value::as_f64),
+        Some(0.85)
+    );
+    assert!(
+        evidence
+            .get("scope")
+            .and_then(Value::as_array)
+            .is_some_and(|scope| !scope.is_empty()),
+        "mutation evidence must declare its scope"
+    );
+    let mode = require_string(&evidence, "mode");
+    assert!(mode == "baseline" || mode == "enforced");
+    assert!(
+        evidence
+            .get("summary")
+            .and_then(|summary| summary.get("total"))
+            .and_then(Value::as_u64)
+            .is_some(),
+        "mutation evidence must include a summary total"
+    );
+    assert!(
+        root()
+            .join("verify/evidence/schemas/mutation-evidence.schema.json")
+            .is_file(),
+        "mutation evidence schema must exist"
+    );
     let budget_script = fs::read_to_string(root().join("scripts/mutation-budget.py"))
         .expect("read mutation budget");
     for needle in [
@@ -1381,12 +1420,22 @@ fn panic_source_gate_is_fail_closed() {
         "clippy::unreachable",
         "clippy::todo",
         "clippy::unimplemented",
+        "clippy::indexing_slicing",
     ] {
         assert!(lib.contains(lint), "src/lib.rs lacks {lint}");
     }
     let script = fs::read_to_string(root().join("scripts/check-panic-allowlist.sh"))
         .expect("read panic allowlist script");
-    for needle in ["PANIC-ALLOW", "assert(?:_eq|_ne)?!", "cfg", "stale"] {
+    for needle in [
+        "PANIC-ALLOW",
+        "assert(?:_eq|_ne)?!",
+        "cfg",
+        "stale",
+        "INVARIANT(indexing)",
+        "unwrap_re",
+        "expect_re",
+        "bail_macros_re",
+    ] {
         assert!(
             script.contains(needle),
             "panic allowlist script lacks {needle}"
@@ -1401,22 +1450,67 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
     let inventory =
         fs::read_to_string(root().join("docs/un\u{73}afe.md")).expect("read memory-safety docs");
     for site in [
-        "src/tx.rs:112",
-        "src/db.rs:80",
-        "src/db.rs:512",
-        "src/db.rs:800",
+        "src/tx.rs:244",
+        "src/db.rs:129",
+        "src/db.rs:876",
+        "src/db.rs:1437",
     ] {
         assert!(
             inventory.contains(site),
             "memory-safety inventory lacks {site}"
         );
     }
+    for (path, line) in [
+        ("src/tx.rs", 244usize),
+        ("src/db.rs", 129),
+        ("src/db.rs", 876),
+        ("src/db.rs", 1437),
+    ] {
+        let source = fs::read_to_string(root().join(path)).expect("read memory-safety source");
+        let actual = source
+            .lines()
+            .nth(line - 1)
+            .expect("memory-safety site line");
+        assert!(
+            actual.contains("un\u{73}afe {"),
+            "memory-safety site {path}:{line} does not carry the audited marker: {actual}"
+        );
+        let source_before = source.lines().take(line).collect::<Vec<_>>().join("\n");
+        let enclosing = source_before
+            .lines()
+            .rev()
+            .find(|source_line| {
+                source_line.trim_start().starts_with("pub(crate) fn ")
+                    || source_line.trim_start().starts_with("fn ")
+            })
+            .unwrap_or_default();
+        let expected_fn = match (path, line) {
+            ("src/tx.rs", 244) => "byte_alloc",
+            ("src/db.rs", 129) => "slice_tx",
+            ("src/db.rs", 876) => "new",
+            ("src/db.rs", 1437) => "build_mapping",
+            _ => "",
+        };
+        assert!(
+            enclosing.contains(expected_fn),
+            "memory-safety site {path}:{line} is not in expected function {expected_fn}: {enclosing}"
+        );
+    }
     let script = fs::read_to_string(root().join("scripts/check-allowlist.sh"))
         .expect("read memory-safety allowlist script");
-    assert!(
-        script.contains("-ne 4"),
-        "memory-safety allowlist must pin exactly four sites"
-    );
+    for needle in [
+        "-ne 4",
+        "try_pod_read_unaligned",
+        "check_allowed_site src/tx.rs 244 byte_alloc",
+        "check_allowed_site src/db.rs 129 slice_tx",
+        "check_allowed_site src/db.rs 876 new",
+        "check_allowed_site src/db.rs 1437 build_mapping",
+    ] {
+        assert!(
+            script.contains(needle),
+            "memory-safety allowlist lacks {needle}"
+        );
+    }
     let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
     for needle in [
         "\n  miri:\n",
@@ -1440,6 +1534,45 @@ fn migration_verification_and_performance_evidence_are_wired() {
         assert!(
             root().join(path).is_file(),
             "missing evidence/doc artifact: {path}"
+        );
+    }
+    let performance = read_json(root().join("verify/evidence/performance/last-run.json"));
+    let allocation_counts = performance
+        .get("allocation_counts")
+        .expect("performance allocation_counts");
+    for field in ["read_point_get_records", "scan_records", "commit_update"] {
+        assert!(
+            allocation_counts
+                .get(field)
+                .and_then(Value::as_u64)
+                .is_some(),
+            "performance evidence lacks numeric allocation count {field}"
+        );
+    }
+    assert_eq!(
+        allocation_counts
+            .get("read_point_get_records")
+            .and_then(Value::as_u64),
+        Some(0),
+        "mapped point reads must record zero allocations"
+    );
+    assert_eq!(
+        allocation_counts
+            .get("scan_records")
+            .and_then(Value::as_u64),
+        Some(0),
+        "mapped scans must record zero allocations"
+    );
+    let lock_hold = performance
+        .get("lock_hold_timings_ns")
+        .expect("performance lock_hold_timings_ns");
+    for field in ["read_begin", "scan", "commit"] {
+        assert!(
+            lock_hold
+                .get(field)
+                .and_then(Value::as_u64)
+                .is_some_and(|value| value > 0),
+            "performance evidence lacks positive lock-hold timing {field}"
         );
     }
     let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");

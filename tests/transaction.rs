@@ -442,6 +442,26 @@ fn copy_file_and_same_file_rejection() {
 }
 
 #[test]
+fn copy_file_rejects_hard_link_to_source() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    let link = t.dir().join("source-hard-link.db");
+    std::fs::hard_link(t.path(), &link).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(
+        matches!(tx.copy_file(&link), Err(Error::Invalid)),
+        "copy_file must reject a hard link to the source database by file identity"
+    );
+    tx.rollback().unwrap();
+    db.close().unwrap();
+}
+
+#[test]
 fn move_bucket_between_namespaces() {
     let t = common::TempDb::new();
     let db = DB::open_with(t.path(), opts()).unwrap();
@@ -2444,6 +2464,61 @@ fn page_returns_none_beyond_high_water_mark() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn check_installs_lazily_loaded_freelist_for_page_and_stats() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"data")?;
+            for index in 0..80_u32 {
+                b.put(
+                    format!("k{index:04}").as_bytes(),
+                    vec![b'x'; 1024].as_slice(),
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.update(|tx| {
+            let b = tx.bucket(b"data").ok_or(Error::BucketNotFound)?;
+            for index in 0..64_u32 {
+                b.delete(format!("k{index:04}").as_bytes())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        // A third commit releases the previous transaction's pending frees.
+        db.update(|tx| {
+            tx.bucket(b"data")
+                .ok_or(Error::BucketNotFound)?
+                .put(b"tail", b"value")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let db = DB::open_with(t.path(), opts().read_only(true)).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(
+        matches!(tx.page(3), Err(Error::FreePagesNotLoaded)),
+        "fresh read-only no-preload tx must not have a freelist"
+    );
+    let errors = tx.check(boltdb::CheckOptions::default());
+    assert!(errors.is_empty(), "check failed: {errors:?}");
+    let info = tx
+        .page(3)
+        .expect("post-check Tx::page must see the lazily loaded freelist")
+        .expect("page 3 is below the high-water mark");
+    assert_eq!(info.id, 3);
+    tx.rollback().unwrap();
+    let stats = db.stats();
+    assert!(
+        stats.free_page_n + stats.pending_page_n > 0,
+        "post-check DB::stats must see lazily loaded freelist entries: {stats:?}"
+    );
+    db.close().unwrap();
 }
 
 #[test]

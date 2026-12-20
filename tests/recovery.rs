@@ -177,6 +177,48 @@ fn checksum_valid_root_above_high_water_is_rejected_without_panic() {
     ));
 }
 
+fn rewritten_meta_database(t: &common::TempDb, rewrite: impl Fn(&mut [u8], usize)) -> Vec<u8> {
+    let mut buf = std::fs::read(t.path()).unwrap();
+    for slot in 0..2 {
+        rewrite(&mut buf, slot * PAGE_SIZE + META_BODY_OFFSET);
+    }
+    refresh_meta_checksums(&mut buf);
+    std::fs::write(t.path(), &buf).unwrap();
+    buf
+}
+
+#[test]
+fn checksum_valid_root_in_reserved_meta_region_is_rejected_without_panic() {
+    for reserved in [0_u64, 1] {
+        let t = common::TempDb::new();
+        write_two_commit_database(&t);
+        rewritten_meta_database(&t, |buf, base| {
+            buf[base + META_ROOT_OFFSET..base + META_ROOT_OFFSET + 8]
+                .copy_from_slice(&reserved.to_le_bytes());
+        });
+        assert!(
+            matches!(DB::open_with(t.path(), opts()), Err(Error::Invalid)),
+            "checksum-valid root page id {reserved} inside the reserved meta region must be rejected"
+        );
+    }
+}
+
+#[test]
+fn checksum_valid_freelist_in_reserved_meta_region_is_rejected_without_panic() {
+    for reserved in [0_u64, 1] {
+        let t = common::TempDb::new();
+        write_two_commit_database(&t);
+        rewritten_meta_database(&t, |buf, base| {
+            buf[base + META_FREELIST_OFFSET..base + META_FREELIST_OFFSET + 8]
+                .copy_from_slice(&reserved.to_le_bytes());
+        });
+        assert!(
+            matches!(DB::open_with(t.path(), opts()), Err(Error::Invalid)),
+            "checksum-valid freelist page id {reserved} inside the reserved meta region must be rejected"
+        );
+    }
+}
+
 #[test]
 fn one_valid_meta_recovers() {
     let t = common::TempDb::new();

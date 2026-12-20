@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::bucket::Bucket;
 use crate::common::PgId;
-use crate::common::bucket::BUCKET_HEADER_SIZE;
 use crate::common::page::MappedPage;
 use crate::node::{NodeArena, NodeId};
 use crate::tx::RawTx;
@@ -311,7 +310,7 @@ impl<'tx> RawCursor<'tx> {
                     if arena.node(*node)?.is_leaf {
                         return Some(stack);
                     }
-                    let pgid = arena.node(*node)?.inodes[*index].pgid();
+                    let pgid = arena.node(*node)?.inodes.get(*index)?.pgid();
                     let parent = *node;
                     let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
                     Self::descend_edge(arena, cache, &self.state, &mut stack, child, false)?;
@@ -354,7 +353,7 @@ impl<'tx> RawCursor<'tx> {
                     if arena.node(*node)?.is_leaf {
                         return Some(stack);
                     }
-                    let pgid = arena.node(*node)?.inodes[*index].pgid();
+                    let pgid = arena.node(*node)?.inodes.get(*index)?.pgid();
                     let parent = *node;
                     let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
                     Self::descend_edge(arena, cache, &self.state, &mut stack, child, true)?;
@@ -391,13 +390,15 @@ impl<'tx> RawCursor<'tx> {
                     .inodes
                     .partition_point(|inode| inode.key().as_slice() < key);
                 if !node.is_leaf {
-                    let exact =
-                        index < node.inodes.len() && node.inodes[index].key().as_slice() == key;
+                    let exact = node
+                        .inodes
+                        .get(index)
+                        .is_some_and(|inode| inode.key().as_slice() == key);
                     if !exact {
                         index = index.saturating_sub(1);
                     }
                     index = index.min(node.inodes.len().saturating_sub(1));
-                    let pgid = node.inodes[index].pgid();
+                    let pgid = node.inodes.get(index)?.pgid();
                     stack.push(ElemRef::Node {
                         node: current,
                         index,
@@ -458,30 +459,15 @@ impl<'tx> RawCursor<'tx> {
         result
     }
 
-    /// Resolve this bucket's mapped read root without touching the record path.
-    /// Inline roots reuse the transaction-owned payload already staged at begin;
-    /// durable roots decode directly from the transaction's mapping snapshot.
+    /// Resolve this bucket's mapped read root without touching the record path
+    /// or the arena. Buckets decode directly from the transaction's mapping
+    /// snapshot: durable roots map their page, inline buckets borrow the
+    /// payload slice in place (FR-033 zero-copy, no per-root allocation).
     fn mapped_root(&self) -> Option<MappedPage<'tx>> {
         if self.state.is_writable() {
             return None;
         }
-        let mut trees = self.state.trees.lock();
-        let mut arena = self.state.node_arena.lock();
-        let root = self
-            .state
-            .ensure_tree(&mut arena, &mut trees, &self.path)
-            .ok()?;
-        let tree = trees.get(&self.path)?;
-        if tree.root == 0 {
-            let inline_page = tree.inline_page.as_ref()?;
-            let bytes = self
-                .state
-                .alloc_bytes(inline_page.get(BUCKET_HEADER_SIZE..)?);
-            MappedPage::from_node_bytes(bytes, 0).ok()
-        } else {
-            let _ = root;
-            self.state.mapped_page(tree.root).ok()
-        }
+        self.state.mapped_bucket_page(&self.path)
     }
 
     fn mapped_child(page: &MappedPage<'tx>, index: usize) -> Option<PgId> {
@@ -518,29 +504,35 @@ impl<'tx> RawCursor<'tx> {
     }
 
     fn mapped_first(&self) -> Option<Entry<'tx>> {
+        // Reuse the stored descent stack so positioned reads allocate nothing
+        // after the first frame buffer exists (FR-033 zero-copy read path).
+        let mut guard = self.stack.lock();
+        let stack = guard.get_or_insert_with(|| Vec::with_capacity(8));
+        stack.clear();
         let root = self.mapped_root()?;
-        let mut stack = Vec::new();
-        self.mapped_descend_edge(root, false, &mut stack)?;
-        let entry = self.mapped_inode_at(&stack);
-        *self.stack.lock() = Some(stack);
+        self.mapped_descend_edge(root, false, stack)?;
+        let entry = self.mapped_inode_at(stack);
         if entry.is_none() {
-            self.mapped_advance(false)
-        } else {
-            entry
+            drop(guard);
+            return self.mapped_advance(false);
         }
+        entry
     }
 
     fn mapped_last(&self) -> Option<Entry<'tx>> {
+        // Reuse the stored descent stack so positioned reads allocate nothing
+        // after the first frame buffer exists (FR-033 zero-copy read path).
+        let mut guard = self.stack.lock();
+        let stack = guard.get_or_insert_with(|| Vec::with_capacity(8));
+        stack.clear();
         let root = self.mapped_root()?;
-        let mut stack = Vec::new();
-        self.mapped_descend_edge(root, true, &mut stack)?;
-        let entry = self.mapped_inode_at(&stack);
-        *self.stack.lock() = Some(stack);
+        self.mapped_descend_edge(root, true, stack)?;
+        let entry = self.mapped_inode_at(stack);
         if entry.is_none() {
-            self.mapped_advance(true)
-        } else {
-            entry
+            drop(guard);
+            return self.mapped_advance(true);
         }
+        entry
     }
 
     fn mapped_advance(&self, last: bool) -> Option<Entry<'tx>> {
@@ -618,8 +610,12 @@ impl<'tx> RawCursor<'tx> {
     }
 
     fn mapped_seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+        // Reuse the stored descent stack so positioned reads allocate nothing
+        // after the first frame buffer exists (FR-033 zero-copy read path).
+        let mut guard = self.stack.lock();
+        let stack = guard.get_or_insert_with(|| Vec::with_capacity(8));
+        stack.clear();
         let mut current = self.mapped_root()?;
-        let mut stack = Vec::new();
         loop {
             let count = current.header().count() as usize;
             if current.header().is_branch_page() {
@@ -644,13 +640,12 @@ impl<'tx> RawCursor<'tx> {
                 break;
             }
         }
-        let entry = self.mapped_inode_at(&stack);
-        *self.stack.lock() = Some(stack);
+        let entry = self.mapped_inode_at(stack);
         if entry.is_none() {
-            self.mapped_advance(false)
-        } else {
-            entry
+            drop(guard);
+            return self.mapped_advance(false);
         }
+        entry
     }
 
     fn mapped_inode_at(&self, stack: &[ElemRef<'tx>]) -> Option<Entry<'tx>> {

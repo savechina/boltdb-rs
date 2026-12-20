@@ -399,3 +399,143 @@ bitflags::bitflags! {
         stderr(&documented)
     );
 }
+
+#[test]
+fn public_module_members_require_documentation() {
+    let output = fixture_audit(&[
+        ("src/lib.rs", "/// Public API module.\npub mod api;\n"),
+        (
+            "src/api.rs",
+            r#"
+//! Public API module internals.
+
+/// A documented public type.
+pub struct Thing;
+
+impl Thing {
+    /// Documented method.
+    pub fn documented(&self) {}
+
+    pub fn missing_method(&self) {}
+}
+
+pub fn missing_function() {}
+
+pub mod nested {
+    pub fn missing_nested() {}
+}
+"#,
+        ),
+    ]);
+
+    assert!(
+        !output.status.success(),
+        "missing documentation in public module members must fail"
+    );
+    let diagnostics = stderr(&output);
+    for expected in [
+        "missing documentation for method missing_method",
+        "missing documentation for function missing_function",
+        "missing documentation for function missing_nested",
+    ] {
+        assert!(
+            diagnostics.contains(expected),
+            "expected diagnostic `{expected}` in: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn cfg_split_reexported_module_constants_require_documentation() {
+    let missing = fixture_audit(&[
+        ("src/lib.rs", "pub use api::open_flags;\n"),
+        (
+            "src/api.rs",
+            r#"
+/// Go-style open flags.
+pub mod open_flags {
+    /// Read-only flag.
+    pub const O_RDONLY: i32 = 0;
+    #[cfg(unix)]
+    pub const O_CREAT: i32 = 0x200;
+    #[cfg(not(unix))]
+    pub const O_CREAT: i32 = 0o100;
+}
+"#,
+        ),
+    ]);
+    assert!(
+        !missing.status.success(),
+        "undocumented cfg-split re-exported module constants must fail"
+    );
+    let diagnostics = stderr(&missing);
+    assert!(
+        diagnostics.contains("missing documentation for constant O_CREAT"),
+        "expected missing constant diagnostic: {diagnostics}"
+    );
+
+    let documented = fixture_audit(&[
+        ("src/lib.rs", "pub use api::open_flags;\n"),
+        (
+            "src/api.rs",
+            r#"
+/// Go-style open flags.
+pub mod open_flags {
+    /// Read-only flag.
+    pub const O_RDONLY: i32 = 0;
+    /// Unix create flag.
+    #[cfg(unix)]
+    pub const O_CREAT: i32 = 0x200;
+    /// Portable create flag.
+    #[cfg(not(unix))]
+    pub const O_CREAT: i32 = 0o100;
+}
+"#,
+        ),
+    ]);
+    assert!(
+        documented.status.success(),
+        "documented cfg-split module constants should pass: {}",
+        stderr(&documented)
+    );
+}
+
+#[test]
+fn public_module_declaration_requires_outer_or_inner_doc() {
+    let missing = fixture_audit(&[
+        ("src/lib.rs", "pub mod api;\n"),
+        ("src/api.rs", "/// Member docs.\npub fn documented() {}\n"),
+    ]);
+    assert!(
+        !missing.status.success(),
+        "a public module without outer or inner docs must fail"
+    );
+    assert!(
+        stderr(&missing).contains("missing documentation for module api"),
+        "expected module diagnostic: {}",
+        stderr(&missing)
+    );
+
+    let documented = fixture_audit(&[
+        ("src/lib.rs", "/// Module docs.\npub mod api;\n"),
+        ("src/api.rs", "/// Member docs.\npub fn documented() {}\n"),
+    ]);
+    assert!(
+        documented.status.success(),
+        "outer module docs should pass: {}",
+        stderr(&documented)
+    );
+
+    let inner = fixture_audit(&[
+        ("src/lib.rs", "pub mod api;\n"),
+        (
+            "src/api.rs",
+            "//! Module docs live inside the file.\n/// Member docs.\npub fn documented() {}\n",
+        ),
+    ]);
+    assert!(
+        inner.status.success(),
+        "inner module docs should pass: {}",
+        stderr(&inner)
+    );
+}

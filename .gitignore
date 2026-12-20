@@ -36,11 +36,15 @@ __pycache__/
 # gstack local temporary state
 /.gstack/
 
-# cargo-fuzz generated state
+# cargo-fuzz generated state: only deterministic seed-* files are tracked;
+# libFuzzer-evolved corpus entries, artifacts, coverage, and target are generated
 /fuzz/target
 /fuzz/artifacts
-/fuzz/corpus
 /fuzz/coverage
+/fuzz/corpus/*
+!/fuzz/corpus/*/
+/fuzz/corpus/*/*
+!/fuzz/corpus/*/seed-*
 
 # Verus sidecar build state (lone workspace; verified by scripts/verify.sh verus)
 /verify/formal/target

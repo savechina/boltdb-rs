@@ -43,6 +43,11 @@ test-nextest:
 test-doc:
     make test-doc
 
+# Surgery-feature doctests (CI/release gate)
+[group('Test')]
+test-doc-surgery:
+    make test-doc-surgery
+
 # Run all 14 catalog examples (minutes)
 [group('Test')]
 examples:
@@ -68,10 +73,20 @@ fmt-check:
 clippy:
     make clippy
 
+# All-features (surgery) Clippy gate
+[group('Lint')]
+clippy-surgery:
+    make clippy-surgery
+
 # CI rustdoc gate (RUSTDOCFLAGS='-D warnings' cargo doc --no-deps)
 [group('Lint')]
 doc:
     make doc
+
+# All-features (surgery) rustdoc gate
+[group('Lint')]
+doc-surgery:
+    make doc-surgery
 
 # Unused-dependency check (needs cargo-machete; CI lint gate)
 [group('Lint')]
@@ -150,5 +165,10 @@ perf-record:
 
 # Release: changelog, bump, evidence, tag, push, publish crates.io/GitHub (version|patch|minor|major)
 [group('Release')]
-release version:
-    make release VERSION="{{version}}"
+release version="":
+    @if [ -n "{{version}}" ]; then make release VERSION="{{version}}"; elif [ -n "${BUMP:-}" ]; then make release BUMP="${BUMP}"; else echo "usage: just release <version|patch|minor|major> | BUMP=patch just release | just release-bump patch" >&2; exit 2; fi
+
+# Release using the Makefile BUMP path (make release BUMP=<major|minor|patch>)
+[group('Release')]
+release-bump bump:
+    make release BUMP="{{bump}}"

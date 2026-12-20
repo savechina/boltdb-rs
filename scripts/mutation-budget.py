@@ -18,11 +18,15 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import _schema_validate
+
 NAMED_BUDGET = 0.90
 OVERALL_BUDGET = 0.85
 NAMED_PATTERN = re.compile(r"rebalance|merge|split|spill|seek|next|prev")
 DEFAULT_EVIDENCE = pathlib.Path("verify/evidence/mutation/last-run.json")
 DEFAULT_MUTANTS_OUT = pathlib.Path("target/mutants/mutants.out")
+SCHEMA = pathlib.Path("verify/evidence/schemas/mutation-evidence.schema.json")
 
 
 def read_lines(path: pathlib.Path) -> list[str]:
@@ -246,6 +250,14 @@ def main() -> int:
         "missed": missed,
         "mode": mode,
     }
+
+    schema = json.loads(SCHEMA.read_text())
+    try:
+        _schema_validate.validate(document, schema, "mutation evidence", SCHEMA.parent)
+    except _schema_validate.ValidationError as error:
+        raise SystemExit(f"mutation budget: evidence fails {SCHEMA}: {error}")
+    except _schema_validate.SchemaError as error:
+        raise SystemExit(f"mutation budget: schema {SCHEMA} is not validatable: {error}")
 
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(json.dumps(document, indent=2) + "\n")

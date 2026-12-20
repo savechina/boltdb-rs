@@ -111,14 +111,15 @@ fn allocate_array(ids: &mut Vec<PgId>, n: usize) -> PgId {
     }
     let mut initial: PgId = 0;
     let mut previd: PgId = 0;
-    for i in 0..ids.len() {
-        let id = ids[i];
+    for (i, id) in ids.iter().copied().enumerate() {
         // INVARIANT: the free set never contains reserved page ids (PANIC-ALLOW).
         assert!(id >= FIRST_DATA_PGID, "invalid page allocation: {id}");
         if previd == 0 || id - previd != 1 {
             initial = id;
         }
         if (id - initial) + 1 == n as PgId {
+            // INVARIANT(indexing): the drain span covers the `n` ids ending at
+            // the current position; `enumerate` keeps `i < ids.len()`.
             ids.drain(i + 1 - n..=i);
             return initial;
         }
@@ -214,16 +215,21 @@ impl Freelist {
                 if ids.is_empty() {
                     return;
                 }
+                let mut ids = ids.iter().copied();
+                let Some(mut start) = ids.next() else {
+                    return;
+                };
                 let mut size: u64 = 1;
-                let mut start = ids[0];
-                for i in 1..ids.len() {
-                    if ids[i] == ids[i - 1] + 1 {
+                let mut previous = start;
+                for id in ids {
+                    if id == previous + 1 {
                         size += 1;
                     } else {
                         add_span(free_pages_count, freemaps, forward, backward, start, size);
                         size = 1;
-                        start = ids[i];
+                        start = id;
                     }
+                    previous = id;
                 }
                 add_span(free_pages_count, freemaps, forward, backward, start, size);
             }
@@ -237,6 +243,8 @@ impl Freelist {
     /// (bounded deviation, FR-015).
     pub fn init_checked(&mut self, ids: Vec<PgId>) -> Result<()> {
         if matches!(self.backend, Backend::HashMap { .. })
+            // INVARIANT(indexing): `windows(2)` yields exactly two-element
+            // slices, so `pair[0]` is always present.
             && ids.windows(2).any(|pair| pair[0] > pair[1])
         {
             return Err(Error::Invalid);
@@ -295,6 +303,10 @@ impl Freelist {
         };
         for (i, pgid) in txp.ids.iter().enumerate() {
             self.cache.remove(pgid);
+            // INVARIANT(indexing): `enumerate` over `txp.ids` indexes the
+            // parallel `alloctx` array, which always has the same length
+            // (`TxPending` construction pairs them).
+            #[allow(clippy::indexing_slicing)]
             let tx = txp.alloctx[i];
             if tx == 0 {
                 continue;
@@ -336,12 +348,16 @@ impl Freelist {
             }
             let mut i = 0;
             while i < txp.ids.len() {
-                let atx = txp.alloctx[i];
+                // INVARIANT(indexing): `ids` and `alloctx` are parallel arrays
+                // with equal length; both `swap_remove` calls below keep them
+                // aligned.
+                #[allow(clippy::indexing_slicing)]
+                let (atx, id) = (txp.alloctx[i], txp.ids[i]);
                 if atx < begin || atx > end {
                     i += 1;
                     continue;
                 }
-                m.push(txp.ids[i]);
+                m.push(id);
                 txp.ids.swap_remove(i);
                 txp.alloctx.swap_remove(i);
             }
@@ -438,7 +454,12 @@ impl Freelist {
                 starts.sort_unstable();
                 let mut out = Vec::new();
                 for s in starts {
-                    let size = forward[&s];
+                    // INVARIANT(indexing): `s` originates from `forward.keys()`,
+                    // so the lookup below cannot miss; the fallible API keeps
+                    // the path panic-free (FR-015).
+                    let Some(size) = forward.get(&s).copied() else {
+                        continue;
+                    };
                     for id in s..s + size {
                         out.push(id);
                     }

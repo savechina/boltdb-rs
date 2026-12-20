@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,12 @@ def load(path: Path) -> Any:
     return json.loads(path.read_text())
 
 
+def canonical_payload_hash(document: dict[str, Any]) -> str:
+    payload = {key: value for key, value in document.items() if key != "sha256"}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
+
+
 def sha(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -63,6 +70,59 @@ def require_nextest() -> None:
             "required tool `cargo nextest` is not available on PATH or failed to run "
             f"(exit {probe.returncode}). Install it with: cargo install cargo-nextest --locked"
         )
+
+
+def parse_go_results(go_log_path: Path, go_status_path: Path | None) -> dict[str, Any]:
+    """Parse the pinned bbolt `go test` log; never assume a PASS (FR-059)."""
+    text = go_log_path.read_text()
+    packages_ok = re.findall(r"^ok\s+(\S+)", text, flags=re.MULTILINE)
+    packages_fail = re.findall(r"^(?:FAIL|--- FAIL:)\s*(\S+)", text, flags=re.MULTILINE)
+    build_failures = re.findall(r"^# (\S+)", text, flags=re.MULTILINE)
+    status: str | None = None
+    if go_status_path is not None and go_status_path.is_file():
+        raw = go_status_path.read_text().strip()
+        status = "PASS" if raw == "0" else "FAIL"
+    if status is None:
+        if packages_fail or build_failures:
+            status = "FAIL"
+        elif packages_ok:
+            status = "PASS"
+        else:
+            status = "UNKNOWN"
+    return {
+        "suite": "pinned-short-root-internal",
+        "log": go_log_path.name,
+        "sha256": sha(go_log_path),
+        "status": status,
+        "packages_ok": sorted(set(packages_ok)),
+        "packages_failed": sorted(set(packages_fail)),
+        "build_failures": sorted(set(build_failures)),
+        "exit_code_source": go_status_path.name if go_status_path is not None and go_status_path.is_file() else "log-parse",
+    }
+
+
+def parse_interop_results(interop_log_path: Path | None) -> dict[str, Any]:
+    """Parse the Go/Rust interop differential log for the real comparison verdict."""
+    if interop_log_path is None:
+        return {"status": "UNKNOWN", "reason": "no interop log provided"}
+    if not interop_log_path.is_file():
+        return {"status": "UNKNOWN", "reason": f"interop log missing: {interop_log_path}"}
+    text = interop_log_path.read_text()
+    passed = len(re.findall(r"test result: ok", text))
+    failed = len(re.findall(r"test result: FAILED", text))
+    if failed:
+        status = "FAIL"
+    elif passed:
+        status = "PASS"
+    else:
+        status = "UNKNOWN"
+    return {
+        "status": status,
+        "log": interop_log_path.name,
+        "sha256": sha(interop_log_path),
+        "suites_ok": passed,
+        "suites_failed": failed,
+    }
 
 
 def run_nextest() -> tuple[dict[str, bool], bool, str]:
@@ -116,7 +176,8 @@ def target_symbol(target: str) -> str:
 def build_row(
     row: dict[str, Any],
     test_results: dict[str, bool],
-    go_evidence: dict[str, str],
+    go_evidence: dict[str, Any],
+    interop_evidence: dict[str, Any],
     log: str,
 ) -> dict[str, Any]:
     row_id = row["id"]
@@ -130,21 +191,33 @@ def build_row(
         target = DIRECT_EXAMPLES.get(row_id) or GROUPED_EXAMPLES[row_id]
         rust_ok = run_example(target)
         examples_ok = "PASS" if rust_ok else "FAIL"
-        status = "PASS" if rust_ok and go_evidence else "FAIL"
+        status = "PASS" if rust_ok and go_evidence["status"] == "PASS" else "FAIL"
         reproduction = f"cargo run --example {target}"
     else:
         targets = row.get("rust_targets", [])
         symbols = [target_symbol(target) for target in targets]
         rust_ok = bool(symbols) and all(test_results.get(symbol) is True for symbol in symbols)
-        status = "PASS" if rust_ok and go_evidence else "FAIL"
+        status = "PASS" if rust_ok and go_evidence["status"] == "PASS" else "FAIL"
         checks = " && ".join(f"cargo nextest run -E 'test(={symbol})'" for symbol in symbols)
         reproduction = checks or "missing named executable target"
     dataset = row.get("inputs", {}).get("dataset")
     dataset_path = ROOT / dataset if dataset else None
     dataset_sha = sha(dataset_path) if dataset_path and dataset_path.is_file() else None
-    comparator_match = (
+    declared_sha = None
+    if dataset_path and dataset_path.is_file():
+        declared_sha = load(dataset_path).get("sha256")
+    dataset_integrity = (
         coverage == "excluded"
-        or (dataset_sha is not None and dataset_sha == row.get("inputs", {}).get("dataset_sha256", dataset_sha))
+        or (dataset_sha is not None and declared_sha is not None and dataset_sha == declared_sha)
+    )
+    cross_match = (
+        coverage == "excluded"
+        or (
+            dataset_integrity
+            and go_evidence["status"] == "PASS"
+            and interop_evidence["status"] == "PASS"
+            and rust_ok
+        )
     )
     return {
         "id": row_id,
@@ -154,22 +227,26 @@ def build_row(
         "expected": {
             "contracts": row.get("contracts", []),
             "dataset": dataset,
-            "dataset_sha256": dataset_sha,
+            "dataset_sha256": declared_sha,
             "executable": row.get("rust_targets", []),
-            "invariants": "dataset identity/hash plus the named Rust target's executed result",
+            "invariants": "declared dataset hash integrity, the named Rust target's executed result, the pinned Go suite result, and the Go/Rust interop differential result",
         },
         "actual": {
             "rust": "EXCLUDED" if coverage == "excluded" else ("PASS" if rust_ok else "FAIL"),
-            "go_suite": "EXCLUDED" if coverage == "excluded" else go_evidence,
+            "go_suite": "EXCLUDED" if coverage == "excluded" else go_evidence["status"],
+            "go_rust_interop": "EXCLUDED" if coverage == "excluded" else interop_evidence["status"],
             "public_examples": examples_ok,
             "dataset_sha256": dataset_sha,
         },
         "comparator": {
             "mode": row["comparator"]["mode"],
             "dataset": dataset,
-            "expected_sha256": dataset_sha,
+            "expected_sha256": declared_sha,
             "actual_sha256": dataset_sha,
-            "match": comparator_match,
+            "match": cross_match,
+            "dataset_integrity": dataset_integrity,
+            "go_suite": "EXCLUDED" if coverage == "excluded" else go_evidence["status"],
+            "go_rust_interop": "EXCLUDED" if coverage == "excluded" else interop_evidence["status"],
             "executable": "EXCLUDED" if coverage == "excluded" else ("PASS" if rust_ok else "FAIL"),
         },
         "logs": [log],
@@ -203,7 +280,11 @@ def main() -> int:
     parser.add_argument("--bbolt-dir")
     parser.add_argument("--output-dir", default="target/verification")
     parser.add_argument("--rust-log", default="cargo nextest run and public examples")
+    parser.add_argument("--rust-log-file", help="path to the raw Rust suite log (hashed into run_evidence)")
     parser.add_argument("--go-log", default="go.log")
+    parser.add_argument("--go-status", help="path to a file holding the go test exit code")
+    parser.add_argument("--interop-log", help="path to the Go/Rust interop differential log")
+    parser.add_argument("--examples-log", help="path to the public examples log (hashed into run_evidence)")
     parser.add_argument(
         "--sync-ledger-from",
         metavar="REPORT",
@@ -237,32 +318,68 @@ def main() -> int:
     go_log_path = Path(args.go_log)
     if not go_log_path.is_file():
         raise SystemExit(f"--go-log does not exist: {go_log_path}")
-    go_evidence = {
-        "suite": "pinned-short-root-internal",
-        "log": go_log_path.name,
-        "sha256": sha(go_log_path),
-        "status": "PASS",
-    }
+    go_status_path = Path(args.go_status) if args.go_status else None
+    go_evidence = parse_go_results(go_log_path, go_status_path)
+    interop_path = Path(args.interop_log) if args.interop_log else None
+    interop_evidence = parse_interop_results(interop_path)
+    rust_log_path = Path(args.rust_log_file) if args.rust_log_file else None
+    examples_log_path = Path(args.examples_log) if args.examples_log else None
     test_results, nextest_ok, nextest_stderr = run_nextest()
+    run_evidence = {
+        "commands": {
+            "rust_suite": "cargo nextest run --features surgery --no-fail-fast -E '<ledger contract exclusions>'",
+            "go_suite": "BBOLT_VERIFY=all TEST_FREELIST_TYPE=array go test -short -timeout 10m . ./internal/...",
+            "examples": "scripts/run-examples.sh",
+            "interop": "cargo test --test interop",
+        },
+        "logs": {
+            "go": go_evidence["log"],
+            "go_sha256": go_evidence["sha256"],
+            "rust": args.rust_log,
+            "rust_sha256": sha(rust_log_path) if rust_log_path and rust_log_path.is_file() else None,
+            "interop_sha256": interop_evidence.get("sha256"),
+            "examples_sha256": sha(examples_log_path) if examples_log_path and examples_log_path.is_file() else None,
+        },
+        "pinned_revisions": {
+            "bbolt": REVISION,
+            "boltdb_rs": manifest.get("package", {}).get("revision", "working-tree"),
+        },
+    }
     if not nextest_ok:
-        stderr_tail = "\n".join(nextest_stderr.strip().splitlines()[-15:])
-        sys.exit(
-            "cargo nextest run failed; refusing to build a verification report.\n"
-            f"cargo nextest stderr (last 15 lines):\n{stderr_tail}"
-        )
+        run_evidence["rust_suite_error"] = "\n".join(nextest_stderr.strip().splitlines()[-15:])
     rows = [
         build_row(
             row,
             test_results,
             go_evidence,
-            f"rust={args.rust_log}; go={args.go_log}; per-row=nextest-json+examples",
+            interop_evidence,
+            f"rust={args.rust_log}; go={args.go_log}; interop={Path(args.interop_log).name if args.interop_log else 'none'}; per-row=nextest-json+examples",
         )
         for row in ledger["rows"]
     ]
     failures = [row["id"] for row in rows if row["scope"] == "release" and row["status"] not in {"PASS", "EXCLUDED"}]
+    if not nextest_ok:
+        failures.append("rust-suite: cargo nextest exited non-zero (see run_evidence.rust_suite_error)")
+    if go_evidence["status"] != "PASS":
+        failures.append(f"go-suite: pinned bbolt go test status {go_evidence['status']} (see run_evidence.logs.go)")
+    if interop_evidence["status"] != "PASS":
+        failures.append(f"interop: Go/Rust differential status {interop_evidence['status']}")
     # Publish ledger statuses before hashing it so the report pins the final
     # ledger bytes, not a pre-update version.
     update_ledger(rows)
+    fuzz_evidence_block = None
+    fuzz_evidence_path = ROOT / "verify/evidence/fuzz/last-run.json"
+    if fuzz_evidence_path.is_file():
+        fuzz_document = load(fuzz_evidence_path)
+        fuzz_runs = fuzz_document.get("runs", [])
+        fuzz_evidence_block = {
+            "path": "verify/evidence/fuzz/last-run.json",
+            "sha256": sha(fuzz_evidence_path),
+            "run_limit": fuzz_document.get("budget", {}).get("run_limit"),
+            "targets_pass": sum(1 for run in fuzz_runs if run.get("status") == "PASS"),
+            "targets_total": len(fuzz_runs),
+            "all_pass": bool(fuzz_runs) and all(run.get("status") == "PASS" for run in fuzz_runs),
+        }
     report = {
         "schema_version": "1",
         "verdict": "PASS" if not failures else "FAIL",
@@ -278,6 +395,8 @@ def main() -> int:
             "ledger_sha256": sha(ROOT / "verify/evidence/conversion-ledger.json"),
             "dataset_sha256": aggregate_dataset_hash(),
         },
+        "run_evidence": run_evidence,
+        "fuzz_evidence": fuzz_evidence_block,
         "rows": rows,
         "failures": failures,
         "generated_date": date.today().isoformat(),

@@ -20,6 +20,7 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   FUZZ_SEED: 20261208
+  SHUTTLE_RANDOM_SEED: 20261208
   BBOLT_REVISION: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
 
 jobs:
@@ -52,6 +53,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: scripts/check-allowlist.sh
       - run: scripts/check-panic-allowlist.sh
       - run: scripts/check-doc-comments.sh
@@ -94,11 +96,23 @@ jobs:
           toolchain: 1.95.0
       - uses: taiki-e/install-action@nextest
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v4
+        if: runner.os != 'Windows'
+        with:
+          repository: etcd-io/bbolt
+          ref: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
+          path: bbolt-oracle
       - name: Run tests
         if: runner.os != 'Windows'
+        env:
+          BBOLT_ROOT: ${{ github.workspace }}/bbolt-oracle
+          DST_ITERATIONS: "1024"
         run: cargo nextest run
       - name: Run tests with surgery feature
         if: runner.os != 'Windows'
+        env:
+          BBOLT_ROOT: ${{ github.workspace }}/bbolt-oracle
+          DST_ITERATIONS: "1024"
         run: cargo nextest run --features surgery
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
@@ -107,8 +121,11 @@ jobs:
         # it, enforces mandatory locks on open databases, does not support mlock,
         # and emits backslash paths in cargo package listings. Those checks run
         # on Linux/macOS and in lint.
+        env:
+          DST_ITERATIONS: "1024"
         run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not binary_id(=boltdb-rs::documentation_contract)'
       - run: cargo test --doc
+      - run: cargo test --doc --features surgery
 
   doc:
     name: rustdoc
@@ -121,6 +138,9 @@ jobs:
           toolchain: 1.95.0
       - uses: Swatinem/rust-cache@v2
       - run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+      - run: cargo doc --no-deps --all-features
         env:
           RUSTDOCFLAGS: "-D warnings"
 
@@ -170,6 +190,7 @@ jobs:
       - uses: taiki-e/install-action@cargo-fuzz
       - run: |
           FUZZ_RUNS="${{ github.event_name == 'schedule' && 200000 || 50000 }}" \
+          FUZZ_SEED="${{ github.event_name == 'schedule' && '20261215' || '20261208' }}" \
             scripts/run-fuzz.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -254,6 +275,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     needs: [format, lint, msrv, test, doc, examples]
     runs-on: ubuntu-latest
+    env:
+      BBOLT_ROOT: ${{ runner.temp }}/bbolt
     steps:
       - uses: actions/checkout@v4
         with:
@@ -261,6 +284,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
+          components: clippy
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
@@ -275,6 +299,11 @@ jobs:
         run: |
           git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
           git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
+      - name: surgery feature lint and docs gates
+        run: |
+          cargo clippy --all-targets --all-features -- -D warnings
+          cargo test --doc --features surgery
+          RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
       - name: external release verification
@@ -286,5 +315,7 @@ jobs:
           path: |
             verify/evidence/verification-report.json
             verify/evidence/conversion-ledger.json
+            verify/evidence/fuzz/last-run.json
+            verify/evidence/performance/last-run.json
             target/verification
           if-no-files-found: error

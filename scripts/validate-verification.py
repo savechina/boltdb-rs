@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import _schema_validate  # noqa: E402
+
 REVISION = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb"
 DIRECT_IDS = {
     "bbolt-example-bucket-put": "bucket_put.rs",
@@ -42,6 +45,9 @@ SCHEMAS = [
     "manifest.schema.json",
     "verification-report.schema.json",
     "fuzz-evidence.schema.json",
+    "mutation-evidence.schema.json",
+    "kani-gate.schema.json",
+    "formal-coverage-ledger.schema.json",
     "requirements-traceability.schema.json",
 ]
 TRACEABILITY_IDS = {
@@ -181,6 +187,49 @@ def check_manifest() -> dict[str, Any]:
         require(document.get("sha256") == actual, f"dataset hash mismatch: {row['path']}")
         require(row.get("sha256") == actual, f"manifest hash mismatch: {row['path']}")
         require(document.get("bbolt_revision") == REVISION, f"dataset revision mismatch: {row['path']}")
+        if str(document.get("id", "")).startswith("represented-"):
+            inputs = document.get("inputs", {})
+            operations = inputs.get("operations")
+            require(
+                isinstance(operations, list) and bool(operations),
+                f"represented dataset {document.get('id')} lacks mined operations",
+            )
+            require(
+                all(isinstance(item, dict) and item.get("kind") != "reference-case" for item in operations),
+                f"represented dataset {document.get('id')} retains a reference-case placeholder",
+            )
+            require(
+                all("call" in item and "line" in item for item in operations),
+                f"represented dataset {document.get('id')} lacks operation call/line fields",
+            )
+            source_inputs = inputs.get("source_inputs")
+            require(
+                isinstance(source_inputs, list) and bool(source_inputs),
+                f"represented dataset {document.get('id')} lacks source inputs",
+            )
+            fixture = inputs.get("fixture", {})
+            require(
+                isinstance(fixture, dict)
+                and isinstance(fixture.get("manifest"), str)
+                and (ROOT / fixture["manifest"]).is_file(),
+                f"represented dataset {document.get('id')} lacks a fixture manifest",
+            )
+            mining = inputs.get("mining", {})
+            require(
+                isinstance(mining, dict)
+                and isinstance(mining.get("source_sha256"), str)
+                and bool(mining["source_sha256"]),
+                f"represented dataset {document.get('id')} lacks source mining provenance",
+            )
+            expected = document.get("expected", {})
+            require(
+                bool(expected.get("visible_state")) or bool(expected.get("errors")),
+                f"represented dataset {document.get('id')} lacks expected state/errors",
+            )
+            require(
+                isinstance(document.get("invariants"), list) and bool(document.get("invariants")),
+                f"represented dataset {document.get('id')} lacks invariants",
+            )
     return manifest
 
 
@@ -231,8 +280,20 @@ def check_evidence_revision(manifest: dict[str, Any]) -> None:
     )
 
 
+ASSERTION_CLASSES = {"error-kind", "return-shape", "committed-state"}
+
+
+def check_formal_evidence_reference(row_id: str, formal: Any) -> None:
+    require(isinstance(formal, str) and formal, f"row formal evidence must be a non-empty string {row_id}: {formal}")
+    for token in formal.replace("+", " ").split():
+        candidate = token.strip(",;")
+        if candidate.endswith(".rs") or "/" in candidate:
+            require((ROOT / candidate).is_file(), f"row formal evidence cites a missing file {row_id}: {candidate}")
+
+
 def check_ledger() -> dict[str, Any]:
     ledger = load(ROOT / "verify/evidence/conversion-ledger.json")
+    _schema_ok(ledger, "conversion-ledger.schema.json", "conversion ledger")
     require(ledger.get("schema_version") == "1", "ledger schema_version must be 1")
     require(ledger.get("reference", {}).get("revision") == REVISION, "ledger revision mismatch")
     rows = ledger.get("rows", [])
@@ -254,9 +315,29 @@ def check_ledger() -> dict[str, Any]:
         require(schema and (ROOT / schema).is_file(), f"missing comparator schema {row_id}: {schema}")
         status = row.get("verification", {}).get("latest")
         require(status in {"pending", "pass", "failed", "excluded"}, f"invalid status {row_id}: {status}")
+        formal = row.get("verification", {}).get("formal")
+        if formal is not None:
+            check_formal_evidence_reference(row_id, formal)
         if row["coverage"] == "excluded":
             require(row.get("exclusion", {}).get("requirement") == "FR-010", f"exclusion lacks FR-010 {row_id}")
+            require(
+                "assertion_class" not in row,
+                f"excluded row must not claim an assertion class (FR-058): {row_id}",
+            )
         else:
+            assertion_class = row.get("assertion_class")
+            require(
+                assertion_class in ASSERTION_CLASSES,
+                f"row must declare the reference assertion class it exercises, "
+                f"one of {sorted(ASSERTION_CLASSES)}; constant-only or adjacent mappings "
+                f"do not qualify (FR-058): {row_id}: {assertion_class!r}",
+            )
+            if assertion_class == "error-kind":
+                require(
+                    row["comparator"]["mode"] == "error-kind",
+                    f"row declares the error-kind assertion class but its comparator is "
+                    f"{row['comparator']['mode']} (adjacent mapping, FR-058): {row_id}",
+                )
             require(row.get("inputs"), f"in-scope row lacks inputs {row_id}")
             dataset_path = row.get("inputs", {}).get("dataset")
             require(dataset_path, f"in-scope row lacks dataset {row_id}")
@@ -285,6 +366,7 @@ def check_ledger() -> dict[str, Any]:
             for target in targets:
                 check_target(row_id, target)
         provenance = row.get("provenance", {})
+        _schema_ok(provenance, "provenance.schema.json", f"ledger provenance {row_id}")
         if provenance.get("origin") == "llm-assisted":
             for field in ("model_tool_version", "task_digest", "reviewer", "review_date"):
                 require(provenance.get(field), f"LLM row lacks {field}: {row_id}")
@@ -347,6 +429,21 @@ def check_report(ledger: dict[str, Any], strict: bool) -> None:
             require(isinstance(comparator, dict), f"release row lacks comparator evidence {row_id}")
             require(comparator.get("match") is True, f"release row comparator mismatch {row_id}")
     require(ids <= seen, f"report omits ledger rows: {sorted(ids - seen)[:10]}")
+    fuzz_block = report.get("fuzz_evidence")
+    if fuzz_block is not None:
+        evidence_path = ROOT / "verify/evidence/fuzz/last-run.json"
+        require(
+            fuzz_block.get("path") == "verify/evidence/fuzz/last-run.json",
+            "report fuzz_evidence.path must name verify/evidence/fuzz/last-run.json",
+        )
+        require(
+            fuzz_block.get("sha256") == file_sha256(evidence_path),
+            "report fuzz_evidence hash is stale",
+        )
+        require(
+            fuzz_block.get("all_pass") is True,
+            "report fuzz_evidence records a non-PASS fuzz run",
+        )
 
 
 
@@ -362,6 +459,52 @@ FUZZ_TARGETS = {
     "durable_reopen",
     "regime_model",
 }
+
+FUZZ_FRESHNESS_DAYS = 14
+FUZZ_GUARD_PATHS = [
+    "src",
+    "tests",
+    "examples",
+    "benches",
+    "fuzz",
+    "verify",
+    "Cargo.toml",
+    "Cargo.lock",
+    ":(exclude)verify/evidence",
+]
+
+
+def _schema_ok(document: Any, schema_name: str, label: str) -> None:
+    schema_path = ROOT / "verify/evidence/schemas" / schema_name
+    require(schema_path.is_file(), f"missing schema {schema_name}")
+    schema = load(schema_path)
+    try:
+        _schema_validate.validate(document, schema, label, schema_path.parent)
+    except _schema_validate.ValidationError as error:
+        fail(f"{label} fails {schema_name}: {error}")
+    except _schema_validate.SchemaError as error:
+        fail(f"{label}: schema {schema_name} is not validatable: {error}")
+
+
+def _git_revision_fresh(recorded: str, label: str, paths: list[str]) -> None:
+    try:
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        fail(f"cannot check {label} freshness without a git checkout: {error}")
+    if recorded == head:
+        return
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT)
+    require(
+        ancestor.returncode == 0,
+        f"{label} revision {recorded} is not an ancestor of HEAD {head}",
+    )
+    unchanged = subprocess.run(["git", "diff", "--quiet", recorded, "HEAD", "--", *paths], cwd=ROOT)
+    require(
+        unchanged.returncode == 0,
+        f"{label} is stale: fuzz-relevant sources changed since {recorded}",
+    )
 
 
 def check_replay_corpus() -> None:
@@ -388,33 +531,195 @@ def check_fuzz_evidence(required: bool) -> None:
         require(not required, "missing fuzz evidence: verify/evidence/fuzz/last-run.json")
         return
     document = load(path)
+    _schema_ok(document, "fuzz-evidence.schema.json", "fuzz evidence")
     require(document.get("schema_version") == "1", "fuzz evidence schema_version must be 1")
     generated = document.get("generated_date")
     try:
-        datetime.date.fromisoformat(generated)
+        generated_date = datetime.date.fromisoformat(generated)
     except Exception:
         fail(f"invalid fuzz evidence generated_date: {generated!r}")
+    budget = document.get("budget", {})
+    require(
+        isinstance(budget.get("run_limit"), int) and budget["run_limit"] >= 1,
+        "fuzz evidence must declare a run-limit budget",
+    )
+    scope = document.get("scope", {})
+    require(scope.get("seed"), "fuzz evidence must declare a non-empty seed scope")
+    require(scope.get("corpus_root"), "fuzz evidence must declare the corpus root")
+    scope_targets = scope.get("targets", [])
+    require(
+        isinstance(scope_targets, list)
+        and len(scope_targets) == len(FUZZ_TARGETS)
+        and set(scope_targets) == FUZZ_TARGETS,
+        "fuzz evidence scope must name exactly the ten declared targets",
+    )
     toolchain = document.get("toolchain")
     require(isinstance(toolchain, dict), "fuzz evidence toolchain missing")
     for field in ["cargo_fuzz", "sanitizer", "rustc"]:
         require(isinstance(toolchain.get(field), str), f"fuzz toolchain.{field} missing")
     require(toolchain.get("sanitizer") in {"address", "none", "memory", "thread"}, "invalid fuzz sanitizer")
     runs = document.get("runs")
-    require(isinstance(runs, list) and len(runs) >= 8, "fuzz evidence requires at least 8 runs")
+    require(isinstance(runs, list) and len(runs) >= len(FUZZ_TARGETS), "fuzz evidence requires all ten target runs")
     targets = set()
     for run in runs:
         require(isinstance(run, dict), "fuzz run must be an object")
-        for field in ["target", "seed", "run_limit", "sanitizer", "status", "corpus", "minimized_failures"]:
+        for field in ["target", "seed", "run_limit", "sanitizer", "status", "corpus", "minimized_failures", "instrumentation"]:
             require(field in run, f"fuzz run missing {field}")
         require(isinstance(run["target"], str) and run["target"], "invalid fuzz target")
         require(run["target"] not in targets, f"duplicate fuzz target: {run['target']}")
         targets.add(run["target"])
-        require(isinstance(run["run_limit"], int) and run["run_limit"] >= 1, "invalid fuzz run_limit")
+        require(
+            isinstance(run["seed"], str) and run["seed"],
+            f"fuzz run seed must be a non-empty string: {run['target']}",
+        )
+        require(
+            isinstance(run["run_limit"], int) and run["run_limit"] >= budget["run_limit"],
+            f"fuzz run below the declared run-limit budget: {run['target']}",
+        )
         require(run["status"] in {"PASS", "FAIL", "TIMEOUT"}, "invalid fuzz status")
         require(run["sanitizer"] in {"address", "none", "memory", "thread"}, "invalid run sanitizer")
+        instrumentation = run["instrumentation"]
+        require(isinstance(instrumentation, dict), f"fuzz run instrumentation missing: {run['target']}")
+        for flag in ("coverage_guided", "invariants_checked", "model_compared"):
+            require(instrumentation.get(flag) is True, f"fuzz run lacks {flag} instrumentation: {run['target']}")
         require(isinstance(run["minimized_failures"], list), "minimized_failures must be a list")
         require(required is False or run["status"] == "PASS", f"fuzz target not PASS: {run['target']}")
     require(targets == FUZZ_TARGETS, f"fuzz target set mismatch: {sorted(FUZZ_TARGETS ^ targets)}")
+    provenance = document.get("provenance")
+    if provenance is not None:
+        _schema_ok(provenance, "provenance.schema.json", "fuzz evidence provenance")
+        if provenance.get("origin") == "llm-assisted":
+            for field in ("model_tool_version", "task_digest", "reviewer", "review_date"):
+                require(provenance.get(field), f"fuzz evidence provenance lacks {field}")
+    if required:
+        revision = document.get("revision")
+        require(
+            isinstance(revision, str) and len(revision) == 40,
+            "fuzz evidence must record the implementation revision it exercised",
+        )
+        _git_revision_fresh(revision, "fuzz evidence", FUZZ_GUARD_PATHS)
+        age_days = (datetime.date.today() - generated_date).days
+        require(
+            age_days <= FUZZ_FRESHNESS_DAYS,
+            f"fuzz evidence is stale: generated {generated} ({age_days} days old, weekly budget is {FUZZ_FRESHNESS_DAYS} days)",
+        )
+
+
+def check_mutation_evidence() -> None:
+    path = ROOT / "verify/evidence/mutation/last-run.json"
+    require(path.is_file(), "missing mutation evidence: verify/evidence/mutation/last-run.json")
+    document = load(path)
+    _schema_ok(document, "mutation-evidence.schema.json", "mutation evidence")
+    try:
+        datetime.date.fromisoformat(document.get("generated_date"))
+    except Exception:
+        fail(f"invalid mutation evidence generated_date: {document.get('generated_date')!r}")
+    for scope_file in document.get("scope", []):
+        require((ROOT / scope_file).is_file(), f"mutation evidence scope file missing: {scope_file}")
+    budget = document.get("budget", {})
+    if document.get("mode") == "enforced":
+        require(
+            document.get("named", {}).get("ratio", 0.0) >= budget.get("named_ratio", 1.0),
+            "mutation evidence below the declared named budget",
+        )
+        require(
+            document.get("overall", {}).get("ratio", 0.0) >= budget.get("overall_ratio", 1.0),
+            "mutation evidence below the declared overall budget",
+        )
+    else:
+        require(
+            document.get("mode") == "baseline",
+            f"invalid mutation evidence mode: {document.get('mode')!r}",
+        )
+
+
+def check_kani_gate_evidence() -> None:
+    path = ROOT / "verify/evidence/kani/last-run.json"
+    if not path.is_file():
+        return
+    document = load(path)
+    _schema_ok(document, "kani-gate.schema.json", "kani gate evidence")
+    require(
+        document.get("skip") is False,
+        "kani gate evidence records a skip; a skip is not release evidence",
+    )
+    require(document.get("result") == "PASS", "kani gate evidence result is not PASS")
+    harness_count = document.get("harness_count")
+    manifest_path = ROOT / "verify/formal/kani/harnesses.json"
+    if isinstance(harness_count, int) and manifest_path.is_file():
+        manifest = load(manifest_path)
+        declared = sum(len(row.get("proofs", [])) for row in manifest.get("harnesses", []))
+        require(
+            harness_count == declared,
+            f"kani gate evidence harness_count {harness_count} != manifest total {declared}",
+        )
+
+
+def check_formal_coverage_ledger() -> None:
+    path = ROOT / "verify/evidence/formal-coverage-ledger.json"
+    require(path.is_file(), "missing formal coverage ledger verify/evidence/formal-coverage-ledger.json")
+    document = load(path)
+    _schema_ok(document, "formal-coverage-ledger.schema.json", "formal coverage ledger")
+    verus_modules = document.get("verus_modules", {})
+    source_dir = ROOT / verus_modules.get("source_dir", "verify/formal/src")
+    derived = 0
+    if source_dir.is_dir():
+        for rust_file in source_dir.glob("*.rs"):
+            for line in rust_file.read_text().splitlines():
+                if line.lstrip().startswith("proof fn") or line.lstrip().startswith("pub proof fn"):
+                    derived += 1
+    recorded = verus_modules.get("proof_count")
+    require(
+        isinstance(recorded, int) and recorded == derived,
+        f"formal coverage ledger proof_count {recorded} != {derived} proof fn declarations in verify/formal/src",
+    )
+    for category in document.get("fr045_unsafe_categories", []):
+        for entry in category.get("dynamic_tests", []):
+            check_path_symbols(str(entry), f"formal ledger {category.get('id')} dynamic test")
+    for property_row in document.get("sampled_properties", []):
+        check_path_symbols(str(property_row.get("artifact", "")), f"sampled property {property_row.get('id')}")
+    require(
+        bool(document.get("sampled_properties")),
+        "formal coverage ledger must record sampled_properties (FR-051)",
+    )
+    require(
+        bool(document.get("fuzz_seed_scope")),
+        "formal coverage ledger must record the fuzz seed scope (FR-051)",
+    )
+    provenance = document.get("provenance")
+    require(isinstance(provenance, dict), "formal coverage ledger must record provenance (FR-060)")
+    _schema_ok(provenance, "provenance.schema.json", "formal coverage ledger provenance")
+    for field in ("origin", "model_tool_version", "task_digest", "reviewer", "review_date", "evidence"):
+        require(provenance.get(field), f"formal coverage ledger provenance lacks {field}")
+
+
+def check_path_symbols(entry: str, label: str) -> None:
+    text, separator, symbols = entry.rpartition(":")
+    if not separator or not text.strip():
+        fail(f"{label} must cite 'path: symbol', got: {entry}")
+    path = ROOT / text.strip()
+    require(path.is_file(), f"{label} cites a missing file: {text.strip()}")
+    source = path.read_text()
+    for symbol in symbols.split(","):
+        symbol = symbol.strip()
+        require(
+            bool(symbol) and (f"fn {symbol}(" in source or f"fn {symbol} " in source),
+            f"{label} cites a missing symbol: {text.strip()}:{symbol}",
+        )
+
+
+def check_regression_citations() -> None:
+    outcomes = load(ROOT / "verify/specs/outcomes.json")
+    findings = outcomes.get("findings", {})
+    require(bool(findings), "outcomes.json findings are empty")
+    for erf, finding in findings.items():
+        citation = finding.get("regression")
+        require(
+            isinstance(citation, str) and citation,
+            f"{erf} lacks a regression citation",
+        )
+        for chunk in citation.split("+"):
+            check_path_symbols(chunk.strip(), f"{erf} regression")
 
 def main() -> int:
     parser = argparse.ArgumentParser(
@@ -441,6 +746,10 @@ def main() -> int:
     ledger = check_ledger()
     check_report(ledger, strict)
     check_fuzz_evidence(require_fuzz)
+    check_mutation_evidence()
+    check_kani_gate_evidence()
+    check_formal_coverage_ledger()
+    check_regression_citations()
     check_replay_corpus()
     print("verification artifacts valid")
     return 0

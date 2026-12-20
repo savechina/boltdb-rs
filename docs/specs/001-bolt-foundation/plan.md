@@ -2922,7 +2922,7 @@ The remediation adds six integration tests that reach untested concurrent scenar
 
 1. **Shared read-lock + writer rejection** (T385/CRF-001): two read-only opens hold the `fs4` shared lock; a writer open with timeout must be rejected; after drop, writer open succeeds.
 2. **Multi-thread cursor traversal** (T386/CRF-002): 16 threads iterate `cursor()` forward and reverse on separate read Tx snapshots while a writer churns; each sweep must be internally consistent.
-3. **Close-race** (T387/CRF-003): `close()` waits for active `view`/`update`; late callers get `DatabaseNotOpen`; close from two clones is idempotent; no deadlock or panic.
+3. **Close-wait and idempotent-close** (T387/CRF-003): `close_racing_in_flight_view_and_update` holds manual `begin()`/`begin_writable()` transactions while a clone closes: `close()` waits for those active transactions; late callers get `DatabaseNotOpen`; close from two clones is idempotent; no deadlock or panic. The in-flight `view`/`update`/`batch` close race is supplied separately by T392's `close_races_in_flight_view_update_batch`.
 4. **Batch + update/view mixing** and **failed writer + readers** (T388/CRF-004/CRF-005): batch coalescing never drops or duplicates writes when concurrent `update`/`view` callers interleave; a rolling-back writer never leaks partial state to concurrent readers.
 5. **Structural divergence documentation** (T389/CRF-006–CRF-009): the `Mutex<()>` vs `RWMutex` writer-lock divergence and the Go-reference concurrency-test absence are recorded in `docs/arch.md` and `parity-matrix.md`.
 
@@ -2930,7 +2930,7 @@ The remediation adds six integration tests that reach untested concurrent scenar
 
 - T385: proves `fs4` shared/exclusive interplay — the only untested file-lock combination. Value: catches accidental lock-mode regressions.
 - T386: proves cursor snapshot reads under concurrent churn — extends `shared_read_handles_allocate_without_race` (which only covers `get`/`for_each`). Value: catches cursor stack/scratch race regressions.
-- T387: proves close-waits-for-transactions is deadlock-free under real racing — extends the sequential close tests. Value: catches Condvar/wait-order bugs.
+- T387: proves close-waits-for-manual-transactions and idempotent close from two clones — extends the sequential close tests. Value: catches Condvar/wait-order bugs; T392 supplies the in-flight `view`/`update`/`batch` race coverage.
 - T388: proves batch + update never lose writes when interleaved and rollback isolation under concurrent readers. Value: catches batch-coalescing vs writer-lock interaction bugs.
 - T389: prevents future reviewers from flagging the documented `Mutex` vs `RWMutex` divergence as a defect.
 
@@ -2971,7 +2971,7 @@ No public API, file-format, or transaction behavior change is planned. The 2026-
 ### Test review (value cards)
 
 - T391: protects `verify.sh` rejects trailing args and never starts Verus/TLA/Kani from `verus --help`; fails when `$2+` is ignored. Value: restores the documented script convention.
-- T392: protects `close()` racing in-flight `view`/`update`/`batch` leaves the DB consistent with no panic, hang, or leaked pin; fails when the check-then-act window returns `InvalidMapping` or retains a pin. Value: exercises the scenario CRF-003 and T387 specified.
+- T392: protects `close()` racing in-flight `view`/`update`/`batch` leaves the DB consistent with no panic, hang, or leaked pin; fails when the check-then-act window returns `InvalidMapping` or retains a pin. Value: supplies the in-flight helper race coverage for CRF-003; T387 covers the manual transactions.
 - T393: protects the `release.sh` bump/changelog/evidence/tag/notes pipeline offline; fails when semver math, CHANGELOG roll, version replacement, or notes extraction regresses. Value: guards the irreversible release workflow in CI.
 - T394: protects the fail-closed remote-tag preflight and `--finish` resume; fails when `ls-remote` errors are swallowed or resume repeats the bump. Value: bounded recovery for partial failures.
 - T395: doc-only; no runtime test.

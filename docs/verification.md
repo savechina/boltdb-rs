@@ -6,9 +6,13 @@ Run gates in order. Correctness and compatibility precede performance.
 |---|---|---|---|
 | Format | `cargo fmt --check` | exit 0 | Source formatting; no semantic evidence. |
 | Lint | `cargo clippy --all-targets -- -D warnings` | exit 0 | Type-aware lint; panic lints for the non-test library. |
+| Surgery/all-features gates | `cargo clippy --all-targets --all-features -- -D warnings`; `cargo nextest run --features surgery`; `cargo test --doc --features surgery`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features` | exit 0 | Surgery module, xray helpers, and cfg-split public exports compile, pass tests/doctests, and stay warning-free in CI and release gates. |
+| Unsafe allowlist | `scripts/check-allowlist.sh` | `allowlist ok` | Exactly the four FR-045 unsafe boundaries (lifetime branding and mapping construction) are audited and function/line-bound; unsafe-generating derives, typed casts, and `bytemuck::try_pod_read_unaligned` are forbidden. |
+| Examples | `scripts/run-examples.sh` | all catalog examples pass | Fourteen shipped example mappings compile/run and match the pinned Go output; a regression fails the gate. |
+| Unused dependencies | `cargo machete` | no unused dependencies | Every declared dependency is wired into the production/test path; no verify-ignore metadata is allowed. |
 | Panic inventory | `scripts/check-panic-allowlist.sh` | `panic allowlist ok` | Every production `assert!` is audited; stale allowances fail. |
 | Documentation coverage | `scripts/check-doc-comments.sh` | `documentation comments ok` | Every exported public API item and production struct/field under `src/` has non-empty required rustdoc; fixture/repository tests pin behavior. |
-| Reference surface ledger | `scripts/build-reference-symbol-ledger.py --check --bbolt-dir <pinned bbolt>` | `reference ledger up to date (241 symbols)` | Every exported bbolt v1.4.0 symbol is classified in `contracts/reference-symbols.md`; `tests/reference_surface.rs` checks both directions against `api-contract.md` §§1–10 and compile-fails excluded receivers. CI runs the live check in `lint` against commit `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`; local tests skip the live check only when `BBOLT_ROOT` is unset. |
+| Reference surface ledger | `scripts/build-reference-symbol-ledger.py --check --bbolt-dir <pinned bbolt>` | `reference ledger up to date (241 symbols)` | Every exported bbolt v1.4.0 symbol is classified in `contracts/reference-symbols.md`; `tests/reference_surface.rs` checks both directions against `api-contract.md` §§1–10 and compiles non-library path probes (`boltdb::Page`, `Surgery`, `Repair`, `Command`) expecting resolution failure. CI runs the live check in `lint` against commit `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`; local tests skip the live check only when `BBOLT_ROOT` is unset. |
 | Fast tests | `cargo nextest run` | all tests pass | Unit, integration, recovery, B+tree model, concurrency, durability, Go interop. |
 | Docs | `cargo test --doc` | all doctests pass | Public examples and rustdoc snippets. |
 | Docs build | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | exit 0 | API documentation links and warnings; independent of the coverage audit. |
@@ -49,6 +53,9 @@ Run gates in order. Correctness and compatibility precede performance.
 | Reader snapshot/pin exclusion and locked order | `tests/deterministic_simulation.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, `tests/hidden_state_inventory.rs` |
 | Reference-equivalent statistics and counters | `tests/interop.rs:bucket_stats_match_go_on_both_implementations_files`, `tests/transaction.rs:bucket_stats_match_reference_table`, `tests/transaction.rs:tx_stats_count_rebalance_and_split_like_the_reference` |
 | Performance budget | `benches/foundation.rs`, `scripts/check-performance-budget.sh` |
+| Unsafe FFI/memory boundary | `scripts/check-allowlist.sh`, `tests/api_contract.rs:unsafe_audit_matches_fr045_allowlist`, `docs/unsafe.md` |
+| Example/dependency integrity | `scripts/run-examples.sh`, `cargo machete`, `tests/examples_contract.rs` |
+| Surgery feature surface | `--all-features` Clippy/rustdoc/doctest gates, `cargo nextest run --features surgery`, `tests/surgery.rs`, `tests/cli_parity.rs` |
 
 A gate that cannot run must fail release rather than report a pass. Local skips
 are allowed only with an explicit reason and must not be copied into evidence.

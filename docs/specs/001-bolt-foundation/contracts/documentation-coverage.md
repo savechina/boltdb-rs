@@ -18,7 +18,7 @@ Required item classes:
 
 | Class | What is required |
 |---|---|
-| Exported public API item | Every definition exported by `src/lib.rs` through `pub use`: exported types, enum variants, inherent public methods (`pub fn`), free public functions, public constants/statics, public type aliases, and exported traits and trait methods. `pub use` re-export declarations themselves inherit the documentation of the defining item and are not separately required to carry a comment. |
+| Exported public API item | Every definition exported by `src/lib.rs` through `pub use` or by a public module surface: exported types, enum variants, inherent public methods (`pub fn`), free public functions, public constants/statics, public type aliases, and exported traits and trait methods. Public module declarations (`pub mod surgery`, inline `pub mod xray`, re-exported `pub mod open_flags`) and every `pub` member inside them are required; `#[cfg]`-split duplicate declarations are each audited. `pub use` re-export declarations themselves inherit the documentation of the defining item and are not separately required to carry a comment. |
 | Struct | Every struct declared in production source under `src/`, regardless of visibility (`pub`, `pub(crate)`, or private), including tuple structs and a source-visible struct declaration inside `bitflags!` (currently `PageFlags`). |
 | Struct field | Every named and tuple field of every required struct, regardless of visibility, including `pub(crate)` and private fields. |
 
@@ -73,8 +73,13 @@ scripts/check-doc-comments.sh [--root <path>]
 - Scans sorted `src/**/*.rs` files, skips the excluded files and
   `#[cfg(test)]` blocks, and parses comment/string/attribute/brace state so
   that declarations inside comments or strings are not mistaken for items.
-- Derives exported public API names from `src/lib.rs` `pub use` statements,
-  matching `tests/api_surface.rs`; it MUST NOT hardcode an item or file count.
+- Derives exported public API names from `src/lib.rs` `pub use` statements and
+  resolves `pub mod` surfaces (including cfg-gated module files and inline
+  public modules such as `xray` and `open_flags`), matching
+  `tests/api_surface.rs`; it MUST NOT hardcode an item or file count.
+- A public module file is documented by an outer doc on its declaration or by
+  the file's inner `//!` doc; every `pub` member inside the module is then
+  required, including each side of a cfg-split declaration.
 - On success exits `0` and prints a summary naming the number of required
   items audited.
 - On failure exits nonzero and prints one diagnostic per missing item in the
@@ -86,7 +91,9 @@ scripts/check-doc-comments.sh [--root <path>]
 - `scripts/check-doc-comments.sh` runs in the CI `lint` job.
 - `tests/documentation_contract.rs` runs the script against the repository and
   proves the scanner behavior with synthetic roots: documented exported items
-  pass; missing public methods, enum variants, and private struct fields fail;
+  pass; missing public module members, module declarations, cfg-split
+  re-exported constants, public methods, enum variants, and private struct
+  fields fail;
   ordinary comments and empty docs fail; `#[doc = "..."]` passes; `#[cfg(test)]`
   and excluded files are ignored; `bitflags!` handling behaves as specified.
 - `tests/verification_contract.rs` pins the script in the CI `lint` job and

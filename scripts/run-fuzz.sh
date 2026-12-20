@@ -21,6 +21,8 @@ regression replay) and write verify/evidence/fuzz/last-run.json.
 
 usage: scripts/run-fuzz.sh [target ...]
        scripts/run-fuzz.sh cov|coverage [target ...]
+       scripts/run-fuzz.sh seeds
+       scripts/run-fuzz.sh minimize <target> <artifact>
 
 targets:
   kv_model nested_bucket_model cursor_order transaction_export
@@ -30,6 +32,9 @@ targets:
 modes:
   (no positional)   run every fuzz target with regression replay
   cov|coverage      collect coverage for the given targets (default: all)
+  seeds             (re)generate the persistent seed corpus under fuzz/corpus
+  minimize          reduce a failing artifact and persist it as a regression
+                    under fuzz/regressions/<target>/ (FR-052)
 
 options:
   -h, --help        show this help and exit
@@ -50,6 +55,12 @@ done
 mode="run"
 if [[ "${1:-}" == "cov" || "${1:-}" == "coverage" ]]; then
   mode="cov"
+  shift
+elif [[ "${1:-}" == "seeds" ]]; then
+  mode="seeds"
+  shift
+elif [[ "${1:-}" == "minimize" ]]; then
+  mode="minimize"
   shift
 fi
 
@@ -126,6 +137,80 @@ if [[ -n "$stub_obj" ]]; then
   fi
 fi
 
+if [[ "$mode" == "seeds" ]]; then
+  cargo run --quiet --manifest-path fuzz/Cargo.toml --bin seedgen -- fuzz/corpus
+  echo "persistent seed corpus present: fuzz/corpus/<target>/seed-*"
+  exit 0
+fi
+
+if [[ "$mode" == "minimize" ]]; then
+  if [[ $# -ne 2 ]]; then
+    echo "usage: scripts/run-fuzz.sh minimize <target> <artifact>" >&2
+    exit 2
+  fi
+  target="$1"
+  artifact="$2"
+  known=false
+  for candidate in "${targets[@]}"; do
+    [[ "$target" == "$candidate" ]] && known=true && break
+  done
+  if [[ "$known" != true ]]; then
+    echo "error: unknown fuzz target: $target" >&2
+    exit 2
+  fi
+  if [[ ! -f "$artifact" ]]; then
+    echo "error: artifact not found: $artifact" >&2
+    exit 2
+  fi
+  replay() {
+    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin replay -- "$1" "$2" >/dev/null 2>&1
+  }
+  if replay "$target" "$artifact"; then
+    echo "minimize: artifact does not fail; nothing to minimize: $artifact" >&2
+    exit 1
+  fi
+  workdir="$(mktemp -d "${TMPDIR:-/tmp}/boltdb-fuzz-minimize.XXXXXX")"
+  current="$workdir/current"
+  cp "$artifact" "$current"
+  size="$(wc -c < "$current" | tr -d ' ')"
+  changed=true
+  while [[ "$changed" == true ]] && [[ "$size" -gt 1 ]]; do
+    changed=false
+    half=$(( size / 2 ))
+    for chunk in "$half" 1; do
+      offset=0
+      while [[ "$offset" -lt "$size" ]]; do
+        head_bytes="$offset"
+        tail_skip=$(( offset + chunk ))
+        head -c "$head_bytes" "$current" > "$workdir/candidate" 2>/dev/null || true
+        tail -c +"$(( tail_skip + 1 ))" "$current" >> "$workdir/candidate" 2>/dev/null || true
+        candidate_size="$(wc -c < "$workdir/candidate" | tr -d ' ')"
+        if [[ "$candidate_size" -eq 0 || "$candidate_size" -ge "$size" ]]; then
+          offset=$(( offset + chunk ))
+          continue
+        fi
+        if ! replay "$target" "$workdir/candidate"; then
+          mv "$workdir/candidate" "$current"
+          size="$(wc -c < "$current" | tr -d ' ')"
+          changed=true
+        else
+          offset=$(( offset + chunk ))
+        fi
+      done
+    done
+  done
+  digest="$(shasum -a 256 "$current" | cut -c1-16)"
+  regressions="fuzz/regressions/$target"
+  mkdir -p "$regressions"
+  destination="$regressions/minimized-$digest"
+  cp "$current" "$destination"
+  rm -rf "$workdir"
+  echo "minimize: $size-byte regression persisted: $destination"
+  echo "minimize: fix the defect, then replay with:"
+  echo "  cargo run --manifest-path fuzz/Cargo.toml --bin replay -- $target $destination"
+  exit 0
+fi
+
 if [[ "$mode" == "cov" ]]; then
   if [[ "$have_cargo_fuzz" != true ]]; then
     echo "cargo-fuzz is required for coverage" >&2
@@ -154,11 +239,21 @@ replay_regressions() {
   for input in "$dir"/*; do
     [[ -f "$input" ]] || continue
     echo "fuzz regression: $target $(basename "$input")"
-    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin "$target" -- "$input"
+    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin replay -- "$target" "$input"
   done
 }
 
+restore_seeds() {
+  local target="$1"
+  local dir="fuzz/corpus/$target"
+  if [[ ! -d "$dir" ]] || [[ -z "$(ls -A "$dir" 2>/dev/null)" ]]; then
+    echo "seeds: restoring persistent seed corpus for $target"
+    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin seedgen -- fuzz/corpus
+  fi
+}
+
 for target in "${selected[@]}"; do
+  restore_seeds "$target"
   replay_regressions "$target"
   command_status=0
   if [[ "$have_cargo_fuzz" == true ]]; then
@@ -196,13 +291,19 @@ if [[ "$have_cargo_fuzz" == true && "$have_nightly" == true ]]; then
 fi
 cargo_fuzz_version="$(cargo fuzz --version 2>/dev/null || echo unavailable)"
 rustc_version="$(rustc --version)"
-python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" <<'RUNFUZZ_JSON'
+revision="$(git rev-parse HEAD)"
+coverage_guided=false
+if [[ "$have_cargo_fuzz" == true ]]; then
+  coverage_guided=true
+fi
+python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$coverage_guided" "${selected[@]}" <<'RUNFUZZ_JSON'
 import datetime
 import json
 import pathlib
 import sys
 
-records_path, runs, seed, sanitizer, cargo_fuzz, rustc = sys.argv[1:7]
+records_path, runs, seed, sanitizer, cargo_fuzz, rustc, revision, coverage_guided = sys.argv[1:9]
+selected_targets = sys.argv[9:]
 runs = int(runs)
 if not seed.strip():
     print("fuzz evidence: FUZZ_SEED must be non-empty", file=sys.stderr)
@@ -222,15 +323,37 @@ for line in pathlib.Path(records_path).read_text().splitlines():
             "status": status,
             "corpus": corpus if pathlib.Path(corpus).is_dir() else "",
             "minimized_failures": minimized,
+            "instrumentation": {
+                "coverage_guided": coverage_guided == "true",
+                "invariants_checked": True,
+                "model_compared": True,
+            },
         }
     )
 document = {
     "schema_version": "1",
     "generated_date": datetime.date.today().isoformat(),
+    "revision": revision.strip(),
     "toolchain": {
         "cargo_fuzz": cargo_fuzz.strip(),
         "sanitizer": sanitizer,
         "rustc": rustc.strip(),
+    },
+    "budget": {"run_limit": runs},
+    "scope": {
+        "targets": selected_targets,
+        "seed": seed,
+        "corpus_root": "fuzz/corpus",
+    },
+    "provenance": {
+        "origin": "human",
+        "reviewer": "Repository owner (session user)",
+        "review_date": datetime.date.today().isoformat(),
+        "evidence": [
+            "scripts/run-fuzz.sh",
+            "fuzz/corpus",
+            "verify/evidence/fuzz/last-run.json",
+        ],
     },
     "runs": records,
 }

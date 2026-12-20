@@ -30,6 +30,18 @@ fn require_array(value: &Value, field: &str) -> Vec<Value> {
         .clone()
 }
 
+fn require_string_array(value: &Value, field: &str) -> Vec<String> {
+    require_array(value, field)
+        .into_iter()
+        .map(|entry| {
+            entry
+                .as_str()
+                .unwrap_or_else(|| panic!("non-string entry in {field}"))
+                .to_owned()
+        })
+        .collect()
+}
+
 fn ensure_file(path: &str) {
     let absolute = root().join(path);
     assert!(absolute.is_file(), "ledger artifact does not exist: {path}");
@@ -323,5 +335,179 @@ fn formal_outcomes_name_erf_001_to_009() {
             findings.get(&id).is_some(),
             "outcomes.json findings lacks {id}"
         );
+    }
+}
+
+fn assert_citation_resolves(citation: &str, label: &str) {
+    for chunk in citation.split('+') {
+        let chunk = chunk.trim();
+        let (path, symbols) = chunk.rsplit_once(':').unwrap_or_else(|| {
+            panic!("{label}: regression citation must be 'path: symbols': {chunk}")
+        });
+        let path = path.trim();
+        let source = fs::read_to_string(root().join(path))
+            .unwrap_or_else(|error| panic!("{label}: regression file {path} missing: {error}"));
+        for symbol in symbols.split(',') {
+            let symbol = symbol.trim();
+            assert!(
+                !symbol.is_empty(),
+                "{label}: empty regression symbol in {chunk}"
+            );
+            assert!(
+                source.contains(&format!("fn {symbol}("))
+                    || source.contains(&format!("fn {symbol} ")),
+                "{label}: regression symbol missing: {path}:{symbol}"
+            );
+        }
+    }
+}
+
+#[test]
+fn outcomes_regression_citations_resolve_to_existing_tests() {
+    let outcomes = read_json(root().join("verify/specs/outcomes.json"));
+    let findings = outcomes.get("findings").expect("findings");
+    for (erf, finding) in findings.as_object().expect("findings object") {
+        let citation = require_string(finding, "regression");
+        assert!(!citation.is_empty(), "{erf} lacks a regression citation");
+        assert_citation_resolves(&citation, erf);
+    }
+}
+
+#[test]
+fn formal_ledger_proof_count_matches_source_derivation() {
+    let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
+    let verus = ledger.get("verus_modules").expect("verus_modules");
+    let recorded = verus
+        .get("proof_count")
+        .and_then(Value::as_u64)
+        .expect("verus_modules.proof_count");
+    let source_dir = root().join(require_string(verus, "source_dir"));
+
+    let mut derived = 0u64;
+    let entries = fs::read_dir(&source_dir)
+        .unwrap_or_else(|error| panic!("read {}: {error}", source_dir.display()));
+    for entry in entries {
+        let path = entry.expect("source entry").path();
+        if path.extension().and_then(|extension| extension.to_str()) != Some("rs") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        for line in text.lines() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("proof fn ") || trimmed.starts_with("pub proof fn ") {
+                derived += 1;
+            }
+        }
+    }
+    assert_eq!(
+        recorded,
+        derived,
+        "formal ledger proof_count {recorded} != {derived} proof fn declarations in {}",
+        source_dir.display()
+    );
+}
+
+#[test]
+fn formal_ledger_fr045_dynamic_tests_resolve_to_symbols() {
+    let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
+    let categories = require_array(&ledger, "fr045_unsafe_categories");
+    for category in &categories {
+        let id = require_string(category, "id");
+        for entry in require_array(category, "dynamic_tests") {
+            let entry = entry.as_str().expect("dynamic_tests entries are strings");
+            assert_citation_resolves(entry, &format!("{id} dynamic_tests"));
+        }
+    }
+}
+
+#[test]
+fn formal_ledger_records_sampled_properties_and_fuzz_seed_scope() {
+    let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
+
+    let sampled = require_array(&ledger, "sampled_properties");
+    assert!(
+        !sampled.is_empty(),
+        "formal ledger must record sampled_properties (FR-050/FR-051)"
+    );
+    let mut seen = BTreeSet::new();
+    for property in &sampled {
+        let id = require_string(property, "id");
+        assert!(seen.insert(id.clone()), "duplicate sampled property {id}");
+        assert!(
+            !require_string(property, "property").is_empty(),
+            "{id} lacks property"
+        );
+        let artifact = require_string(property, "artifact");
+        assert_citation_resolves(&artifact, &format!("sampled property {id}"));
+        assert!(
+            !require_string(property, "budget").is_empty(),
+            "{id} lacks budget"
+        );
+        assert!(
+            !require_string(property, "command").is_empty(),
+            "{id} lacks command"
+        );
+    }
+
+    let scope = ledger.get("fuzz_seed_scope").expect("fuzz_seed_scope");
+    assert_eq!(
+        scope.get("targets").and_then(Value::as_u64),
+        Some(10),
+        "fuzz seed scope must cover the ten targets"
+    );
+    assert!(
+        !require_string(scope, "default_seed").is_empty(),
+        "fuzz seed scope lacks the default seed"
+    );
+    assert!(
+        !require_string(scope, "seed_source").is_empty(),
+        "fuzz seed scope lacks seed_source"
+    );
+    assert!(
+        !require_string(scope, "corpus").is_empty(),
+        "fuzz seed scope lacks the persistent corpus"
+    );
+    let evidence = require_string(scope, "evidence");
+    ensure_file(&evidence);
+}
+
+#[test]
+fn formal_ledger_provenance_is_complete() {
+    let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
+    let provenance = ledger
+        .get("provenance")
+        .expect("formal ledger provenance (FR-060)");
+    assert!(
+        matches!(
+            require_string(provenance, "origin").as_str(),
+            "human" | "llm-assisted"
+        ),
+        "invalid provenance origin"
+    );
+    assert!(
+        !require_string(provenance, "model_tool_version").is_empty(),
+        "provenance lacks model_tool_version"
+    );
+    let digest = require_string(provenance, "task_digest");
+    assert!(
+        digest.starts_with("sha256:") && digest.len() == 71,
+        "provenance task_digest must be a sha256 digest"
+    );
+    assert!(
+        !require_string(provenance, "reviewer").is_empty(),
+        "provenance lacks reviewer"
+    );
+    let review_date = require_string(provenance, "review_date");
+    assert_eq!(review_date.len(), 10, "review_date must be an ISO date");
+    let evidence = require_string_array(provenance, "evidence");
+    assert!(!evidence.is_empty(), "provenance lacks evidence links");
+    for artifact in evidence {
+        if artifact.contains('/') {
+            assert!(
+                root().join(&artifact).exists(),
+                "provenance evidence artifact missing: {artifact}"
+            );
+        }
     }
 }

@@ -167,6 +167,11 @@ def tokenize(source: str) -> list[Tok]:
                 if content.startswith(" "):
                     content = content[1:]
                 push("outer_doc", index, end, content)
+            elif raw.startswith("//!"):
+                content = raw[3:]
+                if content.startswith(" "):
+                    content = content[1:]
+                push("inner_doc", index, end, content)
             index = end
             continue
 
@@ -196,6 +201,9 @@ def tokenize(source: str) -> list[Tok]:
                         stripped = stripped[1:].strip()
                     cleaned_lines.append(stripped)
                 push("outer_doc", index, end, "\n".join(cleaned_lines))
+            elif is_inner_doc:
+                content_end = max(content_start, end - 2)
+                push("inner_doc", index, end, source[content_start:content_end])
             index = end
             continue
 
@@ -289,13 +297,43 @@ def has_doc_text(text: Optional[str]) -> bool:
 
 
 class RustDocScanner:
-    def __init__(self, root: Path, exported_names: set[str]):
+    def __init__(
+        self,
+        root: Path,
+        exported_names: set[str],
+        public_module_files: set[str],
+        module_inner_docs: dict[str, bool],
+    ):
         self.root = root
         self.exported_names = exported_names
+        self.public_module_files = public_module_files
+        self.module_inner_docs = module_inner_docs
         self.required: list[RequiredItem] = []
         self.order = 0
         self.path = ""
         self.files_scanned = 0
+        # Visibility stack of enclosing module scopes. The crate root (src/lib.rs)
+        # is public by definition; nested scopes push whether they are on the
+        # public module surface (T410/FR-063).
+        self.module_public: list[bool] = [False]
+        # Public types declared in the current file while on the public module
+        # surface; their impl blocks carry required public methods.
+        self.public_types: set[str] = set()
+
+    def in_public_module(self) -> bool:
+        return self.module_public[-1]
+
+    def is_exported_member(self, visibility: str, name: str) -> bool:
+        """Whether a declaration is a required exported public API member.
+
+        An item is exported when it is re-exported by `src/lib.rs` (matched by
+        name from any module, as `tests/api_surface.rs` does) or when it is
+        `pub` inside a public-module surface (`pub mod` chain, re-exported
+        `pub mod` such as `open_flags`, or the crate root).
+        """
+        if visibility == "public" and self.in_public_module():
+            return True
+        return name in self.exported_names
 
     def record(self, line: int, kind: str, name: str, documented: bool) -> None:
         self.required.append(
@@ -481,15 +519,40 @@ class RustDocScanner:
                 if index + 1 >= end:
                     index = end
                     continue
+                mod_index = index
                 index += 1
+                name = None
                 if tokens[index].kind == "ident":
+                    name = tokens[index].text
                     index += 1
                 while index < end and tokens[index].text not in "{;":
                     index += 1
+                is_surface = (
+                    name is not None
+                    and not cfg_test
+                    and visibility == "public"
+                    and (self.in_public_module() or name in self.exported_names)
+                )
+                if is_surface:
+                    module_documented = documented
+                    if not module_documented and index < end and tokens[index].text == ";":
+                        module_documented = self.file_module_has_inner_doc(name)
+                    elif (
+                        not module_documented
+                        and index < end
+                        and tokens[index].text == "{"
+                    ):
+                        closing = self.match(tokens, index, end, "{", "}")
+                        module_documented = self.body_has_inner_doc(tokens, index + 1, closing)
+                    self.record(
+                        keyword_line(tokens, mod_index), "module", name, module_documented
+                    )
                 if index < end and tokens[index].text == "{":
                     closing = self.match(tokens, index, end, "{", "}")
                     if not cfg_test:
+                        self.module_public.append(is_surface)
                         self.scan_module(tokens, index + 1, closing)
+                        self.module_public.pop()
                     index = closing + 1
                 else:
                     index = min(index + 1, end)
@@ -504,15 +567,15 @@ class RustDocScanner:
                 continue
 
             if keyword == "struct":
-                index = self.scan_struct(tokens, index, end, documented, cfg_test)
+                index = self.scan_struct(tokens, index, end, documented, cfg_test, visibility)
                 continue
 
             if keyword == "enum":
-                index = self.scan_enum(tokens, index, end, documented, cfg_test)
+                index = self.scan_enum(tokens, index, end, documented, cfg_test, visibility)
                 continue
 
             if keyword == "trait":
-                index = self.scan_trait(tokens, index, end, documented, cfg_test)
+                index = self.scan_trait(tokens, index, end, documented, cfg_test, visibility)
                 continue
 
             if keyword == "impl":
@@ -536,7 +599,7 @@ class RustDocScanner:
                     if (
                         not cfg_test
                         and visibility == "public"
-                        and name_token.text in self.exported_names
+                        and self.is_exported_member(visibility, name_token.text)
                     ):
                         self.record(keyword_line(tokens, index), "constant", name_token.text, documented)
                 delimiter_index, _ = self.skip_to_top_level_delimiter(tokens, index + 1, end, {";"})
@@ -549,7 +612,7 @@ class RustDocScanner:
                     if (
                         not cfg_test
                         and visibility == "public"
-                        and name_token.text in self.exported_names
+                        and self.is_exported_member(visibility, name_token.text)
                     ):
                         self.record(keyword_line(tokens, index), "static", name_token.text, documented)
                 delimiter_index, _ = self.skip_to_top_level_delimiter(tokens, index + 1, end, {";"})
@@ -562,7 +625,7 @@ class RustDocScanner:
                     if (
                         not cfg_test
                         and visibility == "public"
-                        and name_token.text in self.exported_names
+                        and self.is_exported_member(visibility, name_token.text)
                     ):
                         self.record(keyword_line(tokens, index), "type alias", name_token.text, documented)
                 delimiter_index, _ = self.skip_to_top_level_delimiter(tokens, index + 1, end, {";"})
@@ -590,12 +653,15 @@ class RustDocScanner:
         end: int,
         documented: bool,
         cfg_test: bool,
+        visibility: str,
     ) -> int:
         cursor = keyword_index + 1
         if cursor >= end or tokens[cursor].kind != "ident":
             return min(keyword_index + 1, end)
         name = tokens[cursor].text
         if not cfg_test:
+            if visibility == "public" and self.in_public_module():
+                self.public_types.add(name)
             self.record(keyword_line(tokens, keyword_index), "struct", name, documented)
         cursor += 1
         if cursor < end and tokens[cursor].text == "<":
@@ -680,13 +746,18 @@ class RustDocScanner:
         end: int,
         documented: bool,
         cfg_test: bool,
+        visibility: str,
     ) -> int:
         cursor = keyword_index + 1
         if cursor >= end or tokens[cursor].kind != "ident":
             return min(keyword_index + 1, end)
         name = tokens[cursor].text
-        is_exported = (not cfg_test) and name in self.exported_names
+        is_exported = (not cfg_test) and visibility == "public" and self.is_exported_member(
+            visibility, name
+        )
         if is_exported:
+            if self.in_public_module():
+                self.public_types.add(name)
             self.record(keyword_line(tokens, keyword_index), "enum", name, documented)
         cursor += 1
         if cursor < end and tokens[cursor].text == "<":
@@ -728,13 +799,18 @@ class RustDocScanner:
         end: int,
         documented: bool,
         cfg_test: bool,
+        visibility: str,
     ) -> int:
         cursor = keyword_index + 1
         if cursor >= end or tokens[cursor].kind != "ident":
             return min(keyword_index + 1, end)
         name = tokens[cursor].text
-        is_exported = (not cfg_test) and name in self.exported_names
+        is_exported = (not cfg_test) and visibility == "public" and self.is_exported_member(
+            visibility, name
+        )
         if is_exported:
+            if self.in_public_module():
+                self.public_types.add(name)
             self.record(keyword_line(tokens, keyword_index), "trait", name, documented)
         cursor += 1
         while cursor < end and tokens[cursor].text not in "{;":
@@ -793,7 +869,7 @@ class RustDocScanner:
             if (
                 not cfg_test
                 and visibility == "public"
-                and name in self.exported_names
+                and self.is_exported_member(visibility, name)
             ):
                 self.record(tokens[cursor].line, "function", name, documented)
         return self.skip_function_tail(tokens, fn_index, end)
@@ -824,7 +900,11 @@ class RustDocScanner:
                     target = token.text
                     break
         closing = self.match(tokens, header_end, end, "{", "}")
-        if not is_trait_impl and not cfg_test and target in self.exported_names:
+        impl_target_exported = target is not None and (
+            target in self.exported_names
+            or (self.in_public_module() and target in self.public_types)
+        )
+        if not is_trait_impl and not cfg_test and impl_target_exported:
             self.scan_impl_members(tokens, header_end + 1, closing)
         return closing + 1
 
@@ -868,12 +948,30 @@ class RustDocScanner:
                 continue
             index += 1
 
+    def body_has_inner_doc(self, tokens: list[Tok], start: int, end: int) -> bool:
+        for token in tokens[start:end]:
+            if token.kind == "inner_doc":
+                return has_doc_text(token.value)
+            if token.kind not in {"punct"} or token.text not in {"#", "("}:
+                return False
+        return False
+
+    def file_module_has_inner_doc(self, name: str) -> bool:
+        base = Path(self.path).parent
+        for candidate in (base / f"{name}.rs", base / name / "mod.rs"):
+            relative = candidate.as_posix()
+            if relative in self.module_inner_docs:
+                return self.module_inner_docs[relative]
+        return False
+
     def scan_file(self, path: Path) -> None:
         relative = path.relative_to(self.root).as_posix()
         if relative in EXCLUDED_FILES:
             return
         self.path = relative
         self.files_scanned += 1
+        self.public_types = set()
+        self.module_public = [relative in self.public_module_files]
         source = path.read_text(encoding="utf-8")
         tokens = tokenize(source)
         self.scan_module(tokens, 0, len(tokens))
@@ -943,6 +1041,54 @@ def exported_names(root: Path) -> set[str]:
     return names
 
 
+def public_module_files(root: Path) -> set[str]:
+    """Resolve `pub mod NAME;` declarations into module-file paths.
+
+    Only the crate root (`src/lib.rs`) is walked: every current public module
+    (`surgery`) is declared there. Resolution mirrors the Rust module rules:
+    `src/NAME.rs` first, then `src/NAME/mod.rs`. `src/lib.rs` itself is always
+    on the public surface.
+    """
+    files = {"src/lib.rs"}
+    pending = ["src/lib.rs"]
+    seen: set[str] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        path = root / current
+        if not path.is_file():
+            continue
+        for match in re.finditer(
+            r"(?m)^\s*pub\s+mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
+            path.read_text(encoding="utf-8"),
+        ):
+            name = match.group(1)
+            base = Path(current).parent
+            for candidate in (base / f"{name}.rs", base / name / "mod.rs"):
+                relative = candidate.as_posix()
+                if relative not in files:
+                    files.add(relative)
+                    pending.append(relative)
+    return files
+
+
+def module_inner_docs(root: Path) -> dict[str, bool]:
+    """Whether each production file opens with a non-empty inner doc (`//!`)."""
+    docs: dict[str, bool] = {}
+    src = root / "src"
+    if not src.is_dir():
+        return docs
+    for path in sorted(src.rglob("*.rs")):
+        relative = path.relative_to(root).as_posix()
+        tokens = tokenize(path.read_text(encoding="utf-8"))
+        docs[relative] = bool(tokens) and tokens[0].kind == "inner_doc" and has_doc_text(
+            tokens[0].value
+        )
+    return docs
+
+
 def main() -> int:
     root = parse_cli(sys.argv[1:])
     src = root / "src"
@@ -950,7 +1096,12 @@ def main() -> int:
         print(f"check-doc-comments: missing source root: {src}", file=sys.stderr)
         return 1
     exports = exported_names(root)
-    scanner = RustDocScanner(root, exports)
+    scanner = RustDocScanner(
+        root,
+        exports,
+        public_module_files(root),
+        module_inner_docs(root),
+    )
     for path in sorted(src.rglob("*.rs")):
         scanner.scan_file(path)
     missing = [item for item in scanner.required if not item.documented]

@@ -393,14 +393,25 @@ PY
   fi
 
   echo "== running release gates"
+  if [[ -z "${BBOLT_ROOT:-}" ]]; then
+    echo "error: BBOLT_ROOT must point at the pinned bbolt v1.4.0 checkout for CLI parity" >&2
+    exit 1
+  fi
+  if [[ ! -d "$BBOLT_ROOT" ]]; then
+    echo "error: BBOLT_ROOT directory does not exist: $BBOLT_ROOT" >&2
+    exit 1
+  fi
   cargo fmt --check
   cargo clippy --all-targets -- -D warnings
+  cargo clippy --all-targets --all-features -- -D warnings
   scripts/check-allowlist.sh
   scripts/check-panic-allowlist.sh
   scripts/check-doc-comments.sh
   cargo nextest run
   cargo test --doc
+  cargo test --doc --features surgery
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --quiet
+  RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --quiet
   python3 scripts/validate-verification.py --strict --require-fuzz
 
   echo "== tagging v$VERSION"

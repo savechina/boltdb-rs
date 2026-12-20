@@ -85,3 +85,17 @@ path = "fuzz_targets/regime_model.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "seedgen"
+path = "src/bin/seedgen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "replay"
+path = "src/bin/replay.rs"
+test = false
+doc = false
+bench = false

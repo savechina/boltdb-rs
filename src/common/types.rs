@@ -54,6 +54,26 @@ pub(crate) const PAGE_COUNT_SENTINEL: u16 = u16::MAX;
 /// Bucket header flag used inside a leaf-page element.
 pub(crate) const BUCKET_LEAF_FLAG: u32 = 0x01;
 
+/// Page kind flag bit for branch pages (bbolt `branchPageFlag`).
+pub(crate) const BRANCH_PAGE_FLAG: u16 = 0x01;
+
+/// Page kind flag bit for leaf pages (bbolt `leafPageFlag`).
+pub(crate) const LEAF_PAGE_FLAG: u16 = 0x02;
+
+/// Page kind flag bit for the two metadata pages (bbolt `metaPageFlag`).
+pub(crate) const META_PAGE_FLAG: u16 = 0x04;
+
+/// Page kind flag bit for freelist pages (bbolt `freelistPageFlag`).
+pub(crate) const FREELIST_PAGE_FLAG: u16 = 0x10;
+
+/// Lower rung of the mmap size ladder (bbolt `mmapSize` grows from 32 KiB).
+pub(crate) const MMAP_SIZE_FLOOR: usize = 1 << 15;
+
+/// Page-size candidates probed when an existing file's layout is unknown
+/// (bbolt `pageSizeCandidates`); `requested` and the OS default join first.
+pub(crate) const PAGE_SIZE_CANDIDATES: [usize; 8] =
+    [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+
 /// PgId width in bytes.
 pub(crate) const PGID_SIZE: usize = std::mem::size_of::<PgId>();
 
@@ -131,6 +151,10 @@ pub(crate) type Key = Vec<Byte>;
 /// Owned staged value bytes; public reads return borrowed `&[u8]`.
 pub(crate) type Value = Vec<Byte>;
 
+// INVARIANT(indexing): `index` only advances past spans validated by
+// `from_utf8` (`valid_up_to`) or by single-byte reads bounded by the loop
+// condition, so every span stays inside `bytes`.
+#[allow(clippy::indexing_slicing)]
 pub(crate) fn go_quote_bytes(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(bytes.len() + 2);
