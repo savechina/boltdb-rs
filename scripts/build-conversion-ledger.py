@@ -213,7 +213,10 @@ def read_matrix_rows() -> list[dict[str, Any]]:
         entry = cells[1].strip("`")
         rows.append(make_row(int(cells[0]), entry, cells[2], cells[3], cells[4], cells[5]))
     if len(rows) != 282:
-        raise SystemExit(f"expected 282 parity rows, found {len(rows)}")
+        raise SystemExit(
+            f"expected 282 parity rows, found {len(rows)}; "
+            "after a parity-matrix change, update the pinned count in this script"
+        )
     return rows
 
 

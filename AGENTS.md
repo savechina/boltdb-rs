@@ -37,6 +37,7 @@ Adapted from the Jento process model; apply it as working guidance without weake
 
 ```bash
 make help                                    # developer task facade over scripts/ (see scripts/README.md)
+just --list                                  # same facade via just (optional alias layer)
 cargo build --release                        # optimized build
 cargo nextest run                            # full test suite
 cargo test --test page_test                  # run a single test target

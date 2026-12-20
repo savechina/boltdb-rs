@@ -65,5 +65,6 @@ allowlisted_count="$(printf '%s\n' "$allowlisted" | grep -c . || true)"
 if [[ "$allowlisted_count" -ne 4 ]]; then
   echo "FR-045 allowlist drift: expected 4 audited findings, found $allowlisted_count" >&2
   printf '%s\n' "$allowlisted" >&2
+  echo "hint: re-audit the findings above, then update the pinned count in scripts/check-allowlist.sh" >&2
   exit 1
 fi

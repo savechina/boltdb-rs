@@ -3,6 +3,8 @@
 `make help` (repo root) is the developer entry point. The scripts in this
 directory are the **implementation layer**: CI calls them directly (see
 `.github/workflows/ci.yml`), and the root `Makefile` only delegates to them.
+A root `justfile` mirrors the same tasks for `just` users (`just --list`) by
+delegating to the Makefile, so the two facades cannot drift.
 This index documents what each script does, what it needs, what it costs, and
 whether it rewrites tracked files.
 
@@ -44,6 +46,7 @@ record the latest run's evidence. Review the diff before committing.
   - `--output` — output file path
   - `--evidence` — evidence JSON path
 - Prerequisite failures are reported before any heavy work starts.
+- If a task name is unknown, `make help` / `just --list` lists every entry point.
 
 ## Environment knobs
 

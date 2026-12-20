@@ -117,7 +117,8 @@ for path in sorted((root / "src").rglob("*.rs")):
 
 if audited_panics != 1:
     violations.append(
-        f"expected exactly 1 audited production panic! (DefaultLogger::panic), found {audited_panics}"
+        f"expected exactly 1 audited production panic! (DefaultLogger::panic), found {audited_panics}; "
+        "re-audit, then update the pinned expectation in scripts/check-panic-allowlist.sh"
     )
 
 if violations:

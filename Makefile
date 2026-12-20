@@ -8,74 +8,76 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test test-nextest test-doc fmt fmt-check clippy doc \
-	machete gates-lint verify-verus verify-tla verify-kani \
-	verify-integrated verify-bbolt fuzz mutation bench perf-record \
-	examples evidence-validate
+.PHONY: help build test test-nextest test-doc fmt fmt-check clippy lint doc \
+	machete gates-lint verify verify-verus verify-tla verify-kani \
+	verify-integrated verify-bbolt fuzz mutation bench perf-budget \
+	perf-record examples evidence-validate ledger-check
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | sort | awk -F'## ' '{split($$1,h,":"); printf "%-20s %s\n", h[1], $$2}'
+	@awk -F'## ' '/^##@/ {print ""; print substr($$0, 5); next} /^[a-zA-Z_-]+:.*##/ {split($$1,h,":"); printf "  %-20s %s\n", h[1], $$2}' $(MAKEFILE_LIST)
 
-build: ## Release build (cargo build --release; minutes when cold)
+##@ Build
+build: ## Release build (cargo build --release; minutes cold)
 	cargo build --release
 
+##@ Test
 test: ## Quick local tests (cargo test; no external tools; minutes)
 	cargo test
-
-test-nextest: ## Full CI test gate (cargo nextest run + --features surgery; needs cargo-nextest; minutes)
+test-nextest: ## Full CI gate (nextest + --features surgery; needs cargo-nextest)
 	cargo nextest run && cargo nextest run --features surgery
-
 test-doc: ## Documentation tests (cargo test --doc; CI gate)
 	cargo test --doc
-
-fmt: ## Format all Rust sources (cargo fmt)
-	cargo fmt
-
-fmt-check: ## CI format gate (cargo fmt --check)
-	cargo fmt --check
-
-clippy: ## CI lint gate (cargo clippy --all-targets -- -D warnings)
-	cargo clippy --all-targets -- -D warnings
-
-doc: ## CI rustdoc gate (RUSTDOCFLAGS='-D warnings' cargo doc --no-deps)
-	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
-
-machete: ## Unused-dependency check (needs cargo-machete; CI lint gate)
-	cargo machete
-
-gates-lint: ## Static audit gates (unsafe allowlist + panic allowlist + doc comments; seconds)
-	scripts/check-allowlist.sh && scripts/check-panic-allowlist.sh && scripts/check-doc-comments.sh
-
-verify-verus: ## Verus proofs (needs pinned Verus under ~/.verus or VERUS_HOME; minutes)
-	scripts/verify.sh verus
-
-verify-tla: ## TLA+ commit-protocol model check (needs Java; downloads pinned tla2tools on first run; minutes)
-	scripts/verify.sh tla
-
-verify-kani: ## Kani bounded model checking (needs Kani; BOLTDB_KANI_ALLOW_SKIP=1 skips locally only)
-	scripts/verify.sh kani
-
-verify-integrated: ## One-gate chain: Verus + property/DST + fuzz + contract + TLA + Kani (formal tools + Go; hours)
-	scripts/run-integrated-verification.sh
-
-verify-bbolt: ## External equivalence vs pinned bbolt (make verify-bbolt BBOLT_DIR=/path/to/bbolt-v1.4.0; needs Go + cargo-nextest; tens of minutes; rewrites tracked evidence)
-	test -n "$(BBOLT_DIR)" || { echo 'usage: make verify-bbolt BBOLT_DIR=/path/to/bbolt-v1.4.0' >&2; exit 2; }
-	scripts/run-verification.sh --bbolt-dir="$(BBOLT_DIR)" --profile release
-
-fuzz: ## 10 structured fuzz targets (FUZZ_RUNS, FUZZ_SEED; minutes to hours; writes tracked fuzz evidence)
-	scripts/run-fuzz.sh
-
-mutation: ## Mutation budget over node/cursor/freelist (needs cargo-mutants 27.1.0; hours; writes tracked mutation evidence)
-	scripts/run-mutation-budget.sh
-
-bench: ## Record the Criterion baseline (minutes; writes target/criterion)
-	scripts/run-bench.sh
-
-perf-record: ## Perf evidence: alloc probes + quick bench (minutes; writes tracked performance evidence)
-	scripts/run-performance-profile.sh
-
 examples: ## Run all 14 catalog examples (minutes)
 	scripts/run-examples.sh
 
+##@ Lint
+lint: fmt-check clippy gates-lint ## Run the whole Lint group (fmt-check + clippy + static audits)
+
+fmt: ## Format all Rust sources (cargo fmt)
+	cargo fmt
+fmt-check: ## CI format gate (cargo fmt --check)
+	cargo fmt --check
+clippy: ## CI lint gate (cargo clippy --all-targets -- -D warnings)
+	cargo clippy --all-targets -- -D warnings
+doc: ## CI rustdoc gate (RUSTDOCFLAGS='-D warnings' cargo doc --no-deps)
+	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+machete: ## Unused-dependency check (needs cargo-machete; CI lint gate)
+	cargo machete
+gates-lint: ## Static audits: unsafe + panic allowlists + doc comments (seconds)
+	scripts/check-allowlist.sh && scripts/check-panic-allowlist.sh && scripts/check-doc-comments.sh
+
+##@ Formal verification
+verify: lint test-nextest test-doc verify-verus verify-tla verify-kani ## Full local battery per the verification ladder (lint + tests + formal)
+
+verify-verus: ## Verus proofs (pinned Verus under ~/.verus or VERUS_HOME; minutes)
+	scripts/verify.sh verus
+verify-tla: ## TLA+ model check (needs Java; downloads pinned jar first run; minutes)
+	scripts/verify.sh tla
+verify-kani: ## Kani bounded proofs (needs Kani; BOLTDB_KANI_ALLOW_SKIP=1 local skip only)
+	scripts/verify.sh kani
+verify-integrated: ## One-gate chain: formal + property/DST + fuzz + TLA + Kani (hours)
+	scripts/run-integrated-verification.sh
+
+##@ External equivalence
+verify-bbolt: ## Equivalence vs pinned bbolt (make verify-bbolt BBOLT_DIR=<dir>; rewrites evidence)
+	@test -n "$(BBOLT_DIR)" || { echo 'usage: make verify-bbolt BBOLT_DIR=/path/to/bbolt-v1.4.0' >&2; exit 2; }
+	scripts/run-verification.sh --bbolt-dir="$(BBOLT_DIR)" --profile release
+ledger-check: ## Check bbolt reference-surface ledger (make ledger-check BBOLT_DIR=<dir>)
+	@test -n "$(BBOLT_DIR)" || { echo 'usage: make ledger-check BBOLT_DIR=/path/to/bbolt-v1.4.0' >&2; exit 2; }
+	python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir="$(BBOLT_DIR)"
 evidence-validate: ## Validate the verify/evidence bundle (python3 + git; seconds; read-only)
 	python3 scripts/validate-verification.py --strict
+
+##@ Stress
+fuzz: ## 10 structured fuzz targets (FUZZ_RUNS/FUZZ_SEED; writes tracked evidence)
+	scripts/run-fuzz.sh
+mutation: ## Mutation budget (needs cargo-mutants 27.1.0; hours; writes tracked evidence)
+	scripts/run-mutation-budget.sh
+
+##@ Performance
+bench: ## Record the Criterion baseline (minutes; writes target/criterion)
+	scripts/run-bench.sh
+perf-budget: ## Check Criterion 5% budget vs zero-copy-v1 (needs prior make bench)
+	scripts/check-performance-budget.sh --baseline zero-copy-v1
+perf-record: ## Perf evidence: alloc probes + quick bench (writes tracked evidence)
+	scripts/run-performance-profile.sh

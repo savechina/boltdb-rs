@@ -16,6 +16,10 @@ prerequisites:
   cargo mutants   cargo install cargo-mutants --version 27.1.0 --locked
   cargo nextest
   python3
+
+notes:
+  the first run with no prior evidence records a baseline and exits 0
+  (see scripts/mutation-budget.py)
 USAGE
 }
 

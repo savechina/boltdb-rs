@@ -181,10 +181,12 @@ part of the conversion-ledger inventory.
 cargo build     # zero-prerequisite build
 cargo test      # quick local gate
 make help       # all development tasks (tests, lint, formal gates, verification)
+just --list     # same facade via just (optional; cargo install just)
 ```
 
 The full script index — prerequisites, cost, and tracked-evidence side effects
 for every `scripts/` entry — lives in [`scripts/README.md`](scripts/README.md).
+The optional `justfile` delegates to the Makefile, so both facades stay in sync.
 
 ## Verification ladder
 

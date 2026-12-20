@@ -60,7 +60,7 @@ fi
   exit 1
 }
 [[ "$(uname -a)" == "$(cat "$HOST_FILE")" ]] || {
-  echo "unsupported host change; regenerate zero-copy-v1 after compatibility review" >&2
+  echo "unsupported host change; review compatibility, then regenerate with scripts/run-bench.sh" >&2
   exit 1
 }
 

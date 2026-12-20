@@ -304,4 +304,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except FileNotFoundError as error:
+        raise SystemExit(
+            f"make-verification-datasets: missing input: {error.filename or error}"
+        ) from error
