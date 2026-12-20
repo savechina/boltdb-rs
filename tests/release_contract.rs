@@ -1,0 +1,660 @@
+#![cfg(unix)]
+
+use serde_json::Value;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use tempfile::TempDir;
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn find_tool(name: &str) -> PathBuf {
+    let output = Command::new("sh")
+        .args(["-c", &format!("command -v {name}")])
+        .output()
+        .expect("locate tool");
+    assert!(output.status.success(), "required tool not on PATH: {name}");
+    PathBuf::from(String::from_utf8(output.stdout).expect("tool path").trim())
+}
+
+fn copy_tracked_tree(dest: &Path) {
+    let output = Command::new("git")
+        .args(["ls-files", "-z"])
+        .current_dir(repo_root())
+        .output()
+        .expect("git ls-files");
+    assert!(output.status.success(), "git ls-files failed");
+    for entry in output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|e| !e.is_empty())
+    {
+        let rel = std::str::from_utf8(entry).expect("tracked path is UTF-8");
+        let src = repo_root().join(rel);
+        let dst = dest.join(rel);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).unwrap_or_else(|error| {
+                panic!("create {}: {error}", parent.display());
+            });
+        }
+        fs::copy(&src, &dst).unwrap_or_else(|error| panic!("copy {rel}: {error}"));
+        let mode = fs::metadata(&src).expect("source metadata").permissions();
+        fs::set_permissions(&dst, mode).expect("copy permissions");
+    }
+}
+
+fn write_executable(path: &Path, contents: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(path, contents).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("set executable bit");
+}
+
+fn sha256_prefixed(path: &Path) -> String {
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            "import hashlib,sys;print('sha256:'+hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())",
+        ])
+        .arg(path)
+        .output()
+        .expect("hash file");
+    assert!(output.status.success(), "python3 sha256 failed");
+    String::from_utf8(output.stdout)
+        .expect("hash output")
+        .trim()
+        .to_owned()
+}
+
+struct ReleaseRepo {
+    dir: TempDir,
+    root: PathBuf,
+    origin: PathBuf,
+    bin: PathBuf,
+    state: PathBuf,
+    log: PathBuf,
+    real_git: PathBuf,
+    real_cargo: PathBuf,
+}
+
+impl ReleaseRepo {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().join("work");
+        let origin = dir.path().join("origin.git");
+        let bin = dir.path().join("bin");
+        let state = dir.path().join("state");
+        fs::create_dir_all(&root).expect("create work dir");
+        fs::create_dir_all(&bin).expect("create bin dir");
+        fs::create_dir_all(&state).expect("create state dir");
+        let log = dir.path().join("stub.log");
+        fs::write(&log, "").expect("create stub log");
+
+        let real_git = find_tool("git");
+        let real_cargo = find_tool("cargo");
+        copy_tracked_tree(&root);
+
+        let git = |args: &[&str]| {
+            let output = Command::new(&real_git)
+                .args(args)
+                .current_dir(&root)
+                .output()
+                .expect("git setup");
+            assert!(
+                output.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        git(&["symbolic-ref", "HEAD", "refs/heads/master"]);
+        for (key, value) in [
+            ("user.name", "Release Test"),
+            ("user.email", "release-test@example.com"),
+            ("commit.gpgsign", "false"),
+            ("tag.gpgsign", "false"),
+        ] {
+            git(&["config", key, value]);
+        }
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "chore: test fixture"]);
+
+        let output = Command::new(&real_git)
+            .args(["init", "-q", "--bare"])
+            .arg(&origin)
+            .output()
+            .expect("git init --bare");
+        assert!(output.status.success(), "git init --bare failed");
+        git(&[
+            "remote",
+            "add",
+            "origin",
+            origin.to_str().expect("origin path"),
+        ]);
+        git(&["push", "-q", "-u", "origin", "master"]);
+
+        let repo = Self {
+            dir,
+            root,
+            origin,
+            bin,
+            state,
+            log,
+            real_git,
+            real_cargo,
+        };
+        repo.install_stubs();
+        repo
+    }
+
+    fn install_stubs(&self) {
+        write_executable(
+            &self.bin.join("cargo"),
+            r#"#!/usr/bin/env bash
+if [[ "${1:-}" == "--version" ]]; then
+  exec "$RELEASE_TEST_REAL_CARGO" --version
+fi
+echo "cargo $*" >> "$RELEASE_TEST_STUB_LOG"
+if [[ "${1:-}" == "publish" ]]; then
+  if [[ -n "${RELEASE_TEST_FAIL_PUBLISH_ONCE:-}" && ! -f "$RELEASE_TEST_STATE/publish-failed" ]]; then
+    : > "$RELEASE_TEST_STATE/publish-failed"
+    echo "error: simulated publish failure" >&2
+    exit 1
+  fi
+fi
+exit 0
+"#,
+        );
+        write_executable(
+            &self.bin.join("git"),
+            r#"#!/usr/bin/env bash
+echo "git $*" >> "$RELEASE_TEST_STUB_LOG"
+if [[ "${1:-}" == "push" && -n "${RELEASE_TEST_FAIL_PUSH_ONCE:-}" && ! -f "$RELEASE_TEST_STATE/push-failed" ]]; then
+  : > "$RELEASE_TEST_STATE/push-failed"
+  echo "error: simulated push failure" >&2
+  exit 1
+fi
+exec "$RELEASE_TEST_REAL_GIT" "$@"
+"#,
+        );
+        write_executable(
+            &self.bin.join("gh"),
+            r#"#!/usr/bin/env bash
+echo "gh $*" >> "$RELEASE_TEST_STUB_LOG"
+case "${1:-}:${2:-}" in
+  auth:status) exit 0 ;;
+  release:view)
+    if [[ -f "$RELEASE_TEST_STATE/release-created" ]]; then exit 0; else exit 1; fi ;;
+  release:create)
+    if [[ -n "${RELEASE_TEST_FAIL_RELEASE_ONCE:-}" && ! -f "$RELEASE_TEST_STATE/release-failed" ]]; then
+      : > "$RELEASE_TEST_STATE/release-failed"
+      echo "error: simulated gh release create failure" >&2
+      exit 1
+    fi
+    shift 2
+    prev=""
+    for arg in "$@"; do
+      if [[ "$prev" == "--notes-file" ]]; then
+        cp "$arg" "$RELEASE_TEST_STATE/release-notes.txt"
+      fi
+      prev="$arg"
+    done
+    : > "$RELEASE_TEST_STATE/release-created"
+    exit 0 ;;
+esac
+exit 0
+"#,
+        );
+    }
+
+    fn base_command(&self, args: &[&str]) -> Command {
+        let path = format!(
+            "{}:{}",
+            self.bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let mut command = Command::new("bash");
+        command
+            .arg(self.root.join("scripts/release.sh"))
+            .args(args)
+            .current_dir(&self.root)
+            .env("PATH", path)
+            .env("CARGO_REGISTRY_TOKEN", "dummy")
+            .env("RELEASE_TEST_REAL_GIT", &self.real_git)
+            .env("RELEASE_TEST_REAL_CARGO", &self.real_cargo)
+            .env("RELEASE_TEST_STUB_LOG", &self.log)
+            .env("RELEASE_TEST_STATE", &self.state)
+            .env("TMPDIR", self.dir.path());
+        command
+    }
+
+    fn command(&self, args: &[&str]) -> Output {
+        self.command_with_env(args, &[])
+    }
+
+    fn command_with_env(&self, args: &[&str], extra: &[(&str, &str)]) -> Output {
+        let mut command = self.base_command(args);
+        for (key, value) in extra {
+            command.env(key, value);
+        }
+        command.output().expect("run scripts/release.sh")
+    }
+
+    fn run_git(&self, args: &[&str]) -> String {
+        let output = Command::new(&self.real_git)
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .expect("run git");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .expect("git output")
+            .trim()
+            .to_owned()
+    }
+
+    fn run_git_dir(&self, git_dir: &Path, args: &[&str]) -> String {
+        let output = Command::new(&self.real_git)
+            .arg("--git-dir")
+            .arg(git_dir)
+            .args(args)
+            .output()
+            .expect("run bare git");
+        assert!(
+            output.status.success(),
+            "git --git-dir {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .expect("git output")
+            .trim()
+            .to_owned()
+    }
+
+    fn log_text(&self) -> String {
+        fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
+    fn read(&self, rel: &str) -> String {
+        fs::read_to_string(self.root.join(rel))
+            .unwrap_or_else(|error| panic!("read {rel}: {error}"))
+    }
+}
+
+#[test]
+fn release_help_and_invalid_arguments_fail_cleanly() {
+    let repo = ReleaseRepo::new();
+
+    let help = repo.command(&["--help"]);
+    assert!(help.status.success(), "--help must exit 0");
+    assert!(stdout(&help).contains("usage:"));
+    assert!(stdout(&help).contains("--finish"));
+
+    for args in [
+        vec![],
+        vec!["--version"],
+        vec!["--bump"],
+        vec!["--finish"],
+        vec!["--bump", "patch", "--version", "1.0.0"],
+        vec!["--finish", "v0.0.2", "--bump", "patch"],
+        vec!["--bump", "medium"],
+        vec!["--version", "1.2"],
+        vec!["--finish", "v1.2"],
+        vec!["--unknown"],
+    ] {
+        let output = repo.command(&args);
+        assert_eq!(output.status.code(), Some(2), "args {args:?} must exit 2");
+        assert!(
+            stderr(&output).contains("error:"),
+            "args {args:?} must print an error: {}",
+            stderr(&output)
+        );
+    }
+
+    let not_greater = repo.command(&["--version", "0.0.1", "--dry-run"]);
+    assert_eq!(not_greater.status.code(), Some(1));
+    assert!(stderr(&not_greater).contains("must be greater than"));
+
+    let wrong_head = repo.command(&["--finish", "v0.0.1"]);
+    assert_eq!(wrong_head.status.code(), Some(1));
+    assert!(stderr(&wrong_head).contains("--finish expects HEAD"));
+
+    let finish_untagged = repo.command(&["--finish", "v0.0.2"]);
+    assert_eq!(finish_untagged.status.code(), Some(1));
+    assert!(stderr(&finish_untagged).contains("Cargo.toml is at 0.0.1"));
+
+    let log = repo.log_text();
+    assert!(
+        !log.lines().any(|line| line.starts_with("cargo ")),
+        "unexpected cargo call: {log}"
+    );
+    assert!(
+        !log.lines().any(|line| line.starts_with("gh ")),
+        "unexpected gh call: {log}"
+    );
+}
+
+#[test]
+fn release_dry_run_reports_bump_versions_without_changes() {
+    let repo = ReleaseRepo::new();
+    let head_before = repo.run_git(&["rev-parse", "HEAD"]);
+
+    for (level, expected) in [("patch", "0.0.2"), ("minor", "0.1.0"), ("major", "1.0.0")] {
+        let output = repo.command(&["--version", level, "--dry-run"]);
+        assert!(
+            output.status.success(),
+            "--version {level} --dry-run failed: {}",
+            stderr(&output)
+        );
+        let text = stdout(&output);
+        assert!(
+            text.contains(&format!("release v{expected} (current 0.0.1)")),
+            "{text}"
+        );
+        assert!(text.contains("[dry-run] no changes made"), "{text}");
+    }
+
+    let bump = repo.command(&["--bump", "minor", "--dry-run"]);
+    assert!(bump.status.success());
+    assert!(stdout(&bump).contains("release v0.1.0 (current 0.0.1)"));
+
+    let explicit = repo.command(&["--version", "2.3.4", "--dry-run"]);
+    assert!(explicit.status.success());
+    assert!(stdout(&explicit).contains("release v2.3.4 (current 0.0.1)"));
+
+    assert_eq!(repo.run_git(&["rev-parse", "HEAD"]), head_before);
+    assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
+    assert_eq!(repo.run_git(&["tag", "--list"]), "");
+}
+
+#[test]
+fn release_bump_commit_tag_notes_and_errors() {
+    let repo = ReleaseRepo::new();
+    let output = repo.command(&["--bump", "patch"]);
+    assert!(
+        output.status.success(),
+        "release run failed:\nstdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+
+    let subjects = repo.run_git(&["log", "--format=%s", "-n", "3"]);
+    assert_eq!(
+        subjects.lines().collect::<Vec<_>>(),
+        vec![
+            "chore: refresh verification evidence",
+            "chore(release): v0.0.2",
+            "chore: test fixture",
+        ]
+    );
+    let head = repo.run_git(&["rev-parse", "HEAD"]);
+    let bump_commit = repo.run_git(&["rev-parse", "HEAD~1"]);
+    assert_eq!(repo.run_git(&["cat-file", "-t", "v0.0.2"]), "tag");
+    assert_eq!(repo.run_git(&["rev-parse", "v0.0.2^{commit}"]), head);
+    assert_eq!(
+        repo.run_git_dir(&repo.origin, &["rev-parse", "refs/heads/master"]),
+        head
+    );
+    assert_eq!(
+        repo.run_git_dir(&repo.origin, &["rev-parse", "refs/tags/v0.0.2^{commit}"]),
+        head
+    );
+
+    let manifest = repo.read("Cargo.toml");
+    assert!(manifest.contains("\nversion = \"0.0.2\"\n"));
+    assert!(!manifest.contains("version = \"0.0.1\""));
+    let lock = repo.read("Cargo.lock");
+    assert!(lock.contains("name = \"boltdb-rs\"\nversion = \"0.0.2\""));
+    for file in [
+        "README.md",
+        "SECURITY.md",
+        "docs/getting-started.md",
+        "docs/src/introduction.md",
+        "docs/src/getting-started.md",
+        "docs/src/diagnostics.md",
+    ] {
+        let text = repo.read(file);
+        assert!(text.contains("0.0.2"), "{file} lacks the bumped version");
+        assert!(!text.contains("0.0.1"), "{file} still has the old version");
+    }
+
+    let changelog = repo.read("CHANGELOG.md");
+    assert!(
+        changelog.contains("## [Unreleased]\n\n## [0.0.2] - "),
+        "CHANGELOG roll missing:\n{changelog}"
+    );
+    assert!(changelog.contains("Pre-beta embedded key-value foundation"));
+
+    let evidence_manifest: Value =
+        serde_json::from_str(&repo.read("verify/evidence/manifest.json")).expect("parse manifest");
+    assert_eq!(
+        evidence_manifest["package"]["revision"],
+        bump_commit.as_str()
+    );
+    let report: Value =
+        serde_json::from_str(&repo.read("verify/evidence/verification-report.json"))
+            .expect("parse report");
+    assert_eq!(report["package"]["revision"], bump_commit.as_str());
+    assert_eq!(
+        report["inputs"]["manifest_sha256"],
+        sha256_prefixed(&repo.root.join("verify/evidence/manifest.json")).as_str()
+    );
+
+    let log = repo.log_text();
+    assert!(log.contains("cargo nextest run"), "gates must run:\n{log}");
+    assert!(
+        log.contains("cargo publish --locked"),
+        "publish must run:\n{log}"
+    );
+    assert!(
+        log.contains("gh release create v0.0.2 --verify-tag --title v0.0.2 --notes-file"),
+        "GitHub release must be created:\n{log}"
+    );
+
+    let notes =
+        fs::read_to_string(repo.state.join("release-notes.txt")).expect("capture release notes");
+    assert!(!notes.trim().is_empty(), "release notes must be non-empty");
+    assert!(notes.contains("Pre-beta embedded key-value foundation"));
+    assert!(
+        !notes.contains("## [Unreleased]"),
+        "notes leak Unreleased heading:\n{notes}"
+    );
+    assert!(
+        !notes.contains("## [0.0.2]"),
+        "notes leak version heading:\n{notes}"
+    );
+}
+
+#[test]
+fn release_preflight_fails_closed_when_origin_is_unreachable_or_tag_exists() {
+    let repo = ReleaseRepo::new();
+    let missing = repo.dir.path().join("missing-origin.git");
+    repo.run_git(&[
+        "remote",
+        "set-url",
+        "origin",
+        missing.to_str().expect("missing path"),
+    ]);
+
+    let output = repo.command(&["--bump", "patch"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "unreachable origin must exit 1: {}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("could not query origin for tag v0.0.2"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "1");
+    assert_eq!(repo.run_git(&["tag", "--list"]), "");
+    assert!(!repo.log_text().contains("cargo publish"));
+
+    let dry = repo.command(&["--bump", "patch", "--dry-run"]);
+    assert_eq!(dry.status.code(), Some(1));
+    assert!(stderr(&dry).contains("could not query origin for tag v0.0.2"));
+
+    let repo = ReleaseRepo::new();
+    repo.run_git(&["tag", "-a", "v0.0.2", "-m", "v0.0.2"]);
+    repo.run_git(&["push", "-q", "origin", "refs/tags/v0.0.2"]);
+    repo.run_git(&["tag", "-d", "v0.0.2"]);
+    let existing = repo.command(&["--bump", "patch", "--dry-run"]);
+    assert_eq!(existing.status.code(), Some(1));
+    assert!(
+        stderr(&existing).contains("remote tag v0.0.2 already exists on origin"),
+        "{}",
+        stderr(&existing)
+    );
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "1");
+}
+
+#[test]
+fn release_finish_resumes_from_failed_push_without_rebumping() {
+    let repo = ReleaseRepo::new();
+    let failed = repo.command_with_env(
+        &["--bump", "patch"],
+        &[("RELEASE_TEST_FAIL_PUSH_ONCE", "1")],
+    );
+    assert!(
+        !failed.status.success(),
+        "simulated push failure must fail the release:\n{}",
+        stdout(&failed)
+    );
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "3");
+    let head = repo.run_git(&["rev-parse", "HEAD"]);
+    let initial = repo.run_git(&["rev-parse", "HEAD~2"]);
+    assert_eq!(repo.run_git(&["rev-parse", "v0.0.2^{commit}"]), head);
+    assert_eq!(repo.run_git_dir(&repo.origin, &["tag", "--list"]), "");
+    assert_eq!(
+        repo.run_git_dir(&repo.origin, &["rev-parse", "refs/heads/master"]),
+        initial
+    );
+    let before_finish = repo.log_text();
+    assert!(
+        !before_finish.contains("cargo publish"),
+        "publish ran before push succeeded"
+    );
+    assert!(
+        !before_finish.contains("gh release create"),
+        "release create ran before publish"
+    );
+
+    let finished = repo.command(&["--finish", "v0.0.2"]);
+    assert!(
+        finished.status.success(),
+        "--finish failed:\nstdout:\n{}\nstderr:\n{}",
+        stdout(&finished),
+        stderr(&finished)
+    );
+    assert_eq!(repo.run_git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "3");
+    assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
+    assert_eq!(
+        repo.run_git_dir(&repo.origin, &["rev-parse", "refs/heads/master"]),
+        head
+    );
+    assert_eq!(
+        repo.run_git_dir(&repo.origin, &["rev-parse", "refs/tags/v0.0.2^{commit}"]),
+        head
+    );
+    let log = repo.log_text();
+    assert_eq!(log.matches("cargo publish --locked").count(), 1);
+    assert_eq!(log.matches("gh release create v0.0.2").count(), 1);
+    let notes =
+        fs::read_to_string(repo.state.join("release-notes.txt")).expect("capture release notes");
+    assert!(notes.contains("Pre-beta embedded key-value foundation"));
+}
+
+#[test]
+fn release_finish_skips_push_when_remote_tag_already_exists() {
+    let repo = ReleaseRepo::new();
+    let failed = repo.command_with_env(
+        &["--bump", "patch"],
+        &[("RELEASE_TEST_FAIL_PUBLISH_ONCE", "1")],
+    );
+    assert!(
+        !failed.status.success(),
+        "simulated publish failure must fail the release"
+    );
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "3");
+    let head = repo.run_git(&["rev-parse", "HEAD"]);
+    assert_eq!(
+        repo.run_git_dir(&repo.origin, &["rev-parse", "refs/tags/v0.0.2^{commit}"]),
+        head
+    );
+    let log_before = repo.log_text();
+    assert!(!log_before.contains("gh release create"));
+    let offset = log_before.len();
+
+    let finished = repo.command(&["--finish", "v0.0.2"]);
+    assert!(
+        finished.status.success(),
+        "--finish failed:\nstdout:\n{}\nstderr:\n{}",
+        stdout(&finished),
+        stderr(&finished)
+    );
+    let log_after = repo.log_text();
+    let delta = &log_after[offset..];
+    assert!(
+        !delta.lines().any(|line| line.starts_with("git push")),
+        "--finish must skip push when the tag is already on origin:\n{delta}"
+    );
+    assert!(delta.contains("cargo publish --locked"), "{delta}");
+    assert!(delta.contains("gh release create v0.0.2"), "{delta}");
+    assert_eq!(repo.run_git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "3");
+    assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn release_finish_requires_release_commit_and_annotated_tag() {
+    let repo = ReleaseRepo::new();
+    let manifest_path = repo.root.join("Cargo.toml");
+    let bumped = fs::read_to_string(&manifest_path)
+        .expect("read Cargo.toml")
+        .replace("version = \"0.0.1\"", "version = \"0.0.2\"");
+    fs::write(&manifest_path, bumped).expect("write Cargo.toml");
+    repo.run_git(&["commit", "-q", "-am", "chore(release): v0.0.2"]);
+
+    let missing = repo.command(&["--finish", "v0.0.2"]);
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(
+        stderr(&missing).contains("annotated tag v0.0.2 is missing"),
+        "{}",
+        stderr(&missing)
+    );
+
+    repo.run_git(&["tag", "v0.0.2"]);
+    let lightweight = repo.command(&["--finish", "v0.0.2"]);
+    assert_eq!(lightweight.status.code(), Some(1));
+    assert!(
+        stderr(&lightweight).contains("annotated tag v0.0.2 is missing"),
+        "{}",
+        stderr(&lightweight)
+    );
+
+    repo.run_git(&["tag", "-d", "v0.0.2"]);
+    repo.run_git(&["tag", "-a", "v0.0.2", "-m", "v0.0.2"]);
+    let dry = repo.command(&["--finish", "v0.0.2", "--dry-run"]);
+    assert!(dry.status.success(), "dry finish failed: {}", stderr(&dry));
+    assert!(stdout(&dry).contains("[dry-run] resume release v0.0.2"));
+    assert!(stdout(&dry).contains("not on origin (will push)"));
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "2");
+    assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
+}
