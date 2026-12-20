@@ -1335,6 +1335,43 @@ fn release_build_disables_mapping_failure_env_hook() {
 }
 
 #[test]
+fn verify_dispatcher_rejects_trailing_arguments() {
+    let script = root().join("scripts/verify.sh");
+    let run = |args: &[&str]| {
+        Command::new("bash")
+            .arg(&script)
+            .args(args)
+            .current_dir(root())
+            .output()
+            .expect("run scripts/verify.sh")
+    };
+
+    let help = run(&["--help"]);
+    assert!(help.status.success(), "--help must exit 0");
+    assert!(
+        String::from_utf8_lossy(&help.stdout).contains("usage: scripts/verify.sh"),
+        "--help must print usage to stdout"
+    );
+
+    for args in [
+        vec!["verus", "--help"],
+        vec!["kani", "extra"],
+        vec!["--help", "extra"],
+    ] {
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?} must be a usage error"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("error: unexpected argument"),
+            "{args:?} must report the unexpected argument on stderr"
+        );
+    }
+}
+
+#[test]
 fn panic_source_gate_is_fail_closed() {
     let lib = fs::read_to_string(root().join("src/lib.rs")).expect("read src/lib.rs");
     for lint in [

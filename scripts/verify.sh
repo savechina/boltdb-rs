@@ -284,6 +284,12 @@ PY
   rm -f "$harnesses"
 }
 
+if [[ $# -gt 1 ]]; then
+  echo "error: unexpected argument: $2" >&2
+  usage
+  exit 2
+fi
+
 case "${1:-}" in
   -h|--help) help; exit 0 ;;
   verus) run_verus ;;
