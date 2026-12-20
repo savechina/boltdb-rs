@@ -419,7 +419,11 @@ impl<'tx> RawTx<'tx> {
             } else {
                 db.begin_read()?
             };
-            db.tx_opened(writable)?;
+            db.tx_opened(writable).inspect_err(|_| {
+                if let Some(tid) = pin {
+                    db.end_read(tid);
+                }
+            })?;
             let top_level =
                 match Self::load_root_headers(&db, Some(&mapping_snapshot), &meta, &stats) {
                     Ok(b) => b,

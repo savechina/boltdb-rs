@@ -816,3 +816,98 @@ fn failed_writer_racing_readers_preserves_last_committed_state() {
         })
         .unwrap();
 }
+
+#[test]
+fn close_races_in_flight_view_update_batch() {
+    for iteration in 0..8 {
+        let t = common::TempDb::new();
+        let db = DB::open_with(t.path(), opts().timeout(Duration::from_millis(50))).unwrap();
+        db.set_no_sync(true);
+        db.set_max_batch_size(8).unwrap();
+        db.set_max_batch_delay(Duration::from_millis(1)).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+
+        let barrier = Arc::new(std::sync::Barrier::new(7));
+        let (done_tx, done_rx) = mpsc::channel();
+        let mut workers = Vec::new();
+        for kind in ["view", "update", "batch"] {
+            for _ in 0..2 {
+                let db = db.clone();
+                let barrier = barrier.clone();
+                let done_tx = done_tx.clone();
+                workers.push(thread::spawn(move || {
+                    barrier.wait();
+                    let mut completed = 0usize;
+                    loop {
+                        let result = match kind {
+                            "view" => db.view(|tx| {
+                                let bucket = tx.bucket(b"b").ok_or(Error::BucketNotFound)?;
+                                assert!(bucket.get(b"k").is_some());
+                                Ok(())
+                            }),
+                            "update" => db.update(|tx| {
+                                let bucket = tx.bucket(b"b").ok_or(Error::BucketNotFound)?;
+                                bucket.put(b"k", b"updated")?;
+                                Ok(())
+                            }),
+                            _ => db.batch(|tx| {
+                                let bucket = tx.bucket(b"b").ok_or(Error::BucketNotFound)?;
+                                bucket.put(b"batched", b"1")?;
+                                Ok(())
+                            }),
+                        };
+                        match result {
+                            Ok(()) => {
+                                completed += 1;
+                                assert!(completed < 1_000_000, "{kind} never observed close");
+                            }
+                            Err(Error::DatabaseNotOpen) => break,
+                            Err(other) => panic!("{kind} returned {other:?} during close race"),
+                        }
+                    }
+                    done_tx.send(kind).expect("report worker completion");
+                }));
+            }
+        }
+        drop(done_tx);
+
+        barrier.wait();
+        thread::sleep(Duration::from_millis(2));
+        db.clone().close().expect("close during in-flight helpers");
+        for _ in 0..6 {
+            done_rx
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap_or_else(|_| {
+                    panic!("worker did not finish after close (iteration {iteration})")
+                });
+        }
+        for worker in workers {
+            worker.join().expect("worker thread panicked");
+        }
+
+        assert!(!db.is_open(), "iteration {iteration}");
+        assert!(matches!(db.view(|_| Ok(())), Err(Error::DatabaseNotOpen)));
+        assert!(matches!(db.update(|_| Ok(())), Err(Error::DatabaseNotOpen)));
+        assert!(matches!(db.batch(|_| Ok(())), Err(Error::DatabaseNotOpen)));
+
+        let reopened = DB::open_with(t.path(), opts()).unwrap();
+        reopened
+            .view(|tx| {
+                let bucket = tx.bucket(b"b").unwrap();
+                let value = bucket.get(b"k").expect("seed key survives");
+                assert!(
+                    value == b"v" || value == b"updated",
+                    "unexpected value: {value:?}"
+                );
+                if let Some(batched) = bucket.get(b"batched") {
+                    assert_eq!(batched, b"1");
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+}

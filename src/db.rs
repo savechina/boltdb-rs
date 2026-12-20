@@ -1324,9 +1324,17 @@ impl RawDB {
     /// `mmaplock.RLock` + `meta()` critical section in `beginTx`.
     pub(crate) fn begin_mapping_meta(&self) -> crate::Result<(MappingSnapshot, Meta)> {
         let guard = self.current_mapping.read();
-        let snapshot = guard.as_ref().ok_or(crate::Error::InvalidMapping)?;
+        let snapshot = guard.as_ref().ok_or_else(|| self.begin_snapshot_error())?;
         let meta = self.meta()?;
         Ok((snapshot.clone(), meta))
+    }
+
+    fn begin_snapshot_error(&self) -> crate::Error {
+        if self.opened.load(Ordering::Acquire) {
+            crate::Error::InvalidMapping
+        } else {
+            crate::Error::DatabaseNotOpen
+        }
     }
 
     pub(crate) fn begin_read(
@@ -1336,7 +1344,7 @@ impl RawDB {
         // writer begin's pending-page release (bbolt `metalock`).
         let _meta_guard = self.meta_lock.read();
         let guard = self.current_mapping.read();
-        let snapshot = guard.as_ref().ok_or(crate::Error::InvalidMapping)?;
+        let snapshot = guard.as_ref().ok_or_else(|| self.begin_snapshot_error())?;
         let meta = self.meta()?;
         #[cfg(any(test, debug_assertions))]
         self.park_begin_read_before_pin()?;
