@@ -147,3 +147,8 @@ perf-budget:
 [group('Performance')]
 perf-record:
     make perf-record
+
+# Release: changelog, bump, evidence, tag, push, publish crates.io/GitHub (version|patch|minor|major)
+[group('Release')]
+release version:
+    make release VERSION="{{version}}"

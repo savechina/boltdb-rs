@@ -11,7 +11,7 @@
 .PHONY: help build test test-nextest test-doc fmt fmt-check clippy lint doc \
 	machete gates-lint verify verify-verus verify-tla verify-kani \
 	verify-integrated verify-bbolt fuzz mutation bench perf-budget \
-	perf-record examples evidence-validate ledger-check
+	perf-record examples evidence-validate ledger-check release
 
 help: ## Show this help
 	@awk -F'## ' '/^##@/ {print ""; print substr($$0, 5); next} /^[a-zA-Z_-]+:.*##/ {split($$1,h,":"); printf "  %-20s %s\n", h[1], $$2}' $(MAKEFILE_LIST)
@@ -81,3 +81,7 @@ perf-budget: ## Check Criterion 5% budget vs zero-copy-v1 (needs prior make benc
 	scripts/check-performance-budget.sh --baseline zero-copy-v1
 perf-record: ## Perf evidence: alloc probes + quick bench (writes tracked evidence)
 	scripts/run-performance-profile.sh
+
+##@ Release
+release: ## Release: changelog, bump, evidence, tag, push, publish crates.io/GitHub (VERSION=x.y.z|patch|minor|major)
+	scripts/release.sh $(if $(VERSION),--version "$(VERSION)",$(if $(BUMP),--bump "$(BUMP)"))

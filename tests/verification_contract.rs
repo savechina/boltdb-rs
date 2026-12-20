@@ -741,7 +741,6 @@ fn crate_manifest_metadata_and_package_include_are_complete() {
     let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");
     for needle in [
         "name = \"boltdb-rs\"",
-        "version = \"0.0.1\"",
         "[lib]",
         "name = \"boltdb\"",
         "description = ",
@@ -758,10 +757,22 @@ fn crate_manifest_metadata_and_package_include_are_complete() {
             "Cargo.toml lacks required package metadata: {needle}"
         );
     }
+    let package_version = manifest
+        .split("\n[")
+        .next()
+        .unwrap_or(&manifest)
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("version = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("Cargo.toml must declare a package version");
+    assert!(
+        !package_version.is_empty(),
+        "Cargo.toml package version must not be empty"
+    );
     let readme = fs::read_to_string(root().join("README.md")).expect("read README");
     assert!(
-        readme.contains("boltdb-rs = \"0.0.1\""),
-        "README dependency example must stay at 0.0.1 in Phase 39"
+        readme.contains(&format!("boltdb-rs = \"{package_version}\"")),
+        "README dependency example must match the Cargo.toml version ({package_version})"
     );
     let changelog = fs::read_to_string(root().join("CHANGELOG.md")).expect("read CHANGELOG.md");
     assert!(

@@ -182,6 +182,7 @@ cargo build     # zero-prerequisite build
 cargo test      # quick local gate
 make help       # all development tasks (tests, lint, formal gates, verification)
 just --list     # same facade via just (optional; cargo install just)
+make release VERSION=0.0.2  # changelog roll, bump, evidence, tag, push, publish crates.io + GitHub release (or VERSION=patch)
 ```
 
 The full script index — prerequisites, cost, and tracked-evidence side effects
