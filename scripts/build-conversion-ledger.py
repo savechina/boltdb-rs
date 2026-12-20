@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -343,6 +344,11 @@ def module_boundary_rows() -> list[dict[str, Any]]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="build-conversion-ledger.py",
+        description="Build the machine-readable bbolt conversion ledger from the parity matrix.",
+    )
+    parser.parse_args()
     rows = read_matrix_rows() + grouped_rows() + module_boundary_rows()
     preserve_verification_status(rows)
     ledger = {

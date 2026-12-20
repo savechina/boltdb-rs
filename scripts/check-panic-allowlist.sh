@@ -1,6 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Audit the production panic/assert allowlist: every production `assert!`/
+`assert_eq!`/`assert_ne!`/`panic!` must carry a PANIC-ALLOW marker, markers
+must not go stale, and exactly one audited production panic! (the
+DefaultLogger::panic hook) is permitted.
+
+usage: scripts/check-panic-allowlist.sh
+
+options:
+  -h, --help      show this help and exit
+
+notes:
+  takes no arguments; any argument is rejected
+
+exit codes:
+  0  allowlist holds
+  1  violation found
+  2  usage error
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 

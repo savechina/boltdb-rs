@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -51,7 +52,21 @@ def aggregate_dataset_hash() -> str:
     return "sha256:" + digest.hexdigest()
 
 
-def run_nextest() -> tuple[dict[str, bool], bool]:
+def require_nextest() -> None:
+    probe = subprocess.run(
+        ["cargo", "nextest", "--version"],
+        capture_output=True,
+        text=True,
+    )
+    if probe.returncode != 0:
+        sys.exit(
+            "required tool `cargo nextest` is not available on PATH or failed to run "
+            f"(exit {probe.returncode}). Install it with: cargo install cargo-nextest --locked"
+        )
+
+
+def run_nextest() -> tuple[dict[str, bool], bool, str]:
+    print("running cargo nextest...", flush=True)
     env = dict(os.environ)
     env["NEXTEST_EXPERIMENTAL_LIBTEST_JSON"] = "1"
     expression = (
@@ -80,10 +95,11 @@ def run_nextest() -> tuple[dict[str, bool], bool]:
         name = event.get("name", "")
         symbol = name.rsplit("$", 1)[-1].rsplit("::", 1)[-1]
         results[symbol] = event["event"] == "ok"
-    return results, process.returncode == 0
+    return results, process.returncode == 0, process.stderr
 
 
 def run_example(target: str) -> bool:
+    print(f"running example {target}...", flush=True)
     process = subprocess.run(
         ["cargo", "run", "--quiet", "--example", target],
         cwd=ROOT,
@@ -201,6 +217,8 @@ def main() -> int:
         print(f"reconciled ledger statuses from {args.sync_ledger_from}")
         return 0
 
+    require_nextest()
+
     if args.bbolt_dir is None:
         parser.error("--bbolt-dir is required unless --sync-ledger-from is used")
 
@@ -225,7 +243,13 @@ def main() -> int:
         "sha256": sha(go_log_path),
         "status": "PASS",
     }
-    test_results, _nextest_ok = run_nextest()
+    test_results, nextest_ok, nextest_stderr = run_nextest()
+    if not nextest_ok:
+        stderr_tail = "\n".join(nextest_stderr.strip().splitlines()[-15:])
+        sys.exit(
+            "cargo nextest run failed; refusing to build a verification report.\n"
+            f"cargo nextest stderr (last 15 lines):\n{stderr_tail}"
+        )
     rows = [
         build_row(
             row,

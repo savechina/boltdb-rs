@@ -1,6 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Run the full integrated verification gate: Verus proofs, formal/production
+congruence pins, widened property/DST/Go-differential tests, structured fuzz,
+evidence validation, TLA+ model check, and the Kani harness gate.
+
+THIS GATE IS HEAVY: it installs/invokes formal tools (Verus, TLA+/TLC, Kani)
+and can run for hours.
+
+usage: scripts/run-integrated-verification.sh
+
+options:
+  -h, --help      show this help and exit
+
+environment:
+  PROPERTY_CASES  property differential cases (default: 1024)
+  DST_ITERATIONS  Shuttle deterministic-schedule iterations (default: 4096)
+  DIFF_CASES      Go/replay differential seeds (default: 16)
+  FUZZ_RUNS       libFuzzer -runs budget passed to run-fuzz.sh (default: 256)
+  FUZZ_SEED       libFuzzer -seed passed to run-fuzz.sh (default: 20261208)
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 

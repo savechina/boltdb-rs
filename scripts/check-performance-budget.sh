@@ -10,7 +10,9 @@ BASELINE="zero-copy-v1"
 RECORD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --baseline) BASELINE="$2"; shift 2 ;;
+    --baseline)
+      [[ $# -ge 2 ]] || { echo "error: --baseline requires a value" >&2; echo "run with --help for usage" >&2; exit 2; }
+      BASELINE="$2"; shift 2 ;;
     --record) RECORD=1; shift ;;
     -h|--help)
       cat <<USAGE
@@ -19,7 +21,7 @@ Usage:
   scripts/check-performance-budget.sh --baseline zero-copy-v1
 USAGE
       exit 0 ;;
-    *) echo "unknown argument: $1" >&2; exit 2 ;;
+    *) echo "error: unknown argument: $1" >&2; echo "run with --help for usage" >&2; exit 2 ;;
   esac
 done
 

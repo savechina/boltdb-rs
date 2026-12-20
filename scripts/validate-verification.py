@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import hashlib
 import json
@@ -416,8 +417,23 @@ def check_fuzz_evidence(required: bool) -> None:
     require(targets == FUZZ_TARGETS, f"fuzz target set mismatch: {sorted(FUZZ_TARGETS ^ targets)}")
 
 def main() -> int:
-    strict = "--strict" in sys.argv
-    require_fuzz = "--require-fuzz" in sys.argv
+    parser = argparse.ArgumentParser(
+        prog="validate-verification.py",
+        description="Validate the verification manifest, ledger, datasets, artifacts, and report.",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="require a PASS verify/evidence/verification-report.json",
+    )
+    parser.add_argument(
+        "--require-fuzz",
+        action="store_true",
+        help="require every fuzz run in the evidence to be PASS",
+    )
+    args = parser.parse_args()
+    strict = args.strict
+    require_fuzz = args.require_fuzz
     check_schemas()
     check_requirements_traceability()
     manifest = check_manifest()

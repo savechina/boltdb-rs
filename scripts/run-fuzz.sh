@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
-
 targets=(
   kv_model
   nested_bucket_model
@@ -16,6 +13,70 @@ targets=(
   durable_reopen
   regime_model
 )
+
+usage() {
+  cat <<'USAGE'
+Run the structured public-API fuzz targets (cargo-fuzz/libFuzzer with
+regression replay) and write verify/evidence/fuzz/last-run.json.
+
+usage: scripts/run-fuzz.sh [target ...]
+       scripts/run-fuzz.sh cov|coverage [target ...]
+
+targets:
+  kv_model nested_bucket_model cursor_order transaction_export
+  freelist_churn writer_serialization malformed_file_recovery
+  meta_semantic_constraints durable_reopen regime_model
+
+modes:
+  (no positional)   run every fuzz target with regression replay
+  cov|coverage      collect coverage for the given targets (default: all)
+
+options:
+  -h, --help        show this help and exit
+
+environment:
+  FUZZ_RUNS         libFuzzer -runs budget (default: 256)
+  FUZZ_SEED         libFuzzer -seed (default: 20261208)
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    -*) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
+mode="run"
+if [[ "${1:-}" == "cov" || "${1:-}" == "coverage" ]]; then
+  mode="cov"
+  shift
+fi
+
+for target in "$@"; do
+  ok=false
+  for known in "${targets[@]}"; do
+    if [[ "$target" == "$known" ]]; then
+      ok=true
+      break
+    fi
+  done
+  if [[ "$ok" != true ]]; then
+    echo "error: unknown fuzz target: $target" >&2
+    echo "valid targets: ${targets[*]}" >&2
+    echo "run with --help for usage" >&2
+    exit 2
+  fi
+done
+
+if [[ $# -gt 0 ]]; then
+  selected=("$@")
+else
+  selected=("${targets[@]}")
+fi
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
 
 runs="${FUZZ_RUNS:-256}"
 seed="${FUZZ_SEED:-20261208}"
@@ -65,17 +126,12 @@ if [[ -n "$stub_obj" ]]; then
   fi
 fi
 
-if [[ "${1:-}" == "cov" || "${1:-}" == "coverage" ]]; then
+if [[ "$mode" == "cov" ]]; then
   if [[ "$have_cargo_fuzz" != true ]]; then
     echo "cargo-fuzz is required for coverage" >&2
     exit 1
   fi
-  shift
-  if (($#)); then
-    cov_targets=("$@")
-  else
-    cov_targets=("${targets[@]}")
-  fi
+  cov_targets=("${selected[@]}")
   for target in "${cov_targets[@]}"; do
     echo "fuzz coverage: $target"
     if [[ "$have_nightly" == true ]]; then
@@ -102,7 +158,7 @@ replay_regressions() {
   done
 }
 
-for target in "${targets[@]}"; do
+for target in "${selected[@]}"; do
   replay_regressions "$target"
   command_status=0
   if [[ "$have_cargo_fuzz" == true ]]; then

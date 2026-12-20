@@ -56,7 +56,7 @@ jobs:
       - run: scripts/check-panic-allowlist.sh
       - run: scripts/check-doc-comments.sh
       - name: Check reference symbol ledger
-        run: python3 scripts/build-reference-symbol-ledger.py --check --oracle "$GITHUB_WORKSPACE/bbolt-oracle"
+        run: python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir "$GITHUB_WORKSPACE/bbolt-oracle"
       - name: unused dependencies
         run: |
           cargo install cargo-machete --version 0.7.0 --locked

@@ -175,6 +175,17 @@ Related examples are also grouped into complete workflows:
 (`cargo run --example foundation`); it is not one of the ten bbolt mappings or
 part of the conversion-ledger inventory.
 
+## Development
+
+```sh
+cargo build     # zero-prerequisite build
+cargo test      # quick local gate
+make help       # all development tasks (tests, lint, formal gates, verification)
+```
+
+The full script index — prerequisites, cost, and tracked-evidence side effects
+for every `scripts/` entry — lives in [`scripts/README.md`](scripts/README.md).
+
 ## Verification ladder
 
 ```sh

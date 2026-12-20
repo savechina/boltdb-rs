@@ -2,6 +2,27 @@
 # Record same-host compatibility-API profiling evidence (FR-044/SC-018).
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Record same-host compatibility-API profiling evidence: allocation probes,
+a quick Criterion run, and a JSON evidence document.
+
+NOTE: writes the tracked evidence file verify/evidence/performance/last-run.json.
+
+usage: scripts/run-performance-profile.sh
+
+options:
+  -h, --help      show this help and exit
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 

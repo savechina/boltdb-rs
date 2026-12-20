@@ -8,6 +8,30 @@ usage() {
   echo "usage: scripts/verify.sh {verus|tla|kani|all}" >&2
 }
 
+help() {
+  cat <<'USAGE'
+Run the pinned formal verification toolchains.
+
+usage: scripts/verify.sh {verus|tla|kani|all}
+
+commands:
+  verus   Verus proofs of the page/bucket format codecs (verify/formal/)
+  tla     TLA+ commit-protocol model check via pinned tla2tools (TLC)
+  kani    fail-closed Kani bounded harness gate
+  all     run verus, then tla, then kani
+
+options:
+  -h, --help    show this help and exit
+
+environment:
+  VERUS_HOME              directory holding the pinned Verus release
+                          (default: ~/.verus)
+  TLA2TOOLS_JAR           path to the pinned tla2tools jar
+  BOLTDB_KANI_ALLOW_SKIP  set to 1 to skip the Kani gate when unavailable
+                          locally (not release evidence)
+USAGE
+}
+
 run_verus() {
   local home pin got
   home="${VERUS_HOME:-$HOME/.verus}"
@@ -261,9 +285,11 @@ PY
 }
 
 case "${1:-}" in
+  -h|--help) help; exit 0 ;;
   verus) run_verus ;;
   tla) run_tla ;;
   kani) run_kani ;;
   all) run_verus; run_tla; run_kani ;;
-  *) usage; exit 2 ;;
+  "") usage; exit 2 ;;
+  *) echo "error: unknown argument: $1" >&2; usage; exit 2 ;;
 esac

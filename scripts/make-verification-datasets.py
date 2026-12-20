@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import platform
@@ -289,6 +290,11 @@ def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="make-verification-datasets.py",
+        description="Generate deterministic datasets and the external verification manifest.",
+    )
+    parser.parse_args()
     DATASETS.mkdir(parents=True, exist_ok=True)
     rows = []
     for document in direct_datasets() + grouped_datasets() + core_datasets() + parity_represented_datasets():

@@ -883,14 +883,28 @@ def keyword_line(tokens: list[Tok], index: int) -> int:
     return tokens[index].line
 
 
+PARSE_CLI_USAGE = """usage: scripts/check-doc-comments.sh [--root <dir>]
+
+audit doc comments on required production items
+
+options:
+  --root <dir>    repository root to scan (default: current directory)
+  -h, --help      show this help and exit
+"""
+
+
 def parse_cli(argv: list[str]) -> Path:
     root = Path.cwd()
     index = 0
     while index < len(argv):
         arg = argv[index]
+        if arg in ("-h", "--help"):
+            print(PARSE_CLI_USAGE, end="")
+            raise SystemExit(0)
         if arg == "--root":
             if index + 1 >= len(argv):
-                raise SystemExit("check-doc-comments: --root requires a path")
+                print("check-doc-comments: --root requires a path", file=sys.stderr)
+                raise SystemExit(2)
             root = Path(argv[index + 1]).resolve()
             index += 2
             continue
@@ -898,7 +912,9 @@ def parse_cli(argv: list[str]) -> Path:
             root = Path(arg.split("=", 1)[1]).resolve()
             index += 1
             continue
-        raise SystemExit(f"check-doc-comments: unknown argument: {arg}")
+        print(f"check-doc-comments: error: unknown argument: {arg}", file=sys.stderr)
+        print("run with --help for usage", file=sys.stderr)
+        raise SystemExit(2)
     return root
 
 

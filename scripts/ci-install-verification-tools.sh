@@ -2,6 +2,44 @@
 # Install the pinned verification toolchain used by CI release gates.
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Install the pinned verification toolchain used by the CI release gates:
+cargo-nextest, cargo-fuzz, the pinned Verus release (hash-verified), and the
+pinned Kani verifier with its CBMC release.
+
+WARNING: downloads hundreds of megabytes over the network (rustup toolchain,
+Verus release zip, tla2tools jar, cargo installs).
+
+Pinned versions: verify/formal/verus.json and verify/formal/kani/kani.json.
+
+usage: scripts/ci-install-verification-tools.sh
+
+options:
+  -h, --help      show this help and exit
+
+notes:
+  targets Linux x86_64 CI runners; takes no arguments
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
+os="$(uname -s)"
+arch="$(uname -m)"
+if [[ "$os" != "Linux" || "$arch" != "x86_64" ]]; then
+  echo "error: scripts/ci-install-verification-tools.sh installs the Linux-x86_64 CI toolchain (host: $os/$arch)" >&2
+  echo "this installer is CI-oriented and must not run on this platform" >&2
+  echo "macOS developers must install Verus and Kani manually per the pins in" >&2
+  echo "verify/formal/verus.json and verify/formal/kani/kani.json" >&2
+  exit 2
+fi
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 

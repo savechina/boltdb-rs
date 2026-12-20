@@ -3,21 +3,50 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+usage() {
+  cat <<'USAGE'
+Run the external equivalence verification against a pinned Go bbolt checkout:
+build datasets and the conversion ledger, run Rust and Go test suites plus the
+usage examples, then build and validate the verification report.
+
+usage: scripts/run-verification.sh --bbolt-dir <dir> [--output-dir <dir>] [--profile <profile>]
+
+options:
+  --bbolt-dir <dir>    absolute path to the pinned bbolt Go module (required;
+                       must contain go.mod)
+  --output-dir <dir>   output directory for logs and reports
+                       (default: target/verification)
+  --profile <name>     verification profile: smoke or release (default: smoke)
+  -h, --help           show this help and exit
+USAGE
+}
+
 BBOLT_DIR=""
 OUTPUT_DIR="target/verification"
 PROFILE="smoke"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --bbolt-dir) BBOLT_DIR="$2"; shift 2 ;;
-    --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
-    --profile) PROFILE="$2"; shift 2 ;;
-    *) echo "unknown argument: $1" >&2; exit 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --bbolt-dir)
+      [[ $# -ge 2 ]] || { echo "error: --bbolt-dir requires a value" >&2; echo "run with --help for usage" >&2; exit 2; }
+      BBOLT_DIR="$2"; shift 2 ;;
+    --output-dir)
+      [[ $# -ge 2 ]] || { echo "error: --output-dir requires a value" >&2; echo "run with --help for usage" >&2; exit 2; }
+      OUTPUT_DIR="$2"; shift 2 ;;
+    --profile)
+      [[ $# -ge 2 ]] || { echo "error: --profile requires a value" >&2; echo "run with --help for usage" >&2; exit 2; }
+      PROFILE="$2"; shift 2 ;;
+    *) echo "error: unknown argument: $1" >&2; echo "run with --help for usage" >&2; exit 2 ;;
   esac
 done
 
 [[ -n "$BBOLT_DIR" ]] || { echo "--bbolt-dir is required" >&2; exit 2; }
 [[ "$PROFILE" == "smoke" || "$PROFILE" == "release" ]] || { echo "--profile must be smoke or release" >&2; exit 2; }
+if [[ ! -f "$BBOLT_DIR/go.mod" ]]; then
+  echo "pinned bbolt directory is not a Go module: $BBOLT_DIR" >&2
+  exit 2
+fi
 
 python3 scripts/make-verification-datasets.py
 python3 scripts/build-conversion-ledger.py
@@ -50,10 +79,6 @@ fi
 
 scripts/run-examples.sh 2>&1 | tee "$EXAMPLE_LOG_FILE"
 
-if [[ ! -f "$BBOLT_DIR/go.mod" ]]; then
-  echo "pinned bbolt directory is not a Go module: $BBOLT_DIR" >&2
-  exit 2
-fi
 (
   cd "$BBOLT_DIR"
   BBOLT_VERIFY=all TEST_FREELIST_TYPE=array go test -short -timeout 10m . ./internal/...

@@ -1,6 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Run the pinned cargo-mutants campaign over the core B+tree modules
+(src/node.rs, src/cursor.rs, src/freelist.rs) and enforce the mutation-score
+budget via scripts/mutation-budget.py.
+
+usage: scripts/run-mutation-budget.sh
+
+options:
+  -h, --help      show this help and exit
+
+prerequisites:
+  cargo mutants   cargo install cargo-mutants --version 27.1.0 --locked
+  cargo nextest
+  python3
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "required tool missing: cargo" >&2
+  exit 1
+fi
+if ! cargo mutants --version >/dev/null 2>&1; then
+  echo "required tool missing: cargo-mutants" >&2
+  echo "install with: cargo install cargo-mutants --version 27.1.0 --locked" >&2
+  exit 1
+fi
+if ! cargo nextest --version >/dev/null 2>&1; then
+  echo "required tool missing: cargo-nextest" >&2
+  echo "install with: cargo install cargo-nextest --locked" >&2
+  exit 1
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "required tool missing: python3" >&2
+  exit 1
+fi
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 

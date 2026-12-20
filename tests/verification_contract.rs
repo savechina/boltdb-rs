@@ -192,7 +192,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         lint_job.contains("repository: etcd-io/bbolt")
             && lint_job.contains("ref: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb")
             && lint_job.contains(
-                "scripts/build-reference-symbol-ledger.py --check --oracle \"$GITHUB_WORKSPACE/bbolt-oracle\""
+                "scripts/build-reference-symbol-ledger.py --check --bbolt-dir \"$GITHUB_WORKSPACE/bbolt-oracle\""
             ),
         "reference surface ledger check must run in lint against the pinned Go oracle"
     );
