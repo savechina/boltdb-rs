@@ -202,10 +202,12 @@ def build_row(
         reproduction = checks or "missing named executable target"
     dataset = row.get("inputs", {}).get("dataset")
     dataset_path = ROOT / dataset if dataset else None
-    dataset_sha = sha(dataset_path) if dataset_path and dataset_path.is_file() else None
+    dataset_sha = None
     declared_sha = None
     if dataset_path and dataset_path.is_file():
-        declared_sha = load(dataset_path).get("sha256")
+        dataset_doc = load(dataset_path)
+        declared_sha = dataset_doc.get("sha256")
+        dataset_sha = canonical_payload_hash(dataset_doc)
     dataset_integrity = (
         coverage == "excluded"
         or (dataset_sha is not None and declared_sha is not None and dataset_sha == declared_sha)

@@ -65,12 +65,13 @@ assert package["name"] == "boltdb-rs", package["name"]
 assert any(target["name"] == "boltdb" and "lib" in target["kind"] for target in package["targets"])
 ' || exit 1
 
+mkdir -p "$OUTPUT_DIR"
+OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 RUST_LOG_FILE="$OUTPUT_DIR/rust.log"
 GO_LOG_FILE="$OUTPUT_DIR/go.log"
 GO_STATUS_FILE="$OUTPUT_DIR/go.status"
 EXAMPLE_LOG_FILE="$OUTPUT_DIR/examples.log"
 INTEROP_LOG_FILE="$OUTPUT_DIR/interop.log"
-mkdir -p "$OUTPUT_DIR"
 
 FAILED=0
 

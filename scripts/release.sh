@@ -383,6 +383,20 @@ report.setdefault("inputs", {})["manifest_sha256"] = (
 report_path.write_text(
     json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
 )
+fuzz_path = Path("verify/evidence/fuzz/last-run.json")
+if fuzz_path.is_file():
+    fuzz = json.loads(fuzz_path.read_text(encoding="utf-8"))
+    fuzz["revision"] = revision
+    fuzz_path.write_text(
+        json.dumps(fuzz, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    fuzz_block = report.get("fuzz_evidence")
+    if isinstance(fuzz_block, dict):
+        fuzz_block["sha256"] = "sha256:" + hashlib.sha256(fuzz_path.read_bytes()).hexdigest()
+        report_path.write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
 PY
   git add verify/evidence
   if git diff --cached --quiet; then
