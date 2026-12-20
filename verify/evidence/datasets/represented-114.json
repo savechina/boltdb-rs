@@ -10,12 +10,89 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Open_ReadOnly",
-        "ledger_row": "bbolt-test-114",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 518
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 519
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 523
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 530
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 536
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 546
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 547
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 547
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 557
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 561
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "expect db in read only mode",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 514,
+      "body_lines": 52
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Open_ReadOnly",
@@ -32,7 +109,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 547,
+        "line": 548
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-114",
       "requires_rust_status": "PASS"
@@ -42,5 +131,5 @@
     "named Rust executable evidence for TestDB_Open_ReadOnly must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b76bd300ce8689c599b05261471b32799e81bb586b1f8856f5cc71159e923646"
+  "sha256": "sha256:110c6286145f14fcbc4cc3354bfb30d80b59f7364585fafe60a9a0f56158187c"
 }

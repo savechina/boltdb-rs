@@ -10,12 +10,32 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Open_ReadOnly_NoCreate",
-        "ledger_row": "bbolt-test-115",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 568
       }
     ],
+    "source_inputs": [
+      "db",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 566,
+      "body_lines": 8
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Open_ReadOnly_NoCreate",
@@ -32,7 +52,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorIs",
+        "line": 569
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-115",
       "requires_rust_status": "PASS"
@@ -42,5 +74,5 @@
     "named Rust executable evidence for TestDB_Open_ReadOnly_NoCreate must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b7605987cbb440cc39e86119cef52ed523e21c2630e6559cc68183f98fcd6d08"
+  "sha256": "sha256:a29b92da4292f18e5dac762fff8f8850d78b787e0800bf218d13c99e211c36cf"
 }

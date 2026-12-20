@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boltdb-rs.dev/schemas/formal-coverage-ledger.schema.json",
+  "title": "Formal verification coverage ledger",
+  "description": "Machine-readable map of Verus/Kani/TLA+ coverage, FR-045 unsafe-boundary categories, proof holes, external assumptions, bounded frontiers, sampled properties, and the fuzz seed scope (FR-050, FR-051, FR-060).",
+  "type": "object",
+  "required": ["schema_version", "tool_versions", "verus_modules", "kani_harnesses", "fr045_unsafe_categories", "sampled_properties", "fuzz_seed_scope", "provenance"],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "tool_versions": { "type": "object" },
+    "tool_version_sources": { "type": "object" },
+    "verus_modules": {
+      "type": "object",
+      "required": ["source_dir", "modules", "proof_count"],
+      "properties": {
+        "crate": { "type": "string" },
+        "manifest": { "type": "string" },
+        "source_dir": { "type": "string" },
+        "modules": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "proof_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Must equal the number of proof fn declarations under source_dir."
+        },
+        "proof_count_source": { "type": "string" },
+        "verify_command": { "type": "string" },
+        "dispatcher": { "type": "string" }
+      }
+    },
+    "kani_harnesses": {
+      "type": "object",
+      "required": ["manifest", "harness_count", "features", "gate"],
+      "properties": {
+        "manifest": { "type": "string" },
+        "harness_count": { "type": "integer", "minimum": 1 },
+        "features": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "gate": { "type": "string" },
+        "gate_evidence": { "type": "string" }
+      }
+    },
+    "tla_model": { "type": "object" },
+    "congruence_pins": { "type": "object" },
+    "fr045_unsafe_categories": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "source_boundary", "contract_model", "dynamic_tests", "evidence_kind", "proof_status"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "source_boundary": { "type": "string" },
+          "contract_model": { "type": "string" },
+          "exec_mirror": { "type": "string" },
+          "congruence_pin": { "type": "string" },
+          "dynamic_tests": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "\\S+:\\s*\\S+",
+              "description": "Each entry must cite a resolvable 'path: symbol' dynamic test; prose is rejected."
+            }
+          },
+          "allowlist_audit": { "type": "string" },
+          "kani_harness": { "type": ["string", "null"] },
+          "kani_coverage": { "type": "string" },
+          "evidence_kind": { "type": "string" },
+          "proof_status": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "foundational_formal_invariants": { "type": "array" },
+    "proof_holes": { "type": "array" },
+    "external_contract_assumptions": { "type": "array" },
+    "bounded_frontiers": { "type": "array" },
+    "sampled_properties": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every sampled randomized property with its artifact, budget, and command (FR-051).",
+      "items": {
+        "type": "object",
+        "required": ["id", "property", "artifact", "budget", "command"],
+        "properties": {
+          "id": { "type": "string" },
+          "property": { "type": "string" },
+          "artifact": { "type": "string", "pattern": "\\S+:\\s*\\S+" },
+          "budget": { "type": "string" },
+          "command": { "type": "string" }
+        }
+      }
+    },
+    "fuzz_seed_scope": {
+      "type": "object",
+      "required": ["targets", "default_seed", "seed_source", "corpus", "evidence"],
+      "properties": {
+        "targets": { "type": "integer", "minimum": 1 },
+        "target_inventory": { "type": "string" },
+        "default_seed": { "type": "string", "minLength": 1 },
+        "seed_source": { "type": "string" },
+        "corpus": { "type": "string" },
+        "weekly_extended": { "type": "boolean" },
+        "evidence": { "type": "string" }
+      }
+    },
+    "erf_outcomes": { "type": "object" },
+    "provenance": { "$ref": "provenance.schema.json" }
+  }
+}

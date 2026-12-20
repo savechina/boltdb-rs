@@ -10,12 +10,43 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCheckCommand_Run",
-        "ledger_row": "bbolt-test-054",
-        "source_path": "cmd/bbolt/command_check_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 47
       }
     ],
+    "source_inputs": [
+      "check whole db",
+      "check",
+      "path",
+      "check valid pageId",
+      "--from-page",
+      "3",
+      "check invalid pageId",
+      "1",
+      "Creating sample DB",
+      "Running check cmd",
+      "Checking output",
+      "2",
+      "4"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_check_test.go",
+      "source_sha256": "4a945c42ac679109c40e707dc9b0c531b16b14043309e0962d33f90ba0d225ea",
+      "entry_line": 15,
+      "body_lines": 52
+    },
     "reference": {
       "path": "cmd/bbolt/command_check_test.go",
       "entry": "TestCheckCommand_Run",
@@ -32,7 +63,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 58
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 62
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Containsf",
+        "line": 63
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-054",
       "requires_rust_status": "PASS"
@@ -42,5 +97,5 @@
     "named Rust executable evidence for TestCheckCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:da83594ee63acc90e17a6e37b96704fdf7a5259c0c30f8c802a8e546c8d314fe"
+  "sha256": "sha256:18c3404d973d2c0d32742ac76d5e7840b5a62d8a6bdc74157cdfd5c044cb7a6a"
 }

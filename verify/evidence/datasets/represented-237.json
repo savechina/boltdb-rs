@@ -10,12 +10,114 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFailpoint_mLockFail_When_remap",
-        "ledger_row": "bbolt-test-237",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDB",
+        "line": 74
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "gofail.Enable",
+        "line": 77
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 78
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "db.Fill",
+        "line": 80
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 81
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "require.Error",
+        "line": 85
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "require.ErrorContains",
+        "line": 86
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "gofail.Disable",
+        "line": 89
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 90
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "db.MustClose",
+        "line": 91
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "db.MustReopen",
+        "line": 92
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "db.Fill",
+        "line": 94
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 95
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 99
       }
     ],
+    "source_inputs": [
+      "data",
+      "mlockError",
+      "mlock somehow failed in allocate",
+      "1",
+      "10000",
+      "100"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 73,
+      "body_lines": 29
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestFailpoint_mLockFail_When_remap",
@@ -32,7 +134,43 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 78
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 85
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 86
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 90
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 99
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-237",
       "requires_rust_status": "PASS"
@@ -42,5 +180,5 @@
     "named Rust executable evidence for TestFailpoint_mLockFail_When_remap must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:9d76300ecdd8b5069ee1ef44714a5747663060469a853c3ab9ac67b412f91bd9"
+  "sha256": "sha256:ed9d77e28f70791e3b0016f9d57e07b0847bbb194a3f1045ac0f37ffdc9f68c3"
 }

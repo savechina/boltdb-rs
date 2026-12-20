@@ -10,12 +10,34 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Close_PendingTx_RW",
-        "ledger_row": "bbolt-test-122",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "testDB_Close_PendingTx",
+        "line": 770
       }
     ],
+    "source_inputs": [
+      "TestDB_Close_PendingTx_RW",
+      "testing",
+      "T",
+      "testDB_Close_PendingTx"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 770,
+      "body_lines": 1
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Close_PendingTx_RW",
@@ -32,7 +54,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-122",
       "requires_rust_status": "PASS"
@@ -42,5 +74,5 @@
     "named Rust executable evidence for TestDB_Close_PendingTx_RW must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:79995aaae8f6976a95140075b7bb07c84d76dae6e2de2a00bfa5598b8b82298b"
+  "sha256": "sha256:a5088e34a96742b38e72d1275b989c862129d75e970c0c874c9541ebb7fa166c"
 }

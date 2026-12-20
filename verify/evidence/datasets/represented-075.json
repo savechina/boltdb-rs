@@ -10,12 +10,54 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPagesCommand_Run",
-        "ledger_row": "bbolt-test-075",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 441
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 443
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 450
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 458
       }
     ],
+    "source_inputs": [
+      "foo",
+      "bar",
+      "pages",
+      "bench",
+      "0",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 438,
+      "body_lines": 31
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestPagesCommand_Run",
@@ -32,7 +74,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 457
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 465
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-075",
       "requires_rust_status": "PASS"
@@ -42,5 +102,5 @@
     "named Rust executable evidence for TestPagesCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:1f426986c2117773100c544848a28e3b6979e98827b24afce828f20ad01e447a"
+  "sha256": "sha256:25b3e7232581222423238586acba8d6e9d7319cfd54110cc921e8982cfdc45d4"
 }

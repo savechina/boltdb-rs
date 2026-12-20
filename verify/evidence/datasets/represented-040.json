@@ -10,12 +10,103 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Stats",
-        "ledger_row": "bbolt-test-040",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1242
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 1243
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1248
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1257
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1258
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1258
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1325
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1326
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 1326
       }
     ],
+    "source_inputs": [
+      "really-big-value",
+      "woojits",
+      "skipping test in short mode",
+      "stats differs from expectations",
+      "0",
+      "500",
+      "10",
+      "17",
+      "4096",
+      "1",
+      "7",
+      "501",
+      "2",
+      "149",
+      "69632",
+      "16",
+      "3",
+      "90",
+      "400",
+      "16384",
+      "73",
+      "212992",
+      "65536",
+      "54",
+      "786432"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1232,
+      "body_lines": 108
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Stats",
@@ -32,7 +123,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "EqualValues",
+        "line": 1329
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-040",
       "requires_rust_status": "PASS"
@@ -42,5 +145,5 @@
     "named Rust executable evidence for TestBucket_Stats must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:503c7d8cfc7af8f5636fdd4fdb9ce0ec85d76a7ff825a5306899b5f863dbd711"
+  "sha256": "sha256:15b064f0573dd5ced2000e019bcb4c5d64c5af448d04099ace7fa70b59adc0fe"
 }

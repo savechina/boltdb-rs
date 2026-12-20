@@ -10,12 +10,84 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Check_ReadOnly",
-        "ledger_row": "bbolt-test-248",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 24
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 25
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 29
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 36
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 40
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 44
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 46
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 54
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 66
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "0600",
+      "2",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 22,
+      "body_lines": 51
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_Check_ReadOnly",
@@ -32,7 +104,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-248",
       "requires_rust_status": "PASS"
@@ -42,5 +124,5 @@
     "named Rust executable evidence for TestTx_Check_ReadOnly must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:68b911df20867ea3e892a11129c7252afee43103294f64fe0caf0ce22009bb65"
+  "sha256": "sha256:2f5a70eb72f03afe6c9f5c88ba472fe2217202820e93185fa467ff85417ac19a"
 }

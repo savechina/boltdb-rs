@@ -10,12 +10,38 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_ErrInvalid",
-        "ledger_row": "bbolt-test-103",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 137
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 141
       }
     ],
+    "source_inputs": [
+      "this is not a bolt database",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 126,
+      "body_lines": 21
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_ErrInvalid",
@@ -32,7 +58,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-103",
       "requires_rust_status": "PASS"
@@ -42,5 +78,5 @@
     "named Rust executable evidence for TestOpen_ErrInvalid must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6286b921ffa9d90c1bab731c58e6ccb55627698282a0a7157446947752120396"
+  "sha256": "sha256:76858665ef5e40b79a46cf0bfe28b99786203548c5cf969988a36a443609c8d0"
 }

@@ -10,12 +10,48 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Put_ValueTooLarge",
-        "ledger_row": "bbolt-test-039",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1217
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1218
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1222
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "DRONE",
+      "true",
+      "not enough RAM for test",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1209,
+      "body_lines": 23
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Put_ValueTooLarge",
@@ -32,7 +68,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-039",
       "requires_rust_status": "PASS"
@@ -42,5 +88,5 @@
     "named Rust executable evidence for TestBucket_Put_ValueTooLarge must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:ccb07a4325438cf255d6fcf3754212621fe933aa8838a81dda36d6e41c002f09"
+  "sha256": "sha256:72d6d821931ead16ce3b45e52370cda9b4add01fc6978f48fecd9fe7903f085a"
 }

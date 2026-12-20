@@ -5,10 +5,15 @@
   "description": "Machine-readable record of one differential fuzz run. The release gate consumes the latest record and fails when it is missing, stale, or below the declared budget (FR-053).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "generated_date", "toolchain", "runs"],
+  "required": ["schema_version", "generated_date", "toolchain", "budget", "scope", "revision", "runs"],
   "properties": {
     "schema_version": { "const": "1" },
     "generated_date": { "type": "string", "format": "date" },
+    "revision": {
+      "type": "string",
+      "description": "Git revision of the implementation the run exercised.",
+      "minLength": 1
+    },
     "toolchain": {
       "type": "object",
       "additionalProperties": false,
@@ -19,9 +24,33 @@
         "rustc": { "type": "string" }
       }
     },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_limit"],
+      "properties": {
+        "run_limit": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets", "seed", "corpus_root"],
+      "properties": {
+        "targets": {
+          "type": "array",
+          "minItems": 10,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "seed": { "type": "string", "minLength": 1 },
+        "corpus_root": { "type": "string", "minLength": 1 }
+      }
+    },
+    "provenance": { "$ref": "provenance.schema.json" },
     "runs": {
       "type": "array",
-      "minItems": 8,
+      "minItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -30,15 +59,26 @@
           "seed",
           "run_limit",
           "sanitizer",
+          "instrumentation",
           "status",
           "corpus",
           "minimized_failures"
         ],
         "properties": {
           "target": { "type": "string", "minLength": 1 },
-          "seed": { "type": ["string", "null"] },
+          "seed": { "type": "string", "minLength": 1 },
           "run_limit": { "type": "integer", "minimum": 1 },
           "sanitizer": { "enum": ["address", "none", "memory", "thread"] },
+          "instrumentation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["coverage_guided", "invariants_checked", "model_compared"],
+            "properties": {
+              "coverage_guided": { "type": "boolean" },
+              "invariants_checked": { "type": "boolean" },
+              "model_compared": { "type": "boolean" }
+            }
+          },
           "status": { "enum": ["PASS", "FAIL", "TIMEOUT"] },
           "corpus": { "type": "string" },
           "minimized_failures": { "type": "array", "items": { "type": "string" } }

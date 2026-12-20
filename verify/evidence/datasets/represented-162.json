@@ -10,12 +10,153 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_release",
-        "ledger_row": "bbolt-test-162",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 92
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 93
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 93
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 94
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 94
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 95
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 95
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "f.release",
+        "line": 96
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f.release",
+        "line": 97
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "common.Pgids",
+        "line": 98
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 98
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 98
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 99
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 99
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "f.release",
+        "line": 102
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "common.Pgids",
+        "line": 103
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 103
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 103
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 104
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 104
       }
     ],
+    "source_inputs": [
+      "100",
+      "12",
+      "0",
+      "1",
+      "9",
+      "102",
+      "39",
+      "101",
+      "13"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 91,
+      "body_lines": 18
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_release",
@@ -32,7 +173,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-162",
       "requires_rust_status": "PASS"
@@ -42,5 +193,5 @@
     "named Rust executable evidence for TestFreelist_release must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b18be647d52cb54255779be2364fd53b6c12dbfc14bbdda101dfc263c1d6bd10"
+  "sha256": "sha256:e0cbb8d691c9c7017764a2048199c76d38b7f5b3d4a23e7dd3cf11d47d781d61"
 }

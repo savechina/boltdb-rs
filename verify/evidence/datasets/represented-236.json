@@ -10,12 +10,40 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFailpoint_mLockFail",
-        "ledger_row": "bbolt-test-236",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 61
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 69
       }
     ],
+    "source_inputs": [
+      "mlockError",
+      "mlock somehow failed",
+      "db",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 56,
+      "body_lines": 17
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestFailpoint_mLockFail",
@@ -32,7 +60,43 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 58
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 62
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 63
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 67
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 70
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-236",
       "requires_rust_status": "PASS"
@@ -42,5 +106,5 @@
     "named Rust executable evidence for TestFailpoint_mLockFail must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:004622f81ac27742d9e57e8537664d011cc16f9393c9c1771ac55facfe6a7f1f"
+  "sha256": "sha256:5da8b3d1f7a6a8fedf5a4d18b6dbac647ef1870afd556708f538b92999be3373"
 }

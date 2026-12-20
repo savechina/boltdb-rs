@@ -10,12 +10,49 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_NextSequence_Closed",
-        "ledger_row": "bbolt-test-031",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 962
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 966
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 970
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "NextSequence",
+        "line": 973
       }
     ],
+    "source_inputs": [
+      "widgets"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 960,
+      "body_lines": 19
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_NextSequence_Closed",
@@ -32,7 +69,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-031",
       "requires_rust_status": "PASS"
@@ -42,5 +89,5 @@
     "named Rust executable evidence for TestBucket_NextSequence_Closed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:03d110bc95dd2a9fd651da0b92be946749a71bbffbe4b8b8fef0018f484cffd8"
+  "sha256": "sha256:3560ef853be7d653a41303902bb2d50cacc17f1e1a8167d6c46e9941fe4b072f"
 }

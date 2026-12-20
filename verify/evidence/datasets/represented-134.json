@@ -10,12 +10,77 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Consistency",
-        "ledger_row": "bbolt-test-134",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1093
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1094
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1101
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1102
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1102
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1111
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "expected page",
+      "meta",
+      "free",
+      "leaf",
+      "freelist",
+      "unexpected page",
+      "0",
+      "10",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1091,
+      "body_lines": 67
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Consistency",
@@ -32,7 +97,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-134",
       "requires_rust_status": "PASS"
@@ -42,5 +117,5 @@
     "named Rust executable evidence for TestDB_Consistency must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c491176bca8406879b42c75803ee50e62386a8f8a57588725c3f9232ed5ac5b0"
+  "sha256": "sha256:169919117f30693229806e81acaf65be64a89392aa42aba2967bf988326793ea"
 }

@@ -10,12 +10,60 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "BenchmarkDBBatchSingle",
-        "ledger_row": "bbolt-benchmark-145",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1565
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1566
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1589
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1590
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1592
       }
     ],
+    "source_inputs": [
+      "bench",
+      "filler",
+      "0",
+      "1000",
+      "1",
+      "4"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1563,
+      "body_lines": 43
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "BenchmarkDBBatchSingle",
@@ -32,7 +80,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-benchmark-145",
       "requires_rust_status": "PASS"
@@ -42,5 +100,5 @@
     "named Rust executable evidence for BenchmarkDBBatchSingle must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:10db7f8123fa4cfdd79564fe5c4a66d176c5466f8f0161a8425a333d43b7cfe4"
+  "sha256": "sha256:80909050532326fbf8d33f0553c47de8246c1c8119d1ec1f37f17a579cdc5242"
 }

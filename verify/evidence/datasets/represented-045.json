@@ -10,12 +10,78 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Inspect",
-        "ledger_row": "bbolt-test-045",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1691
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1705
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1710
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1716
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1727
       }
     ],
+    "source_inputs": [
+      "root",
+      "b1",
+      "b1_1",
+      "b1_2",
+      "b1_3",
+      "b2",
+      "b2_1",
+      "b2_2",
+      "b2_2_1",
+      "b2_2_2",
+      "b2_3",
+      "Populating the database",
+      "Inspecting the database",
+      "0",
+      "3",
+      "6",
+      "7",
+      "8",
+      "4",
+      "10",
+      "12",
+      "2",
+      "11",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1629,
+      "body_lines": 106
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Inspect",
@@ -32,7 +98,43 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1706
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1711
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1717
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1724
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 1729
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-045",
       "requires_rust_status": "PASS"
@@ -42,5 +144,5 @@
     "named Rust executable evidence for TestBucket_Inspect must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6b4b7ae418466a28ffc0fc8d138d5463edbac47bb0305ac5d5e0c6e100fa664c"
+  "sha256": "sha256:2d36dbcba0eb6bc1cf3162196391e27f37857bb93aea6eab3accf82f701eed22"
 }

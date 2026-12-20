@@ -10,12 +10,64 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_free_double_free_panics",
-        "ledger_row": "bbolt-test-158",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 43
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 44
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 44
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "require.Panics",
+        "line": 45
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 46
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 46
       }
     ],
+    "source_inputs": [
+      "100",
+      "12",
+      "0",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 42,
+      "body_lines": 9
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_free_double_free_panics",
@@ -32,7 +84,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Panics",
+        "line": 45
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-158",
       "requires_rust_status": "PASS"
@@ -42,5 +106,5 @@
     "named Rust executable evidence for TestFreelist_free_double_free_panics must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:14bfc9e035797b6a78e8067f91b7a325263a3925e1718716b7a5e118411abb2c"
+  "sha256": "sha256:3e9c72228281ea9ea31eed41d65ed13fe45b30ffd9fed7b4e96b149e21401623"
 }

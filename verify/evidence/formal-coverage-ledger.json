@@ -31,9 +31,10 @@
       "unsafe_boundary_verify",
       "trusted"
     ],
-    "proof_count": 92,
+    "proof_count": 62,
     "verify_command": "cargo verus verify --manifest-path verify/formal/Cargo.toml",
-    "dispatcher": "scripts/verify.sh verus"
+    "dispatcher": "scripts/verify.sh verus",
+    "proof_count_source": "derived from verify/formal/src: `proof fn`/`pub proof fn` declarations (checked by scripts/validate-verification.py and tests/formal_coverage_contract.rs)"
   },
   "kani_harnesses": {
     "manifest": "verify/formal/kani/harnesses.json",
@@ -46,7 +47,9 @@
       "freelist_format",
       "node_arena",
       "tx_state"
-    ]
+    ],
+    "gate": "scripts/verify.sh kani",
+    "gate_evidence": "verify/evidence/kani/last-run.json (written fail-closed by scripts/run-integrated-verification.sh)"
   },
   "tla_model": {
     "path": "verify/specs/BoltCommon.tla",
@@ -82,7 +85,8 @@
       "kani_harness": null,
       "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
       "proof_status": "contract_model",
-      "notes": "Verus models the preconditions (file_locked, mapped_len <= file_len) and proves access-within-file and page-alignment; the mmap syscall itself is an external contract."
+      "notes": "Verus models the preconditions (file_locked, mapped_len <= file_len) and proves access-within-file and page-alignment; the mmap syscall itself is an external contract.",
+      "kani_coverage": "not_kani_eligible: the mapping/branding boundary depends on real mmap I/O and Rust lifetimes; covered by the Verus contract model, congruence pins, and dynamic tests (FR-062 mapping rule)"
     },
     {
       "id": "FR-045-cat2",
@@ -99,7 +103,8 @@
       "kani_harness": null,
       "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
       "proof_status": "contract_model",
-      "notes": "Verus proves the publish-order invariant (mapping built before metadata publication) and size coverage; the mmap syscall is an external contract."
+      "notes": "Verus proves the publish-order invariant (mapping built before metadata publication) and size coverage; the mmap syscall is an external contract.",
+      "kani_coverage": "not_kani_eligible: the mapping/branding boundary depends on real mmap I/O and Rust lifetimes; covered by the Verus contract model, congruence pins, and dynamic tests (FR-062 mapping rule)"
     },
     {
       "id": "FR-045-cat3",
@@ -116,7 +121,8 @@
       "kani_harness": null,
       "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
       "proof_status": "contract_model",
-      "notes": "Verus models the four preconditions (Arc alive, span checked, immutable, no mutable alias) and proves they imply the safety obligations; Rust lifetime enforcement is an external contract."
+      "notes": "Verus models the four preconditions (Arc alive, span checked, immutable, no mutable alias) and proves they imply the safety obligations; Rust lifetime enforcement is an external contract.",
+      "kani_coverage": "not_kani_eligible: the mapping/branding boundary depends on real mmap I/O and Rust lifetimes; covered by the Verus contract model, congruence pins, and dynamic tests (FR-062 mapping rule)"
     },
     {
       "id": "FR-045-cat4",
@@ -126,14 +132,17 @@
       "exec_mirror": "verify/formal/src/unsafe_boundary_verify.rs: arena_branding_check",
       "congruence_pin": "src/formal_pin.rs: unsafe_boundary_arena_branding_mirror_checks_all_preconditions",
       "dynamic_tests": [
-        "tests/transaction.rs: writable transactions stage and commit",
-        "tests/concurrency.rs: reader/writer snapshot suites"
+        "tests/transaction.rs: update_put_commit_reopen_view_get",
+        "tests/transaction.rs: writable_bucket_stats_include_staged_edits",
+        "tests/concurrency.rs: readers_during_multipage_growth_and_remap",
+        "tests/concurrency.rs: failed_writer_racing_readers_preserves_last_committed_state"
       ],
       "allowlist_audit": "scripts/check-allowlist.sh",
       "kani_harness": null,
       "evidence_kind": "contract_model + dynamic_test + allowlist_audit",
       "proof_status": "contract_model",
-      "notes": "Verus models the four preconditions (arena owned for tx, append-only, not freed, no mutable alias); bumpalo allocation and Rust lifetime are external contracts."
+      "notes": "Verus models the four preconditions (arena owned for tx, append-only, not freed, no mutable alias); bumpalo allocation and Rust lifetime are external contracts.",
+      "kani_coverage": "not_kani_eligible: the mapping/branding boundary depends on real mmap I/O and Rust lifetimes; covered by the Verus contract model, congruence pins, and dynamic tests (FR-062 mapping rule)"
     }
   ],
   "foundational_formal_invariants": [
@@ -371,6 +380,58 @@
       "ERF-007",
       "ERF-008",
       "ERF-009"
+    ]
+  },
+  "sampled_properties": [
+    {
+      "id": "prop-btree-model",
+      "property": "random put/delete/get/prefix operation sequences match an independent BTreeMap model and survive reopen",
+      "artifact": "tests/property_verification.rs: put_delete_operations_match_btree_map_across_reopen",
+      "budget": "PROPERTY_CASES per-run budget (default 32 inline; 1024 in scripts/run-integrated-verification.sh)",
+      "command": "PROPERTY_CASES=1024 cargo test --test property_verification put_delete_operations_match_btree_map_across_reopen -- --exact"
+    },
+    {
+      "id": "prop-shuttle-dst",
+      "property": "concurrent reader/writer schedules never panic, deadlock, or lose committed state under the Shuttle deterministic scheduler",
+      "artifact": "tests/deterministic_simulation.rs: dst_reader_snapshot_survives_random_writer_schedules",
+      "budget": "DST_ITERATIONS schedules (default 512 inline; 4096 in scripts/run-integrated-verification.sh)",
+      "command": "DST_ITERATIONS=4096 cargo test --test deterministic_simulation dst_reader_snapshot_survives_random_writer_schedules -- --exact"
+    },
+    {
+      "id": "prop-go-differential",
+      "property": "the same operation sequence produces semantically identical outcomes in Go bbolt and this port",
+      "artifact": "tests/interop.rs: differential_same_operation_sequence_matches_go_bbolt",
+      "budget": "DIFF_CASES seeds (default 16; widened by scripts/run-integrated-verification.sh)",
+      "command": "DIFF_CASES=16 cargo test --test interop differential_same_operation_sequence_matches_go_bbolt -- --exact"
+    },
+    {
+      "id": "prop-replay-differential",
+      "property": "recorded Go/Rust differential sequences replay deterministically and persist a minimized corpus entry on mismatch",
+      "artifact": "tests/differential_replay.rs: differential_replay_matches_go_and_writes_corpus_on_mismatch",
+      "budget": "DIFF_CASES seeds (default 16; widened by scripts/run-integrated-verification.sh)",
+      "command": "DIFF_CASES=16 cargo test --test differential_replay differential_replay_matches_go_and_writes_corpus_on_mismatch -- --exact"
+    }
+  ],
+  "fuzz_seed_scope": {
+    "targets": 10,
+    "target_inventory": "fuzz/fuzz_targets (pinned by tests/verification_contract.rs against the industrial-verification contract table and SC-024)",
+    "default_seed": "20261208",
+    "seed_source": "FUZZ_SEED environment variable (CI pins 20261208); seeds are deterministic and persistent per FR-052",
+    "corpus": "fuzz/corpus (persistent per-target corpus, restored between runs)",
+    "weekly_extended": true,
+    "evidence": "verify/evidence/fuzz/last-run.json"
+  },
+  "provenance": {
+    "origin": "llm-assisted",
+    "model_tool_version": "OpenCode agent, 2026-12-20 (proof_count/FR-045 test symbols/sampled properties update)",
+    "task_digest": "sha256:d5bc46d94a5df4b5fb6af8fbdcfe39db18d9a3611197e73c7dff0820f1237f84",
+    "reviewer": "Repository owner (session user)",
+    "review_date": "2026-12-20",
+    "evidence": [
+      "docs/specs/001-bolt-foundation/tasks.md",
+      "verify/formal/src",
+      "verify/formal/kani/harnesses.json",
+      "tests/formal_coverage_contract.rs"
     ]
   }
 }

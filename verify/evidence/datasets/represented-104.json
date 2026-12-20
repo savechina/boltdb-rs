@@ -10,12 +10,39 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_ErrVersionMismatch",
-        "ledger_row": "bbolt-test-104",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 157
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 177
       }
     ],
+    "source_inputs": [
+      "page size mismatch",
+      "0666",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 147,
+      "body_lines": 36
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_ErrVersionMismatch",
@@ -32,7 +59,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-104",
       "requires_rust_status": "PASS"
@@ -42,5 +79,5 @@
     "named Rust executable evidence for TestOpen_ErrVersionMismatch must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4e555e2217c496c53a1a520a20c0c37e0bede4e1704f365300ce87507970f4f2"
+  "sha256": "sha256:eabc03242d99c6071d84bd86f9a3c9d39e284759296e6ce40451144763fea6c1"
 }

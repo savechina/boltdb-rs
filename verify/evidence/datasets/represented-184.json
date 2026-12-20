@@ -10,12 +10,106 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelistHashmap_mergeWithExist",
-        "ledger_row": "bbolt-test-184",
-        "source_path": "internal/freelist/hashmap_test.go"
+        "kind": "reference-op",
+        "call": "newTestHashMapFreelist",
+        "line": 99
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 100
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "f.mergeWithExistingSpan",
+        "line": 102
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 104
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 104
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 105
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 107
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 108
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 110
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 111
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 113
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 114
       }
     ],
+    "source_inputs": [
+      "test1",
+      "test2",
+      "test3",
+      "test4",
+      "1",
+      "5",
+      "2",
+      "4",
+      "6",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/hashmap_test.go",
+      "source_sha256": "4a996fb3ee7d2c3b0112fccaf20b94e05de9ea0c5f4084b66c9cc320d607758e",
+      "entry_line": 48,
+      "body_lines": 71
+    },
     "reference": {
       "path": "internal/freelist/hashmap_test.go",
       "entry": "TestFreelistHashmap_mergeWithExist",
@@ -32,7 +126,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-184",
       "requires_rust_status": "PASS"
@@ -42,5 +146,5 @@
     "named Rust executable evidence for TestFreelistHashmap_mergeWithExist must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2ca2d3a3a86151466c73d3f1f630eddb7d6e183af31f84633b1acc16a23db4f0"
+  "sha256": "sha256:f330ab41c0d0b9de69f6768d6594f54917f6d4997e52bb39b91d66df143103a3"
 }

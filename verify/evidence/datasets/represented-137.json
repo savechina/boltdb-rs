@@ -10,12 +10,42 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Batch_Panic",
-        "ledger_row": "bbolt-test-137",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Batch",
+        "line": 1235
       }
     ],
+    "source_inputs": [
+      "TestDB_Batch_Panic",
+      "testing",
+      "T",
+      "btesting",
+      "MustCreateDB",
+      "sentinel",
+      "int",
+      "bork",
+      "problem",
+      "error",
+      "Execute",
+      "a"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1220,
+      "body_lines": 30
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Batch_Panic",
@@ -32,7 +62,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-137",
       "requires_rust_status": "PASS"
@@ -42,5 +82,5 @@
     "named Rust executable evidence for TestDB_Batch_Panic must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:227ff71403198321857d4640f0e985848b89f4b273f2a0661b2409bbb1309583"
+  "sha256": "sha256:88561ccd16966c8405ce38ec9cfcba7e93cf337965b389badfe49345e6416f1c"
 }

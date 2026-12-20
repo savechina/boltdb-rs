@@ -10,12 +10,51 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Put_Closed",
-        "ledger_row": "bbolt-test-011",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 262
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 267
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 272
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 276
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 260,
+      "body_lines": 22
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Put_Closed",
@@ -32,7 +71,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-011",
       "requires_rust_status": "PASS"
@@ -42,5 +91,5 @@
     "named Rust executable evidence for TestBucket_Put_Closed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:879cbda29b660a21e4a6caa2ade2402bf4345f8e29811f5e97f969bcbe22fe64"
+  "sha256": "sha256:78d595c789e5bd59f7221877cfe3d443fb507f0f82f11d8507c007c047442fb4"
 }

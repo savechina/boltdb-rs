@@ -10,12 +10,49 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CreateBucket_ErrBucketExists",
-        "ledger_row": "bbolt-test-260",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 316
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 317
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 326
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 327
       }
     ],
+    "source_inputs": [
+      "widgets"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 312,
+      "body_lines": 25
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CreateBucket_ErrBucketExists",
@@ -32,7 +69,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-260",
       "requires_rust_status": "PASS"
@@ -42,5 +89,5 @@
     "named Rust executable evidence for TestTx_CreateBucket_ErrBucketExists must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:62350e7682c190058e58f962ab01ff614a45b3902fd50919ba43dff90e1dddb8"
+  "sha256": "sha256:2499912b9d35f176a97c87d8cde76a08b0abbd3e29876409c48a0d623d6654e7"
 }

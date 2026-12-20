@@ -10,12 +10,44 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelistHashmap_init_panics",
-        "ledger_row": "bbolt-test-182",
-        "source_path": "internal/freelist/hashmap_test.go"
+        "kind": "reference-op",
+        "call": "NewHashMapFreelist",
+        "line": 15
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "require.Panics",
+        "line": 16
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 18
       }
     ],
+    "source_inputs": [
+      "25",
+      "5"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/hashmap_test.go",
+      "source_sha256": "4a996fb3ee7d2c3b0112fccaf20b94e05de9ea0c5f4084b66c9cc320d607758e",
+      "entry_line": 14,
+      "body_lines": 8
+    },
     "reference": {
       "path": "internal/freelist/hashmap_test.go",
       "entry": "TestFreelistHashmap_init_panics",
@@ -32,7 +64,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Panics",
+        "line": 16
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-182",
       "requires_rust_status": "PASS"
@@ -42,5 +86,5 @@
     "named Rust executable evidence for TestFreelistHashmap_init_panics must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6c35ff0a78a09860212600aa7037096fd528e137562ec02a0186f95b3ef4e82a"
+  "sha256": "sha256:ad0064e8847cbe3240558f520021dfcc2f160cd4da5f643e50fdca7c9ed6bcc2"
 }

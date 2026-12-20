@@ -10,12 +10,95 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMlock_DbCanGrow_Big",
-        "ledger_row": "bbolt-test-282",
-        "source_path": "unix_test.go"
+        "kind": "reference-op",
+        "call": "testing.Short",
+        "line": 50
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.Skip",
+        "line": 51
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "skipOnMemlockLimitBelow",
+        "line": 55
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 60
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "insertChunk",
+        "line": 63
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "fileSize",
+        "line": 65
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 65
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "insertChunk",
+        "line": 68
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "fileSize",
+        "line": 70
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 70
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "t.Errorf",
+        "line": 73
       }
     ],
+    "source_inputs": [
+      "skipping test in short mode",
+      "32",
+      "1024",
+      "64",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "unix_test.go",
+      "source_sha256": "b1d6f1d141c9e8c73776076637cdb08615cefa9aa151d0c354ae95ce55e5a0b9",
+      "entry_line": 49,
+      "body_lines": 28
+    },
     "reference": {
       "path": "unix_test.go",
       "entry": "TestMlock_DbCanGrow_Big",
@@ -32,7 +115,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-282",
       "requires_rust_status": "PASS"
@@ -42,5 +135,5 @@
     "named Rust executable evidence for TestMlock_DbCanGrow_Big must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:3edf43bb390abe0a7ec9f1bb3cf8508d5b0cce062010e9fe821089b7083b6e1c"
+  "sha256": "sha256:515e4d96018b3646c8aa4aa4681a0099775dd17e1973b5c1ca398ea0420a37e1"
 }

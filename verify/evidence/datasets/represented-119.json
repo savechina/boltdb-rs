@@ -10,12 +10,38 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_BeginRW",
-        "ledger_row": "bbolt-test-119",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 661
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 664
       }
     ],
+    "source_inputs": [
+      "expected tx",
+      "expected writable tx"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 658,
+      "body_lines": 16
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_BeginRW",
@@ -32,7 +58,43 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 662
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NotNil",
+        "line": 663
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 664
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "True",
+        "line": 666
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Same",
+        "line": 667
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-119",
       "requires_rust_status": "PASS"
@@ -42,5 +104,5 @@
     "named Rust executable evidence for TestDB_BeginRW must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:7fe02204e20997d4f5f37789bfd20268f84e99377a96da651ecb5678cb1c8154"
+  "sha256": "sha256:61531697a25b294f5ebf3c5255ba4f7093943fb82250cadcaa09c24dd12ff087"
 }

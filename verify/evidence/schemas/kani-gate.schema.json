@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boltdb-rs.dev/schemas/kani-gate.schema.json",
+  "title": "Kani gate evidence",
+  "description": "Skip-free evidence marker for one fail-closed Kani bounded-harness gate run (FR-062). A local skip must never produce this record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generated_date", "skip", "toolchain", "harness_count", "result"],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "generated_date": { "type": "string", "format": "date" },
+    "skip": { "const": false },
+    "toolchain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kani", "cbmc", "rust_toolchain"],
+      "properties": {
+        "kani": { "type": "string" },
+        "cbmc": { "type": "string" },
+        "rust_toolchain": { "type": "string" }
+      }
+    },
+    "harness_count": { "type": "integer", "minimum": 1 },
+    "result": { "enum": ["PASS", "FAIL"] },
+    "provenance": { "$ref": "provenance.schema.json" }
+  }
+}

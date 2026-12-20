@@ -10,12 +10,94 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreeList_init",
-        "ledger_row": "bbolt-test-164",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 239
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 240
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "common.LoadPage",
+        "line": 242
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "f.Write",
+        "line": 243
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 245
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "f2.Read",
+        "line": 246
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 247
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "f2.freePageIds",
+        "line": 247
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f2.Init",
+        "line": 251
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 252
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "f2.freePageIds",
+        "line": 252
       }
     ],
+    "source_inputs": [
+      "4096",
+      "5",
+      "6",
+      "8"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 237,
+      "body_lines": 18
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreeList_init",
@@ -32,7 +114,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 247
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 252
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-164",
       "requires_rust_status": "PASS"
@@ -42,5 +142,5 @@
     "named Rust executable evidence for TestFreeList_init must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:0316bd21d2bfda2e53b1f3ca783c8449b145787a2d32108b85146b864c674190"
+  "sha256": "sha256:b7432e39b78838d464e1ee4bbc7e4a8195f4b7c28f1ccfdef5a50b697d64044a"
 }

@@ -10,12 +10,74 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Open_InitialMmapSize",
-        "ledger_row": "bbolt-test-113",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 463
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 470
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 476
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 481
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 487
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 495
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 508
       }
     ],
+    "source_inputs": [
+      "test",
+      "foo",
+      "unexpected that the reader blocks writer",
+      "1",
+      "30",
+      "27",
+      "0600",
+      "5"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 456,
+      "body_lines": 58
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Open_InitialMmapSize",
@@ -32,7 +94,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-113",
       "requires_rust_status": "PASS"
@@ -42,5 +114,5 @@
     "named Rust executable evidence for TestDB_Open_InitialMmapSize must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:76cce06f59da33d3ea4b0b89a3340f59971c494b5e850d3048f64e4d0c39209b"
+  "sha256": "sha256:4bf6ae48a5cf716aa455f572cdb3ab5a1bbbf583974d0258d98fda9d8972e39a"
 }

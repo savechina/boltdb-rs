@@ -10,12 +10,42 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTxidSorting",
-        "ledger_row": "bbolt-test-166",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 278
       }
     ],
+    "source_inputs": [
+      "TestTxidSorting",
+      "testing",
+      "T",
+      "require",
+      "NoError",
+      "quick",
+      "Check",
+      "a",
+      "uint64",
+      "bool",
+      "txids",
+      "common"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 277,
+      "body_lines": 24
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestTxidSorting",
@@ -32,7 +62,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 278
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-166",
       "requires_rust_status": "PASS"
@@ -42,5 +84,5 @@
     "named Rust executable evidence for TestTxidSorting must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b0906aa7cc09fed47a5c447ee0ac55689f603e925848a0ab8e702c8223739634"
+  "sha256": "sha256:73f363316db3abaca853c55ba04255c7d9fbdddd1fe54e8ffc07679f8151c883"
 }

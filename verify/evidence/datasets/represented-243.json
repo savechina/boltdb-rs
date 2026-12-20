@@ -10,12 +10,46 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestRestartFromPowerFailureExt4",
-        "ledger_row": "bbolt-test-243",
-        "source_path": "tests/robustness/powerfailure_test.go"
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 80
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "doPowerFailure",
+        "line": 81
       }
     ],
+    "source_inputs": [
+      "fp_ext4_commit5s",
+      "fp_ext4_commit1s",
+      "fp_ext4_commit1000s",
+      "kill_ext4_commit5s",
+      "kill_ext4_commit1s",
+      "kill_ext4_commit1000s",
+      "5",
+      "10",
+      "1",
+      "1000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/robustness/powerfailure_test.go",
+      "source_sha256": "0b976425f5fe51d39d3b998511dc09065d3be4dae3a4d36a89ddb90f72ed8109",
+      "entry_line": 39,
+      "body_lines": 47
+    },
     "reference": {
       "path": "tests/robustness/powerfailure_test.go",
       "entry": "TestRestartFromPowerFailureExt4",
@@ -32,7 +66,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-243",
       "requires_rust_status": "PASS"
@@ -42,5 +86,5 @@
     "named Rust executable evidence for TestRestartFromPowerFailureExt4 must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:8a668ba2dc5badf093515d58ec343c0e839d3008b6508b567882c77bf319d9ec"
+  "sha256": "sha256:05573d2fae88202429c81275cc34544bfc05763992cbcbafee239a6a399a69bb"
 }

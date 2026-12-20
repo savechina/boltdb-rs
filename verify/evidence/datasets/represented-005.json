@@ -10,12 +10,70 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Get_Capacity",
-        "ledger_row": "bbolt-test-005",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 93
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 94
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 98
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 104
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 105
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 105
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 105
       }
     ],
+    "source_inputs": [
+      "bucket",
+      "key",
+      "val",
+      "123"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 89,
+      "body_lines": 37
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Get_Capacity",
@@ -32,7 +90,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-005",
       "requires_rust_status": "PASS"
@@ -42,5 +110,5 @@
     "named Rust executable evidence for TestBucket_Get_Capacity must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:975939c3462e83756bb095851f4a099a6fc385a6526cfd4ef493076e6953ea6d"
+  "sha256": "sha256:e7e6495090e84306e626f81f2b336d23cbfe721e4fb01f9f1e1e3d7c37a00e56"
 }

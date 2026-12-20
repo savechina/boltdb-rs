@@ -10,12 +10,49 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_ForEach_Closed",
-        "ledger_row": "bbolt-test-036",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 1151
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1156
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 1161
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "ForEach",
+        "line": 1165
       }
     ],
+    "source_inputs": [
+      "widgets"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1148,
+      "body_lines": 23
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_ForEach_Closed",
@@ -32,7 +69,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-036",
       "requires_rust_status": "PASS"
@@ -42,5 +89,5 @@
     "named Rust executable evidence for TestBucket_ForEach_Closed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:09c6ca811bf83657ede7510f40dc0fe8ef9e94a348538c08ba610d7b58da0ecb"
+  "sha256": "sha256:a9bdc2f587038b5cb3586ea5931e88f4943319ace09a05335bab84a9fab8233d"
 }

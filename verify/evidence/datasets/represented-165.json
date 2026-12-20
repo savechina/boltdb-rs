@@ -10,12 +10,129 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreeList_reload",
-        "ledger_row": "bbolt-test-165",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 257
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 258
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "common.LoadPage",
+        "line": 260
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "f.Write",
+        "line": 261
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 263
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "f2.Read",
+        "line": 264
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 265
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "f2.freePageIds",
+        "line": 265
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f2.Free",
+        "line": 267
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 267
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 267
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "f2.Reload",
+        "line": 270
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 272
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "f2.freePageIds",
+        "line": 272
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 273
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "f2.pendingPageIds",
+        "line": 273
       }
     ],
+    "source_inputs": [
+      "4096",
+      "5",
+      "6",
+      "8",
+      "10",
+      "0",
+      "2",
+      "11",
+      "12"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 255,
+      "body_lines": 22
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreeList_reload",
@@ -32,7 +149,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 265
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 272
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 273
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-165",
       "requires_rust_status": "PASS"
@@ -42,5 +183,5 @@
     "named Rust executable evidence for TestFreeList_reload must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:78a23d0b6d2d91b45da5b208ffebef60aea4b6202eb1b83f2d37bbf627b7a0f3"
+  "sha256": "sha256:11fd267634e3e81be599df72d811a35bd11fc4e212eff83166c2b9589414c987"
 }

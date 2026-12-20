@@ -10,12 +10,58 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Bucket_IncompatibleValue",
-        "ledger_row": "bbolt-test-024",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 757
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 758
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 763
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 766
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 766
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "expected nil bucket"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 754,
+      "body_lines": 22
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Bucket_IncompatibleValue",
@@ -32,7 +78,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-024",
       "requires_rust_status": "PASS"
@@ -42,5 +98,5 @@
     "named Rust executable evidence for TestBucket_Bucket_IncompatibleValue must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6c13f0a1f57a6030333773200f215fd9dd0cf20113956293369c7e03bda3ca57"
+  "sha256": "sha256:988c791b948689edb03cb050c6d86c6e06425f15484705d005551cb53762e5f6"
 }

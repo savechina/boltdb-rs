@@ -1,0 +1,39 @@
+{
+  "schema_version": "1",
+  "generated_date": "2026-12-20",
+  "tool": {
+    "cargo_mutants": "27.1.0",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "scope": [
+    "src/cursor.rs",
+    "src/freelist.rs",
+    "src/node.rs"
+  ],
+  "budget": {
+    "named_ratio": 0.9,
+    "overall_ratio": 0.85
+  },
+  "summary": {
+    "total": 8,
+    "caught": 7,
+    "missed": 0,
+    "timeout": 0,
+    "unviable": 1
+  },
+  "named": {
+    "functions": [
+      "Freelist::merge_spans"
+    ],
+    "caught": 1,
+    "total": 1,
+    "ratio": 1.0
+  },
+  "overall": {
+    "caught": 7,
+    "total": 7,
+    "ratio": 1.0
+  },
+  "missed": [],
+  "mode": "baseline"
+}

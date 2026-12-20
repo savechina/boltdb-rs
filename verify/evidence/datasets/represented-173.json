@@ -10,12 +10,33 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_E2E_RollbackPanics",
-        "ledger_row": "bbolt-test-173",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 446
       }
     ],
+    "source_inputs": [
+      "5",
+      "1",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 437,
+      "body_lines": 14
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_E2E_RollbackPanics",
@@ -32,7 +53,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Panics",
+        "line": 443
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-173",
       "requires_rust_status": "PASS"
@@ -42,5 +75,5 @@
     "named Rust executable evidence for TestFreelist_E2E_RollbackPanics must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:404f113fc8abff9512b3919467b6f23ac8fcc49d4f692148f2c411d047e46525"
+  "sha256": "sha256:339b5b9d1ca80bcdf68f6879f8e38ab5d62bf42ed20279a0dbf65a8971143825"
 }

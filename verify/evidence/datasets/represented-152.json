@@ -10,12 +10,42 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPgids_merge_quick",
-        "ledger_row": "bbolt-test-152",
-        "source_path": "internal/common/page_test.go"
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 51
       }
     ],
+    "source_inputs": [
+      "TestPgids_merge_quick",
+      "testing",
+      "T",
+      "quick",
+      "Check",
+      "a",
+      "b",
+      "Pgids",
+      "bool",
+      "Sort",
+      "incoming",
+      "lists"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/common/page_test.go",
+      "source_sha256": "4c9844bad7960ee6dda5491e744aa0c2e7832d291587ed3c20f7021a180a9159",
+      "entry_line": 50,
+      "body_lines": 23
+    },
     "reference": {
       "path": "internal/common/page_test.go",
       "entry": "TestPgids_merge_quick",
@@ -32,7 +62,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-152",
       "requires_rust_status": "PASS"
@@ -42,5 +82,5 @@
     "named Rust executable evidence for TestPgids_merge_quick must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:afaa421a7221b4dc1c8b119f4084517750045a3e3b75bf5e0a991a341e2eb703"
+  "sha256": "sha256:b5b52b0ab3829cd2f1d85f35e51e2ce184aa9ffc452dbad010f71dab4b9fdf13"
 }

@@ -10,12 +10,128 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_Freelist_Abandon",
-        "ledger_row": "bbolt-test-056",
-        "source_path": "cmd/bbolt/command_surgery_freelist_test.go"
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 18
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 19
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "requireDBNoChange",
+        "line": 21
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "dbData",
+        "line": 21
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "main.NewRootCommand",
+        "line": 23
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 24
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "t.TempDir",
+        "line": 24
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "rootCmd.SetArgs",
+        "line": 25
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "rootCmd.Execute",
+        "line": 29
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 30
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "loadMetaPage",
+        "line": 32
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 33
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "meta0.Freelist",
+        "line": 33
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "loadMetaPage",
+        "line": 34
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 35
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "meta1.Freelist",
+        "line": 35
       }
     ],
+    "source_inputs": [
+      "db",
+      "surgery",
+      "freelist",
+      "abandon",
+      "--output",
+      "4096",
+      "0",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_freelist_test.go",
+      "source_sha256": "a4dbe084563615aa74760f620150eaa250587787835090d01631cbbf69e54b3f",
+      "entry_line": 16,
+      "body_lines": 22
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_freelist_test.go",
       "entry": "TestSurgery_Freelist_Abandon",
@@ -32,7 +148,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 30
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 33
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 35
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-056",
       "requires_rust_status": "PASS"
@@ -42,5 +182,5 @@
     "named Rust executable evidence for TestSurgery_Freelist_Abandon must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d17080d8c6ad428a5aa0758219b19f7654c029271fcbf5692858aaa96c80801e"
+  "sha256": "sha256:b8b06a45c8ed8058929e258157db762b3c579f711fea2bbdb82957b4e76e1454"
 }
