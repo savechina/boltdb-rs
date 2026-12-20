@@ -2918,7 +2918,7 @@ None in this review.
 
 No engine or public API change. The concurrency model is verified sound: `RawDB.rwlock: Arc<Mutex<()>>` serializes writers; `meta_lock: RwLock<()>` mirrors bbolt `metalock` for reader/writer begin exclusion; `current_mapping: Arc<RwLock<Option<MappingSnapshot>>>` swaps immutable mmap generations; `freelist: Arc<Mutex<Freelist>>` pins reader TxIds; all public handles are `Send + Sync` by construction with zero `unsafe impl`. The documented lock order is `writer → trees → node_arena → meta → {freelist, dataref, file, stats}`.
 
-The remediation adds five integration tests that reach untested concurrent scenarios and records two documentation boundaries:
+The remediation adds six integration tests that reach untested concurrent scenarios and records two documentation boundaries:
 
 1. **Shared read-lock + writer rejection** (T385/CRF-001): two read-only opens hold the `fs4` shared lock; a writer open with timeout must be rejected; after drop, writer open succeeds.
 2. **Multi-thread cursor traversal** (T386/CRF-002): 16 threads iterate `cursor()` forward and reverse on separate read Tx snapshots while a writer churns; each sweep must be internally consistent.
@@ -2955,6 +2955,50 @@ Mapped to Phase 45 T385–T390 in `tasks.md`.
 - Architecture Review: 0 issues (test-only) · Code Quality: 0 · Test Review: 5 gaps, all owned (T385–T388) · Performance: 0
 - Parallelization: 5 independent lanes (T385–T389 [P]), closure sequential (T390)
 - Lake Score: N/A
+
+## Engineering Review Remediation Architecture: Script Argument Contract, Close-Race Coverage, Release Contract Tests and Recovery — ERF-024–ERF-029 (2026-12-20)
+
+### Architecture
+
+No public API, file-format, or transaction behavior change is planned. The 2026-12-20 engineering review of the branch diff (`master...HEAD` at `bc92f3e`, 40 files) accepted four findings and two factual corrections, all in developer/release tooling, tests, and documentation:
+
+1. **`scripts/verify.sh` argument contract** (T391/ERF-024): the dispatcher reads only `$1`, so trailing arguments are ignored and `scripts/verify.sh verus --help` starts `run_verus`. Fix: require exactly one argument and reject trailing arguments with exit 2 before any formal tool runs.
+2. **Close race against in-flight helpers** (T392/ERF-025): the Phase 45 close-race test holds manual `begin()`/`begin_writable()` transactions and never races `close()` against `view`/`update`/`batch` loops. The new test targets the window where `DB::view`/`DB::update` check open, `RawTx::load` registers the freelist pin in `begin_read`, and `DB::close` flips `opened` then drains `tx_active`. If the race exposes `InvalidMapping` or a retained pin, the begin/close path is fixed together with the test that proves it (the only conditional `src/` change in this phase).
+3. **Release script contract tests** (T393/ERF-026): `scripts/release.sh` is offline-testable as an orchestrator: a temporary git copy plus stubbed `cargo`/`gh`/push and a dummy token exercise help and usage exits, `--version patch|minor|major --dry-run`, the stubbed `--bump patch` flow (bump commit, evidence-refresh commit, annotated tag, notes), and complete old-version replacement in tracked docs.
+4. **Release recovery** (T394/ERF-027): the remote-tag preflight fails closed on `git ls-remote` errors before any write, and a `--finish` mode resumes from the push, publish, or GitHub release stage without redoing the bump or evidence refresh.
+5. **Documentation facts** (T395/ERF-028–ERF-029): T377 names the retired `--oracle` flag; the Phase 45 plan text says five tests while six were added.
+
+### Test review (value cards)
+
+- T391: protects `verify.sh` rejects trailing args and never starts Verus/TLA/Kani from `verus --help`; fails when `$2+` is ignored. Value: restores the documented script convention.
+- T392: protects `close()` racing in-flight `view`/`update`/`batch` leaves the DB consistent with no panic, hang, or leaked pin; fails when the check-then-act window returns `InvalidMapping` or retains a pin. Value: exercises the scenario CRF-003 and T387 specified.
+- T393: protects the `release.sh` bump/changelog/evidence/tag/notes pipeline offline; fails when semver math, CHANGELOG roll, version replacement, or notes extraction regresses. Value: guards the irreversible release workflow in CI.
+- T394: protects the fail-closed remote-tag preflight and `--finish` resume; fails when `ls-remote` errors are swallowed or resume repeats the bump. Value: bounded recovery for partial failures.
+- T395: doc-only; no runtime test.
+
+### Failure modes
+
+- Close race consequence (`InvalidMapping` or retained freelist pin) is verified by T392's test before and after the engine fix; users get a deterministic `DatabaseNotOpen` after close.
+- Release partial failure (publish or `gh release create` fails after tag push) is detected and recovered by `--finish`, verified with stubbed failure injection in T393.
+- Offline or flaky origin preflight fails closed at `git ls-remote`; no commit or tag is written before it passes.
+
+### NOT in scope
+
+- No public API, file-format, transaction, or performance change.
+- No live crates.io or GitHub publish in tests (stubbed binaries only).
+- No product-direction change; design and CEO reviews do not apply to this developer-tooling diff.
+
+### Implementation Tasks
+
+Mapped to Phase 46 T391–T396 in `tasks.md`.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is; structure confirmed (40 files, 0 new classes/services) · Reality rows 7/7 complete
+- Architecture Review: 1 issue (ERF-027) · Code Quality: 1 issue (ERF-024) + 2 factual corrections (ERF-028, ERF-029) · Test Review: 7 gaps (ERF-025, ERF-026 critical) · Performance: 0
+- NOT in scope / What already exists: written · Failure modes: 0 critical gaps · TODOS.md: 0
+- Outside voice: unavailable (`CODEX_MODEL_POLICY: custom_provider_model_not_tier`, no Codex call; native fallback unavailable) · Parallelization: 4 lanes (T391, T392, T393 → T394, T395) then T396 closure
+- Lake Score: 4/4 = 100%
 
 ## GSTACK REVIEW REPORT
 
