@@ -32,6 +32,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with raw-page repair and xray helpers, deterministic failpoint hooks, and
   faulty-file power-loss schedules; the parity matrix now maps all 282
   reference entry points with 0 excluded (FR-068, Phase 44).
+- Verification evidence binding (FR-069/SC-039, Phase 50): the mandatory
+  implementation-then-evidence commit sequence, the Kani marker writer's
+  refusal on a dirty guard tree, and validator rejection of HEAD-recorded Kani
+  and fuzz evidence on a dirty guard tree.
 
 ### Compatibility boundary
 

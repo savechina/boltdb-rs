@@ -51,8 +51,23 @@ artifact audit. Use `--profile release` for the full Rust `cargo nextest run`.
 that produced the evidence. `tests/verification_contract.rs` and
 `scripts/validate-verification.py` fail when the recorded revision is not the
 checked-out HEAD and implementation or verification sources changed since that
-revision. Regenerate the bundle after implementation changes; a two-commit
-sequence (implementation first, evidence second) keeps the guard green.
+revision.
+
+Evidence-bearing landings MUST follow the two-commit sequence (FR-069/SC-039):
+
+1. Land the guarded implementation and documentation changes first as an
+   implementation commit containing no `verify/evidence/*` files.
+2. On the clean tree at that revision, regenerate `manifest.json`,
+   `verification-report.json`, the `fuzz`/`kani`/`performance` markers, and the
+   requirements traceability appendix, then commit only `verify/evidence/*` as
+   the evidence commit.
+
+`scripts/write-kani-evidence.py` refuses to write the Kani marker while any Kani
+guard path (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`,
+`Cargo.lock`) is dirty. `scripts/validate-verification.py` rejects a Kani or fuzz
+marker recorded at HEAD when its guard tree is dirty; the negative probes in
+`tests/verification_contract.rs` pin both refusals. A marker must never name a
+revision at which its harness set does not compile.
 
 ## Comparator rules
 

@@ -688,7 +688,7 @@ are binding until the owner overrides them.
 - [x] 7. PCA-007 (Phase 42): the ten features of FR-066 are public with Go-port tests; the Go oracle passes `check`/`stats` on every Rust-produced file including compacted and fill-percent variants; the ledger classifies 209 provided / 32 excluded; parity rows 45, 110, 134, 191, 192, 245, 246, and 248 are in scope with passing evidence; `SC-015`/`SC-016` counts are updated; the full gate passes.
 - [x] 8. FR-067 (Phase 43): the 32 formerly excluded symbols are `Provided` (ledger 241 provided / 0 excluded, `--check` byte-identical); a default open emits nothing (no stderr; no facade record unless the application installed a backend) and, with a capturing `log` backend installed, the engine's Open/Begin/Commit lines arrive at target `boltdb`; the recording logger's lines for the standard Open/Begin/CreateBucket/Put/Delete/Commit script and the two Open failure sites are Go-equal against the oracle `log` mode; `write_flag` 0 is byte-identical to today's `write_to` and a non-zero flag re-opens the path through `open_file` with `O_RDONLY | flag`; the `open_file` hook receives `O_RDWR | O_CREAT` / `O_RDONLY` with the creation mode; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, the performance budget (put path with the discard logger), and `cargo machete` pass.
 - [x] 9. FR-068 (Phase 44): `tests/parity_contract.rs` passes with 282 rows mapped / 0 excluded and every mapping citing an existing Rust artifact; `tests/cli_parity.rs` output equals the Go CLI on the shared fixtures; `tests/surgery.rs` passes under `--features surgery` and every produced file passes the Go `check`; `tests/failpoint.rs` and `tests/powerfailure.rs` pass with the reference outcomes; `scripts/build-conversion-ledger.py` regenerates with 282 mapped rows; the full gate passes with and without the `surgery` feature.
-- [ ] 10. EVR-001/EVR-002 (Phase 50): see "Pre-Landing Evidence Review Findings (2026-12-22)" — two-commit evidence landing, dirty-tree Kani marker refusal, regenerated bundle at the implementation revision, full gate.
+- [X] 10. EVR-001/EVR-002 (Phase 50): see "Pre-Landing Evidence Review Findings (2026-12-22)" — two-commit evidence landing, dirty-tree Kani marker refusal, regenerated bundle at the implementation revision, full gate.
 
 ### Remediation status (2026-12-17 — closed)
 
@@ -847,9 +847,9 @@ A pre-landing review of the Phase 49 working-tree diff (harness fix in `verify/f
 
 ### Closure gate
 
-- [ ] 10. EVR-001/EVR-002 (Phase 50): the implementation commit lands without evidence files; the manifest, report, and every marker are regenerated on the clean tree at that revision and committed separately; `verification_evidence_is_not_stale_for_the_checked_out_revision`, `scripts/validate-verification.py --strict --require-fuzz`, and the Kani marker writer's dirty-tree refusal pass on the committed tree; negative probes prove a dirty-tree marker is refused and a stale marker is rejected; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, and `cargo machete` pass.
+- [X] 10. EVR-001/EVR-002 (Phase 50): the implementation commit lands without evidence files; the manifest, report, and every marker are regenerated on the clean tree at that revision and committed separately; `verification_evidence_is_not_stale_for_the_checked_out_revision`, `scripts/validate-verification.py --strict --require-fuzz`, and the Kani marker writer's dirty-tree refusal pass on the committed tree; negative probes prove a dirty-tree marker is refused and a stale marker is rejected; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, and `cargo machete` pass.
 
-**Status (2026-12-22):** open — mapped to Phase 50 (T444–T447). Until it closes, the Phase 49 diff must not land as a single commit.
+**Status (2026-12-22):** closed — implementation commit `1990eb1` and evidence-only commit `3061a7c` landed; the manifest, report, fuzz/Kani/performance markers, and traceability rows bind to `1990eb1`; `verify/evidence/kani/last-run.json` records the skip-free PASS at that revision, and the writer/validator dirty-tree refusal probes pass.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -1118,7 +1118,7 @@ The following normative definitions govern the corresponding adjectives througho
 
 ## Requirements Traceability Appendix (2026-12-11)
 
-The 2026-12-22 pre-landing review adds `FR-069` and `SC-039` (evidence binding: two-commit landing sequence and dirty-tree marker refusal); both rows join this appendix and the machine-readable ledger in T446.
+The 2026-12-22 pre-landing review adds `FR-069` and `SC-039` (evidence binding: two-commit landing sequence and dirty-tree marker refusal); both rows are present in this appendix and the machine-readable ledger (T445).
 
 AF-013 identified process and quality requirements that were not directly cited by a task ID. The machine-readable appendix at `verify/evidence/requirements-traceability.json` covers `FR-008`, `FR-009`, `FR-017`, `FR-023`, `FR-029`, `FR-030`, `FR-034`, `SC-001`, `SC-002`, `SC-004`, `SC-006`, `SC-007`, `SC-008`, `SC-009`, `SC-010`, and `SC-030`, plus the Phase 40–44 rows `FR-063`, `FR-064`, `FR-065`, `FR-066`, `FR-067`, `FR-068`, `SC-033`, `SC-034`, `SC-035`, `SC-036`, `SC-037`, and `SC-038`. Each row names the owning task IDs, executable or documentary evidence, and a short rationale. `scripts/validate-verification.py` rejects a missing or duplicate requirement ID, an invalid task/evidence entry, or a missing evidence file; `tests/verification_contract.rs` enforces the same contract in the Rust test gate.
 

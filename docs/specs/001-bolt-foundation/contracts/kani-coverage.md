@@ -157,6 +157,13 @@ A local developer run MAY skip Kani only by printing an explicit reason. That
 skip MUST NOT appear as a passing row in `verify/evidence/` and MUST NOT be
 accepted as release evidence.
 
+The skip-free marker is written by `scripts/write-kani-evidence.py`, which
+refuses to write `verify/evidence/kani/last-run.json` when any Kani guard path
+(`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`, `Cargo.lock`) is
+dirty. `scripts/validate-verification.py` applies the same dirty-tree guard to
+HEAD-recorded Kani and fuzz markers, and `tests/verification_contract.rs` pins
+the writer and validator refusals with temporary-repository negative probes.
+
 ## 7. Documentation obligations
 
 `verify/README.md`, `docs/project-layout.md`, `docs/arch.md`, and
