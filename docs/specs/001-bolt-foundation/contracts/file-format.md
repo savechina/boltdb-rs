@@ -163,7 +163,7 @@ Fill percent is transaction-local and per bucket, not a persisted format field: 
 | `maxAllocSize` (per arch) | `0x7FFFFFFF` / `0xFFFFFFF` | none | No counterpart: Go pointer-arithmetic bound only |
 | `common.IgnoreNoSync` | `GOOS == "openbsd"` | none | No counterpart: vestigial in v1.4.0; OpenBSD is not a declared target |
 | `db.FreelistArrayType` / `FreelistMapType` | `"array"` / `"hashmap"` | `db::FreelistType` enum | No counterpart: the Rust option takes an enum, not a string |
-| `logger.calldepth` | 2 | none | No counterpart: logging artifact; the surface is excluded |
+| `logger.calldepth` | 2 | none | No counterpart: logging surface is provided via FR-067a (`Logger`/`DefaultLogger`); not a durable format field |
 
 bbolt `main` (`36ef9ce`) keeps every format constant above identical to v1.4.0 and only removes the
 per-arch `maxMapSize`/`maxAllocSize` declarations, so it creates no additional requirement.

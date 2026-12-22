@@ -22,8 +22,8 @@ impl NodeSource for KaniSource {
 struct KaniSink;
 
 impl SpillSink for KaniSink {
-    fn allocate(&mut self, _count: usize) -> PgId {
-        0
+    fn allocate(&mut self, _count: usize) -> crate::Result<PgId> {
+        Ok(0)
     }
 
     fn write(&mut self, _pgid: PgId, _data: &NodeData) -> crate::Result<()> {

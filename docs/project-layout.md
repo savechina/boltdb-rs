@@ -64,8 +64,10 @@ Its manifest depends on this repository root, so every target exercises the
 published `boltdb` library surface. `tests/property_verification.rs` provides
 the stable-toolchain Proptest gate.
 
-Generated state belongs under `target/`, `fuzz/target/`, `fuzz/corpus/`,
-`fuzz/artifacts/`, and `verify/formal/target/`; it is never committed. Go interop
+Generated state belongs under `target/`, `fuzz/target/`, `fuzz/artifacts/`,
+`fuzz/coverage/`, and `verify/formal/target/`; it is never committed. Deterministic
+`fuzz/corpus/*/seed-*` files are tracked; non-seed libFuzzer corpus entries,
+artifacts, coverage, and target state are ignored by git. Go interop
 executables (`tests/go/bin/`) and local scratch databases are also ignored.
 The pinned specification, checklist, contract, parity, and task documents under
 `docs/specs/` are tracked source-of-truth artifacts. The global architecture

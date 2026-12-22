@@ -2771,7 +2771,7 @@ Approval readiness: PASS — D1–D8 cite the recommended defaults applied under
 
 ### Unresolved decisions
 
-None in this review. DX review findings from 2026-12-17 (average 7.1/10) remain open as follow-up work outside Phase 43 scope.
+None in this review. The six DX friction findings from the 2026-12-11 `/plan-devex-review` (scorecard average 7.25/10 across eight dimensions) were mapped to T285 and T286, both of which are completed in `tasks.md`; no untracked DX findings remain open.
 
 ### Completion summary
 
@@ -3007,13 +3007,14 @@ Mapped to Phase 46 T391–T396 in `tasks.md`.
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; owner-directed Phase 42 (30 symbols), Phase 43 (32 symbols, CD-12), and Phase 44 (44 non-library entry points, CD-15) |
-| Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model` (2026-12-17); native fallback incomplete within five minutes; not attempted 2026-12-18 — missing coverage |
+| Outside Review | claude-code (403) → codex/deepseek-v4-pro | Independent 2nd opinion | 1 | RESOLVED (findings fixed) | 2026-12-20: claude-code failed (403 access to model denied); codex via deepseek-v4-pro reviewed the Phase 48/49 working-tree diff — VERDICT: FINDINGS (2×P1, 1×P2,1×P3); all four findings fixed and re-verified (fail-closed negative matrix + full 606-test suite) |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN (follow-up) | average 7.1/10; 6 friction findings; outside Phase 41–44 scope |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | RESOLVED | scorecard average 7.25/10 (8 dimensions); 6 friction findings mapped to T285 and T286, both completed |
+| Code Review | `/review` + `/speckit-analyze` | Pre-landing diff & cross-artifact audit | 2 | RESOLVED | 2026-12-20 native runs: 0 critical; 6 findings tracked as CF-50–CF-55 → T438–T443, all remediated in Phase 49; skip-hole and marker integrity verified safe |
 
-**OUTSIDE COVERAGE:** unavailable — no external reviewer ran for the 2026-12-17 or 2026-12-18 reviews (Claude Code requires a provider model; native fallback produced no complete report within five minutes on 2026-12-17 and was not attempted on 2026-12-18); native review only, recorded as missing coverage rather than clean.
+**OUTSIDE COVERAGE:** closed 2026-12-20 with a scope limitation — claude-code failed (403 access to model denied); codex via deepseek-v4-pro completed the review scoped to the Phase 48/49 working-tree diff (branch commits excluded: the provider rejects prompts over its 1M-character cap). VERDICT: FINDINGS (2×P1, 1×P2,1×P3); every finding was fixed and verified by the fail-closed validator negative matrix and the full 606-test suite. The 2026-12-17/18 reviews remain recorded as missing coverage.
 
-**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review findings (average 7.1/10; 6 friction items) remain open as follow-up work outside Phase 41–44 scope.
+**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review closed — the six 2026-12-11 friction findings (scorecard average 7.25/10) were mapped to T285 and T286, both completed; no untracked DX findings remain open. The 2026-12-20 native pre-landing review found 0 critical defects; its six follow-up findings (CF-50–CF-55) were remediated in Phase 49 (T438–T443), and the codex/deepseek outside review's four findings (2×P1, 1×P2, 1×P3) were fixed and re-verified — see spec.md "Review Findings (2026-12-20)".
 
 NO UNRESOLVED DECISIONS

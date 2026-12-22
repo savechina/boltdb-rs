@@ -6,11 +6,11 @@ use std::process::Command;
 
 const BBOLT_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
 
-const TRACEABILITY_IDS: [&str; 28] = [
+const TRACEABILITY_IDS: [&str; 30] = [
     "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "FR-063", "FR-064",
-    "FR-065", "FR-066", "FR-067", "FR-068", "SC-001", "SC-002", "SC-004", "SC-006", "SC-007",
-    "SC-008", "SC-009", "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036", "SC-037",
-    "SC-038",
+    "FR-065", "FR-066", "FR-067", "FR-068", "FR-069", "SC-001", "SC-002", "SC-004", "SC-006",
+    "SC-007", "SC-008", "SC-009", "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036",
+    "SC-037", "SC-038", "SC-039",
 ];
 
 const DIRECT_LEDGER_IDS: [&str; 10] = [
@@ -371,6 +371,77 @@ fn kani_toolchain_pin_and_gate_contract_are_present() {
 }
 
 #[test]
+fn kani_gate_evidence_marker_is_persisted_and_skip_free() {
+    let evidence = read_json(root().join("verify/evidence/kani/last-run.json"));
+    assert_eq!(require_string(&evidence, "schema_version"), "1");
+    assert_eq!(
+        evidence.get("skip").and_then(Value::as_bool),
+        Some(false),
+        "Kani gate evidence must record skip=false (FR-062)"
+    );
+    assert_eq!(
+        require_string(&evidence, "result"),
+        "PASS",
+        "Kani gate evidence must record a PASS result"
+    );
+    let pin = read_json(kani_dir().join("kani.json"));
+    let toolchain = evidence.get("toolchain").expect("Kani toolchain evidence");
+    for field in ["kani", "cbmc", "rust_toolchain"] {
+        assert_eq!(
+            require_string(toolchain, field),
+            require_string(&pin, field),
+            "Kani gate evidence toolchain.{field} must match the pinned toolchain"
+        );
+    }
+    let manifest = read_json(kani_dir().join("harnesses.json"));
+    let mut declared = 0usize;
+    for row in require_array(&manifest, "harnesses") {
+        declared += row
+            .get("proofs")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+    }
+    assert_eq!(
+        evidence.get("harness_count").and_then(Value::as_u64),
+        Some(declared as u64),
+        "Kani gate evidence harness_count must match the manifest total"
+    );
+    let generated = require_string(&evidence, "generated_date");
+    assert!(
+        generated.len() == 10
+            && generated
+                .chars()
+                .enumerate()
+                .all(|(index, character)| match index {
+                    4 | 7 => character == '-',
+                    _ => character.is_ascii_digit(),
+                }),
+        "Kani gate evidence generated_date must be an ISO date: {generated}"
+    );
+    assert!(
+        evidence.get("provenance").is_some(),
+        "Kani gate evidence must record provenance"
+    );
+    let revision = require_string(&evidence, "revision");
+    assert!(
+        revision.len() == 40
+            && revision
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f')),
+        "Kani gate evidence revision must be a 40-char lowercase-hex git revision"
+    );
+    let digest = require_string(&evidence, "config_digest");
+    assert!(
+        digest.len() == 71
+            && digest.starts_with("sha256:")
+            && digest[7..]
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f')),
+        "Kani gate evidence config_digest must be a lowercase-hex sha256 digest"
+    );
+}
+
+#[test]
 fn verification_manifest_pins_both_implementations_and_report_contract() {
     let manifest = read_json(root().join("verify/evidence/manifest.json"));
     assert_eq!(require_string(&manifest, "schema_version"), "1");
@@ -491,6 +562,153 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
         unchanged.success(),
         "verification evidence is stale: implementation or verification sources changed since recorded revision {recorded}; regenerate the evidence at the current revision"
     );
+}
+
+#[test]
+fn kani_marker_writer_refuses_dirty_guard_tree() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::create_dir_all(repo.join("verify/formal/kani")).expect("create Kani dir");
+    fs::create_dir_all(repo.join("target/verification")).expect("create target dir");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    fs::write(
+        repo.join("verify/formal/kani/kani.json"),
+        "{\"kani\":\"0.68.0\",\"cbmc\":\"6.11.0\",\"rust_toolchain\":\"1.95.0\"}\n",
+    )
+    .expect("write Kani pin");
+    fs::write(
+        repo.join("verify/formal/kani/harnesses.json"),
+        "{\"schema_version\":1,\"harnesses\":[{\"proofs\":[\"proof\"]}]}\n",
+    )
+    .expect("write harness manifest");
+    fs::write(repo.join("target/verification/kani.status"), "0\n").expect("write Kani status");
+
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "fixture"]);
+
+    fs::write(repo.join("src/lib.rs"), "pub fn dirty() {}\n").expect("dirty guarded source");
+    let output = Command::new("python3")
+        .arg(root().join("scripts/write-kani-evidence.py"))
+        .current_dir(repo)
+        .output()
+        .expect("run write-kani-evidence.py");
+    assert!(
+        !output.status.success(),
+        "write-kani-evidence.py must refuse a dirty guard tree\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("dirty") && stderr.contains("src/lib.rs"),
+        "dirty refusal must name the dirty guard path: {stderr}"
+    );
+    assert!(
+        !repo.join("verify/evidence/kani/last-run.json").exists(),
+        "a refused run must not write verify/evidence/kani/last-run.json"
+    );
+}
+
+#[test]
+fn validator_rejects_marker_recorded_at_head_with_dirty_guard_tree() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    let run_git = |args: &[&str]| -> String {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "fixture"]);
+    let head = run_git(&["rev-parse", "HEAD"]);
+    fs::write(repo.join("src/lib.rs"), "pub fn dirty() {}\n").expect("dirty guarded source");
+
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo, revision, mode = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+if mode == "kani":
+    label, paths = "kani gate evidence", module.KANI_GUARD_PATHS
+else:
+    label, paths = "fuzz evidence", module.FUZZ_GUARD_PATHS
+try:
+    module._git_revision_fresh(revision, label, paths)
+except SystemExit as error:
+    if error.code == 1:
+        print(f"{mode}: rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print(f"{mode}: accepted a marker recorded at HEAD with a dirty guard tree", file=sys.stderr)
+sys.exit(2)
+"#;
+    for mode in ["kani", "fuzz"] {
+        let output = Command::new("python3")
+            .args([
+                "-c",
+                probe,
+                root()
+                    .join("scripts/validate-verification.py")
+                    .to_str()
+                    .expect("validator path"),
+                repo.to_str().expect("fixture path"),
+                &head,
+                mode,
+            ])
+            .current_dir(repo)
+            .output()
+            .expect("run validator probe");
+        assert!(
+            output.status.success(),
+            "validator must reject a dirty HEAD-recorded {mode} marker\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("dirty implementation/verification tree")
+                && stderr.contains("src/lib.rs"),
+            "validator dirty rejection message must name the tree and dirty path: {stderr}"
+        );
+    }
 }
 
 #[test]

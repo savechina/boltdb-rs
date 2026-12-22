@@ -74,69 +74,27 @@ cargo test --test differential_corpus -- --exact
 echo "== integrated verification: structured fuzz targets =="
 FUZZ_RUNS="${FUZZ_RUNS:-256}" scripts/run-fuzz.sh
 
-echo "== integrated verification: evidence bundle schema + hashes =="
-python3 scripts/validate-verification.py --strict --require-fuzz
-
-echo "== integrated verification: evidence + wiring contract =="
-cargo test --test verification_contract
-
 echo "== integrated verification: TLA+ model check =="
 scripts/verify.sh tla
 
 echo "== integrated verification: Kani bounded harness gate =="
-scripts/verify.sh kani
+mkdir -p target/verification
+if scripts/verify.sh kani > target/verification/kani.log 2>&1; then
+  echo 0 > target/verification/kani.status
+else
+  kani_status=$?
+  echo "$kani_status" > target/verification/kani.status
+  cat target/verification/kani.log >&2
+  exit "$kani_status"
+fi
 
-echo "== integrated verification: record skip-free Kani gate evidence =="
-python3 - <<'PY'
-import datetime
-import hashlib
-import json
-import pathlib
-import subprocess
+echo "== integrated verification: record skip-free Kani gate evidence -> verify/evidence/kani/last-run.json =="
+python3 scripts/write-kani-evidence.py
 
-root = pathlib.Path(".")
-pin = json.loads((root / "verify/formal/kani/kani.json").read_text())
-manifest = json.loads((root / "verify/formal/kani/harnesses.json").read_text())
-harness_count = sum(len(row.get("proofs", [])) for row in manifest.get("harnesses", []))
-digest = hashlib.sha256(
-    json.dumps(
-        {
-            "kani": pin["kani"],
-            "cbmc": pin["cbmc"],
-            "rust_toolchain": pin["rust_toolchain"],
-            "harness_count": harness_count,
-            "skip": False,
-        },
-        sort_keys=True,
-    ).encode()
-).hexdigest()
-document = {
-    "schema_version": "1",
-    "generated_date": datetime.date.today().isoformat(),
-    "skip": False,
-    "toolchain": {
-        "kani": pin["kani"],
-        "cbmc": pin["cbmc"],
-        "rust_toolchain": pin["rust_toolchain"],
-    },
-    "harness_count": harness_count,
-    "result": "PASS",
-    "run_digest": "sha256:" + digest,
-    "provenance": {
-        "origin": "human",
-        "reviewer": "Repository owner (session user)",
-        "review_date": datetime.date.today().isoformat(),
-        "evidence": [
-            "scripts/run-integrated-verification.sh",
-            "verify/formal/kani/harnesses.json",
-            "verify/evidence/kani/last-run.json",
-        ],
-    },
-}
-out = root / "verify/evidence/kani/last-run.json"
-out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(document, indent=2) + "\n")
-print(f"kani gate evidence: {out}")
-PY
+echo "== integrated verification: evidence bundle schema + hashes =="
+python3 scripts/validate-verification.py --strict --require-fuzz
+
+echo "== integrated verification: evidence + wiring contract =="
+cargo test --test verification_contract --test evidence_contract_ext
 
 echo "INTEGRATED VERIFICATION: PASS"

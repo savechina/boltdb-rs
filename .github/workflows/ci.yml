@@ -317,5 +317,6 @@ jobs:
             verify/evidence/conversion-ledger.json
             verify/evidence/fuzz/last-run.json
             verify/evidence/performance/last-run.json
+            verify/evidence/kani/last-run.json
             target/verification
           if-no-files-found: error

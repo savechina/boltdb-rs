@@ -64,6 +64,7 @@ TRACEABILITY_IDS = {
     "FR-066",
     "FR-067",
     "FR-068",
+    "FR-069",
     "SC-001",
     "SC-002",
     "SC-004",
@@ -79,6 +80,7 @@ TRACEABILITY_IDS = {
     "SC-036",
     "SC-037",
     "SC-038",
+    "SC-039",
 }
 
 
@@ -233,6 +235,38 @@ def check_manifest() -> dict[str, Any]:
     return manifest
 
 
+MANIFEST_GUARD_PATHS = [
+    "src",
+    "tests",
+    "examples",
+    "benches",
+    "fuzz",
+    "scripts",
+    "verify",
+    "Cargo.toml",
+    "Cargo.lock",
+]
+
+
+def _require_clean_guard_tree(label: str, head: str, paths: list[str]) -> None:
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain", "--", *paths],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    require(
+        dirty.returncode == 0,
+        f"cannot check {label} dirty tree: {dirty.stderr.strip()}",
+    )
+    require(
+        not dirty.stdout.strip(),
+        f"{label} is recorded at HEAD {head} with a dirty implementation/verification tree:\n"
+        f"{dirty.stdout.rstrip()}\n"
+        "commit the implementation and regenerate evidence",
+    )
+
+
 def check_evidence_revision(manifest: dict[str, Any]) -> None:
     recorded = manifest.get("package", {}).get("revision")
     require(
@@ -246,6 +280,7 @@ def check_evidence_revision(manifest: dict[str, Any]) -> None:
     except (OSError, subprocess.CalledProcessError) as error:
         fail(f"cannot verify evidence revision without a git checkout: {error}")
     if recorded == head:
+        _require_clean_guard_tree("verification evidence", head, MANIFEST_GUARD_PATHS)
         return
     ancestor = subprocess.run(
         ["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT
@@ -494,6 +529,7 @@ def _git_revision_fresh(recorded: str, label: str, paths: list[str]) -> None:
     except (OSError, subprocess.CalledProcessError) as error:
         fail(f"cannot check {label} freshness without a git checkout: {error}")
     if recorded == head:
+        _require_clean_guard_tree(label, head, paths)
         return
     ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT)
     require(
@@ -503,7 +539,7 @@ def _git_revision_fresh(recorded: str, label: str, paths: list[str]) -> None:
     unchanged = subprocess.run(["git", "diff", "--quiet", recorded, "HEAD", "--", *paths], cwd=ROOT)
     require(
         unchanged.returncode == 0,
-        f"{label} is stale: fuzz-relevant sources changed since {recorded}",
+        f"{label} is stale: guarded sources changed since {recorded}",
     )
 
 
@@ -633,26 +669,92 @@ def check_mutation_evidence() -> None:
         )
 
 
-def check_kani_gate_evidence() -> None:
+KANI_FRESHNESS_DAYS = 14
+KANI_GUARD_PATHS = [
+    "src",
+    "verify/formal/kani",
+    "scripts/verify.sh",
+    "Cargo.toml",
+    "Cargo.lock",
+]
+
+
+def check_kani_gate_evidence(required: bool = False) -> None:
     path = ROOT / "verify/evidence/kani/last-run.json"
     if not path.is_file():
+        require(not required, "missing Kani gate evidence: verify/evidence/kani/last-run.json")
         return
     document = load(path)
     _schema_ok(document, "kani-gate.schema.json", "kani gate evidence")
+    require(
+        document.get("schema_version") == "1",
+        "kani gate evidence schema_version must be 1",
+    )
     require(
         document.get("skip") is False,
         "kani gate evidence records a skip; a skip is not release evidence",
     )
     require(document.get("result") == "PASS", "kani gate evidence result is not PASS")
-    harness_count = document.get("harness_count")
-    manifest_path = ROOT / "verify/formal/kani/harnesses.json"
-    if isinstance(harness_count, int) and manifest_path.is_file():
-        manifest = load(manifest_path)
-        declared = sum(len(row.get("proofs", [])) for row in manifest.get("harnesses", []))
+    revision = document.get("revision")
+    require(
+        isinstance(revision, str)
+        and len(revision) == 40
+        and all(character in "0123456789abcdef" for character in revision),
+        "kani gate evidence must record the 40-hex implementation revision it exercised",
+    )
+    generated = document.get("generated_date")
+    try:
+        generated_date = datetime.date.fromisoformat(generated)
+    except Exception:
+        fail(f"invalid Kani gate evidence generated_date: {generated!r}")
+    if required:
+        _git_revision_fresh(revision, "kani gate evidence", KANI_GUARD_PATHS)
+        age_days = (datetime.date.today() - generated_date).days
         require(
-            harness_count == declared,
-            f"kani gate evidence harness_count {harness_count} != manifest total {declared}",
+            0 <= age_days <= KANI_FRESHNESS_DAYS,
+            f"kani gate evidence is stale: generated {generated} ({age_days} days old, "
+            f"freshness budget is {KANI_FRESHNESS_DAYS} days)",
         )
+    pin_path = ROOT / "verify/formal/kani/kani.json"
+    require(pin_path.is_file(), "missing Kani toolchain pin: verify/formal/kani/kani.json")
+    pin = load(pin_path)
+    toolchain = document.get("toolchain")
+    require(isinstance(toolchain, dict), "kani gate evidence toolchain is missing")
+    for field in ("kani", "cbmc", "rust_toolchain"):
+        require(
+            isinstance(toolchain.get(field), str) and toolchain.get(field) == pin.get(field),
+            f"kani gate evidence is stale: toolchain.{field} "
+            f"{toolchain.get(field)!r} != pinned {pin.get(field)!r}",
+        )
+    manifest_path = ROOT / "verify/formal/kani/harnesses.json"
+    require(manifest_path.is_file(), "missing Kani harness manifest: verify/formal/kani/harnesses.json")
+    manifest = load(manifest_path)
+    declared = sum(len(row.get("proofs", [])) for row in manifest.get("harnesses", []))
+    harness_count = document.get("harness_count")
+    require(
+        isinstance(harness_count, int) and not isinstance(harness_count, bool),
+        "kani gate evidence harness_count must be an integer",
+    )
+    require(
+        harness_count == declared,
+        f"kani gate evidence harness_count mismatch: {harness_count} != manifest total {declared}",
+    )
+    expected_digest = hashlib.sha256(
+        json.dumps(
+            {
+                "kani": pin["kani"],
+                "cbmc": pin["cbmc"],
+                "rust_toolchain": pin["rust_toolchain"],
+                "harness_count": declared,
+                "skip": False,
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    require(
+        document.get("config_digest") == "sha256:" + expected_digest,
+        "kani gate evidence config_digest mismatch: marker does not bind to the pinned toolchain and harness manifest",
+    )
 
 
 def check_formal_coverage_ledger() -> None:
@@ -747,7 +849,7 @@ def main() -> int:
     check_report(ledger, strict)
     check_fuzz_evidence(require_fuzz)
     check_mutation_evidence()
-    check_kani_gate_evidence()
+    check_kani_gate_evidence(required=strict)
     check_formal_coverage_ledger()
     check_regression_citations()
     check_replay_corpus()

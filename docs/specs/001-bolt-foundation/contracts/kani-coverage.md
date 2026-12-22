@@ -12,8 +12,9 @@ truncation rejection, element-span arithmetic, checksum/flag validity, freelist
 accounting, and node-arena generation/ownership transitions. Kani is not an
 I/O, mmap, file-locking, thread-scheduling, or cross-process oracle. Every
 feature outside the Kani boundary MUST be labelled non-Kani and mapped to Verus,
-TLA+/PlusCal, fuzz, Shuttle/ffs, DST, or integration tests; it MUST NOT be
-represented by a stubbed `#[kani::proof]`.
+TLA+/PlusCal, fuzz, Shuttle, DST, or integration tests; it MUST NOT be
+represented by a stubbed `#[kani::proof]`. Fork-based `ffs` is deferred and not
+retained in this foundation (FR-055, SC-025).
 
 The canonical harness inventory is:
 

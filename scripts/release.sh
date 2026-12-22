@@ -397,6 +397,13 @@ if fuzz_path.is_file():
         report_path.write_text(
             json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+kani_path = Path("verify/evidence/kani/last-run.json")
+if kani_path.is_file():
+    kani = json.loads(kani_path.read_text(encoding="utf-8"))
+    kani["revision"] = revision
+    kani_path.write_text(
+        json.dumps(kani, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 PY
   git add verify/evidence
   if git diff --cached --quiet; then

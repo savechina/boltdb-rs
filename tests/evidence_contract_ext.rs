@@ -156,12 +156,73 @@ fn integrated_kani_gate_fails_closed_and_records_skip_free_evidence() {
         "the skip rejection must run before the Kani stage"
     );
     assert!(
+        integrated.contains("scripts/write-kani-evidence.py"),
+        "integrated gate must use the factored Kani marker writer"
+    );
+    assert!(
         integrated.contains("verify/evidence/kani/last-run.json"),
         "integrated gate must record skip-free Kani evidence"
     );
+    let marker_pos = integrated
+        .rfind("verify/evidence/kani/last-run.json")
+        .expect("marker write position");
+    let validator_pos = integrated
+        .rfind("scripts/validate-verification.py --strict --require-fuzz")
+        .expect("strict validation position");
+    let contract_pos = integrated
+        .rfind("cargo test --test verification_contract")
+        .expect("verification contract position");
     assert!(
-        !integrated.contains("allow_skip"),
-        "integrated gate must not honor any skip allowance"
+        kani_stage < marker_pos && marker_pos < validator_pos,
+        "the skip-free Kani marker must be written before strict evidence validation"
+    );
+    assert!(
+        marker_pos < contract_pos,
+        "verification contracts must run after the skip-free Kani marker is written"
+    );
+    assert!(
+        integrated.contains("BOLTDB_KANI_ALLOW_SKIP")
+            && integrated.contains("is rejected by the integrated gate"),
+        "integrated gate must reject BOLTDB_KANI_ALLOW_SKIP=1 before any stage runs"
+    );
+
+    let validator = fs::read_to_string(root().join("scripts/validate-verification.py"))
+        .expect("read validate-verification.py");
+    for needle in [
+        "kani gate evidence is stale",
+        "kani gate evidence harness_count mismatch",
+        "kani gate evidence config_digest mismatch",
+        "kani gate evidence result is not PASS",
+        "kani gate evidence records a skip",
+        "missing Kani gate evidence",
+        "kani-gate.schema.json",
+        "check_kani_gate_evidence(required=strict)",
+        "kani gate evidence must record the 40-hex implementation revision it exercised",
+        "KANI_GUARD_PATHS",
+        "dirty implementation/verification tree",
+        "commit the implementation and regenerate evidence",
+        "--porcelain",
+    ] {
+        assert!(
+            validator.contains(needle),
+            "validate-verification.py lacks Kani gate fail-closed contract: {needle}"
+        );
+    }
+
+    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI workflow");
+    let release_gate = ci
+        .find("\n  release-gate:\n")
+        .map(|start| &ci[start..])
+        .expect("release-gate job");
+    assert!(
+        release_gate.contains("verify/evidence/kani/last-run.json"),
+        "release-gate artifact must include the skip-free Kani gate marker"
+    );
+    let evidence_readme =
+        fs::read_to_string(root().join("verify/evidence/README.md")).expect("read evidence README");
+    assert!(
+        evidence_readme.contains("kani/last-run.json"),
+        "verify/evidence/README.md must document the Kani gate marker"
     );
 
     let verify = fs::read_to_string(root().join("scripts/verify.sh")).expect("read verify.sh");
@@ -171,14 +232,36 @@ fn integrated_kani_gate_fails_closed_and_records_skip_free_evidence() {
     );
 
     let schema = read_json(root().join("verify/evidence/schemas/kani-gate.schema.json"));
-    let skip = schema
+    let properties = schema
         .get("properties")
-        .and_then(|properties| properties.get("skip"))
-        .expect("skip property");
+        .and_then(Value::as_object)
+        .expect("schema properties");
+    let skip = properties.get("skip").expect("skip property");
     assert_eq!(
         skip.get("const").and_then(Value::as_bool),
         Some(false),
         "kani-gate schema must pin skip=false so a skip is never evidence"
+    );
+    assert!(
+        properties.contains_key("config_digest"),
+        "kani-gate schema must accept the recorded configuration digest"
+    );
+    let required = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .expect("schema required list");
+    let required_names: Vec<&str> = required.iter().filter_map(Value::as_str).collect();
+    assert!(
+        required_names.contains(&"config_digest"),
+        "kani-gate schema must require the configuration digest so a forged marker cannot omit it"
+    );
+    assert!(
+        required_names.contains(&"revision"),
+        "kani-gate schema must require the implementation revision it exercised"
+    );
+    assert!(
+        required_names.contains(&"provenance"),
+        "kani-gate schema must require provenance"
     );
 }
 

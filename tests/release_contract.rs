@@ -10,6 +10,17 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+fn cached_reference_source_dir() -> Option<PathBuf> {
+    [
+        std::env::var_os("BBOLT_SRC_DIR").map(PathBuf::from),
+        std::env::var_os("BBOLT_ROOT").map(PathBuf::from),
+        Some(repo_root().join("target/bbolt-src/0d516858c4ba")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|path| path.join("db.go").is_file())
+}
+
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
@@ -235,6 +246,9 @@ exit 0
             .env("BBOLT_ROOT", &self.root)
             .env("RELEASE_TEST_STATE", &self.state)
             .env("TMPDIR", self.dir.path());
+        if let Some(source) = cached_reference_source_dir() {
+            command.env("BBOLT_SRC_DIR", source);
+        }
         command
     }
 

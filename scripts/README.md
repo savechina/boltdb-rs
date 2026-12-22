@@ -19,7 +19,8 @@ whether it rewrites tracked files.
 | `run-bench.sh` | Record a Criterion baseline (default `zero-copy-v1`) | cargo | minutes | no (`target/criterion` is untracked) |
 | `run-examples.sh` | Run the 10 direct + 4 grouped catalog examples | cargo | minutes | no |
 | `run-fuzz.sh` | Run the 10 structured fuzz targets (`cov [targets]` for coverage mode) | cargo; cargo-fuzz + nightly optional | minutes–hours (`FUZZ_RUNS`) | **yes** — `verify/evidence/fuzz/last-run.json` |
-| `run-integrated-verification.sh` | One-gate chain: Verus + congruence + property/DST + differential fuzz + evidence contract + TLA+ + Kani | Verus, Java, Kani, Go 1.25+, python3 | hours | **yes** — `verify/evidence/fuzz/last-run.json` |
+| `run-integrated-verification.sh` | One-gate chain: Verus + congruence + property/DST + differential fuzz + evidence contract + TLA+ + Kani | Verus, Java, Kani, Go 1.25+, python3 | hours | **yes** — `verify/evidence/fuzz/last-run.json`, `verify/evidence/kani/last-run.json` |
+| `write-kani-evidence.py` | Record the skip-free Kani gate marker after `verify.sh kani` passes; refuses a dirty Kani guard tree (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`, `Cargo.lock`) | python3, git | seconds | **yes** — `verify/evidence/kani/last-run.json` |
 | `run-mutation-budget.sh` | cargo-mutants over `node`/`cursor`/`freelist` + mutation budget | cargo-mutants 27.1.0, cargo-nextest, python3 | hours | **yes** — `verify/evidence/mutation/last-run.json` |
 | `run-performance-profile.sh` | Allocation probes + quick Criterion run, recorded as perf evidence | cargo, python3 | minutes | **yes** — `verify/evidence/performance/last-run.json` |
 | `run-verification.sh` | External equivalence verification against a pinned bbolt checkout | Go 1.25+, python3, cargo-nextest, bbolt checkout at the pinned revision | tens of minutes | **yes** — rewrites the tracked evidence bundle |
@@ -35,6 +36,15 @@ whether it rewrites tracked files.
 
 Scripts marked *writes tracked files* dirty the working tree by design — they
 record the latest run's evidence. Review the diff before committing.
+
+## Evidence landing sequence
+
+Evidence-bearing landings MUST use the two-commit sequence (FR-069/SC-039):
+commit guarded implementation sources first without `verify/evidence/*`, then
+regenerate the manifest, report, and fuzz/Kani/performance markers on the clean
+tree at that revision, and commit only the evidence files. The Kani marker
+writer refuses a dirty Kani guard tree, and `validate-verification.py` rejects
+a marker recorded at HEAD while its guard tree is dirty.
 
 ## Conventions
 
