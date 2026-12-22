@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "generated": "2026-12-18",
-  "scope": "AF-013 process and quality requirements plus Phase 40–44 rows (FR-063–FR-068, SC-033–SC-038)",
+  "generated": "2026-12-22",
+  "scope": "AF-013 process and quality requirements plus Phase 40–50 rows (FR-063–FR-069, SC-033–SC-039)",
   "requirements": [
     {
       "id": "FR-008",
@@ -498,6 +498,41 @@
         "docs/specs/001-bolt-foundation/parity-matrix.md"
       ],
       "note": "CLI output/exit parity is checked against the Go CLI, surgery products pass Go check, failpoint and power-loss schedules preserve committed generations, and parity_contract passes with 282 mapped / 0 excluded."
+    },
+    {
+      "id": "FR-069",
+      "kind": "process",
+      "tasks": [
+        "T444",
+        "T445",
+        "T447"
+      ],
+      "evidence": [
+        "scripts/write-kani-evidence.py",
+        "scripts/validate-verification.py",
+        "tests/verification_contract.rs",
+        "verify/evidence/kani/last-run.json"
+      ],
+      "note": "Verification evidence lands in a separate evidence-only commit after the guarded implementation commit; the Kani marker writer refuses a dirty guard tree and the validator rejects HEAD-recorded Kani and fuzz markers on a dirty guard tree."
+    },
+    {
+      "id": "SC-039",
+      "kind": "quality",
+      "tasks": [
+        "T444",
+        "T445",
+        "T446",
+        "T447"
+      ],
+      "evidence": [
+        "scripts/write-kani-evidence.py",
+        "scripts/validate-verification.py",
+        "tests/verification_contract.rs",
+        "tests/evidence_contract_ext.rs",
+        "verify/evidence/manifest.json",
+        "verify/evidence/kani/last-run.json"
+      ],
+      "note": "The two-commit evidence landing sequence is enforced with dirty-tree refusal and negative probes; the committed manifest, report, and fuzz/Kani/performance markers bind to the implementation revision and pass strict validation on the committed tree."
     }
   ]
 }

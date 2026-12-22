@@ -5,10 +5,11 @@
   "description": "Skip-free evidence marker for one fail-closed Kani bounded-harness gate run (FR-062). A local skip must never produce this record.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "generated_date", "skip", "toolchain", "harness_count", "result"],
+  "required": ["schema_version", "generated_date", "revision", "skip", "toolchain", "harness_count", "result", "config_digest", "provenance"],
   "properties": {
     "schema_version": { "const": "1" },
     "generated_date": { "type": "string", "format": "date" },
+    "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Git revision of the implementation and Kani harness sources exercised by the gate." },
     "skip": { "const": false },
     "toolchain": {
       "type": "object",
@@ -22,6 +23,7 @@
     },
     "harness_count": { "type": "integer", "minimum": 1 },
     "result": { "enum": ["PASS", "FAIL"] },
+    "config_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "sha256 over the pinned toolchain, harness count, and skip=false configuration — deliberately a configuration digest, not a run-output digest, so committed evidence stays reproducible" },
     "provenance": { "$ref": "provenance.schema.json" }
   }
 }

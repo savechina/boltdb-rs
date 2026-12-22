@@ -1,14 +1,14 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-20",
-  "revision": "576ce0b21df0d6609c858f37ed5c2f2a3952fb10",
+  "generated_date": "2026-12-22",
+  "revision": "1990eb1a34d117c4cad58e803e9718f13a292ac1",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
     "sanitizer": "address",
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
   },
   "budget": {
-    "run_limit": 16
+    "run_limit": 256
   },
   "scope": {
     "targets": [
@@ -29,7 +29,7 @@
   "provenance": {
     "origin": "human",
     "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-20",
+    "review_date": "2026-12-22",
     "evidence": [
       "scripts/run-fuzz.sh",
       "fuzz/corpus",
@@ -40,7 +40,7 @@
     {
       "target": "kv_model",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/kv_model",
@@ -54,7 +54,7 @@
     {
       "target": "nested_bucket_model",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/nested_bucket_model",
@@ -68,7 +68,7 @@
     {
       "target": "cursor_order",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/cursor_order",
@@ -82,7 +82,7 @@
     {
       "target": "transaction_export",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/transaction_export",
@@ -96,7 +96,7 @@
     {
       "target": "freelist_churn",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/freelist_churn",
@@ -110,7 +110,7 @@
     {
       "target": "writer_serialization",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/writer_serialization",
@@ -124,7 +124,7 @@
     {
       "target": "malformed_file_recovery",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/malformed_file_recovery",
@@ -138,7 +138,7 @@
     {
       "target": "meta_semantic_constraints",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/meta_semantic_constraints",
@@ -152,7 +152,7 @@
     {
       "target": "durable_reopen",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/durable_reopen",
@@ -166,7 +166,7 @@
     {
       "target": "regime_model",
       "seed": "20261208",
-      "run_limit": 16,
+      "run_limit": 256,
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/regime_model",

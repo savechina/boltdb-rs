@@ -24,6 +24,7 @@ The Rust dependency remains `boltdb-rs`; its public library/import path is
 | `schemas/*.json` | Versioned dataset, result, error, comparator, manifest, ledger, provenance, and report contracts. |
 | `verification-report.json` | Latest machine-readable release report; copied from `target/verification` by the runner. |
 | `fuzz/last-run.json` | Latest machine-readable fuzz evidence: targets, seeds, run limits, sanitizer mode, status, and minimized failures. |
+| `kani/last-run.json` | Latest skip-free Kani bounded-harness gate marker: pinned Kani/CBMC/Rust toolchain, implementation revision, harness count, PASS verdict, no-skip flag, reproducible configuration digest, and freshness-checked provenance. |
 | `performance/last-run.json` | Host fingerprint, allocation probes, lock-hold probe, Criterion cases, and the same-host 5% budget command. |
 
 ## Run the bundle
@@ -94,6 +95,7 @@ accepted as correctness, format compatibility, memory safety, or Go equivalence.
 ## Failure policy
 
 A missing pinned revision, invalid dataset hash, schema violation, unnamed
-comparator, stale/pending release row, incomplete provenance, or failed command
-blocks release. Failure rows retain expected/actual evidence, logs, hashes, and
-a reproduction command.
+comparator, stale/pending release row, incomplete provenance, missing, stale,
+non-PASS, or skipped Kani gate marker, or failed command blocks release.
+Failure rows retain expected/actual evidence, logs, hashes, and a reproduction
+command.

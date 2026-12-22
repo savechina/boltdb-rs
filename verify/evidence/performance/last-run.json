@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-20",
+  "generated_date": "2026-12-22",
   "host": {
     "uname": {
       "system": "Darwin",
@@ -23,9 +23,9 @@
     "scan_records": 0
   },
   "lock_hold_timings_ns": {
-    "commit": 7856916,
+    "commit": 6684542,
     "read_begin": 833,
-    "scan": 4542
+    "scan": 4458
   },
   "probe_definitions": {
     "commit": "minimum elapsed ns for one managed update/commit while the writer lock is held, 8 runs",

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1",
+  "generated_date": "2026-12-22",
+  "revision": "1990eb1a34d117c4cad58e803e9718f13a292ac1",
+  "skip": false,
+  "toolchain": {
+    "kani": "0.68.0",
+    "cbmc": "6.11.0",
+    "rust_toolchain": "1.95.0"
+  },
+  "harness_count": 29,
+  "result": "PASS",
+  "config_digest": "sha256:2f6f2ba12f166c3029033b9254ded8957b7e4e334ae1028f80039254ce9edbda",
+  "provenance": {
+    "origin": "human",
+    "reviewer": "Repository owner (session user)",
+    "review_date": "2026-12-22",
+    "evidence": [
+      "scripts/run-integrated-verification.sh",
+      "scripts/write-kani-evidence.py",
+      "verify/formal/kani/harnesses.json",
+      "verify/evidence/kani/last-run.json"
+    ]
+  }
+}
