@@ -40,9 +40,49 @@
     "point_get",
     "ordered_range_scan",
     "update_commit",
+    "put_path_discard_logger",
     "remap_churn",
     "reader_writer_churn"
   ],
   "regression_budget": "5% same-host via scripts/check-performance-budget.sh",
-  "command": "scripts/run-performance-profile.sh"
+  "command": "scripts/run-performance-profile.sh",
+  "revision": "1990eb1a34d117c4cad58e803e9718f13a292ac1",
+  "criterion_measurements": {
+    "point_get": {
+      "mean_ns": 2437.637969970703,
+      "baseline_mean_ns": 2436.743182843598,
+      "ratio": 1.0003672061682187,
+      "status": "PASS"
+    },
+    "ordered_range_scan": {
+      "mean_ns": 39224.242919921875,
+      "baseline_mean_ns": 39292.59050081741,
+      "ratio": 0.9982605478533132,
+      "status": "PASS"
+    },
+    "update_commit": {
+      "mean_ns": 7910216.1875,
+      "baseline_mean_ns": 7994855.298680556,
+      "ratio": 0.9894133029281312,
+      "status": "PASS"
+    },
+    "put_path_discard_logger": {
+      "mean_ns": 7910216.1875,
+      "baseline_mean_ns": 7994855.298680556,
+      "ratio": 0.9894133029281312,
+      "status": "PASS"
+    },
+    "remap_churn": {
+      "mean_ns": 8049970.03125,
+      "baseline_mean_ns": 8222429.9601488095,
+      "ratio": 0.9790256737078137,
+      "status": "PASS"
+    },
+    "reader_writer_churn": {
+      "mean_ns": 8080242.1875,
+      "baseline_mean_ns": 10465450.101204906,
+      "ratio": 0.7720874027739817,
+      "status": "PASS"
+    }
+  }
 }

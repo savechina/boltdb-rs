@@ -44,7 +44,7 @@
   },
   "fuzz_evidence": {
     "path": "verify/evidence/fuzz/last-run.json",
-    "sha256": "sha256:aca1ebb6fec1651d08015df3e3dd0db7e0ebd1b7e72270b9df9553918213b88a",
+    "sha256": "sha256:4e200aa1aec4aa907a586230ec8bbe0c803f042e802e81e1c38136e75d6d4b1e",
     "run_limit": 256,
     "targets_pass": 10,
     "targets_total": 10,

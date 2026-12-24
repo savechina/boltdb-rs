@@ -48,7 +48,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     },
     {
@@ -62,7 +63,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     },
     {
@@ -76,7 +78,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     },
     {
@@ -90,7 +93,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     },
     {
@@ -104,7 +108,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     },
     {
@@ -118,7 +123,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": false,
+        "oracle_checked": true
       }
     },
     {
@@ -132,7 +138,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": false,
+        "oracle_checked": true
       }
     },
     {
@@ -145,8 +152,9 @@
       "minimized_failures": [],
       "instrumentation": {
         "coverage_guided": true,
-        "invariants_checked": true,
-        "model_compared": true
+        "invariants_checked": false,
+        "model_compared": false,
+        "oracle_checked": true
       }
     },
     {
@@ -160,7 +168,8 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     },
     {
@@ -174,8 +183,10 @@
       "instrumentation": {
         "coverage_guided": true,
         "invariants_checked": true,
-        "model_compared": true
+        "model_compared": true,
+        "oracle_checked": true
       }
     }
-  ]
+  ],
+  "run_kind": "ci"
 }

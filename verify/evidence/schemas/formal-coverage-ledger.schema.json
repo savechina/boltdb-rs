@@ -101,6 +101,8 @@
         "seed_source": { "type": "string" },
         "corpus": { "type": "string" },
         "weekly_extended": { "type": "boolean" },
+        "weekly_evidence": { "type": "string", "minLength": 1 },
+        "weekly_run_limit": { "type": "integer", "minimum": 1 },
         "evidence": { "type": "string" }
       }
     },

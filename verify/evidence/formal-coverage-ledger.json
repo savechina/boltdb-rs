@@ -419,6 +419,8 @@
     "seed_source": "FUZZ_SEED environment variable (CI pins 20261208); seeds are deterministic and persistent per FR-052",
     "corpus": "fuzz/corpus (persistent per-target corpus, restored between runs)",
     "weekly_extended": true,
+    "weekly_evidence": "verify/evidence/fuzz/weekly-last-run.json",
+    "weekly_run_limit": 200000,
     "evidence": "verify/evidence/fuzz/last-run.json"
   },
   "provenance": {

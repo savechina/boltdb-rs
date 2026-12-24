@@ -23,9 +23,10 @@ The Rust dependency remains `boltdb-rs`; its public library/import path is
 | `datasets/*.json` | Deterministic operation sequences, seeds, options, expected outcomes/errors, invariants, and SHA-256 hashes. |
 | `schemas/*.json` | Versioned dataset, result, error, comparator, manifest, ledger, provenance, and report contracts. |
 | `verification-report.json` | Latest machine-readable release report; copied from `target/verification` by the runner. |
-| `fuzz/last-run.json` | Latest machine-readable fuzz evidence: targets, seeds, run limits, sanitizer mode, status, and minimized failures. |
+| `fuzz/last-run.json` | Latest machine-readable pre-release fuzz evidence: targets, seeds, run limits, sanitizer mode, runtime-derived instrumentation, status, and minimized failures. |
+| `fuzz/weekly-last-run.json` | Latest scheduled weekly extended fuzz evidence: 200,000 runs per target, workflow-run provenance, runtime-derived instrumentation, and pass status. |
 | `kani/last-run.json` | Latest skip-free Kani bounded-harness gate marker: pinned Kani/CBMC/Rust toolchain, implementation revision, harness count, PASS verdict, no-skip flag, reproducible configuration digest, and freshness-checked provenance. |
-| `performance/last-run.json` | Host fingerprint, allocation probes, lock-hold probe, Criterion cases, and the same-host 5% budget command. |
+| `performance/last-run.json` | Revision-bound host fingerprint, allocation probes, lock-hold probes, measured Criterion means/baselines/ratios for all six required cases, and the same-host 5% budget command. |
 
 ## Run the bundle
 
@@ -64,10 +65,10 @@ Evidence-bearing landings MUST follow the two-commit sequence (FR-069/SC-039):
 
 `scripts/write-kani-evidence.py` refuses to write the Kani marker while any Kani
 guard path (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`,
-`Cargo.lock`) is dirty. `scripts/validate-verification.py` rejects a Kani or fuzz
-marker recorded at HEAD when its guard tree is dirty; the negative probes in
-`tests/verification_contract.rs` pin both refusals. A marker must never name a
-revision at which its harness set does not compile.
+`Cargo.lock`) is dirty. `scripts/validate-verification.py` rejects a Kani, fuzz,
+or performance marker recorded at HEAD when its guard tree is dirty; the
+negative probes in `tests/verification_contract.rs` pin the refusals. A marker
+must never name a revision at which its harness set does not compile.
 
 ## Comparator rules
 
