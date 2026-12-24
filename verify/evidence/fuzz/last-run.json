@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-22",
-  "revision": "1990eb1a34d117c4cad58e803e9718f13a292ac1",
+  "revision": "8c3ae185bd743d056105a5803c6d4c2a190d68d3",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
     "sanitizer": "address",
