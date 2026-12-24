@@ -18,11 +18,11 @@ whether it rewrites tracked files.
 | `check-performance-budget.sh` | Validate/record the same-host Criterion 5% regression budget | python3; a prior `make bench` baseline | minutes | no (`target/criterion/host-*.txt` is untracked) |
 | `run-bench.sh` | Record a Criterion baseline (default `zero-copy-v1`) | cargo | minutes | no (`target/criterion` is untracked) |
 | `run-examples.sh` | Run the 10 direct + 4 grouped catalog examples | cargo | minutes | no |
-| `run-fuzz.sh` | Run the 10 structured fuzz targets (`cov [targets]` for coverage mode) | cargo; cargo-fuzz + nightly optional | minutes–hours (`FUZZ_RUNS`) | **yes** — `verify/evidence/fuzz/last-run.json` |
+| `run-fuzz.sh` | Run the 10 structured fuzz targets (`cov [targets]` for coverage mode); instrumentation flags come from runtime markers emitted by each target | cargo; cargo-fuzz + nightly optional | minutes–hours (`FUZZ_RUNS`) | **yes** — `verify/evidence/fuzz/last-run.json` (or `FUZZ_EVIDENCE_PATH`) |
 | `run-integrated-verification.sh` | One-gate chain: Verus + congruence + property/DST + differential fuzz + evidence contract + TLA+ + Kani | Verus, Java, Kani, Go 1.25+, python3 | hours | **yes** — `verify/evidence/fuzz/last-run.json`, `verify/evidence/kani/last-run.json` |
 | `write-kani-evidence.py` | Record the skip-free Kani gate marker after `verify.sh kani` passes; refuses a dirty Kani guard tree (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`, `Cargo.lock`) | python3, git | seconds | **yes** — `verify/evidence/kani/last-run.json` |
 | `run-mutation-budget.sh` | cargo-mutants over `node`/`cursor`/`freelist` + mutation budget | cargo-mutants 27.1.0, cargo-nextest, python3 | hours | **yes** — `verify/evidence/mutation/last-run.json` |
-| `run-performance-profile.sh` | Allocation probes + quick Criterion run, recorded as perf evidence | cargo, python3 | minutes | **yes** — `verify/evidence/performance/last-run.json` |
+| `run-performance-profile.sh` | Allocation probes + quick Criterion run; records revision-bound measured Criterion values and refuses a dirty guarded tree | cargo, python3, git | minutes | **yes** — `verify/evidence/performance/last-run.json` |
 | `run-verification.sh` | External equivalence verification against a pinned bbolt checkout | Go 1.25+, python3, cargo-nextest, bbolt checkout at the pinned revision | tens of minutes | **yes** — rewrites the tracked evidence bundle |
 | `release.sh` | Semver bump (major/minor/patch) or explicit version release: changelog roll, evidence refresh, tag, push, crates.io publish, GitHub release; `--finish vX.Y.Z` resumes a tagged release after a post-tag failure, and a failed remote-tag preflight exits before any write | git, cargo, python3, gh (authed), crates.io token | minutes | **yes** — version files, CHANGELOG, docs, evidence |
 | `verify.sh` | Formal gates: `verus`, `tla`, `kani`, or `all` | per subcommand: Verus (`VERUS_HOME`), Java (`TLA2TOOLS_JAR`), Kani | minutes–hours | no (downloads pinned tla2tools jar into `target/`) |
@@ -64,7 +64,10 @@ a marker recorded at HEAD while its guard tree is dirty.
 | Variable | Used by | Meaning |
 |---|---|---|
 | `FUZZ_RUNS` | `run-fuzz.sh`, `run-integrated-verification.sh` | Runs per fuzz target (default 256) |
-| `FUZZ_SEED` | `run-fuzz.sh`, `run-integrated-verification.sh` | Deterministic fuzz seed (CI pins `20261208`) |
+| `FUZZ_SEED` | `run-fuzz.sh`, `run-integrated-verification.sh` | Deterministic fuzz seed (CI pins `20261208`; weekly schedule uses `20261215`) |
+| `FUZZ_RUN_KIND` | `run-fuzz.sh` | `ci` (default) or `weekly_extended`; inferred for runs ≥ 200000 |
+| `FUZZ_EVIDENCE_PATH` | `run-fuzz.sh` | Evidence output path (default `verify/evidence/fuzz/last-run.json`; weekly schedule writes `weekly-last-run.json`) |
+| `FUZZ_WORKFLOW_RUN` | `run-fuzz.sh` | Optional GitHub Actions run URL recorded in evidence |
 | `PROPERTY_CASES` | `run-integrated-verification.sh` | Property-test case budget (widened in the integrated gate) |
 | `DST_ITERATIONS` | `run-integrated-verification.sh` | Shuttle deterministic-scheduler iteration budget |
 | `DIFF_CASES` | `run-integrated-verification.sh` | Differential replay/corpus case budget |
