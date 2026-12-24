@@ -301,6 +301,22 @@ fn schemas_register_the_extended_evidence_contracts() {
         run_properties.contains_key("instrumentation"),
         "fuzz runs must record instrumentation/coverage metadata"
     );
+    let instrumentation_properties = run_properties
+        .get("instrumentation")
+        .and_then(|instrumentation| instrumentation.get("properties"))
+        .and_then(Value::as_object)
+        .expect("instrumentation properties");
+    for flag in [
+        "coverage_guided",
+        "invariants_checked",
+        "model_compared",
+        "oracle_checked",
+    ] {
+        assert!(
+            instrumentation_properties.contains_key(flag),
+            "fuzz instrumentation schema must declare {flag}"
+        );
+    }
     let fuzz_required: Vec<&str> = fuzz_schema
         .get("required")
         .and_then(|value| value.as_array())
@@ -308,7 +324,7 @@ fn schemas_register_the_extended_evidence_contracts() {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    for field in ["budget", "scope", "revision"] {
+    for field in ["budget", "scope", "revision", "run_kind"] {
         assert!(
             fuzz_required.contains(&field),
             "fuzz evidence schema must require {field} (CF-16)"
@@ -326,62 +342,124 @@ fn require_rows(ledger: &Value) -> impl Iterator<Item = &Value> {
 
 #[test]
 fn fuzz_evidence_meets_the_declared_budget_and_scope() {
-    let evidence = read_json(root().join("verify/evidence/fuzz/last-run.json"));
-    let budget = evidence
-        .get("budget")
-        .and_then(|budget| budget.get("run_limit"))
-        .and_then(Value::as_u64)
-        .expect("declared run-limit budget");
-    let scope = evidence.get("scope").expect("scope");
-    let scope_targets: BTreeSet<String> = scope
-        .get("targets")
-        .and_then(Value::as_array)
-        .expect("scope targets")
-        .iter()
-        .map(|target| target.as_str().expect("scope target string").to_owned())
-        .collect();
-    assert_eq!(scope_targets.len(), 10, "scope must name ten targets");
-    assert!(
-        !require_string(scope, "seed").is_empty(),
-        "scope seed must be non-empty"
-    );
-    let runs = evidence
-        .get("runs")
-        .and_then(Value::as_array)
-        .expect("runs");
-    assert_eq!(runs.len(), 10, "fuzz evidence must cover all ten targets");
-    let mut seen = BTreeSet::new();
-    for run in runs {
-        let target = require_string(run, "target");
-        assert!(
-            seen.insert(target.clone()),
-            "duplicate fuzz target {target}"
-        );
-        let seed = require_string(run, "seed");
-        assert!(!seed.is_empty(), "fuzz run {target} has an empty seed");
-        assert!(
-            scope_targets.contains(&target),
-            "fuzz run {target} is outside the declared scope"
-        );
-        let run_limit = run
-            .get("run_limit")
+    for (path, weekly) in [
+        ("verify/evidence/fuzz/last-run.json", false),
+        ("verify/evidence/fuzz/weekly-last-run.json", true),
+    ] {
+        let evidence = read_json(root().join(path));
+        let budget = evidence
+            .get("budget")
+            .and_then(|budget| budget.get("run_limit"))
             .and_then(Value::as_u64)
-            .unwrap_or_else(|| panic!("fuzz run {target} lacks run_limit"));
-        assert!(
-            run_limit >= budget,
-            "fuzz run {target} is below the declared run-limit budget"
-        );
-        let instrumentation = run.get("instrumentation").expect("instrumentation");
-        for flag in ["coverage_guided", "invariants_checked", "model_compared"] {
+            .unwrap_or_else(|| panic!("{path} lacks declared run-limit budget"));
+        if weekly {
+            assert!(
+                budget >= 200_000,
+                "weekly fuzz evidence budget {budget} is below the extended budget"
+            );
             assert_eq!(
-                instrumentation.get(flag).and_then(Value::as_bool),
-                Some(true),
-                "fuzz run {target} lacks {flag} instrumentation"
+                evidence.get("run_kind").and_then(Value::as_str),
+                Some("weekly_extended"),
+                "weekly fuzz evidence must declare run_kind weekly_extended"
+            );
+            let workflow_run = require_string(&evidence, "workflow_run");
+            assert!(
+                workflow_run.starts_with("https://github.com/")
+                    && workflow_run.contains("/actions/runs/"),
+                "weekly fuzz evidence must cite its workflow run URL"
+            );
+        } else {
+            assert!(
+                matches!(
+                    evidence.get("run_kind").and_then(Value::as_str),
+                    Some("ci" | "weekly_extended")
+                ),
+                "fuzz evidence must declare run_kind"
             );
         }
+        let scope = evidence.get("scope").expect("scope");
+        let scope_targets: BTreeSet<String> = scope
+            .get("targets")
+            .and_then(Value::as_array)
+            .expect("scope targets")
+            .iter()
+            .map(|target| target.as_str().expect("scope target string").to_owned())
+            .collect();
+        assert_eq!(scope_targets.len(), 10, "scope must name ten targets");
+        assert!(
+            !require_string(scope, "seed").is_empty(),
+            "scope seed must be non-empty"
+        );
+        let runs = evidence
+            .get("runs")
+            .and_then(Value::as_array)
+            .expect("runs");
+        assert_eq!(runs.len(), 10, "fuzz evidence must cover all ten targets");
+        let mut seen = BTreeSet::new();
+        for run in runs {
+            let target = require_string(run, "target");
+            assert!(
+                seen.insert(target.clone()),
+                "duplicate fuzz target {target}"
+            );
+            let seed = require_string(run, "seed");
+            assert!(!seed.is_empty(), "fuzz run {target} has an empty seed");
+            assert!(
+                scope_targets.contains(&target),
+                "fuzz run {target} is outside the declared scope"
+            );
+            let run_limit = run
+                .get("run_limit")
+                .and_then(Value::as_u64)
+                .unwrap_or_else(|| panic!("fuzz run {target} lacks run_limit"));
+            assert!(
+                run_limit >= budget,
+                "fuzz run {target} is below the declared run-limit budget"
+            );
+            let instrumentation = run.get("instrumentation").expect("instrumentation");
+            let model_target = matches!(
+                target.as_str(),
+                "kv_model"
+                    | "nested_bucket_model"
+                    | "cursor_order"
+                    | "transaction_export"
+                    | "freelist_churn"
+                    | "durable_reopen"
+                    | "regime_model"
+            );
+            let invariant_target = target != "meta_semantic_constraints";
+            assert_eq!(
+                instrumentation
+                    .get("oracle_checked")
+                    .and_then(Value::as_bool),
+                Some(true),
+                "fuzz run {target} lacks oracle_checked instrumentation"
+            );
+            assert_eq!(
+                instrumentation
+                    .get("invariants_checked")
+                    .and_then(Value::as_bool),
+                Some(invariant_target),
+                "fuzz run {target} has incorrect invariants_checked instrumentation"
+            );
+            assert_eq!(
+                instrumentation
+                    .get("model_compared")
+                    .and_then(Value::as_bool),
+                Some(model_target),
+                "fuzz run {target} has incorrect model_compared instrumentation"
+            );
+            assert!(
+                instrumentation
+                    .get("coverage_guided")
+                    .and_then(Value::as_bool)
+                    .is_some(),
+                "fuzz run {target} lacks coverage_guided instrumentation"
+            );
+        }
+        assert_eq!(
+            seen, scope_targets,
+            "run targets must equal the declared scope"
+        );
     }
-    assert_eq!(
-        seen, scope_targets,
-        "run targets must equal the declared scope"
-    );
 }

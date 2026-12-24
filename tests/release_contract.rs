@@ -40,7 +40,13 @@ fn find_tool(name: &str) -> PathBuf {
 
 fn copy_tracked_tree(dest: &Path) {
     let output = Command::new("git")
-        .args(["ls-files", "-z"])
+        .args([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ])
         .current_dir(repo_root())
         .output()
         .expect("git ls-files");
@@ -53,6 +59,9 @@ fn copy_tracked_tree(dest: &Path) {
         let rel = std::str::from_utf8(entry).expect("tracked path is UTF-8");
         let src = repo_root().join(rel);
         let dst = dest.join(rel);
+        if !src.is_file() {
+            continue;
+        }
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).unwrap_or_else(|error| {
                 panic!("create {}: {error}", parent.display());

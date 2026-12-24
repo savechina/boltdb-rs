@@ -404,6 +404,13 @@ if kani_path.is_file():
     kani_path.write_text(
         json.dumps(kani, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+performance_path = Path("verify/evidence/performance/last-run.json")
+if performance_path.is_file():
+    performance = json.loads(performance_path.read_text(encoding="utf-8"))
+    performance["revision"] = revision
+    performance_path.write_text(
+        json.dumps(performance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 PY
   git add verify/evidence
   if git diff --cached --quiet; then

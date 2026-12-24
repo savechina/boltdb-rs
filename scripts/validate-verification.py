@@ -45,6 +45,7 @@ SCHEMAS = [
     "manifest.schema.json",
     "verification-report.schema.json",
     "fuzz-evidence.schema.json",
+    "performance-evidence.schema.json",
     "mutation-evidence.schema.json",
     "kani-gate.schema.json",
     "formal-coverage-ledger.schema.json",
@@ -494,6 +495,17 @@ FUZZ_TARGETS = {
     "durable_reopen",
     "regime_model",
 }
+FUZZ_MODEL_TARGETS = {
+    "kv_model",
+    "nested_bucket_model",
+    "cursor_order",
+    "transaction_export",
+    "freelist_churn",
+    "durable_reopen",
+    "regime_model",
+}
+FUZZ_INVARIANT_TARGETS = FUZZ_TARGETS - {"meta_semantic_constraints"}
+FUZZ_WEEKLY_MIN_RUN_LIMIT = 200000
 
 FUZZ_FRESHNESS_DAYS = 14
 FUZZ_GUARD_PATHS = [
@@ -562,83 +574,261 @@ def check_replay_corpus() -> None:
 
 
 def check_fuzz_evidence(required: bool) -> None:
-    path = ROOT / "verify/evidence/fuzz/last-run.json"
+    _check_fuzz_document(
+        ROOT / "verify/evidence/fuzz/last-run.json",
+        "fuzz evidence",
+        required=required,
+        weekly=False,
+    )
+    _check_fuzz_document(
+        ROOT / "verify/evidence/fuzz/weekly-last-run.json",
+        "weekly fuzz evidence",
+        required=required,
+        weekly=True,
+    )
+
+
+def _check_fuzz_document(path: Path, label: str, required: bool, weekly: bool) -> None:
     if not path.is_file():
-        require(not required, "missing fuzz evidence: verify/evidence/fuzz/last-run.json")
+        require(not required, f"missing {label}: {path.relative_to(ROOT)}")
         return
     document = load(path)
-    _schema_ok(document, "fuzz-evidence.schema.json", "fuzz evidence")
-    require(document.get("schema_version") == "1", "fuzz evidence schema_version must be 1")
+    _schema_ok(document, "fuzz-evidence.schema.json", label)
+    require(document.get("schema_version") == "1", f"{label} schema_version must be 1")
     generated = document.get("generated_date")
     try:
         generated_date = datetime.date.fromisoformat(generated)
     except Exception:
-        fail(f"invalid fuzz evidence generated_date: {generated!r}")
+        fail(f"invalid {label} generated_date: {generated!r}")
     budget = document.get("budget", {})
     require(
         isinstance(budget.get("run_limit"), int) and budget["run_limit"] >= 1,
-        "fuzz evidence must declare a run-limit budget",
+        f"{label} must declare a run-limit budget",
     )
+    if weekly:
+        require(
+            budget["run_limit"] >= FUZZ_WEEKLY_MIN_RUN_LIMIT,
+            f"{label} run_limit {budget['run_limit']} is below the weekly extended budget "
+            f"{FUZZ_WEEKLY_MIN_RUN_LIMIT}",
+        )
+        require(
+            document.get("run_kind") == "weekly_extended",
+            f"{label} must record run_kind weekly_extended",
+        )
+        workflow_run = document.get("workflow_run")
+        require(
+            isinstance(workflow_run, str)
+            and workflow_run.startswith("https://github.com/")
+            and "/actions/runs/" in workflow_run,
+            f"{label} must cite the GitHub Actions workflow run URL",
+        )
+    else:
+        require(
+            document.get("run_kind") in {"ci", "weekly_extended"},
+            f"{label} must record run_kind ci or weekly_extended",
+        )
     scope = document.get("scope", {})
-    require(scope.get("seed"), "fuzz evidence must declare a non-empty seed scope")
-    require(scope.get("corpus_root"), "fuzz evidence must declare the corpus root")
+    require(scope.get("seed"), f"{label} must declare a non-empty seed scope")
+    require(scope.get("corpus_root"), f"{label} must declare the corpus root")
     scope_targets = scope.get("targets", [])
     require(
         isinstance(scope_targets, list)
         and len(scope_targets) == len(FUZZ_TARGETS)
         and set(scope_targets) == FUZZ_TARGETS,
-        "fuzz evidence scope must name exactly the ten declared targets",
+        f"{label} scope must name exactly the ten declared targets",
     )
     toolchain = document.get("toolchain")
-    require(isinstance(toolchain, dict), "fuzz evidence toolchain missing")
+    require(isinstance(toolchain, dict), f"{label} toolchain missing")
     for field in ["cargo_fuzz", "sanitizer", "rustc"]:
-        require(isinstance(toolchain.get(field), str), f"fuzz toolchain.{field} missing")
-    require(toolchain.get("sanitizer") in {"address", "none", "memory", "thread"}, "invalid fuzz sanitizer")
+        require(isinstance(toolchain.get(field), str), f"{label} toolchain.{field} missing")
+    require(toolchain.get("sanitizer") in {"address", "none", "memory", "thread"}, f"invalid {label} sanitizer")
     runs = document.get("runs")
-    require(isinstance(runs, list) and len(runs) >= len(FUZZ_TARGETS), "fuzz evidence requires all ten target runs")
+    require(isinstance(runs, list) and len(runs) >= len(FUZZ_TARGETS), f"{label} requires all ten target runs")
     targets = set()
     for run in runs:
-        require(isinstance(run, dict), "fuzz run must be an object")
+        require(isinstance(run, dict), f"{label} run must be an object")
         for field in ["target", "seed", "run_limit", "sanitizer", "status", "corpus", "minimized_failures", "instrumentation"]:
-            require(field in run, f"fuzz run missing {field}")
-        require(isinstance(run["target"], str) and run["target"], "invalid fuzz target")
-        require(run["target"] not in targets, f"duplicate fuzz target: {run['target']}")
+            require(field in run, f"{label} run missing {field}")
+        require(isinstance(run["target"], str) and run["target"], f"invalid fuzz target in {label}")
+        require(run["target"] not in targets, f"duplicate fuzz target in {label}: {run['target']}")
         targets.add(run["target"])
         require(
             isinstance(run["seed"], str) and run["seed"],
-            f"fuzz run seed must be a non-empty string: {run['target']}",
+            f"{label} run seed must be a non-empty string: {run['target']}",
         )
         require(
             isinstance(run["run_limit"], int) and run["run_limit"] >= budget["run_limit"],
-            f"fuzz run below the declared run-limit budget: {run['target']}",
+            f"{label} run below the declared run-limit budget: {run['target']}",
         )
-        require(run["status"] in {"PASS", "FAIL", "TIMEOUT"}, "invalid fuzz status")
-        require(run["sanitizer"] in {"address", "none", "memory", "thread"}, "invalid run sanitizer")
+        require(run["status"] in {"PASS", "FAIL", "TIMEOUT"}, f"invalid fuzz status in {label}")
+        require(run["sanitizer"] in {"address", "none", "memory", "thread"}, f"invalid run sanitizer in {label}")
         instrumentation = run["instrumentation"]
-        require(isinstance(instrumentation, dict), f"fuzz run instrumentation missing: {run['target']}")
-        for flag in ("coverage_guided", "invariants_checked", "model_compared"):
-            require(instrumentation.get(flag) is True, f"fuzz run lacks {flag} instrumentation: {run['target']}")
-        require(isinstance(run["minimized_failures"], list), "minimized_failures must be a list")
-        require(required is False or run["status"] == "PASS", f"fuzz target not PASS: {run['target']}")
-    require(targets == FUZZ_TARGETS, f"fuzz target set mismatch: {sorted(FUZZ_TARGETS ^ targets)}")
+        require(isinstance(instrumentation, dict), f"{label} run instrumentation missing: {run['target']}")
+        expected_model = run["target"] in FUZZ_MODEL_TARGETS
+        expected_invariants = run["target"] in FUZZ_INVARIANT_TARGETS
+        require(
+            instrumentation.get("oracle_checked") is True,
+            f"{label} run lacks oracle_checked instrumentation: {run['target']}",
+        )
+        require(
+            instrumentation.get("invariants_checked") is expected_invariants,
+            f"{label} run invariants_checked={instrumentation.get('invariants_checked')} "
+            f"does not match target expectation {expected_invariants}: {run['target']}",
+        )
+        require(
+            instrumentation.get("model_compared") is expected_model,
+            f"{label} run model_compared={instrumentation.get('model_compared')} "
+            f"does not match target expectation {expected_model}: {run['target']}",
+        )
+        require(
+            isinstance(instrumentation.get("coverage_guided"), bool),
+            f"{label} run coverage_guided must be boolean: {run['target']}",
+        )
+        require(isinstance(run["minimized_failures"], list), f"{label} minimized_failures must be a list")
+        if run["status"] == "PASS":
+            require(not run["minimized_failures"], f"{label} PASS run retains minimized failures: {run['target']}")
+        require(required is False or run["status"] == "PASS", f"{label} target not PASS: {run['target']}")
+    require(targets == FUZZ_TARGETS, f"{label} target set mismatch: {sorted(FUZZ_TARGETS ^ targets)}")
     provenance = document.get("provenance")
     if provenance is not None:
-        _schema_ok(provenance, "provenance.schema.json", "fuzz evidence provenance")
+        _schema_ok(provenance, "provenance.schema.json", f"{label} provenance")
         if provenance.get("origin") == "llm-assisted":
             for field in ("model_tool_version", "task_digest", "reviewer", "review_date"):
-                require(provenance.get(field), f"fuzz evidence provenance lacks {field}")
+                require(provenance.get(field), f"{label} provenance lacks {field}")
     if required:
         revision = document.get("revision")
         require(
             isinstance(revision, str) and len(revision) == 40,
-            "fuzz evidence must record the implementation revision it exercised",
+            f"{label} must record the implementation revision it exercised",
         )
-        _git_revision_fresh(revision, "fuzz evidence", FUZZ_GUARD_PATHS)
+        if not weekly:
+            _git_revision_fresh(revision, label, FUZZ_GUARD_PATHS)
         age_days = (datetime.date.today() - generated_date).days
         require(
-            age_days <= FUZZ_FRESHNESS_DAYS,
-            f"fuzz evidence is stale: generated {generated} ({age_days} days old, weekly budget is {FUZZ_FRESHNESS_DAYS} days)",
+            0 <= age_days <= FUZZ_FRESHNESS_DAYS,
+            f"{label} is stale: generated {generated} ({age_days} days old, "
+            f"freshness budget is {FUZZ_FRESHNESS_DAYS} days)",
         )
+
+
+PERF_REQUIRED_CASES = (
+    "point_get",
+    "ordered_range_scan",
+    "update_commit",
+    "put_path_discard_logger",
+    "remap_churn",
+    "reader_writer_churn",
+)
+PERF_GUARD_PATHS = [
+    "src",
+    "tests",
+    "examples",
+    "benches",
+    "fuzz",
+    "scripts",
+    "verify",
+    "Cargo.toml",
+    "Cargo.lock",
+    ":(exclude)verify/evidence",
+]
+PERF_FRESHNESS_DAYS = 14
+
+
+def check_performance_evidence(required: bool) -> None:
+    path = ROOT / "verify/evidence/performance/last-run.json"
+    if not path.is_file():
+        require(not required, "missing performance evidence: verify/evidence/performance/last-run.json")
+        return
+    document = load(path)
+    _schema_ok(document, "performance-evidence.schema.json", "performance evidence")
+    generated = document.get("generated_date")
+    try:
+        generated_date = datetime.date.fromisoformat(generated)
+    except Exception:
+        fail(f"invalid performance evidence generated_date: {generated!r}")
+    revision = document.get("revision")
+    require(
+        isinstance(revision, str)
+        and len(revision) == 40
+        and all(character in "0123456789abcdef" for character in revision),
+        "performance evidence must record the 40-hex implementation revision it exercised",
+    )
+    if required:
+        _git_revision_fresh(revision, "performance evidence", PERF_GUARD_PATHS)
+        age_days = (datetime.date.today() - generated_date).days
+        require(
+            0 <= age_days <= PERF_FRESHNESS_DAYS,
+            f"performance evidence is stale: generated {generated} ({age_days} days old, "
+            f"freshness budget is {PERF_FRESHNESS_DAYS} days)",
+        )
+    allocation_counts = document.get("allocation_counts", {})
+    require(
+        isinstance(allocation_counts.get("read_point_get_records"), int)
+        and not isinstance(allocation_counts.get("read_point_get_records"), bool)
+        and allocation_counts["read_point_get_records"] == 0,
+        "performance evidence must record zero mapped point-read allocations",
+    )
+    require(
+        isinstance(allocation_counts.get("scan_records"), int)
+        and not isinstance(allocation_counts.get("scan_records"), bool)
+        and allocation_counts["scan_records"] == 0,
+        "performance evidence must record zero mapped scan allocations",
+    )
+    require(
+        isinstance(allocation_counts.get("commit_update"), int)
+        and not isinstance(allocation_counts.get("commit_update"), bool)
+        and allocation_counts["commit_update"] >= 0,
+        "performance evidence must record numeric commit_update allocations",
+    )
+    lock_hold = document.get("lock_hold_timings_ns", {})
+    for field in ("commit", "read_begin", "scan"):
+        require(
+            isinstance(lock_hold.get(field), int)
+            and not isinstance(lock_hold.get(field), bool)
+            and lock_hold[field] > 0,
+            f"performance evidence lacks positive lock-hold timing: {field}",
+        )
+    cases = document.get("criterion_cases")
+    require(
+        isinstance(cases, list) and set(cases) == set(PERF_REQUIRED_CASES),
+        "performance evidence criterion_cases must name the six required cases",
+    )
+    measurements = document.get("criterion_measurements", {})
+    require(
+        isinstance(measurements, dict) and set(measurements) == set(PERF_REQUIRED_CASES),
+        "performance evidence criterion_measurements must cover the six required cases",
+    )
+    for case in PERF_REQUIRED_CASES:
+        row = measurements.get(case)
+        require(isinstance(row, dict), f"missing Criterion measurement: {case}")
+        mean = row.get("mean_ns")
+        baseline = row.get("baseline_mean_ns")
+        ratio = row.get("ratio")
+        require(
+            isinstance(mean, (int, float))
+            and not isinstance(mean, bool)
+            and mean > 0,
+            f"Criterion measurement mean_ns must be positive: {case}",
+        )
+        require(
+            isinstance(baseline, (int, float))
+            and not isinstance(baseline, bool)
+            and baseline > 0,
+            f"Criterion measurement baseline_mean_ns must be positive: {case}",
+        )
+        require(
+            isinstance(ratio, (int, float))
+            and not isinstance(ratio, bool)
+            and ratio > 0,
+            f"Criterion measurement ratio must be positive: {case}",
+        )
+        expected = mean / baseline
+        require(
+            abs(ratio - expected) <= max(1e-6, expected * 1e-6),
+            f"Criterion measurement ratio {ratio} does not equal mean/baseline {expected}: {case}",
+        )
+        require(row.get("status") == "PASS", f"Criterion measurement is not PASS: {case}")
+        require(ratio <= 1.05, f"Criterion measurement exceeds the 1.05 budget: {case}")
 
 
 def check_mutation_evidence() -> None:
@@ -848,6 +1038,7 @@ def main() -> int:
     ledger = check_ledger()
     check_report(ledger, strict)
     check_fuzz_evidence(require_fuzz)
+    check_performance_evidence(required=strict)
     check_mutation_evidence()
     check_kani_gate_evidence(required=strict)
     check_formal_coverage_ledger()

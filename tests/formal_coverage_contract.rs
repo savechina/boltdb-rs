@@ -470,6 +470,17 @@ fn formal_ledger_records_sampled_properties_and_fuzz_seed_scope() {
     );
     let evidence = require_string(scope, "evidence");
     ensure_file(&evidence);
+    if scope.get("weekly_extended").and_then(Value::as_bool) == Some(true) {
+        let weekly_evidence = require_string(scope, "weekly_evidence");
+        ensure_file(&weekly_evidence);
+        assert!(
+            scope
+                .get("weekly_run_limit")
+                .and_then(Value::as_u64)
+                .is_some_and(|limit| limit >= 200_000),
+            "weekly extended fuzz scope must declare at least 200000 runs"
+        );
+    }
 }
 
 #[test]

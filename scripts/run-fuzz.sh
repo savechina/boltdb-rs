@@ -42,6 +42,10 @@ options:
 environment:
   FUZZ_RUNS         libFuzzer -runs budget (default: 256)
   FUZZ_SEED         libFuzzer -seed (default: 20261208)
+  FUZZ_RUN_KIND     ci or weekly_extended (default: ci)
+  FUZZ_EVIDENCE_PATH output path for fuzz evidence
+                    (default: verify/evidence/fuzz/last-run.json)
+  FUZZ_WORKFLOW_RUN optional workflow run URL recorded in provenance
 USAGE
 }
 
@@ -91,10 +95,16 @@ cd "$root"
 
 runs="${FUZZ_RUNS:-256}"
 seed="${FUZZ_SEED:-20261208}"
+run_kind="${FUZZ_RUN_KIND:-ci}"
+evidence_path="${FUZZ_EVIDENCE_PATH:-verify/evidence/fuzz/last-run.json}"
+workflow_run="${FUZZ_WORKFLOW_RUN:-}"
 regressions="fuzz/regressions"
 fuzz_extra=("-runs=$runs")
 if [[ -n "$seed" ]]; then
   fuzz_extra+=("-seed=$seed")
+fi
+if [[ "$runs" -ge 200000 && "$run_kind" == "ci" ]]; then
+  run_kind="weekly_extended"
 fi
 
 # cargo-fuzz drives libFuzzer. On nightly it uses the address sanitizer and
@@ -115,10 +125,12 @@ fi
 
 stub_obj=""
 fuzz_records="$(mktemp "${TMPDIR:-/tmp}/boltdb-fuzz-records.XXXXXX")"
+marker_dir="$(mktemp -d "${TMPDIR:-/tmp}/boltdb-fuzz-markers.XXXXXX")"
 overall_status=0
 cleanup() {
   [[ -n "$stub_obj" ]] && rm -f "$stub_obj"
   rm -f "$fuzz_records"
+  rm -rf "$marker_dir"
 }
 trap cleanup EXIT
 if [[ "$have_cargo_fuzz" == true && "$have_nightly" != true ]] &&
@@ -255,23 +267,27 @@ restore_seeds() {
 for target in "${selected[@]}"; do
   restore_seeds "$target"
   replay_regressions "$target"
+  rm -f "$marker_dir/invariants_checked" "$marker_dir/model_compared" "$marker_dir/oracle_checked"
   command_status=0
   if [[ "$have_cargo_fuzz" == true ]]; then
     if [[ "$have_nightly" == true ]]; then
       echo "fuzz: $target ($runs runs, address sanitizer)"
-      RUSTUP_TOOLCHAIN=nightly cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
+      BOLTDB_FUZZ_MARKER_DIR="$marker_dir" RUSTUP_TOOLCHAIN=nightly \
+        cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
     else
       echo "fuzz (stable fallback): $target ($runs runs, sanitizer none)"
       if [[ -n "$stub_rustflags" ]]; then
-        RUSTFLAGS="${RUSTFLAGS:-}$stub_rustflags" \
+        BOLTDB_FUZZ_MARKER_DIR="$marker_dir" RUSTFLAGS="${RUSTFLAGS:-}$stub_rustflags" \
           cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
       else
-        cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
+        BOLTDB_FUZZ_MARKER_DIR="$marker_dir" \
+          cargo fuzz run --sanitizer none --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
       fi
     fi
   else
     echo "fuzz fallback (cargo-fuzz unavailable): $target ($runs runs)"
-    cargo run --quiet --manifest-path fuzz/Cargo.toml --bin "$target" -- "${fuzz_extra[@]}" || command_status=$?
+    BOLTDB_FUZZ_MARKER_DIR="$marker_dir" \
+      cargo run --quiet --manifest-path fuzz/Cargo.toml --bin "$target" -- "${fuzz_extra[@]}" || command_status=$?
   fi
   if [[ "$command_status" == "0" ]]; then
     record_status=PASS
@@ -282,7 +298,14 @@ for target in "${selected[@]}"; do
     record_status=FAIL
     overall_status=1
   fi
-  printf '%s|%s\n' "$target" "$record_status" >> "$fuzz_records"
+  invariants_checked=false
+  [[ -f "$marker_dir/invariants_checked" ]] && invariants_checked=true
+  model_compared=false
+  [[ -f "$marker_dir/model_compared" ]] && model_compared=true
+  oracle_checked=false
+  [[ -f "$marker_dir/oracle_checked" ]] && oracle_checked=true
+  printf '%s|%s|%s|%s|%s\n' \
+    "$target" "$record_status" "$invariants_checked" "$model_compared" "$oracle_checked" >> "$fuzz_records"
 done
 
 sanitizer="none"
@@ -296,21 +319,33 @@ coverage_guided=false
 if [[ "$have_cargo_fuzz" == true ]]; then
   coverage_guided=true
 fi
-python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$coverage_guided" "${selected[@]}" <<'RUNFUZZ_JSON'
+python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$coverage_guided" "$run_kind" "$workflow_run" "$evidence_path" "${selected[@]}" <<'RUNFUZZ_JSON'
 import datetime
 import json
 import pathlib
 import sys
 
-records_path, runs, seed, sanitizer, cargo_fuzz, rustc, revision, coverage_guided = sys.argv[1:9]
-selected_targets = sys.argv[9:]
+(
+    records_path,
+    runs,
+    seed,
+    sanitizer,
+    cargo_fuzz,
+    rustc,
+    revision,
+    coverage_guided,
+    run_kind,
+    workflow_run,
+    evidence_path,
+) = sys.argv[1:12]
+selected_targets = sys.argv[12:]
 runs = int(runs)
 if not seed.strip():
     print("fuzz evidence: FUZZ_SEED must be non-empty", file=sys.stderr)
     sys.exit(2)
 records = []
 for line in pathlib.Path(records_path).read_text().splitlines():
-    target, status = line.split("|", 1)
+    target, status, invariants_checked, model_compared, oracle_checked = line.split("|", 4)
     artifacts = pathlib.Path("fuzz/artifacts") / target
     minimized = sorted(str(path) for path in artifacts.glob("*") if path.is_file()) if artifacts.is_dir() else []
     corpus = f"fuzz/corpus/{target}"
@@ -325,8 +360,9 @@ for line in pathlib.Path(records_path).read_text().splitlines():
             "minimized_failures": minimized,
             "instrumentation": {
                 "coverage_guided": coverage_guided == "true",
-                "invariants_checked": True,
-                "model_compared": True,
+                "invariants_checked": invariants_checked == "true",
+                "model_compared": model_compared == "true",
+                "oracle_checked": oracle_checked == "true",
             },
         }
     )
@@ -334,6 +370,7 @@ document = {
     "schema_version": "1",
     "generated_date": datetime.date.today().isoformat(),
     "revision": revision.strip(),
+    "run_kind": run_kind.strip(),
     "toolchain": {
         "cargo_fuzz": cargo_fuzz.strip(),
         "sanitizer": sanitizer,
@@ -352,12 +389,14 @@ document = {
         "evidence": [
             "scripts/run-fuzz.sh",
             "fuzz/corpus",
-            "verify/evidence/fuzz/last-run.json",
+            evidence_path,
         ],
     },
     "runs": records,
 }
-out = pathlib.Path("verify/evidence/fuzz/last-run.json")
+if workflow_run.strip():
+    document["workflow_run"] = workflow_run.strip()
+out = pathlib.Path(evidence_path)
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(document, indent=2) + "\n")
 print(f"fuzz evidence: {out}")

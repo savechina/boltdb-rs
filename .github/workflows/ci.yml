@@ -188,10 +188,14 @@ jobs:
         with:
           toolchain: nightly
       - uses: taiki-e/install-action@cargo-fuzz
-      - run: |
-          FUZZ_RUNS="${{ github.event_name == 'schedule' && 200000 || 50000 }}" \
-          FUZZ_SEED="${{ github.event_name == 'schedule' && '20261215' || '20261208' }}" \
-            scripts/run-fuzz.sh
+      - name: Run differential fuzz
+        env:
+          FUZZ_RUN_KIND: ${{ github.event_name == 'schedule' && 'weekly_extended' || 'ci' }}
+          FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200000' || '50000' }}
+          FUZZ_SEED: ${{ github.event_name == 'schedule' && '20261215' || '20261208' }}
+          FUZZ_EVIDENCE_PATH: ${{ github.event_name == 'schedule' && 'verify/evidence/fuzz/weekly-last-run.json' || 'verify/evidence/fuzz/last-run.json' }}
+          FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/run-fuzz.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -200,6 +204,8 @@ jobs:
             fuzz/artifacts
             fuzz/corpus
             fuzz/coverage
+            verify/evidence/fuzz/last-run.json
+            verify/evidence/fuzz/weekly-last-run.json
           if-no-files-found: warn
 
   miri:

@@ -668,6 +668,8 @@ spec.loader.exec_module(module)
 module.ROOT = pathlib.Path(repo)
 if mode == "kani":
     label, paths = "kani gate evidence", module.KANI_GUARD_PATHS
+elif mode == "performance":
+    label, paths = "performance evidence", module.PERF_GUARD_PATHS
 else:
     label, paths = "fuzz evidence", module.FUZZ_GUARD_PATHS
 try:
@@ -680,7 +682,7 @@ except SystemExit as error:
 print(f"{mode}: accepted a marker recorded at HEAD with a dirty guard tree", file=sys.stderr)
 sys.exit(2)
 "#;
-    for mode in ["kani", "fuzz"] {
+    for mode in ["kani", "fuzz", "performance"] {
         let output = Command::new("python3")
             .args([
                 "-c",
@@ -709,6 +711,60 @@ sys.exit(2)
             "validator dirty rejection message must name the tree and dirty path: {stderr}"
         );
     }
+}
+
+#[test]
+fn validator_rejects_weekly_fuzz_evidence_below_extended_budget() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("weekly-last-run.json");
+    let mut document = read_json(root().join("verify/evidence/fuzz/weekly-last-run.json"));
+    document["budget"]["run_limit"] = Value::from(256);
+    fs::write(&path, serde_json::to_string_pretty(&document).unwrap()).expect("write fixture");
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo, evidence = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+try:
+    module._check_fuzz_document(pathlib.Path(evidence), "weekly fuzz evidence", True, True)
+except SystemExit as error:
+    if error.code == 1:
+        print("weekly budget rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("weekly evidence below the extended budget was accepted", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            root().to_str().expect("repo path"),
+            path.to_str().expect("fixture path"),
+        ])
+        .current_dir(root())
+        .output()
+        .expect("run validator probe");
+    assert!(
+        output.status.success(),
+        "validator must reject weekly evidence below 200000 runs\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("below the weekly extended budget"),
+        "weekly budget rejection must name the extended budget: {stderr}"
+    );
 }
 
 #[test]
@@ -777,6 +833,7 @@ fn ledger_artifacts_comparators_and_schemas_exist() {
         "verify/evidence/schemas/manifest.schema.json",
         "verify/evidence/schemas/verification-report.schema.json",
         "verify/evidence/schemas/fuzz-evidence.schema.json",
+        "verify/evidence/schemas/performance-evidence.schema.json",
         "verify/evidence/schemas/requirements-traceability.schema.json",
     ] {
         ensure_file(schema);
@@ -1411,11 +1468,26 @@ fn fuzz_is_separate_workspace_wired_to_published_library() {
         fuzz_script.contains("verify/evidence/fuzz/last-run.json"),
         "fuzz runner must emit machine-readable evidence"
     );
+    assert!(
+        fuzz_script.contains("BOLTDB_FUZZ_MARKER_DIR")
+            && fuzz_script.contains("oracle_checked")
+            && fuzz_script.contains("FUZZ_EVIDENCE_PATH")
+            && fuzz_script.contains("run_kind"),
+        "fuzz runner must derive instrumentation from runtime markers and support weekly evidence"
+    );
+    assert!(
+        root()
+            .join("verify/evidence/fuzz/weekly-last-run.json")
+            .is_file(),
+        "weekly extended fuzz evidence must be committed"
+    );
     let validate = fs::read_to_string(root().join("scripts/validate-verification.py"))
         .expect("read validator");
     assert!(
-        validate.contains("--require-fuzz"),
-        "validator must support fail-closed fuzz evidence"
+        validate.contains("--require-fuzz")
+            && validate.contains("FUZZ_WEEKLY_MIN_RUN_LIMIT")
+            && validate.contains("weekly-last-run.json"),
+        "validator must support fail-closed fuzz and weekly evidence"
     );
     assert!(
         root().join("fuzz/sanitizer_stubs.c").is_file()
@@ -1755,6 +1827,47 @@ fn migration_verification_and_performance_evidence_are_wired() {
         );
     }
     let performance = read_json(root().join("verify/evidence/performance/last-run.json"));
+    assert_eq!(
+        performance
+            .get("revision")
+            .and_then(Value::as_str)
+            .map(str::len),
+        Some(40),
+        "performance evidence must be bound to a 40-hex revision"
+    );
+    let measurements = performance
+        .get("criterion_measurements")
+        .and_then(Value::as_object)
+        .expect("performance criterion_measurements");
+    for case in [
+        "point_get",
+        "ordered_range_scan",
+        "update_commit",
+        "put_path_discard_logger",
+        "remap_churn",
+        "reader_writer_churn",
+    ] {
+        let row = measurements
+            .get(case)
+            .unwrap_or_else(|| panic!("performance evidence lacks Criterion case {case}"));
+        assert!(
+            row.get("mean_ns")
+                .and_then(Value::as_f64)
+                .is_some_and(|value| value > 0.0),
+            "performance evidence lacks measured mean_ns for {case}"
+        );
+        assert!(
+            row.get("baseline_mean_ns")
+                .and_then(Value::as_f64)
+                .is_some_and(|value| value > 0.0),
+            "performance evidence lacks baseline_mean_ns for {case}"
+        );
+        assert_eq!(
+            row.get("status").and_then(Value::as_str),
+            Some("PASS"),
+            "performance evidence Criterion case is not PASS: {case}"
+        );
+    }
     let allocation_counts = performance
         .get("allocation_counts")
         .expect("performance allocation_counts");
