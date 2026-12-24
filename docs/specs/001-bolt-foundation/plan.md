@@ -3008,7 +3008,7 @@ Mapped to Phase 46 T391–T396 in `tasks.md`.
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; owner-directed Phase 42 (30 symbols), Phase 43 (32 symbols, CD-12), and Phase 44 (44 non-library entry points, CD-15) |
 | Outside Review | claude-code (403) → codex/deepseek-v4-pro | Independent 2nd opinion | 1 | RESOLVED (findings fixed) | 2026-12-20: claude-code failed (403 access to model denied); codex via deepseek-v4-pro reviewed the Phase 48/49 working-tree diff — VERDICT: FINDINGS (2×P1, 1×P2,1×P3); all four findings fixed and re-verified (fail-closed negative matrix + full 606-test suite) |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 9 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 1 | RESOLVED | scorecard average 7.25/10 (8 dimensions); 6 friction findings mapped to T285 and T286, both completed |
 | Code Review | `/review` + `/speckit-analyze` | Pre-landing diff & cross-artifact audit | 2 | RESOLVED | 2026-12-20 native runs: 0 critical; 6 findings tracked as CF-50–CF-55 → T438–T443, all remediated in Phase 49; skip-hole and marker integrity verified safe |
