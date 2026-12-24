@@ -238,6 +238,8 @@ pub fn run_nested_bucket(ops: Vec<NestedOp>) {
 }
 
 fn assert_nested_model(db: &DB, model: &NestedModel) {
+    crate::harness::mark_model_compared();
+    crate::harness::mark_oracle_checked();
     db.view(|tx| {
         let root = tx.bucket(b"root").expect("root");
         let mut buckets = Vec::new();

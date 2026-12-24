@@ -13,6 +13,33 @@ use std::path::Path;
 /// oracle required by FR-052.
 pub type Model = BTreeMap<Vec<u8>, Vec<u8>>;
 
+fn mark_instrumentation(kind: &str, once: &'static std::sync::OnceLock<()>) {
+    let Ok(dir) = std::env::var("BOLTDB_FUZZ_MARKER_DIR") else {
+        return;
+    };
+    once.get_or_init(|| {
+        let _ = std::fs::write(Path::new(&dir).join(kind), b"1");
+    });
+}
+
+/// Record that the running target actually executed the invariant sweep.
+pub(crate) fn mark_invariants_checked() {
+    static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    mark_instrumentation("invariants_checked", &ONCE);
+}
+
+/// Record that the running target actually compared against an independent model.
+pub(crate) fn mark_model_compared() {
+    static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    mark_instrumentation("model_compared", &ONCE);
+}
+
+/// Record that the running target actually executed its oracle assertion.
+pub(crate) fn mark_oracle_checked() {
+    static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    mark_instrumentation("oracle_checked", &ONCE);
+}
+
 /// Fuzz sessions always pre-load the freelist so `Tx::page` classification
 /// works during invariant walks.
 pub fn fuzz_options() -> Options {
@@ -32,6 +59,8 @@ pub fn regime_options(page_size: usize) -> Options {
 /// reports `page N: unreachable unfreed`, invalid headers, and double
 /// references, so an empty result is the full page-graph invariant.
 pub fn assert_structural_invariants(db: &DB) {
+    mark_invariants_checked();
+    mark_oracle_checked();
     db.view(|tx| {
         let findings = tx.check(CheckOptions::default());
         assert!(
@@ -64,6 +93,8 @@ pub fn assert_structural_invariants(db: &DB) {
 
 /// Asserts the ordered cursor view of the `kv` bucket equals the model.
 pub fn assert_model(db: &DB, model: &Model) {
+    mark_model_compared();
+    mark_oracle_checked();
     db.view(|tx| {
         let cursor = tx.bucket(b"kv").expect("kv bucket").cursor();
         let actual: Vec<_> = std::iter::successors(cursor.first(), |_| cursor.next())
@@ -433,6 +464,8 @@ pub fn run_regime_fuzz(regime: u8, seed: u8, operations: Vec<RegimeOp>) {
 }
 
 pub fn assert_regime_model(db: &DB, model: &Model, sequence: u64) {
+    mark_model_compared();
+    mark_oracle_checked();
     db.view(|tx| {
         let bucket = tx.bucket(b"regime").expect("regime bucket");
         let cursor = bucket.cursor();
@@ -820,6 +853,7 @@ pub fn probe_database(path: &Path) -> RecoveryProbe {
 
 /// Replaying identical bytes must produce identical bounded behavior.
 pub fn assert_probe_deterministic(first: &RecoveryProbe, second: &RecoveryProbe) {
+    mark_oracle_checked();
     assert_eq!(
         first, second,
         "identical bytes produced divergent recovery behavior"
