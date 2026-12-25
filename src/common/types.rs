@@ -214,6 +214,42 @@ fn append_go_escaped_char(out: &mut String, character: char) {
         }
     }
 }
+/// Decode `bytes` into a `String` the way Go renders a `string` converted
+/// from `[]byte` through `encoding/json`: every invalid byte becomes exactly
+/// one U+FFFD, because `utf8.DecodeRune` reports width 1 for any invalid
+/// sequence. `String::from_utf8_lossy` would instead collapse a truncated
+/// multibyte prefix such as `0xE2 0x82` into a single replacement character
+/// and change the reference-visible rendering (`BucketStructure::name`).
+// INVARIANT(indexing): `valid_up_to` is the length of the valid UTF-8 prefix
+// `from_utf8` just reported, `error_len` is `Some(n)` only for a complete
+// invalid sequence inside `rest` and `None` for the whole tail, so both spans
+// stay inside `rest`.
+#[allow(clippy::indexing_slicing)]
+pub(crate) fn go_lossy_utf8(bytes: &[u8]) -> String {
+    let mut output = String::with_capacity(bytes.len());
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(valid) => {
+                output.push_str(valid);
+                return output;
+            }
+            Err(error) => {
+                let valid_up_to = error.valid_up_to();
+                let invalid_len = error.error_len().unwrap_or(rest.len() - valid_up_to);
+                let valid = &rest[..valid_up_to];
+                // The prefix is valid UTF-8 by construction, so the lossy
+                // conversion is exact and needs no fallible unwrap.
+                output.push_str(&String::from_utf8_lossy(valid));
+                for _ in 0..invalid_len {
+                    output.push('\u{FFFD}');
+                }
+                rest = &rest[valid_up_to + invalid_len..];
+            }
+        }
+    }
+}
+
 ///
 /// 单元测试
 /// #[cfg(test)]
@@ -242,6 +278,23 @@ mod tests {
         let page_next_id: PgId = page_id + 1;
         println!("page next id:{}", page_next_id);
         assert_eq!(65, page_next_id);
+    }
+
+    #[test]
+    fn go_lossy_utf8_replaces_every_invalid_byte() {
+        // Valid UTF-8 passes through unchanged.
+        assert_eq!(go_lossy_utf8(b"root"), "root");
+        assert_eq!(go_lossy_utf8("€".as_bytes()), "€");
+        // Each invalid byte becomes exactly one U+FFFD, matching Go's
+        // `utf8.DecodeRune` width-1 rule for invalid sequences.
+        assert_eq!(go_lossy_utf8(b"\xe2\x82"), "\u{FFFD}\u{FFFD}");
+        assert_eq!(go_lossy_utf8(b"a\xf0\x9f\x92"), "a\u{FFFD}\u{FFFD}\u{FFFD}");
+        assert_eq!(go_lossy_utf8(b"\xed\xa0\x80"), "\u{FFFD}\u{FFFD}\u{FFFD}");
+        assert_eq!(
+            go_lossy_utf8(b"\xe2\x82\x41\xffz"),
+            "\u{FFFD}\u{FFFD}A\u{FFFD}z"
+        );
+        assert_eq!(go_lossy_utf8(b""), "");
     }
 
     #[test]

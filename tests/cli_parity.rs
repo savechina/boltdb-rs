@@ -324,6 +324,33 @@ fn inspect_command_run() {
     compare(&["inspect", &path_arg(&f.path)]);
 }
 
+/// Bucket names carrying `encoding/json`-escaped characters and invalid UTF-8
+/// must render exactly like the reference CLI's `json.MarshalIndent`: `<`, `>`,
+/// `&`, U+2028, and U+2029 are escaped, and every invalid byte becomes one
+/// U+FFFD.
+#[test]
+fn inspect_command_escapes_names_like_go_json() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("escape.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let html = tx.create_bucket(b"a<b>&c\xe2\x80\xa8\xe2\x80\xa9")?;
+        html.put(b"k", b"v")?;
+        html.create_bucket(b"<child>&\xe2\x82")?;
+        tx.create_bucket(b"a\xf0\x9f\x92")?;
+        tx.create_bucket(b"\xed\xa0\x80")?;
+        // A genuine U+FFFD character stays raw while an invalid byte renders
+        // as the `\ufffd` escape, and control characters use the Go shorthands.
+        tx.create_bucket(b"g:\xef\xbf\xbd")?;
+        tx.create_bucket(b"ctrl\x01\x08\x0c\x1f")?;
+        tx.create_bucket(b"plain")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    compare(&["inspect", &path_arg(&path)]);
+}
+
 #[test]
 fn commands_run_no_args() {
     compare(&[]);
