@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-30
 
-**Status**: Implemented (Phase 50 closure, 2026-12-22)
+**Status**: Implemented (Phase 51 closure, 2026-12-25)
 
 **Input**: User description: "bolt foundation port /Users/weirenyan/CodeRepo/acespace/boltdb/bbolt bblotdb to rust port ,current had implemented part ,support the boltdb to rust version covnert."
 
@@ -867,7 +867,7 @@ A review of the landed Phase 51 commits (`4cd8c9d` fix(inspect), `aa9123e` test(
 | ID | Severity | Gap | Finding | Required action | Refs | Task |
 |---|---|---|---|---|---|---|
 | PCV-003 | P4 / LOW | style | `src/common/types.rs`: no blank line separates `append_go_escaped_char` from the `go_lossy_utf8` doc comment; rustfmt accepts it, but every other item pair in the file is separated. | Add the blank line in the same slice as PCV-004. | — | T451 |
-| PCV-004 | P4 / LOW | noise | `src/common/types.rs`: `go_lossy_utf8` carries the function-level `INVARIANT(indexing)` marker and two inline copies of the same argument; the panic audit only needs the function-level marker (60-row window plus `#[allow]`), and the neighbouring `go_quote_bytes` uses only that form. | Keep the function-level marker and drop the inline copies. | FR-015 | T451 |
+| PCV-004 | — | withdrawn | The review first reported the function-level `INVARIANT(indexing)` marker of `go_lossy_utf8` as duplicated by two inline copies; re-inspection shows the inline markers belong to the example's `json_escape` (which has no function-level marker), so neither file duplicates anything and `go_lossy_utf8` already follows the `go_quote_bytes` form. | Withdrawn (2026-12-25): no change. | FR-015 | — |
 | PCV-005 | INFO | duplication (justified) | `examples/bbolt.rs::inspect_walk` re-implements the recursion of `Bucket::inspect_named` because `BucketStructure::name: String` cannot carry the raw bytes needed to tell an invalid byte (`\ufffd`) from a genuine U+FFFD. Both walks are independently oracle-compared, but no test asserts that they agree with each other. | Keep the raw-key walk; add an agreement probe in `tests/cli_parity.rs` that parses the Rust CLI's `inspect` JSON and compares it with `Tx::inspect()` on the same file. | FR-066, FR-068 | T452 |
 | PCV-006 | INFO | accepted | The `\b`/`\f` shorthand and every other escape are those of the Go toolchain that builds the oracle (go1.25.5 here); the pinned reference revision does not pin a Go version. | Accepted with evidence: `verify/evidence/manifest.json` → `tool_versions.go` records the toolchain the oracle comparisons ran against, so any divergence is attributable. No code change. | FR-059 | — |
 
@@ -879,9 +879,9 @@ A review of the landed Phase 51 commits (`4cd8c9d` fix(inspect), `aa9123e` test(
 
 ### Closure gate
 
-- [ ] 11. PCV-001/PCV-002 + PCV-003–PCV-006 (Phase 51): the `inspect` CLI output matches the Go CLI byte for byte on the escaping fixture and `BucketStructure::name` follows the per-byte rule; the release contract names its failing stage; the code-review follow-ups are landed (T451/T452: the `go_lossy_utf8` style cleanup and the CLI-versus-library `inspect` agreement probe); the implementation commits carry no evidence files; the evidence bundle is regenerated or rebound on the clean tree at the last implementation commit and lands separately (FR-069); `cargo fmt --check`, both clippy gates, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, the panic allowlist, the performance budget, `scripts/validate-verification.py --strict --require-fuzz`, and `cargo machete` pass.
+- [X] 11. PCV-001/PCV-002 + PCV-003–PCV-006 (Phase 51): the `inspect` CLI output matches the Go CLI byte for byte on the escaping fixture and `BucketStructure::name` follows the per-byte rule; the release contract names its failing stage; the code-review follow-ups are landed (T451/T452: the `go_lossy_utf8` style cleanup and the CLI-versus-library `inspect` agreement probe); the implementation commits carry no evidence files; the evidence bundle is regenerated or rebound on the clean tree at the last implementation commit and lands separately (FR-069); `cargo fmt --check`, both clippy gates, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, the panic allowlist, the performance budget, `scripts/validate-verification.py --strict --require-fuzz`, and `cargo machete` pass.
 
-**Status (2026-12-25):** open — T448/T449 landed (`4cd8c9d`, `aa9123e`); the code review recorded PCV-003–PCV-006 (PCV-006 accepted with evidence); T451/T452 land the follow-ups, then T450 rebinds the evidence at that revision with the two-commit sequence and closes the phase.
+**Status (2026-12-25):** closed — implementation commits `4cd8c9d` (T448), `aa9123e` (T449), `11448d2` (T451), and `8a7e638` (T452) landed without evidence files; the Kani, fuzz, and performance gates were re-run on the clean tree at `8a7e638` and the evidence-only commit `3721544` binds the bundle to that revision; PCV-004 was withdrawn on re-inspection and PCV-006 is accepted with manifest evidence; the full gate list passes on the committed tree.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -1150,7 +1150,7 @@ The following normative definitions govern the corresponding adjectives througho
 
 ## Requirements Traceability Appendix (2026-12-11)
 
-The 2026-12-22 pre-landing review adds `FR-069` and `SC-039` (evidence binding: two-commit landing sequence and dirty-tree marker refusal); both rows are present in this appendix and the machine-readable ledger (T445).
+The 2026-12-22 pre-landing review adds `FR-069` and `SC-039` (evidence binding: two-commit landing sequence and dirty-tree marker refusal); both rows are present in this appendix and the machine-readable ledger (T445). The 2026-12-25 post-closure follow-up adds T448 to the `FR-068` and `SC-038` rows and T449 to the `FR-059` row of the machine-readable ledger.
 
 AF-013 originally identified process and quality requirements that were not directly cited by a task ID. The machine-readable appendix at `verify/evidence/requirements-traceability.json` now preserves 30 explicit traceability rows for those process/quality requirements and the later-phase rows: `FR-008`, `FR-009`, `FR-017`, `FR-023`, `FR-029`, `FR-030`, `FR-034`, `SC-001`, `SC-002`, `SC-004`, `SC-006`, `SC-007`, `SC-008`, `SC-009`, `SC-010`, and `SC-030`, plus the Phase 40–50 rows `FR-063`, `FR-064`, `FR-065`, `FR-066`, `FR-067`, `FR-068`, `FR-069`, `SC-033`, `SC-034`, `SC-035`, `SC-036`, `SC-037`, `SC-038`, and `SC-039`. Every FR/SC now has at least one direct task citation; the appendix remains the machine-checkable audit trail linking those rows to owning tasks, executable or documentary evidence, and a short rationale. `scripts/validate-verification.py` rejects a missing or duplicate requirement ID, an invalid task/evidence entry, or a missing evidence file; `tests/verification_contract.rs` enforces the same contract in the Rust test gate.
 
