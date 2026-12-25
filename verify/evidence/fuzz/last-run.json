@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-25",
-  "revision": "db6e30c66754a9fa86c90148f5f7b707b42c34bb",
+  "revision": "d0162d7d24c46e761103bdc197ab0a221a1b70f2",
   "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",

@@ -2897,6 +2897,7 @@
         "tests/cli_parity.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:inspect_command_escapes_names_like_go_json",
         "tests/cli_parity.rs:inspect_command_run"
       ],
       "comparator": {
