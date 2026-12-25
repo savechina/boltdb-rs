@@ -607,11 +607,38 @@ def command_output(command: list[str]) -> str:
         return "unavailable"
 
 
-def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
+def implementation_revision() -> str:
+    # The manifest must record the implementation revision it verified, not
+    # the evidence-commit HEAD: regeneration on a committed bundle then stays
+    # byte-identical, so the standalone verification gates keep passing.
     try:
-        rust_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        revision = subprocess.check_output(
+            [
+                "git",
+                "rev-list",
+                "-1",
+                "HEAD",
+                "--",
+                "src",
+                "tests",
+                "examples",
+                "benches",
+                "fuzz",
+                "scripts",
+                "verify",
+                "Cargo.toml",
+                "Cargo.lock",
+                ":(exclude)verify/evidence",
+            ],
+            text=True,
+        ).strip()
     except (OSError, subprocess.CalledProcessError):
-        rust_revision = "working-tree"
+        revision = ""
+    return revision or "working-tree"
+
+
+def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
+    rust_revision = implementation_revision()
     comparators = [
         {"id": "semantic-events", "mode": "semantic-event", "schema": "verify/evidence/schemas/result-event.schema.json"},
         {"id": "error-kinds", "mode": "error-kind", "schema": "verify/evidence/schemas/error-kind.schema.json"},

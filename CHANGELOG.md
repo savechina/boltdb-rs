@@ -50,6 +50,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The integrated verification gate passes standalone again: its fuzz step
   regenerates the tracked fuzz evidence, so the report's pinned hash is
   refreshed before the strict bundle validation.
+- Evidence regeneration records the implementation revision it verified
+  instead of the evidence-commit HEAD, so the external release verification
+  passes on a committed bundle.
 - The `bbolt inspect` example now encodes bucket names exactly like the
   reference CLI's `json.MarshalIndent`: HTML-safe `<`, `>`, `&` and U+2028/
   U+2029 escapes, control-character shorthands, and one `\ufffd` per invalid
