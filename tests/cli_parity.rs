@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
 
-use boltdb::{DB, Options};
+use boltdb::{BucketStructure, DB, Options};
 use fs4::fs_std::FileExt;
 use tempfile::{TempDir, tempdir};
 
@@ -349,6 +349,58 @@ fn inspect_command_escapes_names_like_go_json() {
     .unwrap();
     db.close().unwrap();
     compare(&["inspect", &path_arg(&path)]);
+}
+
+/// The example's raw-key `inspect` walk and the library's `Tx::inspect()` must
+/// describe the same tree: the parsed CLI JSON equals the library structure on
+/// the same file, including the per-byte U+FFFD names.
+#[test]
+fn inspect_cli_json_agrees_with_tx_inspect() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("agreement.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let html = tx.create_bucket(b"a<b>&c\xe2\x80\xa8\xe2\x80\xa9")?;
+        html.put(b"k", b"v")?;
+        html.create_bucket(b"<child>&\xe2\x82")?;
+        tx.create_bucket(b"a\xf0\x9f\x92")?;
+        tx.create_bucket(b"g:\xef\xbf\xbd")?;
+        tx.create_bucket(b"plain")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let db = DB::open_with(&path, Options::default().read_only(true)).unwrap();
+    let mut expected = BucketStructure::default();
+    db.view(|tx| {
+        expected = tx.inspect();
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping the example CLI comparison");
+        return;
+    };
+    let output = run(&bins.rust, &["inspect", &path_arg(&path)]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("inspect output is JSON");
+    assert_json_matches(&parsed, &expected);
+}
+
+fn assert_json_matches(value: &serde_json::Value, structure: &BucketStructure) {
+    assert_eq!(value["name"].as_str(), Some(structure.name.as_str()));
+    assert_eq!(value["keyN"].as_i64(), Some(structure.key_n));
+    let children = value["buckets"].as_array().cloned().unwrap_or_default();
+    assert_eq!(children.len(), structure.children.len());
+    for (child, expected) in children.iter().zip(&structure.children) {
+        assert_json_matches(child, expected);
+    }
 }
 
 #[test]
