@@ -123,7 +123,7 @@ jobs:
         # on Linux/macOS and in lint.
         env:
           DST_ITERATIONS: "1024"
-        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not binary_id(=boltdb-rs::documentation_contract)'
+        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not test(additional_catalog_sites_record_reference_text) and not test(verify_dispatcher_rejects_trailing_arguments) and not binary_id(=boltdb-rs::documentation_contract)'
       - run: cargo test --doc
       - run: cargo test --doc --features surgery
 
