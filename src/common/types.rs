@@ -214,6 +214,7 @@ fn append_go_escaped_char(out: &mut String, character: char) {
         }
     }
 }
+
 /// Decode `bytes` into a `String` the way Go renders a `string` converted
 /// from `[]byte` through `encoding/json`: every invalid byte becomes exactly
 /// one U+FFFD, because `utf8.DecodeRune` reports width 1 for any invalid
