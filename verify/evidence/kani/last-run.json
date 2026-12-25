@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-25",
-  "revision": "8a7e63824a523868d774c92b18ad9c3ff75434eb",
+  "revision": "a9c338da9a4c17dca39cf4a8685ca0120d8582f1",
   "skip": false,
   "toolchain": {
     "kani": "0.68.0",
