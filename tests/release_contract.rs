@@ -67,8 +67,19 @@ fn copy_tracked_tree(dest: &Path) {
                 panic!("create {}: {error}", parent.display());
             });
         }
-        fs::copy(&src, &dst).unwrap_or_else(|error| panic!("copy {rel}: {error}"));
-        let mode = fs::metadata(&src).expect("source metadata").permissions();
+        // Untracked entries can be transient tooling artifacts (rustc rmeta
+        // temp files) that vanish mid-copy; skip them, as the is_file probe does.
+        if let Err(error) = fs::copy(&src, &dst) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                panic!("copy {rel}: {error}");
+            }
+            continue;
+        }
+        let mode = match fs::metadata(&src) {
+            Ok(metadata) => metadata.permissions(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => panic!("read metadata {rel}: {error}"),
+        };
         fs::set_permissions(&dst, mode).expect("copy permissions");
     }
 }
