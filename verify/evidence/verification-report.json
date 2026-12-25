@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "dd540fcb536eb5f2fcc289f5743277d6536a611c"
+    "revision": "8a7e63824a523868d774c92b18ad9c3ff75434eb"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -18,7 +18,7 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:0c34dca027d555369e72356245f26b161b04c8fb7e6439860ba29321bd6d5d21",
+    "manifest_sha256": "sha256:d3f2ad37e5199179724cbe984228d1fe410f2495b0262051944fa887d115b5fb",
     "ledger_sha256": "sha256:1ef8f9ebb448043817bf26a6a26c9069ef0f29c30ac1a98be92c0207e239b62f",
     "dataset_sha256": "sha256:d5803f958cf3203228ad3143a64c4117ad1cb9cf5e739c52ac6b4b25103627ce"
   },
@@ -44,7 +44,7 @@
   },
   "fuzz_evidence": {
     "path": "verify/evidence/fuzz/last-run.json",
-    "sha256": "sha256:82d10cf4906a810d6058b913ce41ce2284599404297b82ec28a94adb8a739fbf",
+    "sha256": "sha256:c32fbe79b8c9737da393264e0779c1b8cd8c9a18d4d9415bc9692f97dad33085",
     "run_limit": 256,
     "targets_pass": 10,
     "targets_total": 10,

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "generated": "2026-12-22",
-  "scope": "AF-013 process and quality requirements plus Phase 40–50 rows (FR-063–FR-069, SC-033–SC-039)",
+  "generated": "2026-12-25",
+  "scope": "AF-013 process and quality requirements plus Phase 40–51 rows (FR-063–FR-069, SC-033–SC-039)",
   "requirements": [
     {
       "id": "FR-008",
@@ -461,7 +461,8 @@
         "T381",
         "T382",
         "T383",
-        "T384"
+        "T384",
+        "T448"
       ],
       "evidence": [
         "examples/bbolt.rs",
@@ -474,7 +475,7 @@
         "tests/parity_contract.rs",
         "verify/evidence/conversion-ledger.json"
       ],
-      "note": "The reference CLI example, opt-in surgery feature, debug fault hooks, power-loss schedules, and parity contract port all 44 formerly excluded entry points with 282 mapped / 0 excluded."
+      "note": "The reference CLI example, opt-in surgery feature, debug fault hooks, power-loss schedules, and parity contract port all 44 formerly excluded entry points with 282 mapped / 0 excluded. PCV-001 (T448) makes the ported inspect command encode names like the reference encoding/json."
     },
     {
       "id": "SC-038",
@@ -486,7 +487,8 @@
         "T381",
         "T382",
         "T383",
-        "T384"
+        "T384",
+        "T448"
       ],
       "evidence": [
         "tests/cli_parity.rs",
@@ -497,7 +499,7 @@
         "verify/evidence/conversion-ledger.json",
         "docs/specs/001-bolt-foundation/parity-matrix.md"
       ],
-      "note": "CLI output/exit parity is checked against the Go CLI, surgery products pass Go check, failpoint and power-loss schedules preserve committed generations, and parity_contract passes with 282 mapped / 0 excluded."
+      "note": "CLI output/exit parity is checked against the Go CLI, surgery products pass Go check, failpoint and power-loss schedules preserve committed generations, and parity_contract passes with 282 mapped / 0 excluded. PCV-001 (T448) adds the oracle-compared inspect escaping fixture (tests/cli_parity.rs:inspect_command_escapes_names_like_go_json)."
     },
     {
       "id": "FR-069",
@@ -533,6 +535,19 @@
         "verify/evidence/kani/last-run.json"
       ],
       "note": "The two-commit evidence landing sequence is enforced with dirty-tree refusal and negative probes; the committed manifest, report, and fuzz/Kani/performance markers bind to the implementation revision and pass strict validation on the committed tree."
+    },
+    {
+      "id": "FR-059",
+      "kind": "process",
+      "tasks": [
+        "T449"
+      ],
+      "evidence": [
+        "scripts/release.sh",
+        "tests/release_contract.rs",
+        "verify/evidence/README.md"
+      ],
+      "note": "The release script and its offline contract tests exercise the bump, finish, resume, and skip-push flows that consume the verification bundle; PCV-002 (T449) makes the skip-push test name its failing stage before asserting the commit count. PCV-002 (T449) makes the release skip-push contract name its failing stage."
     }
   ]
 }
