@@ -29,7 +29,7 @@ jobs:
           toolchain: 1.95.0
       - name: Install mdBook
         run: |
-          cargo install --version ${MDBOOK_VERSION} mdbook
+          cargo install --version "${MDBOOK_VERSION}" mdbook
           cargo install --version 1.20.0 mdbook-admonish
           cargo install --version 0.8.0 mdbook-alerts
           cargo install --version 0.2.2 mdbook-pagetoc
@@ -46,22 +46,24 @@ jobs:
         run: |
           SITE_URL="https://renyan.org/boltdb/rs"
           cd docs/book
-          echo '<?xml version="1.0" encoding="UTF-8"?>' > sitemap.xml
-          echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' >> sitemap.xml
-          echo '  <url>' >> sitemap.xml
-          echo "    <loc>${SITE_URL}/</loc>" >> sitemap.xml
-          echo '    <priority>1.0</priority>' >> sitemap.xml
-          echo '    <changefreq>weekly</changefreq>' >> sitemap.xml
-          echo '  </url>' >> sitemap.xml
-          find . -name "*.html" ! -name "print.html" ! -name "404.html" | sort | while read -r file; do
-            url=$(echo "$file" | sed 's|^\./||' | sed "s|^|${SITE_URL}/|")
-            echo '  <url>' >> sitemap.xml
-            echo "    <loc>$url</loc>" >> sitemap.xml
-            echo '    <priority>0.8</priority>' >> sitemap.xml
-            echo '    <changefreq>monthly</changefreq>' >> sitemap.xml
-            echo '  </url>' >> sitemap.xml
-          done
-          echo '</urlset>' >> sitemap.xml
+          {
+            echo '<?xml version="1.0" encoding="UTF-8"?>'
+            echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            echo '  <url>'
+            echo "    <loc>${SITE_URL}/</loc>"
+            echo '    <priority>1.0</priority>'
+            echo '    <changefreq>weekly</changefreq>'
+            echo '  </url>'
+            find . -name "*.html" ! -name "print.html" ! -name "404.html" | sort | while read -r file; do
+              url=$(echo "$file" | sed 's|^\./||' | sed "s|^|${SITE_URL}/|")
+              echo '  <url>'
+              echo "    <loc>$url</loc>"
+              echo '    <priority>0.8</priority>'
+              echo '    <changefreq>monthly</changefreq>'
+              echo '  </url>'
+            done
+            echo '</urlset>'
+          } > sitemap.xml
           echo "Generated sitemap.xml with $(grep -c '<url>' sitemap.xml) entries"
       - name: Copy robots.txt
         run: cp docs/src/robots.txt docs/book/robots.txt

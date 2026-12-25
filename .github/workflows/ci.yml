@@ -264,11 +264,13 @@ jobs:
       - name: record mutation evidence
         if: always()
         run: |
-          echo "## Mutation budget" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Evidence: verify/evidence/mutation/last-run.json" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Results directory: target/mutants" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Mutation budget"
+            echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs"
+            echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
+            echo "- Evidence: verify/evidence/mutation/last-run.json"
+            echo "- Results directory: target/mutants"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -281,8 +283,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     needs: [format, lint, msrv, test, doc, examples]
     runs-on: ubuntu-latest
-    env:
-      BBOLT_ROOT: ${{ runner.temp }}/bbolt
     steps:
       - uses: actions/checkout@v4
         with:
@@ -313,6 +313,10 @@ jobs:
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
       - name: external release verification
+        env:
+          # Job-level env rejects the runner context; the release-profile
+          # nextest suite fails closed without the pinned bbolt checkout.
+          BBOLT_ROOT: ${{ runner.temp }}/bbolt
         run: scripts/run-verification.sh --bbolt-dir "$RUNNER_TEMP/bbolt" --profile release
       - uses: actions/upload-artifact@v4
         if: always()
