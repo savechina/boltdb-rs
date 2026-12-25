@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://renyan.org/boltdb/rs/sitemap.xml
+Sitemap: https://renyan.org/projects/boltdb/sitemap.xml
 
 Disallow: /print.html

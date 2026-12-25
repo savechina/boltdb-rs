@@ -41,10 +41,10 @@ jobs:
         working-directory: docs
       - name: Fix URLs
         run: |
-          find docs/book -name "*.html" -exec sed -i 's|renyan.org/boltdb/rs/\([^"]*\)\.md|renyan.org/boltdb/rs/\1.html|g' {} +
+          find docs/book -name "*.html" -exec sed -i 's|renyan.org/projects/boltdb/\([^"]*\)\.md|renyan.org/projects/boltdb/\1.html|g' {} +
       - name: Generate sitemap
         run: |
-          SITE_URL="https://renyan.org/boltdb/rs"
+          SITE_URL="https://renyan.org/projects/boltdb"
           cd docs/book
           {
             echo '<?xml version="1.0" encoding="UTF-8"?>'
