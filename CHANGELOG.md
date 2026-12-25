@@ -37,6 +37,17 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal on a dirty guard tree, and validator rejection of HEAD-recorded Kani
   and fuzz evidence on a dirty guard tree.
 
+### Fixed
+
+- The `bbolt inspect` example now encodes bucket names exactly like the
+  reference CLI's `json.MarshalIndent`: HTML-safe `<`, `>`, `&` and U+2028/
+  U+2029 escapes, control-character shorthands, and one `\ufffd` per invalid
+  UTF-8 byte (a genuine U+FFFD stays raw). `Tx::inspect`/`Bucket::inspect`
+  names decode non-UTF-8 keys with one U+FFFD per invalid byte.
+- The release skip-push contract test names the failing release stage and
+  attaches its stdout, stderr, and stub log instead of misreporting an earlier
+  exit as the simulated publish failure.
+
 ### Compatibility boundary
 
 - The compatibility claim is limited to the pinned bbolt v1.4.0 library

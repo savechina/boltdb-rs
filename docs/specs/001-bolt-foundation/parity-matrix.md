@@ -94,7 +94,7 @@ therefore map to the Rust concurrency suites (`tests/concurrency.rs`,
 | 52 | `ExampleBucket_Delete` | `bucket_test.go` | Example | Existing | examples/bucket_delete.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:delete_and_replace |
 | 53 | `ExampleBucket_ForEach` | `bucket_test.go` | Example | Existing | examples/bucket_for_each.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:cursor_traversal_and_for_each |
 | 54 | `TestCheckCommand_Run` | `cmd/bbolt/command_check_test.go` | Test | Existing | tests/cli_parity.rs:check_command_run |
-| 55 | `TestInspect` | `cmd/bbolt/command_inspect_test.go` | Test | Existing | tests/cli_parity.rs:inspect_command_run |
+| 55 | `TestInspect` | `cmd/bbolt/command_inspect_test.go` | Test | Existing | tests/cli_parity.rs:inspect_command_run; tests/cli_parity.rs:inspect_command_escapes_names_like_go_json |
 | 56 | `TestSurgery_Freelist_Abandon` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/cli_parity.rs:surgery_freelist_abandon_matches_go; tests/surgery.rs:freelist_abandon |
 | 57 | `TestSurgery_Freelist_Rebuild` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/cli_parity.rs:surgery_freelist_rebuild_matches_go; tests/surgery.rs:freelist_rebuild |
 | 58 | `TestSurgery_Meta_Validate` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/cli_parity.rs:surgery_meta_validate_matches_go; tests/surgery.rs:meta_validate |

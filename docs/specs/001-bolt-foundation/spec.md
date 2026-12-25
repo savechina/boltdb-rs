@@ -851,6 +851,21 @@ A pre-landing review of the Phase 49 working-tree diff (harness fix in `verify/f
 
 **Status (2026-12-22):** closed — implementation commit `1990eb1` and evidence-only commit `3061a7c` landed; the manifest, report, fuzz/Kani/performance markers, and traceability rows bind to `1990eb1`; `verify/evidence/kani/last-run.json` records the skip-free PASS at that revision, and the writer/validator dirty-tree refusal probes pass.
 
+## Post-Closure Verification Findings (2026-12-25)
+
+A post-closure verification of the Phase 50 tree (`31a46f8`) re-ran the evidence gates (`scripts/validate-verification.py --strict --require-fuzz`, the `verification_contract`, `evidence_contract_ext`, and `release_contract` targets, and the Kani marker writer's dirty-tree refusal — all pass on the clean tree) and audited the ported reference surface for residual gaps. Two were found; neither changes the file format, the transaction semantics, or a library signature.
+
+| ID | Severity | Gap | Finding | Required action | Refs | Task |
+|---|---|---|---|---|---|---|
+| PCV-001 | P2 / MEDIUM | contradicts | The `bbolt inspect` port (CD-15, `examples/bbolt.rs`) rendered `BucketStructure` names with a hand-written JSON escaper that omitted Go `encoding/json`'s HTML-safe escapes for `<`, `>`, `&` and its U+2028/U+2029 escapes, and `BucketStructure::name` decoded nested keys with `String::from_utf8_lossy`, which collapses a truncated multibyte prefix (`0xE2 0x82`) into one U+FFFD where the reference CLI's `json.MarshalIndent` emits one `\ufffd` per invalid byte (a genuine U+FFFD stays raw). `tests/cli_parity.rs::inspect_command_run` only used ASCII names, so the oracle comparison could not see the gap (`a<b>` printed `a<b>` instead of `a\u003cb\u003e`). | Encode `inspect` names from the raw bucket keys exactly like `encoding/json` (JSON escapes with `\b`/`\f`, the HTML-safe and separator escapes, `\u00xx` controls, and one `\ufffd` per invalid byte); decode `BucketStructure::name` with one U+FFFD per invalid byte; add an oracle-compared `inspect` fixture with HTML characters, separators, controls, invalid UTF-8, and a genuine U+FFFD (red before the fix); cite it in `parity-matrix.md` row 55 and the API contract. | FR-068, SC-038 | T448 |
+| PCV-002 | P3 / LOW | partial | `tests/release_contract.rs::release_finish_skips_push_when_remote_tag_already_exists` accepted any non-zero `--bump` exit as the simulated publish failure: under full-suite parallel load it failed with `rev-list --count HEAD` = `2` (expected `3`) while passing in isolation, and the assertion hid the real failing stage and the stub log. | Assert the simulated `cargo publish --locked` failure in the stub log before the commit-count assertions, attaching stdout, stderr, and the log to the failure message. | FR-059 | T449 |
+
+### Closure gate
+
+- [ ] 11. PCV-001/PCV-002 (Phase 51): the `inspect` CLI output matches the Go CLI byte for byte on the escaping fixture and `BucketStructure::name` follows the per-byte rule; the release contract names its failing stage; the implementation commits carry no evidence files; the evidence bundle is regenerated or rebound on the clean tree at the last implementation commit and lands separately (FR-069); `cargo fmt --check`, both clippy gates, `cargo nextest run`, `cargo test --doc`, rustdoc `-D warnings`, the allowlists, the panic allowlist, the performance budget, `scripts/validate-verification.py --strict --require-fuzz`, and `cargo machete` pass.
+
+**Status (2026-12-25):** open — T448/T449 implement the fixes; T450 lands them with the two-commit evidence sequence and closes the phase.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open, Validate, and Recover a Compatible Database (Priority: P1)
