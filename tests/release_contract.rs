@@ -627,13 +627,27 @@ fn release_finish_skips_push_when_remote_tag_already_exists() {
         !failed.status.success(),
         "simulated publish failure must fail the release"
     );
-    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "3");
+    // Pin the failure cause before the commit-count assertion: any earlier
+    // exit (preflight or gate) must name itself instead of looking like the
+    // simulated publish failure.
+    let log_before = repo.log_text();
+    assert_eq!(
+        log_before.matches("cargo publish --locked").count(),
+        1,
+        "--bump must fail at the simulated publish, not earlier\nstdout:\n{}\nstderr:\n{}\nlog:\n{log_before}",
+        stdout(&failed),
+        stderr(&failed)
+    );
+    assert_eq!(
+        repo.run_git(&["rev-list", "--count", "HEAD"]),
+        "3",
+        "release bump must land the version commit and the evidence commit\nlog:\n{log_before}"
+    );
     let head = repo.run_git(&["rev-parse", "HEAD"]);
     assert_eq!(
         repo.run_git_dir(&repo.origin, &["rev-parse", "refs/tags/v0.0.2^{commit}"]),
         head
     );
-    let log_before = repo.log_text();
     assert!(!log_before.contains("gh release create"));
     let offset = log_before.len();
 
