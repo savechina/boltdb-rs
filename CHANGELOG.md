@@ -39,6 +39,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- GitHub Actions workflows start again: a job-level env value referenced the
+  runner context, which GitHub rejects, so every run died at startup before
+  any job began; the value moved onto the step that consumes it.
+- The weekly mutation-budget campaign no longer aborts its baseline run in
+  cargo-mutants' git-less scratch copy: the evidence-freshness, release
+  fixture, CLI parity, and commit-cost timing gate suites are excluded there
+  (they need the outer checkout, the pinned bbolt oracle, or stable timing)
+  and still run in the normal test, lint, and release-gate jobs.
 - The `bbolt inspect` example now encodes bucket names exactly like the
   reference CLI's `json.MarshalIndent`: HTML-safe `<`, `>`, `&` and U+2028/
   U+2029 escapes, control-character shorthands, and one `\ufffd` per invalid

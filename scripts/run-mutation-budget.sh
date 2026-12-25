@@ -54,13 +54,21 @@ cd "$root"
 
 mkdir -p target
 mutant_status=0
+# The cargo-mutants scratch copy has no .git and CI provides no pinned bbolt
+# oracle, so checkout/toolchain gates cannot run there: evidence freshness
+# needs the outer repo's git, the release fixture copy lists tracked files
+# with git, and CLI parity fails closed without the oracle. The commit-cost
+# timing budget is noise under per-mutant rebuilds and a baseline flake aborts
+# the whole campaign. All of these stay in the normal test, lint, and
+# release-gate jobs.
 cargo mutants \
   --file src/node.rs \
   --file src/cursor.rs \
   --file src/freelist.rs \
   --timeout 120 \
   --output target/mutants \
-  --test-tool nextest || mutant_status=$?
+  --test-tool nextest \
+  -- -E 'not test(verification_evidence_is_not_stale_for_the_checked_out_revision) and not binary_id(=boltdb-rs::release_contract) and not binary_id(=boltdb-rs::cli_parity) and not binary_id(=boltdb-rs::commit_cost)' || mutant_status=$?
 
 python3 scripts/mutation-budget.py target/mutants/mutants.out
 
