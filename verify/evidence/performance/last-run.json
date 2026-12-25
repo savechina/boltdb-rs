@@ -46,7 +46,7 @@
   ],
   "regression_budget": "5% same-host via scripts/check-performance-budget.sh",
   "command": "scripts/run-performance-profile.sh",
-  "revision": "8c3ae185bd743d056105a5803c6d4c2a190d68d3",
+  "revision": "dd540fcb536eb5f2fcc289f5743277d6536a611c",
   "criterion_measurements": {
     "point_get": {
       "mean_ns": 2437.637969970703,
