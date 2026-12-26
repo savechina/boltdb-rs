@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-25",
-  "revision": "4f1ab1ec8c65f48ab7656687b9a73754a4f79c5a",
+  "generated_date": "2026-12-26",
+  "revision": "ab641d0d421a5ebcfb4286c711c2a3498f86eeb9",
   "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
@@ -30,7 +30,7 @@
   "provenance": {
     "origin": "human",
     "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-25",
+    "review_date": "2026-12-26",
     "evidence": [
       "scripts/run-fuzz.sh",
       "fuzz/corpus",

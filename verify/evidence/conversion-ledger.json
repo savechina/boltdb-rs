@@ -2906,12 +2906,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=inspect_command_run)'",
+        "dynamic": "cargo nextest run -E 'test(=inspect_command_escapes_names_like_go_json)' && cargo nextest run -E 'test(=inspect_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=inspect_command_run)'",
+        "command": "cargo nextest run -E 'test(=inspect_command_escapes_names_like_go_json)' && cargo nextest run -E 'test(=inspect_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {

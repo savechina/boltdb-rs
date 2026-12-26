@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-20",
+  "generated_date": "2026-12-26",
   "tool": {
     "cargo_mutants": "27.1.0",
-    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
   },
   "scope": [
     "src/cursor.rs",
@@ -15,25 +15,290 @@
     "overall_ratio": 0.85
   },
   "summary": {
-    "total": 8,
-    "caught": 7,
-    "missed": 0,
-    "timeout": 0,
-    "unviable": 1
+    "total": 516,
+    "caught": 430,
+    "missed": 41,
+    "timeout": 5,
+    "unviable": 40
   },
   "named": {
     "functions": [
-      "Freelist::merge_spans"
+      "Cursor<'tx>::next",
+      "Cursor<'tx>::prev",
+      "Cursor<'tx>::seek",
+      "Freelist::merge_spans",
+      "NodeArena::merge_into",
+      "NodeArena::rebalance",
+      "NodeArena::rebalance_all",
+      "NodeArena::spill",
+      "NodeArena::spill_node",
+      "NodeArena::split_node_id",
+      "NodeArena::split_with_hook",
+      "NodeArena::split_with_sink",
+      "RawCursor<'tx>::mapped_next",
+      "RawCursor<'tx>::mapped_prev",
+      "RawCursor<'tx>::mapped_seek",
+      "RawCursor<'tx>::next",
+      "RawCursor<'tx>::prev",
+      "RawCursor<'tx>::seek",
+      "split_node_index"
     ],
-    "caught": 1,
-    "total": 1,
-    "ratio": 1.0
+    "caught": 90,
+    "total": 96,
+    "ratio": 0.9375
   },
   "overall": {
-    "caught": 7,
-    "total": 7,
-    "ratio": 1.0
+    "caught": 435,
+    "total": 476,
+    "ratio": 0.913866
   },
-  "missed": [],
-  "mode": "baseline"
+  "missed": [
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:340:18: replace > with == in Freelist::release_range",
+      "line": 340
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:340:18: replace > with >= in Freelist::release_range",
+      "line": 340
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:346:43: replace || with && in Freelist::release_range",
+      "line": 346
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:346:29: replace || with && in Freelist::release_range",
+      "line": 346
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:346:21: replace < with == in Freelist::release_range",
+      "line": 346
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:346:21: replace < with <= in Freelist::release_range",
+      "line": 346
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:346:37: replace > with == in Freelist::release_range",
+      "line": 346
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:346:37: replace > with >= in Freelist::release_range",
+      "line": 346
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:356:39: replace > with == in Freelist::release_range",
+      "line": 356
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_range",
+      "name": "src/freelist.rs:356:39: replace > with >= in Freelist::release_range",
+      "line": 356
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_pending_pages",
+      "name": "src/freelist.rs:397:18: replace > with >= in Freelist::release_pending_pages",
+      "line": 397
+    },
+    {
+      "file": "src/freelist.rs",
+      "function": "Freelist::release_pending_pages",
+      "name": "src/freelist.rs:402:25: replace + with * in Freelist::release_pending_pages",
+      "line": 402
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::child_at",
+      "name": "src/node.rs:404:17: replace == with != in NodeArena::child_at",
+      "line": 404
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::split_node_id",
+      "name": "src/node.rs:440:51: replace * with + in NodeArena::split_node_id",
+      "line": 440
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::split_node_id",
+      "name": "src/node.rs:493:41: replace >= with < in NodeArena::split_node_id",
+      "line": 493
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::rebalance",
+      "name": "src/node.rs:586:24: replace > with >= in NodeArena::rebalance",
+      "line": 586
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::rebalance",
+      "name": "src/node.rs:586:57: replace > with >= in NodeArena::rebalance",
+      "line": 586
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::rebalance",
+      "name": "src/node.rs:591:30: replace && with || in NodeArena::rebalance",
+      "line": 591
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::build_tree",
+      "name": "src/node.rs:972:27: replace > with == in NodeArena::build_tree",
+      "line": 972
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::build_tree",
+      "name": "src/node.rs:972:27: replace > with < in NodeArena::build_tree",
+      "line": 972
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::build_tree",
+      "name": "src/node.rs:972:27: replace > with >= in NodeArena::build_tree",
+      "line": 972
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::leaf_groups",
+      "name": "src/node.rs:1045:67: replace + with * in NodeData::leaf_groups",
+      "line": 1045
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::leaf_groups",
+      "name": "src/node.rs:1045:47: replace + with * in NodeData::leaf_groups",
+      "line": 1045
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::leaf_groups",
+      "name": "src/node.rs:1046:51: replace > with >= in NodeData::leaf_groups",
+      "line": 1046
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1149:28: replace > with == in NodeData::from_page_bytes",
+      "line": 1149
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1149:28: replace > with >= in NodeData::from_page_bytes",
+      "line": 1149
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1161:43: replace + with - in NodeData::from_page_bytes",
+      "line": 1161
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1166:36: replace || with && in NodeData::from_page_bytes",
+      "line": 1166
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1166:27: replace < with > in NodeData::from_page_bytes",
+      "line": 1166
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1170:39: replace || with && in NodeData::from_page_bytes",
+      "line": 1170
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1170:24: replace > with == in NodeData::from_page_bytes",
+      "line": 1170
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_page_bytes",
+      "name": "src/node.rs:1170:24: replace > with >= in NodeData::from_page_bytes",
+      "line": 1170
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_inline_page",
+      "name": "src/node.rs:1226:45: replace || with && in NodeData::from_inline_page",
+      "line": 1226
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_inline_page",
+      "name": "src/node.rs:1226:24: replace < with == in NodeData::from_inline_page",
+      "line": 1226
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::from_inline_page",
+      "name": "src/node.rs:1226:24: replace < with <= in NodeData::from_inline_page",
+      "line": 1226
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::page_count",
+      "name": "src/node.rs:1265:17: replace > with >= in NodeData::page_count",
+      "line": 1265
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::write_to_buffer",
+      "name": "src/node.rs:1312:66: replace > with == in NodeData::write_to_buffer",
+      "line": 1312
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::write_to_buffer",
+      "name": "src/node.rs:1312:66: replace > with >= in NodeData::write_to_buffer",
+      "line": 1312
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::write_to_buffer",
+      "name": "src/node.rs:1316:38: replace + with - in NodeData::write_to_buffer",
+      "line": 1316
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeData::write_to_buffer",
+      "name": "src/node.rs:1329:38: replace + with - in NodeData::write_to_buffer",
+      "line": 1329
+    },
+    {
+      "file": "src/cursor.rs",
+      "function": "RawCursor<'tx>::mapped_seek",
+      "name": "src/cursor.rs:623:35: replace < with > in RawCursor<'tx>::mapped_seek",
+      "line": 623
+    }
+  ],
+  "mode": "enforced"
 }

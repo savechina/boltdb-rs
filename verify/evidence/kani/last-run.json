@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-25",
-  "revision": "4f1ab1ec8c65f48ab7656687b9a73754a4f79c5a",
+  "generated_date": "2026-12-26",
+  "revision": "7d208908b151a13021a3b5ec05e087dc2e98473b",
   "skip": false,
   "toolchain": {
     "kani": "0.68.0",
@@ -14,7 +14,7 @@
   "provenance": {
     "origin": "human",
     "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-25",
+    "review_date": "2026-12-26",
     "evidence": [
       "scripts/run-integrated-verification.sh",
       "scripts/write-kani-evidence.py",
