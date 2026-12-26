@@ -510,12 +510,9 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
             .expect("run evidence_guard.py check-clean");
         assert!(
             clean.status.success(),
-            "verification evidence is recorded at HEAD {head} with a dirty implementation/verification tree:\n{}\ncommit the implementation and regenerate evidence",
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&clean.stdout),
-                String::from_utf8_lossy(&clean.stderr)
-            )
+            "verification evidence is recorded at HEAD {head} with a dirty implementation/verification tree:\n{}{}\ncommit the implementation and regenerate evidence",
+            String::from_utf8_lossy(&clean.stdout),
+            String::from_utf8_lossy(&clean.stderr)
         );
     }
 
