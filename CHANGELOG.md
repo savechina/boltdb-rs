@@ -63,6 +63,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   U+2029 escapes, control-character shorthands, and one `\ufffd` per invalid
   UTF-8 byte (a genuine U+FFFD stays raw). `Tx::inspect`/`Bucket::inspect`
   names decode non-UTF-8 keys with one U+FFFD per invalid byte.
+- The mutation budget's named-function ratio excludes unviable mutants the
+  same way the overall ratio does, and the budget job keeps the budget
+  script's exit status through its summary pipe so a sub-budget run fails the
+  job.
 - The release skip-push contract test names the failing release stage and
   attaches its stdout, stderr, and stub log instead of misreporting an earlier
   exit as the simulated publish failure.

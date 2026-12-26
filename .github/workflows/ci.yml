@@ -295,6 +295,7 @@ jobs:
       - name: merge shards and enforce the budget
         run: |
           python3 scripts/merge-mutation-shards.py --expected-shards 8 --output target/mutants/mutants.out target/shards
+          set -o pipefail
           python3 scripts/mutation-budget.py target/mutants/mutants.out | tee target/mutation-budget.txt
       - name: record mutation evidence
         if: always()

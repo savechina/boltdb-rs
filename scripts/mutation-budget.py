@@ -193,7 +193,9 @@ def main() -> int:
     named_records = [
         record
         for record in records
-        if record["function"] and NAMED_PATTERN.search(record["function"])
+        if record["function"]
+        and NAMED_PATTERN.search(record["function"])
+        and record["kind"] != "unviable"
     ]
     named_caught = sum(
         1 for record in named_records if record["kind"] in ("caught", "timeout")

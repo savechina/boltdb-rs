@@ -1326,6 +1326,7 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "missed.txt",
         "timeout.txt",
         "unviable.txt",
+        "record[\"kind\"] != \"unviable\"",
         "mode = \"enforced\" if existing else \"baseline\"",
     ] {
         assert!(
