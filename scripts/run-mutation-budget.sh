@@ -11,8 +11,8 @@ usage: scripts/run-mutation-budget.sh [--shard I/N] [--no-budget]
 
 options:
   -h, --help      show this help and exit
-  --shard I/N     run only this cargo-mutants shard (requires --no-budget;
-                  shards are merged and budgeted by the mutation-budget job)
+  --shard I/N     run only this cargo-mutants shard (0-based, e.g. 0/8; requires
+                  --no-budget; shards are merged by the mutation-budget job)
   --no-budget     skip scripts/mutation-budget.py and exit 0 once the shard
                   outcomes exist
 
@@ -33,7 +33,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --shard)
-      [[ $# -ge 2 ]] || { echo "error: --shard requires a value like 1/8" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { echo "error: --shard requires a value like 0/8" >&2; exit 2; }
       shard="$2"; shift 2 ;;
     --no-budget) budget=0; shift ;;
     *) echo "error: unknown argument: $1" >&2; echo "run with --help for usage" >&2; exit 2 ;;

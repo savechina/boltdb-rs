@@ -1395,7 +1395,7 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "scripts/run-mutation-budget.sh --shard \"${{ matrix.shard }}\" --no-budget",
         "scripts/merge-mutation-shards.py --expected-shards 8",
         "python3 scripts/mutation-budget.py target/mutants/mutants.out",
-        "shard: [\"1/8\", \"2/8\", \"3/8\", \"4/8\", \"5/8\", \"6/8\", \"7/8\", \"8/8\"]",
+        "shard: [\"0/8\", \"1/8\", \"2/8\", \"3/8\", \"4/8\", \"5/8\", \"6/8\", \"7/8\"]",
     ] {
         assert!(mutation_job.contains(needle), "mutation job lacks {needle}");
     }
