@@ -10,12 +10,64 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_DeleteBucket_Large",
-        "ledger_row": "bbolt-test-023",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 722
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 723
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 728
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 734
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 743
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 744
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "0",
+      "1000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 719,
+      "body_lines": 35
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_DeleteBucket_Large",
@@ -32,7 +84,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-023",
       "requires_rust_status": "PASS"
@@ -42,5 +104,5 @@
     "named Rust executable evidence for TestBucket_DeleteBucket_Large must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d9cddf32be36f23d0ff2e76b8fa7292329af79a7162b3d8a5b2b775408abcfe4"
+  "sha256": "sha256:c7cee16cbb745918dafe4d031acf4b95622ed6ea607a6caffb9ab0044b0370e2"
 }

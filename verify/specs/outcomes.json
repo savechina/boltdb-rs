@@ -219,7 +219,7 @@
       "defect": "PagesDroppedOnRemove",
       "model": "BoltBtree",
       "invariant": "FreedExactlyOnce",
-      "regression": "tests/btree_rebalance.rs + tests/bucket_namespace.rs: removed_node_pages_are_returned_once, delete_child_then_parent_frees_each_page_once"
+      "regression": "tests/bucket_namespace.rs: delete_child_then_parent_frees_each_page_once + src/node.rs: merge_survivor_is_marked_for_rewrite_and_removed_page_returned_once"
     },
     "ERF-005": {
       "defect": null,

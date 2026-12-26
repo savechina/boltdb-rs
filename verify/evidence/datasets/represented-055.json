@@ -10,12 +10,32 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestInspect",
-        "ledger_row": "bbolt-test-055",
-        "source_path": "cmd/bbolt/command_inspect_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 17
       }
     ],
+    "source_inputs": [
+      "inspect",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_inspect_test.go",
+      "source_sha256": "03d20cb789c4dea5a91e6d32b33e0060f3dbb6b5f48af662f4421f663a9673d8",
+      "entry_line": 13,
+      "body_lines": 15
+    },
     "reference": {
       "path": "cmd/bbolt/command_inspect_test.go",
       "entry": "TestInspect",
@@ -32,7 +52,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 26
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-055",
       "requires_rust_status": "PASS"
@@ -42,5 +74,5 @@
     "named Rust executable evidence for TestInspect must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4214fe6f329e89fb39911167e733f6a6e68b3b3bf298cfbb0137fb22f9ce0f71"
+  "sha256": "sha256:c84f7060db52945da723ba6837c5706bac82a5a7c4c82e38cc8f7e27a286cd38"
 }

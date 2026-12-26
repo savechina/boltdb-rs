@@ -10,12 +10,37 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_DeleteBucket_ReadOnly",
-        "ledger_row": "bbolt-test-264",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "View",
+        "line": 413
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 414
       }
     ],
+    "source_inputs": [
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 411,
+      "body_lines": 13
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_DeleteBucket_ReadOnly",
@@ -32,7 +57,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-264",
       "requires_rust_status": "PASS"
@@ -42,5 +77,5 @@
     "named Rust executable evidence for TestTx_DeleteBucket_ReadOnly must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:00dadecbcb4aa9d18023b0e4418b448cc58f2acbbb37fae90f3cef505c8e4371"
+  "sha256": "sha256:28f79c742f188e706faf3a20fdb3d5de0c8488c0c7d8d4f242eb62464810d746"
 }

@@ -10,12 +10,59 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMain",
-        "ledger_row": "bbolt-test-242",
-        "source_path": "tests/robustness/main_test.go"
+        "kind": "reference-op",
+        "call": "flag.Parse",
+        "line": 14
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "testutils.RequiresRoot",
+        "line": 15
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "os.Exit",
+        "line": 16
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "m.Run",
+        "line": 16
       }
     ],
+    "source_inputs": [
+      "TestMain",
+      "m",
+      "testing",
+      "M",
+      "flag",
+      "Parse",
+      "testutils",
+      "RequiresRoot",
+      "os",
+      "Exit",
+      "Run"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/robustness/main_test.go",
+      "source_sha256": "1c8ca14e6a48308fc6207f43da6729ec970052971ee6f2212a8746b3ec7077ec",
+      "entry_line": 13,
+      "body_lines": 5
+    },
     "reference": {
       "path": "tests/robustness/main_test.go",
       "entry": "TestMain",
@@ -32,7 +79,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-242",
       "requires_rust_status": "PASS"
@@ -42,5 +99,5 @@
     "named Rust executable evidence for TestMain must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:108b71d035f70dfb0f1236af147a460be5976dae7f82a5cfb630fe537993f78d"
+  "sha256": "sha256:debf677ae40042e9abc27b960b03c828b3b2e80b7f21af41656e45ff98b61efc"
 }

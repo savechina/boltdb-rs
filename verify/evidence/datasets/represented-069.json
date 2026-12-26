@@ -10,12 +10,36 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPageCommand_Run",
-        "ledger_row": "bbolt-test-069",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 100
       }
     ],
+    "source_inputs": [
+      "page",
+      "0",
+      "4096",
+      "2",
+      "3",
+      "4"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 98,
+      "body_lines": 27
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestPageCommand_Run",
@@ -32,7 +56,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 119
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-069",
       "requires_rust_status": "PASS"
@@ -42,5 +78,5 @@
     "named Rust executable evidence for TestPageCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:06300c1528fb08faa602c596f84f127efcc1f303919efcf4c53eea16d94cde71"
+  "sha256": "sha256:93fba748ed98a21ff84cd43cc339c83d604dec994651bd097429e3dfad7ab802"
 }

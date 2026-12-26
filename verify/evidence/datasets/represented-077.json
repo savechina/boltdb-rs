@@ -10,12 +10,123 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCompactCommand_Run",
-        "ledger_row": "bbolt-test-077",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 548
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 552
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 556
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "SetSequence",
+        "line": 560
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 573
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 574
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 585
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 593
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 594
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 594
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 595
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 595
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 596
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 600
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 604
       }
     ],
+    "source_inputs": [
+      "large_vals",
+      "compact",
+      "-o",
+      "the original db has been touched",
+      "2",
+      "5",
+      "0",
+      "1000",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 546,
+      "body_lines": 88
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestCompactCommand_Run",
@@ -32,7 +143,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "dbChkAfterCompact",
+        "nearest_read_line": 595,
+        "line": 626
+      },
+      {
+        "kind": "equality",
+        "expect": "dstdbChk",
+        "nearest_read_line": 595,
+        "line": 629
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-077",
       "requires_rust_status": "PASS"
@@ -42,5 +171,5 @@
     "named Rust executable evidence for TestCompactCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:80ed2d9dc71c7a2f6ab80350d21b4a2be7997ed8dd7e5bf1d186668e2b1d64a6"
+  "sha256": "sha256:4c41d5babf1d48f7ce8209ee3e3eed209eb482e94fa1f65a7d1a45b3e1887323"
 }

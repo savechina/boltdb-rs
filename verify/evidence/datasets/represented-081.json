@@ -10,12 +10,52 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_RepeatOperations",
-        "ledger_row": "bbolt-test-081",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 46
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 47
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 52
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 53
       }
     ],
+    "source_inputs": [
+      "data",
+      "Repeat NextPrevNext",
+      "Repeat PrevNextPrev",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 25,
+      "body_lines": 36
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_RepeatOperations",
@@ -32,7 +72,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-081",
       "requires_rust_status": "PASS"
@@ -42,5 +92,5 @@
     "named Rust executable evidence for TestCursor_RepeatOperations must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:98a08d397b27e40b1325965d5584622afda443872eaef388e9803c6025d77668"
+  "sha256": "sha256:f44d6182f4bec603868978234e699d46b6165926bece4a68a055d74fb2a62b58"
 }

@@ -10,12 +10,64 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Get_IncompatibleValue",
-        "ledger_row": "bbolt-test-004",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 66
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 67
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 72
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 72
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 76
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 76
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "expected nil value",
+      "544"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 64,
+      "body_lines": 25
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Get_IncompatibleValue",
@@ -32,7 +84,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-004",
       "requires_rust_status": "PASS"
@@ -42,5 +104,5 @@
     "named Rust executable evidence for TestBucket_Get_IncompatibleValue must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:cf7c8347fac0cf863f5d819b51a23a59592997db35a7a5a1e221e3d65ec1ded8"
+  "sha256": "sha256:3e436a5b3f0102a686391361b51b77312dcf530c29f321bb92fe43dad03957fe"
 }

@@ -10,12 +10,42 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Begin_ErrDatabaseNotOpen",
-        "ledger_row": "bbolt-test-118",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 652
       }
     ],
+    "source_inputs": [
+      "TestDB_Begin_ErrDatabaseNotOpen",
+      "testing",
+      "T",
+      "bolt",
+      "DB",
+      "_",
+      "Begin",
+      "berrors",
+      "ErrDatabaseNotOpen",
+      "Fatalf",
+      "unexpected",
+      "error"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 650,
+      "body_lines": 8
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Begin_ErrDatabaseNotOpen",
@@ -32,7 +62,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-118",
       "requires_rust_status": "PASS"
@@ -42,5 +82,5 @@
     "named Rust executable evidence for TestDB_Begin_ErrDatabaseNotOpen must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:90a69f4f60ba0b2453c4284ed4cc0e2ad27a79d7475e659db0995c212c3f1c9d"
+  "sha256": "sha256:110bb1796d437a375994460ab04ab9cb3d3c68bcd4ea851262a1ae6000a6d79a"
 }

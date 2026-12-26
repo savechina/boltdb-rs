@@ -4,6 +4,7 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+use crate::common::types::go_lossy_utf8;
 use crate::cursor::Cursor;
 use crate::tx::RawTx;
 
@@ -219,7 +220,7 @@ impl<'tx> Bucket<'tx> {
 
     fn inspect_named(&self, name: &[u8]) -> BucketStructure {
         let mut structure = BucketStructure {
-            name: String::from_utf8_lossy(name).into_owned(),
+            name: go_lossy_utf8(name),
             key_n: 0,
             children: Vec::new(),
         };
@@ -254,7 +255,9 @@ impl<'tx> Bucket<'tx> {
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 pub struct BucketStructure {
     /// Bucket name; the inspected root is `"root"` and nested buckets use
-    /// their key decoded as a UTF-8 lossy string.
+    /// their key decoded as a UTF-8 lossy string with exactly one U+FFFD per
+    /// invalid byte, matching how the reference renders `string(key)`
+    /// through `encoding/json`.
     pub name: String,
     /// Number of non-bucket records directly in this bucket; nested bucket
     /// entries are not counted.

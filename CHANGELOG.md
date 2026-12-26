@@ -32,6 +32,54 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with raw-page repair and xray helpers, deterministic failpoint hooks, and
   faulty-file power-loss schedules; the parity matrix now maps all 282
   reference entry points with 0 excluded (FR-068, Phase 44).
+- Verification evidence binding (FR-069/SC-039, Phase 50): the mandatory
+  implementation-then-evidence commit sequence, the Kani marker writer's
+  refusal on a dirty guard tree, and validator rejection of HEAD-recorded Kani
+  and fuzz evidence on a dirty guard tree.
+- Per-artifact guarded-tree digest binding: `scripts/evidence_guard.py` owns
+  narrowed guard path sets and SHA-256 tree digests, so commits that do not
+  change an artifact's guarded inputs (docs, CI, developer tooling, package
+  version bumps, rebases) keep evidence fresh; release rebinding verifies
+  digests instead of rewriting them, and the parity matrix is a manifest input.
+- Central evidence refresh and stricter freshness contract:
+  `scripts/refresh-verification-evidence.py` aligns revisions and cross-file
+  hashes after gates rerun while refusing dirty guard trees or stale digests;
+  the validator rejects dirty guard trees regardless of recorded revision, and
+  weekly extended fuzz evidence records and validates its tree digest.
+
+### Fixed
+
+- GitHub Actions workflows start again: a job-level env value referenced the
+  runner context, which GitHub rejects, so every run died at startup before
+  any job began; the value moved onto the step that consumes it.
+- The scheduled mutation campaign runs eight cargo-mutants shards in parallel
+  under a 300-minute job timeout and a follow-up job that merges the shard
+  outcomes, so the full 516-mutant campaign over `src/node.rs`, `src/cursor.rs`,
+  and `src/freelist.rs` can finish instead of being cut off at the original
+  120-minute single-job budget.
+- The weekly mutation-budget campaign no longer aborts its baseline run in
+  cargo-mutants' git-less scratch copy: the evidence-freshness, release
+  fixture, CLI parity, and commit-cost timing gate suites are excluded there
+  (they need the outer checkout, the pinned bbolt oracle, or stable timing)
+  and still run in the normal test, lint, and release-gate jobs.
+- The integrated verification gate passes standalone again: its fuzz step
+  regenerates the tracked fuzz evidence, so the report's pinned hash is
+  refreshed before the strict bundle validation.
+- Evidence regeneration records the implementation revision it verified
+  instead of the evidence-commit HEAD, so the external release verification
+  passes on a committed bundle.
+- The `bbolt inspect` example now encodes bucket names exactly like the
+  reference CLI's `json.MarshalIndent`: HTML-safe `<`, `>`, `&` and U+2028/
+  U+2029 escapes, control-character shorthands, and one `\ufffd` per invalid
+  UTF-8 byte (a genuine U+FFFD stays raw). `Tx::inspect`/`Bucket::inspect`
+  names decode non-UTF-8 keys with one U+FFFD per invalid byte.
+- The mutation budget's named-function ratio excludes unviable mutants the
+  same way the overall ratio does, and the budget job keeps the budget
+  script's exit status through its summary pipe so a sub-budget run fails the
+  job.
+- The release skip-push contract test names the failing release stage and
+  attaches its stdout, stderr, and stub log instead of misreporting an earlier
+  exit as the simulated publish failure.
 
 ### Compatibility boundary
 

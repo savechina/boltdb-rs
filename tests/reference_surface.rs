@@ -289,7 +289,7 @@ fn ledger_check_runs_against_oracle_when_configured() {
         .args([
             "scripts/build-reference-symbol-ledger.py",
             "--check",
-            "--oracle",
+            "--bbolt-dir",
             &oracle,
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))

@@ -54,6 +54,26 @@ pub(crate) const PAGE_COUNT_SENTINEL: u16 = u16::MAX;
 /// Bucket header flag used inside a leaf-page element.
 pub(crate) const BUCKET_LEAF_FLAG: u32 = 0x01;
 
+/// Page kind flag bit for branch pages (bbolt `branchPageFlag`).
+pub(crate) const BRANCH_PAGE_FLAG: u16 = 0x01;
+
+/// Page kind flag bit for leaf pages (bbolt `leafPageFlag`).
+pub(crate) const LEAF_PAGE_FLAG: u16 = 0x02;
+
+/// Page kind flag bit for the two metadata pages (bbolt `metaPageFlag`).
+pub(crate) const META_PAGE_FLAG: u16 = 0x04;
+
+/// Page kind flag bit for freelist pages (bbolt `freelistPageFlag`).
+pub(crate) const FREELIST_PAGE_FLAG: u16 = 0x10;
+
+/// Lower rung of the mmap size ladder (bbolt `mmapSize` grows from 32 KiB).
+pub(crate) const MMAP_SIZE_FLOOR: usize = 1 << 15;
+
+/// Page-size candidates probed when an existing file's layout is unknown
+/// (bbolt `pageSizeCandidates`); `requested` and the OS default join first.
+pub(crate) const PAGE_SIZE_CANDIDATES: [usize; 8] =
+    [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+
 /// PgId width in bytes.
 pub(crate) const PGID_SIZE: usize = std::mem::size_of::<PgId>();
 
@@ -131,6 +151,10 @@ pub(crate) type Key = Vec<Byte>;
 /// Owned staged value bytes; public reads return borrowed `&[u8]`.
 pub(crate) type Value = Vec<Byte>;
 
+// INVARIANT(indexing): `index` only advances past spans validated by
+// `from_utf8` (`valid_up_to`) or by single-byte reads bounded by the loop
+// condition, so every span stays inside `bytes`.
+#[allow(clippy::indexing_slicing)]
 pub(crate) fn go_quote_bytes(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(bytes.len() + 2);
@@ -190,6 +214,43 @@ fn append_go_escaped_char(out: &mut String, character: char) {
         }
     }
 }
+
+/// Decode `bytes` into a `String` the way Go renders a `string` converted
+/// from `[]byte` through `encoding/json`: every invalid byte becomes exactly
+/// one U+FFFD, because `utf8.DecodeRune` reports width 1 for any invalid
+/// sequence. `String::from_utf8_lossy` would instead collapse a truncated
+/// multibyte prefix such as `0xE2 0x82` into a single replacement character
+/// and change the reference-visible rendering (`BucketStructure::name`).
+// INVARIANT(indexing): `valid_up_to` is the length of the valid UTF-8 prefix
+// `from_utf8` just reported, `error_len` is `Some(n)` only for a complete
+// invalid sequence inside `rest` and `None` for the whole tail, so both spans
+// stay inside `rest`.
+#[allow(clippy::indexing_slicing)]
+pub(crate) fn go_lossy_utf8(bytes: &[u8]) -> String {
+    let mut output = String::with_capacity(bytes.len());
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(valid) => {
+                output.push_str(valid);
+                return output;
+            }
+            Err(error) => {
+                let valid_up_to = error.valid_up_to();
+                let invalid_len = error.error_len().unwrap_or(rest.len() - valid_up_to);
+                let valid = &rest[..valid_up_to];
+                // The prefix is valid UTF-8 by construction, so the lossy
+                // conversion is exact and needs no fallible unwrap.
+                output.push_str(&String::from_utf8_lossy(valid));
+                for _ in 0..invalid_len {
+                    output.push('\u{FFFD}');
+                }
+                rest = &rest[valid_up_to + invalid_len..];
+            }
+        }
+    }
+}
+
 ///
 /// 单元测试
 /// #[cfg(test)]
@@ -218,6 +279,23 @@ mod tests {
         let page_next_id: PgId = page_id + 1;
         println!("page next id:{}", page_next_id);
         assert_eq!(65, page_next_id);
+    }
+
+    #[test]
+    fn go_lossy_utf8_replaces_every_invalid_byte() {
+        // Valid UTF-8 passes through unchanged.
+        assert_eq!(go_lossy_utf8(b"root"), "root");
+        assert_eq!(go_lossy_utf8("€".as_bytes()), "€");
+        // Each invalid byte becomes exactly one U+FFFD, matching Go's
+        // `utf8.DecodeRune` width-1 rule for invalid sequences.
+        assert_eq!(go_lossy_utf8(b"\xe2\x82"), "\u{FFFD}\u{FFFD}");
+        assert_eq!(go_lossy_utf8(b"a\xf0\x9f\x92"), "a\u{FFFD}\u{FFFD}\u{FFFD}");
+        assert_eq!(go_lossy_utf8(b"\xed\xa0\x80"), "\u{FFFD}\u{FFFD}\u{FFFD}");
+        assert_eq!(
+            go_lossy_utf8(b"\xe2\x82\x41\xffz"),
+            "\u{FFFD}\u{FFFD}A\u{FFFD}z"
+        );
+        assert_eq!(go_lossy_utf8(b""), "");
     }
 
     #[test]

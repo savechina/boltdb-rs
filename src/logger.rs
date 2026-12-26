@@ -127,9 +127,12 @@ impl DefaultLogger {
     }
 
     /// Create a logger writing to the supplied sink.
-    pub fn with_writer(writer: Box<dyn Write + Send>) -> Self {
+    ///
+    /// The sink type is captured generically; callers do not pass a public
+    /// `dyn` object (FR-034/CD-13).
+    pub fn with_writer<W: Write + Send + 'static>(writer: W) -> Self {
         Self {
-            writer: Mutex::new(writer),
+            writer: Mutex::new(Box::new(writer)),
             timestamps: AtomicBool::new(false),
             debug: AtomicBool::new(false),
         }

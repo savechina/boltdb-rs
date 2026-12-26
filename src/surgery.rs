@@ -14,12 +14,16 @@ use crate::common::meta::{
     META_PAGE_SIZE_OFFSET, META_PGID_OFFSET, META_ROOT_OFFSET, META_VERSION_OFFSET, Meta,
 };
 use crate::common::page::{PageHeader, put_u32, put_u64, read_u32, read_u64};
-use crate::common::types::{BUCKET_HEADER_SIZE, MAGIC, PGID_NO_FREELIST, PgId, VERSION};
+use crate::common::types::{
+    BUCKET_HEADER_SIZE, MAGIC, META_PAGE_FLAG, PGID_NO_FREELIST, PgId, VERSION,
+};
 use crate::errors::{Error, Result};
 use crate::node::NodeData;
 
-const META_PAGE_FLAG: u32 = 0x04;
 const META_READ_SIZE: usize = 1024;
+/// Bootstrap slot read used before the file's page size is known; the meta
+/// payload sits at the fixed page-body offset, so a small read suffices.
+const BOOTSTRAP_READ_SIZE: usize = 4096;
 
 fn read_meta_buffer(path: &Path, page_id: u64, page_size: usize) -> Result<Vec<u8>> {
     let offset = page_id
@@ -41,7 +45,7 @@ fn write_at(path: &Path, offset: u64, bytes: &[u8]) -> Result<()> {
 
 fn page_context(path: &Path) -> Result<(usize, PgId)> {
     let mut file = File::open(path)?;
-    let mut buffer = vec![0u8; 4096];
+    let mut buffer = vec![0u8; BOOTSTRAP_READ_SIZE];
     file.read_exact(&mut buffer)?;
     let meta = Meta::from_page_body(&buffer)?;
     if meta.magic() != MAGIC {
@@ -343,8 +347,9 @@ pub fn meta_update(path: &Path, meta_page: u32, updates: &[(&str, u64)]) -> Resu
         put_u32(&mut buffer, base + META_VERSION_OFFSET, VERSION)?;
         changed = true;
     }
-    if read_u32(&buffer, base + META_FLAGS_OFFSET)? != META_PAGE_FLAG {
-        put_u32(&mut buffer, base + META_FLAGS_OFFSET, META_PAGE_FLAG)?;
+    let meta_flag = u32::from(META_PAGE_FLAG);
+    if read_u32(&buffer, base + META_FLAGS_OFFSET)? != meta_flag {
+        put_u32(&mut buffer, base + META_FLAGS_OFFSET, meta_flag)?;
         changed = true;
     }
     let meta = Meta::from_page_body(&buffer)?;
@@ -409,15 +414,10 @@ pub mod xray {
                         visit_page(path, &child, stack, bucket_path, filter, target_key, found)?;
                         stack.pop();
                     } else if value.len() > BUCKET_HEADER_SIZE {
-                        visit_page(
-                            path,
-                            &value[BUCKET_HEADER_SIZE..],
-                            stack,
-                            bucket_path,
-                            filter,
-                            target_key,
-                            found,
-                        )?;
+                        let Some(inline) = value.get(BUCKET_HEADER_SIZE..) else {
+                            return Ok(());
+                        };
+                        visit_page(path, inline, stack, bucket_path, filter, target_key, found)?;
                     }
                     bucket_path.pop();
                 }
@@ -486,7 +486,7 @@ pub mod xray {
         let length = page.len().min(16);
         let mut output = String::with_capacity(length * 2);
         use std::fmt::Write as _;
-        for byte in &page[..length] {
+        for byte in page.iter().take(length) {
             let _ = write!(output, "{byte:02x}");
         }
         output

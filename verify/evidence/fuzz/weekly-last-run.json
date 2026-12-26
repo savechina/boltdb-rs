@@ -1,0 +1,193 @@
+{
+  "schema_version": "1",
+  "generated_date": "2026-12-21",
+  "revision": "d3204f21d2ff8e79719c0d4ad0b4af053ca54b5e",
+  "run_kind": "weekly_extended",
+  "workflow_run": "https://github.com/savechina/boltdb-rs/actions/runs/50794315170",
+  "toolchain": {
+    "cargo_fuzz": "unavailable (fallback target binaries)",
+    "sanitizer": "none",
+    "rustc": "nightly (GitHub Actions run 50794315170)"
+  },
+  "budget": {
+    "run_limit": 200000
+  },
+  "scope": {
+    "targets": [
+      "kv_model",
+      "nested_bucket_model",
+      "cursor_order",
+      "transaction_export",
+      "freelist_churn",
+      "writer_serialization",
+      "malformed_file_recovery",
+      "meta_semantic_constraints",
+      "durable_reopen",
+      "regime_model"
+    ],
+    "seed": "20261208",
+    "corpus_root": "fuzz/corpus"
+  },
+  "provenance": {
+    "origin": "human",
+    "reviewer": "GitHub Actions workflow run 50794315170",
+    "review_date": "2026-12-21",
+    "evidence": [
+      "https://github.com/savechina/boltdb-rs/actions/runs/50794315170",
+      "scripts/run-fuzz.sh"
+    ]
+  },
+  "runs": [
+    {
+      "target": "kv_model",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/kv_model",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "nested_bucket_model",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/nested_bucket_model",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "cursor_order",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/cursor_order",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "transaction_export",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/transaction_export",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "freelist_churn",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/freelist_churn",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "writer_serialization",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/writer_serialization",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": false,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "malformed_file_recovery",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/malformed_file_recovery",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": false,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "meta_semantic_constraints",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/meta_semantic_constraints",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": false,
+        "model_compared": false,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "durable_reopen",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/durable_reopen",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    },
+    {
+      "target": "regime_model",
+      "seed": "20261208",
+      "run_limit": 200000,
+      "sanitizer": "none",
+      "status": "PASS",
+      "corpus": "fuzz/corpus/regime_model",
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": false,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
+    }
+  ],
+  "implementation_tree_digest": "sha256:1a09aa1982fc6028d19c56c47a90b488ebce126e73b3690908b67b820a1e3af3"
+}

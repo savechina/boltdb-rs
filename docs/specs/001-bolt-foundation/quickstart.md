@@ -173,7 +173,7 @@ cargo run --example grouped_tx_durability_workflow
 python3 scripts/make-verification-datasets.py
 cargo nextest run --test examples_contract
 scripts/run-verification.sh --bbolt-dir /path/to/bbolt-v1.4.0 --output-dir target/verification --profile smoke
-jq -e '.verdict == "PASS" and ([.rows[] | select(.scope == "release" and .status != "PASS" and .status != "EXCLUDED")] | length == 0)' target/verify/evidence/verification-report.json
+jq -e '.verdict == "PASS" and ([.rows[] | select(.scope == "release" and .status != "PASS" and .status != "EXCLUDED")] | length == 0)' target/verification/verification-report.json
 ```
 
 - Expect: the ledger has no duplicate/unmapped in-scope row, every artifact/comparator exists, all dataset hashes match, latest runs are not pending, and the report pins both bbolt and boltdb-rs revisions.
@@ -427,7 +427,7 @@ grep -n 'pub fn mode' src/db.rs
 ### 42. Reference surface ledger (PCA-002, PCA-006; slice 41.3; CD-8)
 
 ```sh
-python3 scripts/build-reference-symbol-ledger.py --oracle "$BBOLT_ROOT" --check
+python3 scripts/build-reference-symbol-ledger.py --bbolt-dir "$BBOLT_ROOT" --check
 cargo nextest run --test reference_surface
 ```
 

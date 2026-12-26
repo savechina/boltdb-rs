@@ -10,12 +10,50 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Delete_Bucket",
-        "ledger_row": "bbolt-test-018",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 559
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 560
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 564
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 567
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 557,
+      "body_lines": 20
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Delete_Bucket",
@@ -32,7 +70,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-018",
       "requires_rust_status": "PASS"
@@ -42,5 +90,5 @@
     "named Rust executable evidence for TestBucket_Delete_Bucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:f8f56d769bbf7e1188cd6f589f86fd3cea88ed4e8cbbf9f23f2409d995cfbaf3"
+  "sha256": "sha256:e5fae4c15c447e92177aeae99853e6663e453cef116fa15bd299085893dacbf9"
 }

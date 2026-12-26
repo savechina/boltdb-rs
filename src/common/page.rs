@@ -4,7 +4,9 @@
 //! caller-controlled page as an untrusted byte span. All field access is
 //! bounds-checked and little-endian; no page bytes are cast to a Rust struct.
 
-use super::types::PgId;
+use super::types::{
+    BRANCH_PAGE_FLAG, FIRST_DATA_PGID, FREELIST_PAGE_FLAG, LEAF_PAGE_FLAG, META_PAGE_FLAG, PgId,
+};
 use crate::errors::{Error, Result};
 
 use std::fmt::{self, Display, Formatter};
@@ -53,10 +55,10 @@ bitflags::bitflags! {
     /// branch, leaf, meta, or freelist is valid for a live page.
     #[derive(Debug, PartialEq, Eq, Clone, Copy)]
     pub struct PageFlags :u16 {
-        const BRANCH_PAGE = 0x01;
-        const LEAF_PAGE = 0x02;
-        const META_PAGE  = 0x04;
-        const FREELIST_PAGE = 0x10;
+        const BRANCH_PAGE = BRANCH_PAGE_FLAG;
+        const LEAF_PAGE = LEAF_PAGE_FLAG;
+        const META_PAGE  = META_PAGE_FLAG;
+        const FREELIST_PAGE = FREELIST_PAGE_FLAG;
     }
 }
 
@@ -609,7 +611,7 @@ pub(crate) fn decode_freelist_page(buffer: &[u8], expected_id: PgId) -> Result<V
         let mut ids = Vec::with_capacity(count.min(buffer.len() / PGID_SIZE));
         for _ in 0..count {
             let id = take_pgid(&mut cursor)?;
-            if id <= 1 {
+            if id < FIRST_DATA_PGID {
                 return Err(Error::Invalid);
             }
             ids.push(id);
@@ -620,7 +622,7 @@ pub(crate) fn decode_freelist_page(buffer: &[u8], expected_id: PgId) -> Result<V
         let mut ids = Vec::with_capacity(count);
         for _ in 0..count {
             let id = take_pgid(&mut cursor)?;
-            if id <= 1 {
+            if id < FIRST_DATA_PGID {
                 return Err(Error::Invalid);
             }
             ids.push(id);

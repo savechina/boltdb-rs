@@ -10,12 +10,73 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_ForEach_ShortCircuit",
-        "ledger_row": "bbolt-test-035",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1112
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1113
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1117
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1120
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1123
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1128
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "ForEach",
+        "line": 1128
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "bar",
+      "0000",
+      "baz",
+      "foo",
+      "marker",
+      "2"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1110,
+      "body_lines": 38
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_ForEach_ShortCircuit",
@@ -32,7 +93,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": null,
+        "line": 1130
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-035",
       "requires_rust_status": "PASS"
@@ -42,5 +115,5 @@
     "named Rust executable evidence for TestBucket_ForEach_ShortCircuit must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6290a2bbc4d48203b84f0d52e7f9c141f750cdf9f4b48025a79169b849efb378"
+  "sha256": "sha256:ba5be7e58ee13e1052f6d31fd8dcfd24761655df26af7e501e87779552711892"
 }

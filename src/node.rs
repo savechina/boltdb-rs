@@ -101,7 +101,7 @@ pub(crate) struct NodeArena {
 /// allocator, freelist, and durable-page writer so the tree layer remains
 /// independent of transaction/storage state.
 pub(crate) trait SpillSink {
-    fn allocate(&mut self, count: usize) -> PgId;
+    fn allocate(&mut self, count: usize) -> crate::Result<PgId>;
     fn write(&mut self, pgid: PgId, data: &NodeData) -> crate::Result<()>;
     fn free(&mut self, pgid: PgId) -> crate::Result<()>;
     /// Account one split into a right sibling (default no-op for test sinks).
@@ -156,13 +156,13 @@ pub(crate) struct RecordingSink {
 
 #[cfg(test)]
 impl SpillSink for RecordingSink {
-    fn allocate(&mut self, count: usize) -> PgId {
+    fn allocate(&mut self, count: usize) -> crate::Result<PgId> {
         if self.next == 0 {
             self.next = 100;
         }
         let pgid = self.next;
         self.next += count as PgId;
-        pgid
+        Ok(pgid)
     }
 
     fn write(&mut self, pgid: PgId, _data: &NodeData) -> crate::Result<()> {
@@ -220,6 +220,9 @@ impl NodeArena {
 
     fn insert(&mut self, node: Node) -> NodeId {
         if let Some(index) = self.free.pop() {
+            // INVARIANT(indexing): the free list only ever holds indexes
+            // released through `release`, which verified `index` in range.
+            #[allow(clippy::indexing_slicing)]
             let node_slot = &mut self.node_slots[index];
             let generation = node_slot.generation;
             node_slot.node = Some(node);
@@ -253,22 +256,21 @@ impl NodeArena {
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        let generation = self.node_slots.get(id.index)?.generation;
-        if generation != id.generation {
+        let slot = self.node_slots.get_mut(id.index)?;
+        if slot.generation != id.generation {
             return None;
         }
-        self.node_slots[id.index].node.as_mut()
+        slot.node.as_mut()
     }
 
     /// Clear a node's slot and invalidate every previously returned handle.
     pub(crate) fn release(&mut self, id: NodeId) -> Option<Node> {
-        let generation = self.node_slots.get(id.index)?.generation;
-        if generation != id.generation {
+        let slot = self.node_slots.get_mut(id.index)?;
+        if slot.generation != id.generation {
             return None;
         }
-        let node_slot = &mut self.node_slots[id.index];
-        let node = node_slot.node.take()?;
-        node_slot.generation = node_slot.generation.wrapping_add(1);
+        let node = slot.node.take()?;
+        slot.generation = slot.generation.wrapping_add(1);
         self.free.push(id.index);
         Some(node)
     }
@@ -321,11 +323,16 @@ impl Node {
             .inodes
             .binary_search_by(|inode| inode.key().as_slice().cmp(old_key))
             .unwrap_or_else(|index| index);
-        let exact = index < self.inodes.len() && self.inodes[index].key().as_slice() == old_key;
+        let exact = self
+            .inodes
+            .get(index)
+            .is_some_and(|inode| inode.key().as_slice() == old_key);
         if !exact {
             self.inodes.insert(index, Inode::default());
         }
-        let inode = &mut self.inodes[index];
+        let Some(inode) = self.inodes.get_mut(index) else {
+            return;
+        };
         inode.set_flags(flags);
         inode.set_key(new_key.to_vec());
         inode.set_value(value.to_vec());
@@ -350,7 +357,7 @@ impl Node {
         self.inodes
             .binary_search_by(|inode| inode.key().as_slice().cmp(key))
             .ok()
-            .map(|index| &self.inodes[index])
+            .and_then(|index| self.inodes.get(index))
     }
 
     #[allow(dead_code)]
@@ -699,7 +706,12 @@ impl NodeArena {
         if root_node.is_leaf || root_node.inodes.len() != 1 {
             return Ok(());
         }
-        let child_pgid = root_node.inodes[0].pgid();
+        // INVARIANT(indexing): the `len() != 1` guard above proves exactly one
+        // element exists; `first()` is used to stay panic-free.
+        let Some(only_child) = root_node.inodes.first() else {
+            return Ok(());
+        };
+        let child_pgid = only_child.pgid();
         let existing = root_node
             .children
             .iter()
@@ -707,7 +719,7 @@ impl NodeArena {
             .find(|candidate| self.contains(*candidate))
             .filter(|candidate| {
                 self.node(*candidate)
-                    .is_some_and(|node| root_node.inodes[0].key() == node.key.as_slice())
+                    .is_some_and(|node| only_child.key() == node.key.as_slice())
             });
         let child = match existing {
             Some(child) => child,
@@ -812,7 +824,7 @@ impl NodeArena {
         if old_pgid != 0 {
             sink.free(old_pgid)?;
         }
-        let new_pgid = sink.allocate(data.page_count(page_size));
+        let new_pgid = sink.allocate(data.page_count(page_size))?;
         data.pgid = new_pgid;
         if let Some(node) = self.node_mut(id) {
             node.pgid = new_pgid;
@@ -996,7 +1008,9 @@ pub(crate) fn split_node_index(node: &Node, threshold: usize) -> usize {
     let element_size = node.page_element_size();
     for position in 0..node.inodes.len().saturating_sub(MIN_KEYS_PER_PAGE) {
         index = position;
-        let inode = &node.inodes[position];
+        let Some(inode) = node.inodes.get(position) else {
+            break;
+        };
         let element = element_size + inode.key().len() + inode.value().len();
         if position >= MIN_KEYS_PER_PAGE && size + element > threshold {
             break;
@@ -1060,11 +1074,16 @@ impl NodeData {
             .inodes
             .binary_search_by(|i| i.key().as_slice().cmp(old_key))
             .unwrap_or_else(|e| e);
-        let exact = index < self.inodes.len() && self.inodes[index].key().as_slice() == old_key;
+        let exact = self
+            .inodes
+            .get(index)
+            .is_some_and(|inode| inode.key().as_slice() == old_key);
         if !exact {
             self.inodes.insert(index, Inode::default());
         }
-        let inode = &mut self.inodes[index];
+        let Some(inode) = self.inodes.get_mut(index) else {
+            return;
+        };
         inode.set_flags(flags);
         inode.set_key(new_key.to_vec());
         inode.set_value(value.to_vec());
@@ -1088,7 +1107,7 @@ impl NodeData {
         self.inodes
             .binary_search_by(|i| i.key().as_slice().cmp(key))
             .ok()
-            .map(|i| &self.inodes[i])
+            .and_then(|i| self.inodes.get(i))
     }
 
     /// Checked, alignment-safe decoder for every page read from a database
@@ -1216,7 +1235,8 @@ impl NodeData {
                 inodes: Vec::new(),
             });
         }
-        let data = Self::from_page_bytes(&value[BUCKET_HEADER_SIZE..], Some(0))?;
+        let payload = value.get(BUCKET_HEADER_SIZE..).ok_or(Error::Invalid)?;
+        let data = Self::from_page_bytes(payload, Some(0))?;
         if !data.is_leaf {
             return Err(Error::Invalid);
         }
@@ -1536,6 +1556,69 @@ mod engine_tests {
         assert_eq!(node.pgid, 60);
         assert_eq!(node.key, b"apple");
         assert_eq!(node.get(b"banana").expect("banana").value(), b"yellow");
+    }
+
+    #[test]
+    fn arena_state_queries_and_parent_map_track_live_nodes() {
+        let mut arena = NodeArena::new();
+        assert!(arena.is_empty());
+        assert_eq!(arena.len(), 0);
+        let root = arena.alloc(false, 0, Vec::new(), None);
+        let leaf_a = arena.alloc(true, 0, b"a".to_vec(), Some(root));
+        let leaf_b = arena.alloc(true, 0, b"b".to_vec(), Some(root));
+        assert_eq!(arena.len(), 3);
+        assert!(!arena.is_empty());
+        let parents = arena.parent_map();
+        assert_eq!(parents.get(&leaf_a), Some(&root));
+        assert_eq!(parents.get(&leaf_b), Some(&root));
+        assert!(!parents.contains_key(&root));
+        assert_eq!(arena.first_key(leaf_a), b"a".to_vec());
+        if let Some(node) = arena.node_mut(leaf_a) {
+            node.inodes = vec![inode(b"k1", b"v1"), inode(b"k2", b"v2")];
+        }
+        assert_eq!(arena.first_key(leaf_a), b"k1".to_vec());
+        arena.clear();
+        assert!(arena.is_empty());
+        assert_eq!(arena.len(), 0);
+        assert!(arena.parent_map().is_empty());
+        assert!(arena.node(root).is_none());
+    }
+
+    #[test]
+    fn node_geometry_helpers_follow_the_node_kind_and_children() {
+        let leaf = Node {
+            is_leaf: true,
+            inodes: vec![inode(b"a", b"1"), inode(b"b", b"2")],
+            ..Node::default()
+        };
+        assert_eq!(leaf.min_keys(), 1);
+        assert_eq!(leaf.num_children(), 2);
+        let branch = Node {
+            is_leaf: false,
+            inodes: vec![inode(b"a", b""), inode(b"b", b""), inode(b"c", b"")],
+            ..Node::default()
+        };
+        assert_eq!(branch.min_keys(), MIN_KEYS_PER_PAGE);
+        assert_eq!(branch.num_children(), 3);
+        let children = vec![
+            NodeId::from_parts(0, 0),
+            NodeId::from_parts(1, 0),
+            NodeId::from_parts(2, 0),
+        ];
+        assert_eq!(leaf.child_at(&children, 0), None);
+        assert_eq!(branch.child_at(&children, 1), Some(children[1]));
+        assert_eq!(branch.child_at(&children, 3), None);
+    }
+
+    #[test]
+    fn branch_capacity_and_leaf_groups_use_exact_page_budgets() {
+        assert_eq!(branch_capacity(4096, 0.5), 127);
+        assert_eq!(branch_capacity(4096, 1.0), 255);
+        let inodes = vec![inode(b"k", b"v"); 4];
+        let groups = NodeData::leaf_groups(&inodes, 64);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].len(), 2);
+        assert_eq!(groups[1].len(), 2);
     }
 }
 

@@ -10,12 +10,49 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_ClearPageElements_Without_Overflow",
-        "ledger_row": "bbolt-test-063",
-        "source_path": "cmd/bbolt/command_surgery_test.go"
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 262
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "testSurgeryClearPageElementsWithoutOverflow",
+        "line": 263
       }
     ],
+    "source_inputs": [
+      "normal range in leaf page: all",
+      "normal range in branch page: all",
+      "one element: the first one",
+      "one element: the last one",
+      "1",
+      "4",
+      "8",
+      "5",
+      "0",
+      "7",
+      "3",
+      "6",
+      "2"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_test.go",
+      "source_sha256": "7c088139ef7d16bf0f9d0ece9c1b439792c47019a1f3b1bd2678e6ff726234d9",
+      "entry_line": 139,
+      "body_lines": 129
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_test.go",
       "entry": "TestSurgery_ClearPageElements_Without_Overflow",
@@ -32,7 +69,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-063",
       "requires_rust_status": "PASS"
@@ -42,5 +89,5 @@
     "named Rust executable evidence for TestSurgery_ClearPageElements_Without_Overflow must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:1bd076f0e97f0ab04fca66faff08db1cd493b7a73c2da02a192af960e409aee1"
+  "sha256": "sha256:6be6b53e4c1a7fbd27d9008d859ee9889677308725cf7969d8b6409443f47404"
 }

@@ -381,3 +381,97 @@ fn batch_failed_callback_does_not_publish_partial_effects() {
     })
     .unwrap();
 }
+
+#[test]
+fn batch_mixes_with_concurrent_update_and_view() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"seed", b"stable")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let barrier = Arc::new(Barrier::new(12));
+    let mut handles = Vec::new();
+    for i in 0..4u32 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || -> Result<(), boltdb::Error> {
+            barrier.wait();
+            db.batch(move |tx| {
+                let bucket = tx.bucket(b"b").unwrap();
+                bucket.put(format!("batch-{i}-a").as_bytes(), b"v")?;
+                bucket.put(format!("batch-{i}-b").as_bytes(), b"v")?;
+                Ok(())
+            })
+        }));
+    }
+    for i in 0..4u32 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || -> Result<(), boltdb::Error> {
+            barrier.wait();
+            db.update(|tx| {
+                let bucket = tx.bucket(b"b").unwrap();
+                bucket.put(format!("update-{i}-a").as_bytes(), b"v")?;
+                bucket.put(format!("update-{i}-b").as_bytes(), b"v")?;
+                Ok(())
+            })
+        }));
+    }
+    for _ in 0..4 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || -> Result<(), boltdb::Error> {
+            barrier.wait();
+            for _ in 0..25 {
+                db.view(|tx| {
+                    let bucket = tx.bucket(b"b").unwrap();
+                    assert_eq!(bucket.get(b"seed"), Some(b"stable".as_slice()));
+                    for i in 0..4u32 {
+                        for prefix in ["batch", "update"] {
+                            let a = bucket
+                                .get(format!("{prefix}-{i}-a").as_bytes())
+                                .map(|value| value == b"v");
+                            let b = bucket
+                                .get(format!("{prefix}-{i}-b").as_bytes())
+                                .map(|value| value == b"v");
+                            assert_eq!(a, b, "partial snapshot while observing {prefix}-{i}");
+                            assert!(
+                                a.is_none_or(|present| present),
+                                "unexpected value for {prefix}-{i}"
+                            );
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+            Ok(())
+        }));
+    }
+
+    for (caller, handle) in handles.into_iter().enumerate() {
+        let result = handle.join().expect("caller thread panicked");
+        assert!(result.is_ok(), "caller {caller} failed");
+    }
+
+    db.view(|tx| {
+        let bucket = tx.bucket(b"b").unwrap();
+        assert_eq!(bucket.get(b"seed"), Some(b"stable".as_slice()));
+        for i in 0..4u32 {
+            for prefix in ["batch", "update"] {
+                assert_eq!(
+                    bucket.get(format!("{prefix}-{i}-a").as_bytes()),
+                    Some(b"v".as_slice())
+                );
+                assert_eq!(
+                    bucket.get(format!("{prefix}-{i}-b").as_bytes()),
+                    Some(b"v".as_slice())
+                );
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+}

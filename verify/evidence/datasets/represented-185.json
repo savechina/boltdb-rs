@@ -10,12 +10,94 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelistHashmap_GetFreePageIDs",
-        "ledger_row": "bbolt-test-185",
-        "source_path": "internal/freelist/hashmap_test.go"
+        "kind": "reference-op",
+        "call": "newTestHashMapFreelist",
+        "line": 120
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "int32",
+        "line": 122
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "int32",
+        "line": 124
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "int32",
+        "line": 125
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "rand.Int31n",
+        "line": 127
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "common.Pgid",
+        "line": 128
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "uint64",
+        "line": 128
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "uint64",
+        "line": 130
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 134
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "sort.SliceIsSorted",
+        "line": 136
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 137
       }
     ],
+    "source_inputs": [
+      "pgids not sorted",
+      "100000",
+      "0",
+      "1000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/hashmap_test.go",
+      "source_sha256": "4a996fb3ee7d2c3b0112fccaf20b94e05de9ea0c5f4084b66c9cc320d607758e",
+      "entry_line": 119,
+      "body_lines": 22
+    },
     "reference": {
       "path": "internal/freelist/hashmap_test.go",
       "entry": "TestFreelistHashmap_GetFreePageIDs",
@@ -32,7 +114,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-185",
       "requires_rust_status": "PASS"
@@ -42,5 +134,5 @@
     "named Rust executable evidence for TestFreelistHashmap_GetFreePageIDs must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:7dabdcf796df917ec1c3775af146b19ae26450d37c19eb221091b4a8e60aa31d"
+  "sha256": "sha256:9d6250ca19180beecf6d8cfefeb139477a642635da7a9f5bd4a00cb0f5ec1050"
 }

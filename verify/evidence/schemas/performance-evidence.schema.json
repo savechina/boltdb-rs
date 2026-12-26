@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boltdb-rs.dev/schemas/performance-evidence.schema.json",
+  "title": "Performance evidence",
+  "description": "Revision-bound compatibility-API profiling evidence with allocation counts, lock-hold timings, and measured Criterion values (FR-044/SC-018).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_date",
+    "revision",
+    "host",
+    "allocation_probes",
+    "allocation_counts",
+    "lock_hold_timings_ns",
+    "probe_definitions",
+    "lock_hold_probe",
+    "criterion_cases",
+    "criterion_measurements",
+    "regression_budget",
+    "command",
+    "implementation_tree_digest"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "generated_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "host": {
+      "type": "object"
+    },
+    "allocation_probes": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "allocation_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit_update",
+        "read_point_get_records",
+        "scan_records"
+      ],
+      "properties": {
+        "commit_update": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "read_point_get_records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scan_records": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "lock_hold_timings_ns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "read_begin",
+        "scan"
+      ],
+      "properties": {
+        "commit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "read_begin": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scan": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "probe_definitions": {
+      "type": "object"
+    },
+    "lock_hold_probe": {
+      "type": "string",
+      "minLength": 1
+    },
+    "criterion_cases": {
+      "type": "array",
+      "minItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "criterion_measurements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "point_get",
+        "ordered_range_scan",
+        "update_commit",
+        "put_path_discard_logger",
+        "remap_churn",
+        "reader_writer_churn"
+      ],
+      "properties": {
+        "point_get": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mean_ns",
+            "baseline_mean_ns",
+            "ratio",
+            "status"
+          ],
+          "properties": {
+            "mean_ns": {
+              "type": "number",
+              "minimum": 0
+            },
+            "baseline_mean_ns": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ratio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "PASS",
+                "FAIL",
+                "UNBASELINED"
+              ]
+            }
+          }
+        },
+        "ordered_range_scan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mean_ns",
+            "baseline_mean_ns",
+            "ratio",
+            "status"
+          ],
+          "properties": {
+            "mean_ns": {
+              "type": "number",
+              "minimum": 0
+            },
+            "baseline_mean_ns": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ratio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "PASS",
+                "FAIL",
+                "UNBASELINED"
+              ]
+            }
+          }
+        },
+        "update_commit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mean_ns",
+            "baseline_mean_ns",
+            "ratio",
+            "status"
+          ],
+          "properties": {
+            "mean_ns": {
+              "type": "number",
+              "minimum": 0
+            },
+            "baseline_mean_ns": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ratio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "PASS",
+                "FAIL",
+                "UNBASELINED"
+              ]
+            }
+          }
+        },
+        "put_path_discard_logger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mean_ns",
+            "baseline_mean_ns",
+            "ratio",
+            "status"
+          ],
+          "properties": {
+            "mean_ns": {
+              "type": "number",
+              "minimum": 0
+            },
+            "baseline_mean_ns": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ratio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "PASS",
+                "FAIL",
+                "UNBASELINED"
+              ]
+            }
+          }
+        },
+        "remap_churn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mean_ns",
+            "baseline_mean_ns",
+            "ratio",
+            "status"
+          ],
+          "properties": {
+            "mean_ns": {
+              "type": "number",
+              "minimum": 0
+            },
+            "baseline_mean_ns": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ratio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "PASS",
+                "FAIL",
+                "UNBASELINED"
+              ]
+            }
+          }
+        },
+        "reader_writer_churn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mean_ns",
+            "baseline_mean_ns",
+            "ratio",
+            "status"
+          ],
+          "properties": {
+            "mean_ns": {
+              "type": "number",
+              "minimum": 0
+            },
+            "baseline_mean_ns": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ratio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "PASS",
+                "FAIL",
+                "UNBASELINED"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "regression_budget": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "implementation_tree_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 over git tree entries of the performance guard paths exercised by this marker"
+    }
+  }
+}

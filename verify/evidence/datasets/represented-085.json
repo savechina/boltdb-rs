@@ -10,12 +10,74 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_Seek_Large",
-        "ledger_row": "bbolt-test-085",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 307
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 308
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 317
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 327
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 328
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 328
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 333
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "expected nil key",
+      "10000",
+      "0",
+      "100",
+      "2",
+      "8",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 301,
+      "body_lines": 63
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_Seek_Large",
@@ -32,7 +94,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-085",
       "requires_rust_status": "PASS"
@@ -42,5 +114,5 @@
     "named Rust executable evidence for TestCursor_Seek_Large must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:80678344979159b459aea466a00d571b6b826f8342bbbf38ebb7c5a62ee15015"
+  "sha256": "sha256:5858c715b840677764e1e5147124679e11133af2684e23174a5b75a032ba18c5"
 }

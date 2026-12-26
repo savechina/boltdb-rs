@@ -8,7 +8,7 @@ use crate::common::meta::Meta;
 use crate::common::page::{
     BUCKET_LEAF_FLAG, MappedBranchElement, MappedLeafElement, PAGE_HEADER_SIZE, PageHeader,
 };
-use crate::common::types::PGID_NO_FREELIST;
+use crate::common::types::{FIRST_DATA_PGID, PGID_NO_FREELIST};
 use crate::tx::{CheckError, CheckOptions, RawTx};
 
 pub(crate) fn run(
@@ -119,10 +119,12 @@ impl Checker<'_, '_> {
             }
             Some(page_id) => {
                 let high_water = self.meta.pgid();
-                if page_id < 2 || page_id >= high_water {
+                if page_id < FIRST_DATA_PGID || page_id >= high_water {
                     self.push(
                         Some(page_id),
-                        format!("page ID ({page_id}) out of range [2, {high_water})"),
+                        format!(
+                            "page ID ({page_id}) out of range [{FIRST_DATA_PGID}, {high_water})"
+                        ),
                     );
                     return;
                 }

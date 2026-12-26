@@ -86,15 +86,15 @@
 
 ## 8. Options and configuration
 
-**Decision**: Expose a private-field builder `Options` with timeout, durability, freelist, read-only, mapping-size/page-size, `mlock`, and platform mapping-flag controls. Do not expose pluggable logging or the reference’s custom file-opener hook in v1. DB-level runtime controls are limited to documented synchronization, batch, allocation, read-only, and statistics behavior.
+**Decision** (amended 2026-12-18 for FR-067/CD-13): Expose a private-field builder `Options` with timeout, durability, freelist, read-only, mapping-size/page-size, `mlock`, platform mapping-flag controls, creation mode (`Options::mode(u32)`), logger, and open-file hook. DB-level runtime controls are limited to documented synchronization, batch, allocation, read-only, and statistics behavior. `Options::logger` installs the public `Logger` extension point (`DefaultLogger` writes `LEVEL: message` lines; an unset logger routes diagnostics to the `log` facade at target `boltdb`), and `Options::open_file` installs the public `OpenFileHook` extension point using exported Go-style `open_flags`.
 
-**Rationale**: A builder gives defaults and additive evolution without leaking mutable public fields. Logging and custom open hooks are implementation/test extensions rather than engine workflows.
+**Rationale**: A builder gives defaults and additive evolution without leaking mutable public fields. The initial 2026-12-01 baseline excluded pluggable logging and the reference’s custom file-opener hook; the 2026-12-18 FR-067/CD-13 parity amendment superseded that exclusion to provide `Logger`, `DefaultLogger`, and `Options::open_file` (both logged surfaces are the only public `dyn` exceptions under FR-034/CD-13). The typed `OpenFileHook` returns a `std::fs::File` and keeps file-lock and mode behavior unchanged.
 
 **Alternatives considered**:
 
 - Public mutable option fields: rejected because invalid combinations become harder to review and evolve.
-- Expose `Logger`: rejected by scope clarification.
-- Preserve Go’s custom `OpenFile` callback: rejected because it couples the portable API to host file-mode semantics.
+- Expose `Logger`: rejected at the 2026-12-01 scope clarification, then superseded by FR-067/CD-13 because the reference's public `Logger`/`DefaultLogger` surface is part of the compatibility claim; the trait retains the reference method names and both extension points remain the only public `dyn` surfaces.
+- Preserve Go’s custom `OpenFile` callback: rejected at the 2026-12-01 baseline because it couples the portable API to host file-mode semantics; superseded by the typed `OpenFileHook` (`&Path`, `i32` flags, `u32` mode -> `io::Result<File>`) used by `Options::open_file` in `Open` and `WriteTo` re-open.
 
 ## 9. Verification strategy
 
@@ -157,7 +157,7 @@
 | Host page-size discovery | `page_size` | OS page size default |
 | Page-type flags | `bitflags` | `PageFlags` bitset |
 | Owned-page & inline-page buffers | `bytes` (`BytesMut`, `Bytes`) | `common::types::{PageBuf, SharedBytes}` backs `OwnedPage` (`BytesMut::zeroed`) and immutable `RawBucket::inline_page` (`Bytes`); committed reads remain zero-copy `&'tx [u8]` (ED9/T336) |
-| Internal diagnostics | `log` | logging facade (not a public pluggable Logger); `env_logger` in tests |
+| Internal diagnostics | `log` | logging facade at target `boltdb` when `Options::logger` is unset; public `Logger`/`DefaultLogger` and `Options::open_file` (`OpenFileHook` + `open_flags`) provide FR-067/CD-13 reference parity; `env_logger` in tests |
 | Per-transaction arena allocation | `bumpalo` for transaction-lifetime byte slices; hand-written `NodeArena` over std `Vec` (generational `NodeId`) for live nodes; external `slab`/`slotmap`/`generational-arena` deferred | `bumpalo` is the current byte-arena implementation; an external node-handle container remains a measured/need-driven upgrade (FR-025) |
 | Ordered tree / cursors / stats | std (`Vec`/`HashMap`/slices/`i64`) | no extra crate |
 | Page/slot zeroing helper | `bytemuck` (no `derive` feature) | `bytemuck::fill_zeroes(&mut [u8])` for zeroing page/meta buffers with zero `unsafe impl` derives and zero `cargo-machete` ignores; `Pod`/`Zeroable` derives and wire typed-casts remain prohibited (ED9/T336) |
@@ -359,7 +359,7 @@ Resolves the architecture gap found by the 2026-12-02 analyze (K1–K7): the shi
 
 ### 21.1 Coverage scope
 
-- **Decision**: Every Kani-eligible foundational feature behavior receives a bounded harness. The minimum inventory is page (header + element-span), meta, inode/`NodeData`, and bucket-header codecs; overflow/truncation handling; freelist page encoding plus array-backend local accounting assertions; node-arena generation/ownership and split-index arithmetic; and the pure transaction subset (mapped-page span arithmetic and signed stats difference). Features that depend on real file I/O, mapping construction/remap, file locking, cursor traversal, B+tree structural repair, or thread schedules remain owned by Verus, TLA+/PlusCal, fuzz, Shuttle/ffs, and integration tests; they are explicitly labelled non-Kani rather than represented by stubbed “proofs.”
+- **Decision**: Every Kani-eligible foundational feature behavior receives a bounded harness. The minimum inventory is page (header + element-span), meta, inode/`NodeData`, and bucket-header codecs; overflow/truncation handling; freelist page encoding plus array-backend local accounting assertions; node-arena generation/ownership and split-index arithmetic; and the pure transaction subset (mapped-page span arithmetic and signed stats difference). Features that depend on real file I/O, mapping construction/remap, file locking, cursor traversal, B+tree structural repair, or thread schedules remain owned by Verus, TLA+/PlusCal, fuzz, Shuttle, and integration tests (fork-based `ffs` is deferred and not retained per FR-055/SC-025); they are explicitly labelled non-Kani rather than represented by stubbed “proofs.”
 - **Rationale**: FR-048 assigns Kani to local panic, overflow, bounds, and UB assertions in selected decoding/arena functions. Expanding that into I/O or concurrency would substitute a model for real behavior and create false completion evidence. The FR-047 inventory supplies the authoritative state/transition set, and FR-062 makes the Kani subset explicit.
 - **Alternatives**: one Kani harness per FR-001–FR-061 — impossible for file I/O, mmap, and thread scheduling, and duplicates Verus/TLA+/fuzz evidence; Kani only for the existing page header — leaves the clarified “all feature” requirement unsatisfied; Kani for every public API workflow — produces shallow compile-only harnesses that do not prove a bounded invariant.
 

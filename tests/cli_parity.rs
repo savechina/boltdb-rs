@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
 
-use boltdb::{DB, Options};
+use boltdb::{BucketStructure, DB, Options};
 use fs4::fs_std::FileExt;
 use tempfile::{TempDir, tempdir};
 
@@ -35,11 +35,18 @@ fn target_dir() -> PathBuf {
 
 fn bins() -> Option<&'static Bins> {
     BINS.get_or_init(|| {
-        let oracle = std::env::var("BBOLT_ROOT").ok()?;
-        if oracle.trim().is_empty() {
-            return None;
-        }
-        let oracle = PathBuf::from(oracle);
+        let oracle = match std::env::var("BBOLT_ROOT") {
+            Ok(oracle) if !oracle.trim().is_empty() => PathBuf::from(oracle),
+            _ => {
+                let required = std::env::var_os("BOLTDB_REQUIRE_CLI_PARITY").is_some()
+                    || (std::env::var_os("CI").is_some() && !cfg!(windows));
+                assert!(
+                    !required,
+                    "BBOLT_ROOT must point at the pinned bbolt v1.4.0 checkout in gated CI/release runs (CLI parity cannot skip silently)"
+                );
+                return None;
+            }
+        };
         let manifest = manifest_dir();
         // Nextest runs each test in its own process, so several test processes
         // can initialize `BINS` at once. Serialize the shared example output
@@ -317,6 +324,85 @@ fn inspect_command_run() {
     compare(&["inspect", &path_arg(&f.path)]);
 }
 
+/// Bucket names carrying `encoding/json`-escaped characters and invalid UTF-8
+/// must render exactly like the reference CLI's `json.MarshalIndent`: `<`, `>`,
+/// `&`, U+2028, and U+2029 are escaped, and every invalid byte becomes one
+/// U+FFFD.
+#[test]
+fn inspect_command_escapes_names_like_go_json() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("escape.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let html = tx.create_bucket(b"a<b>&c\xe2\x80\xa8\xe2\x80\xa9")?;
+        html.put(b"k", b"v")?;
+        html.create_bucket(b"<child>&\xe2\x82")?;
+        tx.create_bucket(b"a\xf0\x9f\x92")?;
+        tx.create_bucket(b"\xed\xa0\x80")?;
+        // A genuine U+FFFD character stays raw while an invalid byte renders
+        // as the `\ufffd` escape, and control characters use the Go shorthands.
+        tx.create_bucket(b"g:\xef\xbf\xbd")?;
+        tx.create_bucket(b"ctrl\x01\x08\x0c\x1f")?;
+        tx.create_bucket(b"plain")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    compare(&["inspect", &path_arg(&path)]);
+}
+
+/// The example's raw-key `inspect` walk and the library's `Tx::inspect()` must
+/// describe the same tree: the parsed CLI JSON equals the library structure on
+/// the same file, including the per-byte U+FFFD names.
+#[test]
+fn inspect_cli_json_agrees_with_tx_inspect() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("agreement.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let html = tx.create_bucket(b"a<b>&c\xe2\x80\xa8\xe2\x80\xa9")?;
+        html.put(b"k", b"v")?;
+        html.create_bucket(b"<child>&\xe2\x82")?;
+        tx.create_bucket(b"a\xf0\x9f\x92")?;
+        tx.create_bucket(b"g:\xef\xbf\xbd")?;
+        tx.create_bucket(b"plain")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let db = DB::open_with(&path, Options::default().read_only(true)).unwrap();
+    let mut expected = BucketStructure::default();
+    db.view(|tx| {
+        expected = tx.inspect();
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping the example CLI comparison");
+        return;
+    };
+    let output = run(&bins.rust, &["inspect", &path_arg(&path)]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("inspect output is JSON");
+    assert_json_matches(&parsed, &expected);
+}
+
+fn assert_json_matches(value: &serde_json::Value, structure: &BucketStructure) {
+    assert_eq!(value["name"].as_str(), Some(structure.name.as_str()));
+    assert_eq!(value["keyN"].as_i64(), Some(structure.key_n));
+    let children = value["buckets"].as_array().cloned().unwrap_or_default();
+    assert_eq!(children.len(), structure.children.len());
+    for (child, expected) in children.iter().zip(&structure.children) {
+        assert_json_matches(child, expected);
+    }
+}
+
 #[test]
 fn commands_run_no_args() {
     compare(&[]);
@@ -422,4 +508,388 @@ fn surgery_meta_update_repeated_fields_match_go() {
             600
         );
     }
+}
+
+fn run_strings(bin: &Path, args: &[String]) -> Output {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    run(bin, &refs)
+}
+
+fn compare_surgery(
+    source: &Path,
+    args: impl Fn(&Path, &Path) -> Vec<String>,
+    compare_output_bytes: bool,
+) {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let dir = tempdir().unwrap();
+    let work = dir.path().join("work.db");
+    let output = dir.path().join("out.db");
+
+    let run_one = |bin: &Path| {
+        std::fs::copy(source, &work).unwrap();
+        let _ = std::fs::remove_file(&output);
+        let args = args(&work, &output);
+        let result = run_strings(bin, &args);
+        let bytes = std::fs::read(&output).ok();
+        (result, bytes)
+    };
+
+    let (rust, rust_bytes) = run_one(&bins.rust);
+    let (go, go_bytes) = run_one(&bins.go);
+    assert_eq!(
+        rust.status.code(),
+        go.status.code(),
+        "exit code differs for surgery comparison\nrust stdout: {}\nrust stderr: {}\ngo stdout: {}\ngo stderr: {}",
+        String::from_utf8_lossy(&rust.stdout),
+        String::from_utf8_lossy(&rust.stderr),
+        String::from_utf8_lossy(&go.stdout),
+        String::from_utf8_lossy(&go.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&rust.stdout),
+        String::from_utf8_lossy(&go.stdout),
+        "stdout differs for surgery comparison"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&rust.stderr),
+        String::from_utf8_lossy(&go.stderr),
+        "stderr differs for surgery comparison"
+    );
+    if compare_output_bytes {
+        match (&rust_bytes, &go_bytes) {
+            (Some(rust), Some(go)) => {
+                if rust != go {
+                    let mismatch = rust
+                        .iter()
+                        .zip(go.iter())
+                        .position(|(left, right)| left != right);
+                    panic!(
+                        "surgery output database differs between Rust and Go: rust_len={} go_len={} first_mismatch={mismatch:?}",
+                        rust.len(),
+                        go.len()
+                    );
+                }
+            }
+            (left, right) => assert_eq!(left.is_some(), right.is_some()),
+        }
+    }
+}
+
+fn write_dense_database() -> (TempDir, PathBuf) {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("dense.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"data")?;
+        for index in 0..1_000u32 {
+            bucket.put(
+                format!("{index:04}").as_bytes(),
+                vec![(index % 251) as u8; 32].as_slice(),
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    (dir, path)
+}
+
+fn write_overflow_database() -> (TempDir, PathBuf) {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("overflow.db");
+    let db = DB::open_with(&path, Options::default().page_size(4096)).unwrap();
+    db.update(|tx| {
+        let bucket = tx.create_bucket(b"data")?;
+        for (index, size) in [500usize, 500, 500, 2600].into_iter().enumerate() {
+            bucket.put(
+                format!("{index:04}").as_bytes(),
+                vec![index as u8; size].as_slice(),
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    (dir, path)
+}
+
+fn write_no_freelist_database() -> (TempDir, PathBuf) {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("nofreelist.db");
+    let db = DB::open_with(
+        &path,
+        Options::default().page_size(4096).no_freelist_sync(true),
+    )
+    .unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"data")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    (dir, path)
+}
+
+fn find_page(path: &Path, leaf: Option<bool>, need_overflow: bool, min_count: usize) -> u64 {
+    let db = DB::open_with(
+        path,
+        Options::default()
+            .page_size(4096)
+            .read_only(true)
+            .pre_load_freelist(true),
+    )
+    .unwrap();
+    let mut found = None;
+    db.view(|tx| {
+        let mut id = 2u64;
+        while let Some(page) = tx.page(id)? {
+            let kind_matches = match leaf {
+                Some(true) => page.r#type == "leaf",
+                Some(false) => page.r#type == "branch",
+                None => true,
+            };
+            if kind_matches
+                && page.count >= min_count
+                && (!need_overflow || page.overflow_count > 0)
+                && page.r#type != "free"
+            {
+                found = Some(id);
+                break;
+            }
+            id += 1;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    found.expect("suitable page in fixture")
+}
+
+fn path_string(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn surgery_freelist_abandon_matches_go() {
+    let f = fixture();
+    compare_surgery(
+        &f.path,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "freelist".into(),
+                "abandon".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+            ]
+        },
+        true,
+    );
+}
+
+#[test]
+fn surgery_freelist_rebuild_matches_go() {
+    let (_dir, no_freelist) = write_no_freelist_database();
+    compare_surgery(
+        &no_freelist,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "freelist".into(),
+                "rebuild".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+            ]
+        },
+        true,
+    );
+    let f = fixture();
+    compare_surgery(
+        &f.path,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "freelist".into(),
+                "rebuild".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+            ]
+        },
+        false,
+    );
+}
+
+#[test]
+fn surgery_meta_validate_matches_go() {
+    let f = fixture();
+    compare(&["surgery", "meta", "validate", &path_arg(&f.path)]);
+}
+
+#[test]
+fn surgery_meta_update_matches_go() {
+    let f = fixture();
+    compare_surgery(
+        &f.path,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "meta".into(),
+                "update".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+                "--meta-page".into(),
+                "0".into(),
+                "--fields".into(),
+                "root:50,freelist:40,pgid:600".into(),
+            ]
+        },
+        true,
+    );
+}
+
+#[test]
+fn surgery_revert_meta_page_matches_go() {
+    let f = fixture();
+    compare_surgery(
+        &f.path,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "revert-meta-page".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+            ]
+        },
+        true,
+    );
+}
+
+#[test]
+fn surgery_copy_page_matches_go() {
+    let f = fixture();
+    compare_surgery(
+        &f.path,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "copy-page".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+                "--from-page".into(),
+                "3".into(),
+                "--to-page".into(),
+                "2".into(),
+            ]
+        },
+        true,
+    );
+}
+
+#[test]
+fn surgery_clear_page_matches_go() {
+    let f = fixture();
+    compare_surgery(
+        &f.path,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "clear-page".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+                "--pageId".into(),
+                "3".into(),
+            ]
+        },
+        true,
+    );
+}
+
+#[test]
+fn surgery_clear_page_elements_without_overflow_matches_go() {
+    let (_dir, dense) = write_dense_database();
+    let page = find_page(&dense, Some(true), false, 10);
+    compare_surgery(
+        &dense,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "clear-page-elements".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+                "--pageId".into(),
+                page.to_string(),
+                "--from-index".into(),
+                "4".into(),
+                "--to-index".into(),
+                "8".into(),
+            ]
+        },
+        false,
+    );
+}
+
+#[test]
+fn surgery_clear_page_elements_with_overflow_matches_go() {
+    let (_dir, overflow) = write_overflow_database();
+    let page = find_page(&overflow, None, true, 1);
+    compare_surgery(
+        &overflow,
+        |work, out| {
+            vec![
+                "surgery".into(),
+                "clear-page-elements".into(),
+                path_string(work),
+                "--output".into(),
+                path_string(out),
+                "--pageId".into(),
+                page.to_string(),
+                "--from-index".into(),
+                "3".into(),
+                "--to-index".into(),
+                "4".into(),
+            ]
+        },
+        false,
+    );
+}
+
+#[test]
+fn version_command_matches_go_except_go_runtime_deviation() {
+    let Some(bins) = bins() else {
+        eprintln!("BBOLT_ROOT is unset; skipping Go CLI comparison");
+        return;
+    };
+    let rust = run(&bins.rust, &["version"]);
+    let go = run(&bins.go, &["version"]);
+    assert_eq!(rust.status.code(), Some(0));
+    assert_eq!(go.status.code(), Some(0));
+    assert!(rust.stderr.is_empty() && go.stderr.is_empty());
+    // Compare all lines; the only recorded deviation is the Go runtime string.
+    let rust_lines: Vec<String> = String::from_utf8_lossy(&rust.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let go_lines: Vec<String> = String::from_utf8_lossy(&go.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(rust_lines.len(), go_lines.len());
+    assert_eq!(rust_lines[0], go_lines[0], "bbolt version line");
+    assert!(rust_lines[1].starts_with("Go Version: "));
+    assert!(go_lines[1].starts_with("Go Version: "));
+    assert_eq!(rust_lines[1], "Go Version: rustc");
+    // FR-068a deviation: Go reports runtime.Version(); Rust has no Go runtime.
+    assert_ne!(rust_lines[1], go_lines[1]);
+    assert_eq!(rust_lines[2], go_lines[2], "Go OS/Arch line");
 }

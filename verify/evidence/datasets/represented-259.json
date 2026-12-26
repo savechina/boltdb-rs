@@ -10,12 +10,54 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CreateBucketIfNotExists_ErrBucketNameRequired",
-        "ledger_row": "bbolt-test-259",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 296
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 297
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 301
       }
     ],
+    "source_inputs": [
+      "TestTx_CreateBucketIfNotExists_ErrBucketNameRequired",
+      "testing",
+      "T",
+      "btesting",
+      "MustCreateDB",
+      "Update",
+      "bolt",
+      "Tx",
+      "error",
+      "_",
+      "CreateBucketIfNotExists",
+      "byte"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 294,
+      "body_lines": 18
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CreateBucketIfNotExists_ErrBucketNameRequired",
@@ -32,7 +74,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-259",
       "requires_rust_status": "PASS"
@@ -42,5 +94,5 @@
     "named Rust executable evidence for TestTx_CreateBucketIfNotExists_ErrBucketNameRequired must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d15d5405b7f625a8c7123e00b735a87784a0277457ead6a6eced3db694ec7522"
+  "sha256": "sha256:df9b4741c4aa3e822f2ab9867fbaba90e05b86af410772d01ddccc347301a2d2"
 }

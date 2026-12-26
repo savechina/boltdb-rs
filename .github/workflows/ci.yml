@@ -20,6 +20,7 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   FUZZ_SEED: 20261208
+  SHUTTLE_RANDOM_SEED: 20261208
   BBOLT_REVISION: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
 
 jobs:
@@ -52,11 +53,12 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: scripts/check-allowlist.sh
       - run: scripts/check-panic-allowlist.sh
       - run: scripts/check-doc-comments.sh
       - name: Check reference symbol ledger
-        run: python3 scripts/build-reference-symbol-ledger.py --check --oracle "$GITHUB_WORKSPACE/bbolt-oracle"
+        run: python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir "$GITHUB_WORKSPACE/bbolt-oracle"
       - name: unused dependencies
         run: |
           cargo install cargo-machete --version 0.7.0 --locked
@@ -94,11 +96,23 @@ jobs:
           toolchain: 1.95.0
       - uses: taiki-e/install-action@nextest
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v4
+        if: runner.os != 'Windows'
+        with:
+          repository: etcd-io/bbolt
+          ref: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
+          path: bbolt-oracle
       - name: Run tests
         if: runner.os != 'Windows'
+        env:
+          BBOLT_ROOT: ${{ github.workspace }}/bbolt-oracle
+          DST_ITERATIONS: "1024"
         run: cargo nextest run
       - name: Run tests with surgery feature
         if: runner.os != 'Windows'
+        env:
+          BBOLT_ROOT: ${{ github.workspace }}/bbolt-oracle
+          DST_ITERATIONS: "1024"
         run: cargo nextest run --features surgery
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
@@ -107,8 +121,11 @@ jobs:
         # it, enforces mandatory locks on open databases, does not support mlock,
         # and emits backslash paths in cargo package listings. Those checks run
         # on Linux/macOS and in lint.
-        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not binary_id(=boltdb-rs::documentation_contract)'
+        env:
+          DST_ITERATIONS: "1024"
+        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not test(additional_catalog_sites_record_reference_text) and not test(verify_dispatcher_rejects_trailing_arguments) and not binary_id(=boltdb-rs::documentation_contract)'
       - run: cargo test --doc
+      - run: cargo test --doc --features surgery
 
   doc:
     name: rustdoc
@@ -121,6 +138,9 @@ jobs:
           toolchain: 1.95.0
       - uses: Swatinem/rust-cache@v2
       - run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+      - run: cargo doc --no-deps --all-features
         env:
           RUSTDOCFLAGS: "-D warnings"
 
@@ -168,9 +188,14 @@ jobs:
         with:
           toolchain: nightly
       - uses: taiki-e/install-action@cargo-fuzz
-      - run: |
-          FUZZ_RUNS="${{ github.event_name == 'schedule' && 200000 || 50000 }}" \
-            scripts/run-fuzz.sh
+      - name: Run differential fuzz
+        env:
+          FUZZ_RUN_KIND: ${{ github.event_name == 'schedule' && 'weekly_extended' || 'ci' }}
+          FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200000' || '50000' }}
+          FUZZ_SEED: ${{ github.event_name == 'schedule' && '20261215' || '20261208' }}
+          FUZZ_EVIDENCE_PATH: ${{ github.event_name == 'schedule' && 'verify/evidence/fuzz/weekly-last-run.json' || 'verify/evidence/fuzz/last-run.json' }}
+          FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/run-fuzz.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -179,6 +204,8 @@ jobs:
             fuzz/artifacts
             fuzz/corpus
             fuzz/coverage
+            verify/evidence/fuzz/last-run.json
+            verify/evidence/fuzz/weekly-last-run.json
           if-no-files-found: warn
 
   miri:
@@ -217,10 +244,14 @@ jobs:
       - run: scripts/run-fuzz.sh
 
   mutation:
-    name: mutation
+    name: mutation (${{ matrix.shard }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -232,21 +263,84 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: install cargo-mutants
         run: cargo install cargo-mutants --version 27.1.0 --locked
-      - name: run mutation budget
-        run: scripts/run-mutation-budget.sh
-      - name: record mutation evidence
+      - name: run mutation shard
+        run: scripts/run-mutation-budget.sh --shard "${{ matrix.shard }}" --no-budget
+      - name: verify shard outcomes are complete
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          out = pathlib.Path("target/mutants/mutants.out")
+          outcomes = json.loads((out / "outcomes.json").read_text())["outcomes"]
+          assigned = json.loads((out / "mutants.json").read_text())
+          tested = [o for o in outcomes if isinstance(o.get("scenario"), dict)]
+          if not assigned or len(tested) != len(assigned):
+              sys.exit(f"mutation shard incomplete: {len(tested)} tested for {len(assigned)} assigned mutants")
+          print(f"mutation shard complete: {len(tested)} mutants tested")
+          PY
+      - name: record mutation shard
         if: always()
         run: |
-          echo "## Mutation budget" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Evidence: verify/evidence/mutation/last-run.json" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Results directory: target/mutants" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Mutation shard ${{ matrix.shard }}"
+            echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs"
+            echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
+            echo "- Results directory: target/mutants"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mutation-results
-          path: target/mutants
+          name: mutation-shard-${{ strategy.job-index }}
+          path: target/mutants/mutants.out
+          if-no-files-found: warn
+
+  mutation-budget:
+    name: mutation budget
+    needs: mutation
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-shard-*
+          path: target/shards
+      - name: verify all shard outcomes are complete
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          dirs = sorted(pathlib.Path("target/shards").rglob("mutants.json"))
+          if len(dirs) != 8:
+              sys.exit(f"expected 8 mutation shard artifacts, found {len(dirs)}")
+          total = 0
+          for mutants_path in dirs:
+              shard = mutants_path.parent
+              assigned = json.loads(mutants_path.read_text())
+              outcomes = json.loads((shard / "outcomes.json").read_text())["outcomes"]
+              tested = [o for o in outcomes if isinstance(o.get("scenario"), dict)]
+              if not assigned or len(tested) != len(assigned):
+                  sys.exit(f"incomplete mutation shard {shard}: {len(tested)} tested for {len(assigned)} assigned")
+              total += len(tested)
+          print(f"all mutation shard outcomes complete: {total} mutants tested")
+          PY
+      - name: merge shards and enforce the budget
+        run: |
+          python3 scripts/merge-mutation-shards.py --expected-shards 8 --output target/mutants/mutants.out target/shards
+          set -o pipefail
+          python3 scripts/mutation-budget.py target/mutants/mutants.out | tee target/mutation-budget.txt
+      - name: record mutation evidence
+        if: always()
+        run: |
+          {
+            echo "## Mutation budget"
+            echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
+            echo "- Evidence: verify/evidence/mutation/last-run.json"
+            cat target/mutation-budget.txt 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-evidence
+          path: verify/evidence/mutation/last-run.json
           if-no-files-found: warn
 
   release-gate:
@@ -261,6 +355,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
+          components: clippy
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
@@ -275,9 +370,18 @@ jobs:
         run: |
           git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
           git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
+      - name: surgery feature lint and docs gates
+        run: |
+          cargo clippy --all-targets --all-features -- -D warnings
+          cargo test --doc --features surgery
+          RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
       - name: external release verification
+        env:
+          # Job-level env rejects the runner context; the release-profile
+          # nextest suite fails closed without the pinned bbolt checkout.
+          BBOLT_ROOT: ${{ runner.temp }}/bbolt
         run: scripts/run-verification.sh --bbolt-dir "$RUNNER_TEMP/bbolt" --profile release
       - uses: actions/upload-artifact@v4
         if: always()
@@ -286,5 +390,8 @@ jobs:
           path: |
             verify/evidence/verification-report.json
             verify/evidence/conversion-ledger.json
+            verify/evidence/fuzz/last-run.json
+            verify/evidence/performance/last-run.json
+            verify/evidence/kani/last-run.json
             target/verification
           if-no-files-found: error

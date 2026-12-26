@@ -10,12 +10,31 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_View_Error",
-        "ledger_row": "bbolt-test-131",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1021
       }
     ],
+    "source_inputs": [
+      "xxx"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1018,
+      "body_lines": 11
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_View_Error",
@@ -32,7 +51,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-131",
       "requires_rust_status": "PASS"
@@ -42,5 +71,5 @@
     "named Rust executable evidence for TestDB_View_Error must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2ef64b4ba354fd8602f151420016dd4b654af0b58c7575788cb3bae791bfaa3f"
+  "sha256": "sha256:3a7e4021025650f87aeb58ef3142bd3de1bad88181a380132e7ceb99ee4566f3"
 }

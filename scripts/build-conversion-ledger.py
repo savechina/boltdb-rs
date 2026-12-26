@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -80,6 +81,38 @@ def contracts_for(entry: str, kind: str, excluded: bool) -> list[str]:
     return sorted(contracts)
 
 
+def assertion_class_for(entry: str, mode: str, excluded: bool) -> str | None:
+    """Derive the FR-058 assertion class the row's Rust artifact must exercise."""
+    if excluded:
+        return None
+    if mode == "error-kind":
+        return "error-kind"
+    text = entry.lower()
+    if any(word in text for word in ("get", "lookup", "stats", "inspect", "info", "foreach", "for_each", "cursor", "sequence", "freelist", "pageread", "page_read")):
+        return "return-shape"
+    return "committed-state"
+
+
+def formal_for(entry: str, kind: str, excluded: bool) -> str | None:
+    """Link the row to formal/property/model evidence where it applies (FR-058)."""
+    if excluded:
+        return None
+    text = entry.lower()
+    links: list[str] = []
+    if any(word in text for word in ("open", "meta", "checksum", "recover", "truncat", "magic", "version")):
+        links.extend(["verify/formal/src/page_verify.rs", "verify/formal/kani/meta_format.rs"])
+    if "freelist" in text or "page" in text:
+        links.extend(["verify/formal/src/freelist_verify.rs", "verify/formal/kani/freelist_format.rs"])
+    if "transaction" in text or "rollback" in text or "commit" in text:
+        links.extend(["verify/formal/src/tx_state_verify.rs", "verify/formal/kani/tx_state.rs"])
+    if "mmap" in text or "mlock" in text:
+        links.append("verify/formal/src/unsafe_boundary_verify.rs (contract model)")
+    if "bucket" in text or "tree" in text or "cursor" in text or "node" in text or "split" in text or "merge" in text:
+        links.extend(["verify/formal/src/node_order_verify.rs", "verify/formal/src/bucket_verify.rs"])
+    links = sorted(dict.fromkeys(links))
+    return " + ".join(links) if links else None
+
+
 def target_from_mapping(mapping: str) -> list[str]:
     targets: list[str] = []
     for raw in mapping.split(";"):
@@ -152,6 +185,7 @@ def make_row(number: int, entry: str, reference_path: str, kind: str, decision: 
     if excluded:
         mode = "semantic-event"
     status = "excluded" if excluded else "pending"
+    assertion_class = assertion_class_for(entry, mode, excluded)
     return {
         "id": ledger_id,
         "kind": normalized_kind,
@@ -163,6 +197,7 @@ def make_row(number: int, entry: str, reference_path: str, kind: str, decision: 
             "dataset": f"verify/evidence/datasets/{dataset}.json" if not excluded else None,
         },
         "coverage": coverage,
+        **({} if assertion_class is None else {"assertion_class": assertion_class}),
         **({} if not excluded else {"exclusion": {"requirement": "FR-010", "reason": decision}}),
         "rust_artifacts": [] if excluded else artifacts,
         "rust_targets": [] if excluded else target_from_mapping(mapping),
@@ -177,7 +212,7 @@ def make_row(number: int, entry: str, reference_path: str, kind: str, decision: 
         },
         "verification": {
             "dynamic": "cargo nextest run" if not excluded else None,
-            "formal": None,
+            "formal": formal_for(entry, kind, excluded),
             "dst": (
                 "tests/deterministic_simulation.rs"
                 if "writeto" in entry.lower()
@@ -212,7 +247,10 @@ def read_matrix_rows() -> list[dict[str, Any]]:
         entry = cells[1].strip("`")
         rows.append(make_row(int(cells[0]), entry, cells[2], cells[3], cells[4], cells[5]))
     if len(rows) != 282:
-        raise SystemExit(f"expected 282 parity rows, found {len(rows)}")
+        raise SystemExit(
+            f"expected 282 parity rows, found {len(rows)}; "
+            "after a parity-matrix change, update the pinned count in this script"
+        )
     return rows
 
 
@@ -231,6 +269,7 @@ def grouped_rows() -> list[dict[str, Any]]:
                 "dataset": f"verify/evidence/datasets/{ledger_id}.json",
             },
             "coverage": "direct",
+            "assertion_class": "committed-state",
             "rust_artifacts": [artifact],
             "rust_targets": [],
             "comparator": {"mode": "semantic-event", "schema": "verify/evidence/schemas/result-event.schema.json", "normalization_version": "1"},
@@ -314,6 +353,7 @@ def module_boundary_rows() -> list[dict[str, Any]]:
                 "dataset": f"verify/evidence/datasets/{dataset_id}.json",
             },
             "coverage": "represented",
+            "assertion_class": "committed-state",
             "rust_artifacts": [artifact],
             "rust_targets": [target],
             "comparator": {
@@ -323,7 +363,7 @@ def module_boundary_rows() -> list[dict[str, Any]]:
             },
             "verification": {
                 "dynamic": "cargo nextest run",
-                "formal": None,
+                "formal": formal_for(entry, "module-boundary", False),
                 "dst": None,
                 "property": None,
                 "latest": "pending",
@@ -343,6 +383,11 @@ def module_boundary_rows() -> list[dict[str, Any]]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="build-conversion-ledger.py",
+        description="Build the machine-readable bbolt conversion ledger from the parity matrix.",
+    )
+    parser.parse_args()
     rows = read_matrix_rows() + grouped_rows() + module_boundary_rows()
     preserve_verification_status(rows)
     ledger = {

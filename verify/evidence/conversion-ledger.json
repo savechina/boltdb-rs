@@ -28,6 +28,7 @@
         "dataset": "verify/evidence/datasets/represented-001.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -41,7 +42,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -80,6 +81,7 @@
         "dataset": "verify/evidence/datasets/represented-002.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -94,7 +96,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=delete_and_replace)' && cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -133,6 +135,7 @@
         "dataset": "verify/evidence/datasets/represented-003.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/node.rs",
         "tests/transaction.rs"
@@ -148,7 +151,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=put_get_del_ordered)' && cargo nextest run -E 'test(=single_record_edit_spills_incrementally)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -187,6 +190,7 @@
         "dataset": "verify/evidence/datasets/represented-004.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -200,7 +204,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_get_returns_none_for_nested_bucket_key)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -239,6 +243,7 @@
         "dataset": "verify/evidence/datasets/represented-005.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -252,7 +257,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=get_returns_borrowed_slice_without_capacity_hazard)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -291,6 +296,7 @@
         "dataset": "verify/evidence/datasets/represented-006.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -304,7 +310,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -343,6 +349,7 @@
         "dataset": "verify/evidence/datasets/represented-007.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/model_test.rs",
         "tests/transaction.rs"
@@ -358,7 +365,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=ordered_model_put_get_delete_order)' && cargo nextest run -E 'test(=delete_and_replace)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -397,6 +404,7 @@
         "dataset": "verify/evidence/datasets/represented-008.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -410,7 +418,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -447,6 +455,7 @@
         "dataset": "verify/evidence/datasets/represented-009.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -502,6 +511,7 @@
         "dataset": "verify/evidence/datasets/represented-010.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -515,7 +525,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -554,6 +564,7 @@
         "dataset": "verify/evidence/datasets/represented-011.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -567,7 +578,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -609,6 +620,7 @@
         "dataset": "verify/evidence/datasets/represented-012.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -622,7 +634,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -661,6 +673,7 @@
         "dataset": "verify/evidence/datasets/represented-013.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -674,7 +687,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=delete_and_replace)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -713,6 +726,7 @@
         "dataset": "verify/evidence/datasets/represented-014.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -726,7 +740,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -767,6 +781,7 @@
         "dataset": "verify/evidence/datasets/represented-015.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -780,7 +795,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -819,6 +834,7 @@
         "dataset": "verify/evidence/datasets/represented-016.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -832,7 +848,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_delete_rejects_nested_bucket_but_allows_absent_key)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -869,6 +885,7 @@
         "dataset": "verify/evidence/datasets/represented-017.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -883,7 +900,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=nested_bucket_isolation)' && cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -922,6 +939,7 @@
         "dataset": "verify/evidence/datasets/represented-018.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -935,7 +953,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=delete_nested_bucket_key_is_rejected)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -977,6 +995,7 @@
         "dataset": "verify/evidence/datasets/represented-019.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -990,7 +1009,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1029,6 +1048,7 @@
         "dataset": "verify/evidence/datasets/represented-020.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1042,7 +1062,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1081,6 +1101,7 @@
         "dataset": "verify/evidence/datasets/represented-021.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1094,7 +1115,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=deleting_ancestor_invalidates_descendant_handles)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1133,6 +1154,7 @@
         "dataset": "verify/evidence/datasets/represented-022.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1146,7 +1168,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=deleting_ancestor_invalidates_descendant_handles)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1185,6 +1207,7 @@
         "dataset": "verify/evidence/datasets/represented-023.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1198,7 +1221,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=deleted_bucket_pages_reclaimed)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1235,6 +1258,7 @@
         "dataset": "verify/evidence/datasets/represented-024.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1248,7 +1272,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1285,6 +1309,7 @@
         "dataset": "verify/evidence/datasets/represented-025.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1298,7 +1323,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=create_bucket_over_record_is_rejected)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1337,6 +1362,7 @@
         "dataset": "verify/evidence/datasets/represented-026.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1350,7 +1376,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1387,6 +1413,7 @@
         "dataset": "verify/evidence/datasets/represented-027.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1400,7 +1427,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1437,6 +1464,7 @@
         "dataset": "verify/evidence/datasets/represented-028.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1450,7 +1478,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1487,6 +1515,7 @@
         "dataset": "verify/evidence/datasets/represented-029.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1500,7 +1529,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1540,6 +1569,7 @@
         "dataset": "verify/evidence/datasets/represented-030.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/api_parity.rs",
         "tests/transaction.rs"
@@ -1555,7 +1585,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)' && cargo nextest run -E 'test(=view_rejects_writes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1592,6 +1622,7 @@
         "dataset": "verify/evidence/datasets/represented-031.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1605,7 +1636,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1643,6 +1674,7 @@
         "dataset": "verify/evidence/datasets/represented-032.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1656,7 +1688,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_traversal_and_for_each)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1694,6 +1726,7 @@
         "dataset": "verify/evidence/datasets/represented-033.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1707,7 +1740,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1745,6 +1778,7 @@
         "dataset": "verify/evidence/datasets/represented-034.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1758,7 +1792,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1796,6 +1830,7 @@
         "dataset": "verify/evidence/datasets/represented-035.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -1809,7 +1844,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=for_each_errors_short_circuit_at_the_first_callback)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1847,6 +1882,7 @@
         "dataset": "verify/evidence/datasets/represented-036.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1860,7 +1896,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1899,6 +1935,7 @@
         "dataset": "verify/evidence/datasets/represented-037.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -1912,7 +1949,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=empty_key_rejected)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -1951,6 +1988,7 @@
         "dataset": "verify/evidence/datasets/represented-038.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -1964,7 +2002,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=key_value_limits)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2003,6 +2041,7 @@
         "dataset": "verify/evidence/datasets/represented-039.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -2016,7 +2055,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=key_value_limits)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2054,6 +2093,7 @@
         "dataset": "verify/evidence/datasets/represented-040.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -2069,7 +2109,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2107,6 +2147,7 @@
         "dataset": "verify/evidence/datasets/represented-041.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -2123,7 +2164,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_random_fill_reports_multipage_tree)' && cargo nextest run -E 'test(=writable_bucket_stats_include_staged_edits)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2161,6 +2202,7 @@
         "dataset": "verify/evidence/datasets/represented-042.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -2176,7 +2218,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2214,6 +2256,7 @@
         "dataset": "verify/evidence/datasets/represented-043.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -2229,7 +2272,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2267,6 +2310,7 @@
         "dataset": "verify/evidence/datasets/represented-044.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -2282,7 +2326,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_subtree)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2319,6 +2363,7 @@
         "dataset": "verify/evidence/datasets/represented-045.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -2332,7 +2377,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=inspect_matches_reference_structure)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2372,6 +2417,7 @@
         "dataset": "verify/evidence/datasets/represented-046.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -2387,7 +2433,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_stats_match_go_on_both_implementations_files)' && cargo nextest run -E 'test(=bucket_stats_match_reference_table)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2426,6 +2472,7 @@
         "dataset": "verify/evidence/datasets/represented-047.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -2439,7 +2486,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=update_put_commit_reopen_view_get)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2478,6 +2525,7 @@
         "dataset": "verify/evidence/datasets/represented-048.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/model_test.rs"
       ],
@@ -2491,7 +2539,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=ordered_model_put_get_delete_order)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2530,6 +2578,7 @@
         "dataset": "verify/evidence/datasets/represented-049.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/file_format.rs"
       ],
@@ -2543,7 +2592,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=deleted_space_is_reused)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2580,6 +2629,7 @@
         "dataset": "verify/evidence/datasets/represented-050.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -2594,7 +2644,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2633,6 +2683,7 @@
         "dataset": "verify/evidence/datasets/bucket-put.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/bucket_put.rs"
       ],
@@ -2648,7 +2699,7 @@
       },
       "verification": {
         "dynamic": "cargo run --example bucket_put",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2687,6 +2738,7 @@
         "dataset": "verify/evidence/datasets/bucket-delete.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/bucket_delete.rs"
       ],
@@ -2702,7 +2754,7 @@
       },
       "verification": {
         "dynamic": "cargo run --example bucket_delete",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2740,6 +2792,7 @@
         "dataset": "verify/evidence/datasets/bucket-for-each.json"
       },
       "coverage": "direct",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "examples/bucket_for_each.rs"
       ],
@@ -2755,7 +2808,7 @@
       },
       "verification": {
         "dynamic": "cargo run --example bucket_for_each",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -2790,6 +2843,7 @@
         "dataset": "verify/evidence/datasets/represented-054.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -2838,10 +2892,12 @@
         "dataset": "verify/evidence/datasets/represented-055.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:inspect_command_escapes_names_like_go_json",
         "tests/cli_parity.rs:inspect_command_run"
       ],
       "comparator": {
@@ -2850,12 +2906,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=inspect_command_run)'",
+        "dynamic": "cargo nextest run -E 'test(=inspect_command_escapes_names_like_go_json)' && cargo nextest run -E 'test(=inspect_command_run)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=inspect_command_run)'",
+        "command": "cargo nextest run -E 'test(=inspect_command_escapes_names_like_go_json)' && cargo nextest run -E 'test(=inspect_command_run)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2888,10 +2944,13 @@
         "dataset": "verify/evidence/datasets/represented-056.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_freelist_abandon_matches_go",
         "tests/surgery.rs:freelist_abandon"
       ],
       "comparator": {
@@ -2900,12 +2959,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=freelist_abandon)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_freelist_abandon_matches_go)' && cargo nextest run -E 'test(=freelist_abandon)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=freelist_abandon)'",
+        "command": "cargo nextest run -E 'test(=surgery_freelist_abandon_matches_go)' && cargo nextest run -E 'test(=freelist_abandon)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2938,10 +2997,13 @@
         "dataset": "verify/evidence/datasets/represented-057.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_freelist_rebuild_matches_go",
         "tests/surgery.rs:freelist_rebuild"
       ],
       "comparator": {
@@ -2950,12 +3012,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=freelist_rebuild)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_freelist_rebuild_matches_go)' && cargo nextest run -E 'test(=freelist_rebuild)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=freelist_rebuild)'",
+        "command": "cargo nextest run -E 'test(=surgery_freelist_rebuild_matches_go)' && cargo nextest run -E 'test(=freelist_rebuild)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -2989,10 +3051,13 @@
         "dataset": "verify/evidence/datasets/represented-058.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_meta_validate_matches_go",
         "tests/surgery.rs:meta_validate"
       ],
       "comparator": {
@@ -3001,12 +3066,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=meta_validate)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_meta_validate_matches_go)' && cargo nextest run -E 'test(=meta_validate)'",
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=meta_validate)'",
+        "command": "cargo nextest run -E 'test(=surgery_meta_validate_matches_go)' && cargo nextest run -E 'test(=meta_validate)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3040,10 +3105,13 @@
         "dataset": "verify/evidence/datasets/represented-059.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_meta_update_matches_go",
         "tests/surgery.rs:meta_update"
       ],
       "comparator": {
@@ -3052,12 +3120,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=meta_update)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_meta_update_matches_go)' && cargo nextest run -E 'test(=meta_update)'",
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=meta_update)'",
+        "command": "cargo nextest run -E 'test(=surgery_meta_update_matches_go)' && cargo nextest run -E 'test(=meta_update)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3093,10 +3161,13 @@
         "dataset": "verify/evidence/datasets/represented-060.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_revert_meta_page_matches_go",
         "tests/surgery.rs:revert_meta_page"
       ],
       "comparator": {
@@ -3105,12 +3176,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=revert_meta_page)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_revert_meta_page_matches_go)' && cargo nextest run -E 'test(=revert_meta_page)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=revert_meta_page)'",
+        "command": "cargo nextest run -E 'test(=surgery_revert_meta_page_matches_go)' && cargo nextest run -E 'test(=revert_meta_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3144,10 +3215,13 @@
         "dataset": "verify/evidence/datasets/represented-061.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_copy_page_matches_go",
         "tests/surgery.rs:copy_page"
       ],
       "comparator": {
@@ -3156,12 +3230,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=copy_page)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_copy_page_matches_go)' && cargo nextest run -E 'test(=copy_page)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=copy_page)'",
+        "command": "cargo nextest run -E 'test(=surgery_copy_page_matches_go)' && cargo nextest run -E 'test(=copy_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3194,10 +3268,13 @@
         "dataset": "verify/evidence/datasets/represented-062.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_clear_page_matches_go",
         "tests/surgery.rs:clear_page"
       ],
       "comparator": {
@@ -3206,12 +3283,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=clear_page)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_clear_page_matches_go)' && cargo nextest run -E 'test(=clear_page)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=clear_page)'",
+        "command": "cargo nextest run -E 'test(=surgery_clear_page_matches_go)' && cargo nextest run -E 'test(=clear_page)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3244,10 +3321,13 @@
         "dataset": "verify/evidence/datasets/represented-063.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_clear_page_elements_without_overflow_matches_go",
         "tests/surgery.rs:clear_page_elements_without_overflow"
       ],
       "comparator": {
@@ -3256,12 +3336,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=clear_page_elements_without_overflow)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_clear_page_elements_without_overflow_matches_go)' && cargo nextest run -E 'test(=clear_page_elements_without_overflow)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=clear_page_elements_without_overflow)'",
+        "command": "cargo nextest run -E 'test(=surgery_clear_page_elements_without_overflow_matches_go)' && cargo nextest run -E 'test(=clear_page_elements_without_overflow)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3294,10 +3374,13 @@
         "dataset": "verify/evidence/datasets/represented-064.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
+        "tests/cli_parity.rs",
         "tests/surgery.rs"
       ],
       "rust_targets": [
+        "tests/cli_parity.rs:surgery_clear_page_elements_with_overflow_matches_go",
         "tests/surgery.rs:clear_page_elements_with_overflow"
       ],
       "comparator": {
@@ -3306,12 +3389,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=clear_page_elements_with_overflow)'",
-        "formal": null,
+        "dynamic": "cargo nextest run -E 'test(=surgery_clear_page_elements_with_overflow_matches_go)' && cargo nextest run -E 'test(=clear_page_elements_with_overflow)'",
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=clear_page_elements_with_overflow)'",
+        "command": "cargo nextest run -E 'test(=surgery_clear_page_elements_with_overflow_matches_go)' && cargo nextest run -E 'test(=clear_page_elements_with_overflow)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -3342,6 +3425,7 @@
         "dataset": "verify/evidence/datasets/represented-065.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3390,6 +3474,7 @@
         "dataset": "verify/evidence/datasets/represented-066.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3439,6 +3524,7 @@
         "dataset": "verify/evidence/datasets/represented-067.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3487,6 +3573,7 @@
         "dataset": "verify/evidence/datasets/represented-068.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3537,6 +3624,7 @@
         "dataset": "verify/evidence/datasets/represented-069.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3550,7 +3638,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_command_run)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -3587,6 +3675,7 @@
         "dataset": "verify/evidence/datasets/represented-070.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3600,7 +3689,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_item_command_run)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -3636,6 +3725,7 @@
         "dataset": "verify/evidence/datasets/represented-071.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3686,6 +3776,7 @@
         "dataset": "verify/evidence/datasets/represented-072.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3699,7 +3790,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=buckets_command_run)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -3734,6 +3825,7 @@
         "dataset": "verify/evidence/datasets/represented-073.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3784,6 +3876,7 @@
         "dataset": "verify/evidence/datasets/represented-074.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3834,6 +3927,7 @@
         "dataset": "verify/evidence/datasets/represented-075.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3847,7 +3941,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=pages_command_run)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -3882,6 +3976,7 @@
         "dataset": "verify/evidence/datasets/represented-076.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3930,6 +4025,7 @@
         "dataset": "verify/evidence/datasets/represented-077.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -3978,6 +4074,7 @@
         "dataset": "verify/evidence/datasets/represented-078.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cli_parity.rs"
       ],
@@ -4029,6 +4126,7 @@
         "dataset": "verify/evidence/datasets/represented-079.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/concurrency.rs"
       ],
@@ -4080,6 +4178,7 @@
         "dataset": "verify/evidence/datasets/represented-080.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/concurrency.rs"
       ],
@@ -4129,6 +4228,7 @@
         "dataset": "verify/evidence/datasets/represented-081.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4142,7 +4242,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_repeat_next_prev_keeps_working_at_boundaries)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4180,6 +4280,7 @@
         "dataset": "verify/evidence/datasets/represented-082.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4193,7 +4294,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_bucket_clone_and_entry_lifetimes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4229,6 +4330,7 @@
         "dataset": "verify/evidence/datasets/represented-083.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/btree_model.rs"
       ],
@@ -4242,7 +4344,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=deterministic_boundaries_and_seek)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4280,6 +4382,7 @@
         "dataset": "verify/evidence/datasets/represented-084.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4294,7 +4397,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_delete_preserves_position_for_next_and_prev)' && cargo nextest run -E 'test(=cursor_delete_rejects_nested_bucket_and_readonly)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4332,6 +4435,7 @@
         "dataset": "verify/evidence/datasets/represented-085.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -4345,7 +4449,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4383,6 +4487,7 @@
         "dataset": "verify/evidence/datasets/represented-086.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -4396,7 +4501,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4434,6 +4539,7 @@
         "dataset": "verify/evidence/datasets/represented-087.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -4447,7 +4553,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_boundaries_and_reverse_traversal_cover_empty_and_multipage)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4483,6 +4589,7 @@
         "dataset": "verify/evidence/datasets/represented-088.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4496,7 +4603,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_interleaves_records_and_nested_buckets)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4532,6 +4639,7 @@
         "dataset": "verify/evidence/datasets/represented-089.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4545,7 +4653,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_interleaves_records_and_nested_buckets)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4581,6 +4689,7 @@
         "dataset": "verify/evidence/datasets/represented-090.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4594,7 +4703,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_delete_does_not_restart_traversal)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4632,6 +4741,7 @@
         "dataset": "verify/evidence/datasets/represented-091.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4645,7 +4755,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_skips_empty_pages_after_prefix_and_suffix_deletes)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4683,6 +4793,7 @@
         "dataset": "verify/evidence/datasets/represented-092.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4696,7 +4807,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_skips_empty_pages_after_prefix_and_suffix_deletes)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4732,6 +4843,7 @@
         "dataset": "verify/evidence/datasets/represented-093.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/btree_model.rs"
       ],
@@ -4745,7 +4857,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4781,6 +4893,7 @@
         "dataset": "verify/evidence/datasets/represented-094.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/btree_model.rs"
       ],
@@ -4794,7 +4907,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4832,6 +4945,7 @@
         "dataset": "verify/evidence/datasets/represented-095.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4845,7 +4959,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_buckets_only_forward_and_reverse)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4883,6 +4997,7 @@
         "dataset": "verify/evidence/datasets/represented-096.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -4896,7 +5011,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_buckets_only_forward_and_reverse)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4932,6 +5047,7 @@
         "dataset": "verify/evidence/datasets/cursor.json"
       },
       "coverage": "direct",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "examples/cursor.rs"
       ],
@@ -4947,7 +5063,7 @@
       },
       "verification": {
         "dynamic": "cargo run --example cursor",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -4983,6 +5099,7 @@
         "dataset": "verify/evidence/datasets/cursor-reverse.json"
       },
       "coverage": "direct",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "examples/cursor_reverse.rs"
       ],
@@ -4998,7 +5115,7 @@
       },
       "verification": {
         "dynamic": "cargo run --example cursor_reverse",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -5036,6 +5153,7 @@
         "dataset": "verify/evidence/datasets/represented-099.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/file_format.rs"
       ],
@@ -5049,7 +5167,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_creates_new_file_with_four_pages)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5087,6 +5205,7 @@
         "dataset": "verify/evidence/datasets/represented-100.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5100,7 +5219,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=concurrent_blocking_opens_all_succeed)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5138,6 +5257,7 @@
         "dataset": "verify/evidence/datasets/represented-101.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -5151,7 +5271,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_path_errors_are_actionable_without_partial_database)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5189,6 +5309,7 @@
         "dataset": "verify/evidence/datasets/represented-102.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -5203,7 +5324,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_path_errors_are_actionable_without_partial_database)' && cargo nextest run -E 'test(=read_only_open_does_not_create_missing_database)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5241,6 +5362,7 @@
         "dataset": "verify/evidence/datasets/represented-103.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/file_format.rs",
         "tests/recovery.rs"
@@ -5256,7 +5378,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_rejects_invalid_file_without_mutation)' && cargo nextest run -E 'test(=truncated_and_wrong_magic_rejected)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5294,6 +5416,7 @@
         "dataset": "verify/evidence/datasets/represented-104.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5307,7 +5430,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=dual_meta_version_and_checksum_errors_are_reference_exact)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5345,6 +5468,7 @@
         "dataset": "verify/evidence/datasets/represented-105.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5359,7 +5483,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=dual_meta_version_and_checksum_errors_are_reference_exact)' && cargo nextest run -E 'test(=metadata_corruption_is_rejected_and_preserves_file)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5402,6 +5526,7 @@
         "dataset": "verify/evidence/datasets/represented-106.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/recovery.rs"
       ],
@@ -5415,7 +5540,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=existing_file_uses_selected_meta_page_size_not_open_option)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5458,6 +5583,7 @@
         "dataset": "verify/evidence/datasets/represented-107.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/recovery.rs"
       ],
@@ -5471,7 +5597,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=existing_file_uses_selected_meta_page_size_not_open_option)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5509,6 +5635,7 @@
         "dataset": "verify/evidence/datasets/represented-108.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5522,7 +5649,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_existing_large_file_reuses_space_without_growth)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5562,6 +5689,7 @@
         "dataset": "verify/evidence/datasets/represented-109.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5575,7 +5703,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_existing_large_file_reuses_space_without_growth)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5613,6 +5741,7 @@
         "dataset": "verify/evidence/datasets/represented-110.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -5626,7 +5755,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5664,6 +5793,7 @@
         "dataset": "verify/evidence/datasets/represented-111.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5677,7 +5807,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5715,6 +5845,7 @@
         "dataset": "verify/evidence/datasets/represented-112.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5728,7 +5859,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=file_too_small_is_rejected_without_panic)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5769,6 +5900,7 @@
         "dataset": "verify/evidence/datasets/represented-113.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/options.rs",
         "tests/transaction.rs"
@@ -5784,7 +5916,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=alloc_size_drives_remap_growth)' && cargo nextest run -E 'test(=initial_mmap_size_pregrows_file)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs + verify/formal/src/unsafe_boundary_verify.rs (contract model)",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5825,6 +5957,7 @@
         "dataset": "verify/evidence/datasets/represented-114.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -5838,7 +5971,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=read_only_db_rejects_writers)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5879,6 +6012,7 @@
         "dataset": "verify/evidence/datasets/represented-115.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -5892,7 +6026,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=read_only_open_does_not_create_missing_database)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5932,6 +6066,7 @@
         "dataset": "verify/evidence/datasets/represented-116.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/platform_parity.rs"
       ],
@@ -5945,7 +6080,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=open_big_page_scales_file_size)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -5985,6 +6120,7 @@
         "dataset": "verify/evidence/datasets/represented-117.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/options.rs"
       ],
@@ -6000,7 +6136,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_reopen_reconstructs_free_pages)' && cargo nextest run -E 'test(=no_freelist_sync_roundtrip_and_reuse)' && cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -6038,6 +6174,7 @@
         "dataset": "verify/evidence/datasets/represented-118.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6051,7 +6188,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=operations_are_rejected_after_close)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -6086,6 +6223,7 @@
         "dataset": "verify/evidence/datasets/represented-119.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6137,6 +6275,7 @@
         "dataset": "verify/evidence/datasets/represented-120.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/concurrency.rs",
         "tests/deterministic_simulation.rs",
@@ -6190,6 +6329,7 @@
         "dataset": "verify/evidence/datasets/represented-121.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6238,6 +6378,7 @@
         "dataset": "verify/evidence/datasets/represented-122.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/concurrency.rs",
         "tests/transaction.rs"
@@ -6288,6 +6429,7 @@
         "dataset": "verify/evidence/datasets/represented-123.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6336,6 +6478,7 @@
         "dataset": "verify/evidence/datasets/represented-124.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6384,6 +6527,7 @@
         "dataset": "verify/evidence/datasets/represented-125.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6434,6 +6578,7 @@
         "dataset": "verify/evidence/datasets/represented-126.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6447,7 +6592,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -6484,6 +6629,7 @@
         "dataset": "verify/evidence/datasets/represented-127.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6497,7 +6643,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -6534,6 +6680,7 @@
         "dataset": "verify/evidence/datasets/represented-128.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6547,7 +6694,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -6584,6 +6731,7 @@
         "dataset": "verify/evidence/datasets/represented-129.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6597,7 +6745,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=managed_closure_tx_handles_are_not_owned_after_callback)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -6632,6 +6780,7 @@
         "dataset": "verify/evidence/datasets/represented-130.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6680,6 +6829,7 @@
         "dataset": "verify/evidence/datasets/represented-131.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6728,6 +6878,7 @@
         "dataset": "verify/evidence/datasets/represented-132.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -6777,6 +6928,7 @@
         "dataset": "verify/evidence/datasets/represented-133.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6825,6 +6977,7 @@
         "dataset": "verify/evidence/datasets/represented-134.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -6874,6 +7027,7 @@
         "dataset": "verify/evidence/datasets/represented-135.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/api_parity.rs",
         "tests/transaction.rs"
@@ -6925,6 +7079,7 @@
         "dataset": "verify/evidence/datasets/represented-136.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs"
       ],
@@ -6974,6 +7129,7 @@
         "dataset": "verify/evidence/datasets/represented-137.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs"
       ],
@@ -7023,6 +7179,7 @@
         "dataset": "verify/evidence/datasets/represented-138.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs"
       ],
@@ -7073,6 +7230,7 @@
         "dataset": "verify/evidence/datasets/represented-139.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs",
         "tests/options.rs"
@@ -7123,6 +7281,7 @@
         "dataset": "verify/evidence/datasets/represented-140.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/db.rs"
       ],
@@ -7171,6 +7330,7 @@
         "dataset": "verify/evidence/datasets/db-update.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/db_update.rs"
       ],
@@ -7221,6 +7381,7 @@
         "dataset": "verify/evidence/datasets/db-view.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/db_view.rs"
       ],
@@ -7271,6 +7432,7 @@
         "dataset": "verify/evidence/datasets/db-begin.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/db_begin.rs"
       ],
@@ -7322,6 +7484,7 @@
         "dataset": "verify/evidence/datasets/represented-144.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs"
       ],
@@ -7371,6 +7534,7 @@
         "dataset": "verify/evidence/datasets/represented-145.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs"
       ],
@@ -7420,6 +7584,7 @@
         "dataset": "verify/evidence/datasets/represented-146.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/batch.rs"
       ],
@@ -7473,6 +7638,7 @@
         "dataset": "verify/evidence/datasets/represented-147.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/options.rs"
       ],
@@ -7486,7 +7652,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=pre_load_freelist_gauges)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7523,6 +7689,7 @@
         "dataset": "verify/evidence/datasets/represented-148.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/common/meta.rs",
         "src/common/page.rs"
@@ -7538,7 +7705,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=test_meta)' && cargo nextest run -E 'test(=page_header_round_trips_little_endian_fields)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7575,6 +7742,7 @@
         "dataset": "verify/evidence/datasets/represented-149.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/common/page.rs"
       ],
@@ -7588,7 +7756,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_typ_names_each_known_flag)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7625,6 +7793,7 @@
         "dataset": "verify/evidence/datasets/represented-150.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/common/page.rs",
         "tests/cli_parity.rs"
@@ -7640,7 +7809,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_dump_matches_reference_table)' && cargo nextest run -E 'test(=page_command_run)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7675,6 +7844,7 @@
         "dataset": "verify/evidence/datasets/represented-151.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -7688,7 +7858,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=merge_spans_sorts_dedups_and_coalesces)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7723,6 +7893,7 @@
         "dataset": "verify/evidence/datasets/represented-152.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -7736,7 +7907,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=merge_spans_quick_matches_sorted_dedup)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7773,6 +7944,7 @@
         "dataset": "verify/evidence/datasets/represented-153.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -7787,7 +7959,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=array_allocate_contiguous)' && cargo nextest run -E 'test(=array_allocate_no_contiguous)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7822,6 +7994,7 @@
         "dataset": "verify/evidence/datasets/represented-154.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -7874,6 +8047,7 @@
         "dataset": "verify/evidence/datasets/represented-155.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -7887,7 +8061,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=rollback_restores)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/tx_state.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7924,6 +8098,7 @@
         "dataset": "verify/evidence/datasets/represented-156.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -7937,7 +8112,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=free_release_roundtrip)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -7974,6 +8149,7 @@
         "dataset": "verify/evidence/datasets/represented-157.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs",
         "tests/durability_parity.rs"
@@ -7989,7 +8165,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_overflow)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8026,6 +8202,7 @@
         "dataset": "verify/evidence/datasets/represented-158.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8039,7 +8216,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=free_double_free_errors)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8079,6 +8256,7 @@
         "dataset": "verify/evidence/datasets/represented-159.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8092,7 +8270,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=free_meta_page_errors)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8129,6 +8307,7 @@
         "dataset": "verify/evidence/datasets/represented-160.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -8142,7 +8321,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8179,6 +8358,7 @@
         "dataset": "verify/evidence/datasets/represented-161.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs",
         "tests/transaction.rs"
@@ -8194,7 +8374,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8231,6 +8411,7 @@
         "dataset": "verify/evidence/datasets/represented-162.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8244,7 +8425,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8281,6 +8462,7 @@
         "dataset": "verify/evidence/datasets/represented-163.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8294,7 +8476,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=release_pending_pages_extent_between_readers)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8331,6 +8513,7 @@
         "dataset": "verify/evidence/datasets/represented-164.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8344,7 +8527,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8381,6 +8564,7 @@
         "dataset": "verify/evidence/datasets/represented-165.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8394,7 +8578,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=restore_recovers_pre_commit_state)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8429,6 +8613,7 @@
         "dataset": "verify/evidence/datasets/represented-166.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8482,6 +8667,7 @@
         "dataset": "verify/evidence/datasets/represented-167.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8495,7 +8681,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8535,6 +8721,7 @@
         "dataset": "verify/evidence/datasets/represented-168.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/common/page.rs"
       ],
@@ -8548,7 +8735,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_page_decode_rejects_non_freelist_flags)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8585,6 +8772,7 @@
         "dataset": "verify/evidence/datasets/represented-169.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8599,7 +8787,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)' && cargo nextest run -E 'test(=page_write_read_roundtrip_overflow)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8636,6 +8824,7 @@
         "dataset": "verify/evidence/datasets/represented-170.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -8649,7 +8838,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8686,6 +8875,7 @@
         "dataset": "verify/evidence/datasets/represented-171.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -8699,7 +8889,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8738,6 +8928,7 @@
         "dataset": "verify/evidence/datasets/represented-172.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs",
         "tests/durability_parity.rs"
@@ -8753,7 +8944,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=rollback_restores)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/tx_state.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8792,6 +8983,7 @@
         "dataset": "verify/evidence/datasets/represented-173.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -8805,7 +8997,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=rollback_panics_when_page_allocated_by_same_tx)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/tx_state.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8842,6 +9034,7 @@
         "dataset": "verify/evidence/datasets/represented-174.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -8855,7 +9048,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8892,6 +9085,7 @@
         "dataset": "verify/evidence/datasets/represented-175.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs",
         "tests/durability_parity.rs"
@@ -8907,7 +9101,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=page_write_read_roundtrip_normal)' && cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8944,6 +9138,7 @@
         "dataset": "verify/evidence/datasets/represented-176.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -8957,7 +9152,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -8994,6 +9189,7 @@
         "dataset": "verify/evidence/datasets/represented-177.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs",
         "tests/transaction.rs"
@@ -9009,7 +9205,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9046,6 +9242,7 @@
         "dataset": "verify/evidence/datasets/represented-178.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs",
         "tests/transaction.rs"
@@ -9061,7 +9258,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9098,6 +9295,7 @@
         "dataset": "verify/evidence/datasets/represented-179.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs",
         "tests/transaction.rs"
@@ -9113,7 +9311,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9150,6 +9348,7 @@
         "dataset": "verify/evidence/datasets/represented-180.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs",
         "tests/transaction.rs"
@@ -9165,7 +9364,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_modes_share_inline_overflow_and_multipage_file_compatibility)' && cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9207,6 +9406,7 @@
         "dataset": "verify/evidence/datasets/represented-181.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9221,7 +9421,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=array_allocate_contiguous)' && cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9258,6 +9458,7 @@
         "dataset": "verify/evidence/datasets/represented-182.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9271,7 +9472,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=hashmap_init_rejects_invalid_release)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9308,6 +9509,7 @@
         "dataset": "verify/evidence/datasets/represented-183.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9321,7 +9523,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9358,6 +9560,7 @@
         "dataset": "verify/evidence/datasets/represented-184.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9371,7 +9574,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9410,6 +9613,7 @@
         "dataset": "verify/evidence/datasets/represented-185.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9423,7 +9627,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9462,6 +9666,7 @@
         "dataset": "verify/evidence/datasets/represented-186.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9475,7 +9680,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=rollback_restores)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/tx_state.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9514,6 +9719,7 @@
         "dataset": "verify/evidence/datasets/represented-187.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs"
       ],
@@ -9527,7 +9733,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=hashmap_allocate_exact_and_split)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9567,6 +9773,7 @@
         "dataset": "verify/evidence/datasets/represented-188.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/surgery.rs"
       ],
@@ -9580,7 +9787,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=revert_meta_page)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9615,6 +9822,7 @@
         "dataset": "verify/evidence/datasets/represented-189.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/surgery.rs"
       ],
@@ -9665,6 +9873,7 @@
         "dataset": "verify/evidence/datasets/represented-190.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/surgery.rs"
       ],
@@ -9678,7 +9887,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=find_paths_to_key_bucket)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9715,6 +9924,7 @@
         "dataset": "verify/evidence/datasets/represented-191.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -9728,7 +9938,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9765,6 +9975,7 @@
         "dataset": "verify/evidence/datasets/represented-192.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -9778,7 +9989,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9813,6 +10024,7 @@
         "dataset": "verify/evidence/datasets/represented-193.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -9864,6 +10076,7 @@
         "dataset": "verify/evidence/datasets/represented-194.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -9880,7 +10093,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=move_bucket_between_namespaces)' && cargo nextest run -E 'test(=move_bucket_checks_source_before_same_destination)' && cargo nextest run -E 'test(=move_bucket_errors)' && cargo nextest run -E 'test(=move_bucket_over_destination_record_is_rejected)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9917,6 +10130,7 @@
         "dataset": "verify/evidence/datasets/represented-195.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -9930,7 +10144,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=move_bucket_rejects_cross_database_handles)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -9967,6 +10181,7 @@
         "dataset": "verify/evidence/datasets/represented-196.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -9980,7 +10195,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=move_bucket_rejects_cross_transaction_handles)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10017,6 +10232,7 @@
         "dataset": "verify/evidence/datasets/represented-197.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/node.rs"
       ],
@@ -10030,7 +10246,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=put_get_del_ordered)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10070,6 +10286,7 @@
         "dataset": "verify/evidence/datasets/represented-198.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/node.rs"
       ],
@@ -10083,7 +10300,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=leaf_page_write_read_roundtrip)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10120,6 +10337,7 @@
         "dataset": "verify/evidence/datasets/represented-199.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/node.rs"
       ],
@@ -10133,7 +10351,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=leaf_page_write_read_roundtrip)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10168,6 +10386,7 @@
         "dataset": "verify/evidence/datasets/represented-200.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/node.rs"
       ],
@@ -10181,7 +10400,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=leaf_split_creates_parent_and_ordered_siblings)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10216,6 +10435,7 @@
         "dataset": "verify/evidence/datasets/represented-201.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/node.rs"
       ],
@@ -10229,7 +10449,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=branch_split_moves_children_with_branch_inodes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10266,6 +10486,7 @@
         "dataset": "verify/evidence/datasets/represented-202.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/node.rs"
       ],
@@ -10279,7 +10500,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=single_page_split_returns_one_leaf)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10314,6 +10535,7 @@
         "dataset": "verify/evidence/datasets/represented-203.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/btree_model.rs",
         "tests/property_verification.rs"
@@ -10366,6 +10588,7 @@
         "dataset": "verify/evidence/datasets/represented-204.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10379,7 +10602,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10416,6 +10639,7 @@
         "dataset": "verify/evidence/datasets/represented-205.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10429,7 +10653,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10466,6 +10690,7 @@
         "dataset": "verify/evidence/datasets/represented-206.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10479,7 +10704,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10516,6 +10741,7 @@
         "dataset": "verify/evidence/datasets/represented-207.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10529,7 +10755,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10566,6 +10792,7 @@
         "dataset": "verify/evidence/datasets/represented-208.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10579,7 +10806,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10616,6 +10843,7 @@
         "dataset": "verify/evidence/datasets/represented-209.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10629,7 +10857,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10666,6 +10894,7 @@
         "dataset": "verify/evidence/datasets/represented-210.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10679,7 +10908,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10716,6 +10945,7 @@
         "dataset": "verify/evidence/datasets/represented-211.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10729,7 +10959,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10766,6 +10996,7 @@
         "dataset": "verify/evidence/datasets/represented-212.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10779,7 +11010,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10816,6 +11047,7 @@
         "dataset": "verify/evidence/datasets/represented-213.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10829,7 +11061,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10866,6 +11098,7 @@
         "dataset": "verify/evidence/datasets/represented-214.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10879,7 +11112,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10916,6 +11149,7 @@
         "dataset": "verify/evidence/datasets/represented-215.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10929,7 +11163,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -10966,6 +11200,7 @@
         "dataset": "verify/evidence/datasets/represented-216.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -10979,7 +11214,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=no_freelist_sync_simulation_matrix_reopens_and_reuses)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -11014,6 +11249,7 @@
         "dataset": "verify/evidence/datasets/represented-217.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11062,6 +11298,7 @@
         "dataset": "verify/evidence/datasets/represented-218.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11110,6 +11347,7 @@
         "dataset": "verify/evidence/datasets/represented-219.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11158,6 +11396,7 @@
         "dataset": "verify/evidence/datasets/represented-220.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11206,6 +11445,7 @@
         "dataset": "verify/evidence/datasets/represented-221.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11254,6 +11494,7 @@
         "dataset": "verify/evidence/datasets/represented-222.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11302,6 +11543,7 @@
         "dataset": "verify/evidence/datasets/represented-223.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11350,6 +11592,7 @@
         "dataset": "verify/evidence/datasets/represented-224.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11398,6 +11641,7 @@
         "dataset": "verify/evidence/datasets/represented-225.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11446,6 +11690,7 @@
         "dataset": "verify/evidence/datasets/represented-226.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11494,6 +11739,7 @@
         "dataset": "verify/evidence/datasets/represented-227.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11542,6 +11788,7 @@
         "dataset": "verify/evidence/datasets/represented-228.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11590,6 +11837,7 @@
         "dataset": "verify/evidence/datasets/represented-229.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/durability_parity.rs"
       ],
@@ -11638,6 +11886,7 @@
         "dataset": "verify/evidence/datasets/represented-230.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -11686,6 +11935,7 @@
         "dataset": "verify/evidence/datasets/represented-231.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -11734,6 +11984,7 @@
         "dataset": "verify/evidence/datasets/represented-232.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -11782,6 +12033,7 @@
         "dataset": "verify/evidence/datasets/represented-233.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -11830,6 +12082,7 @@
         "dataset": "verify/evidence/datasets/represented-234.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -11878,6 +12131,7 @@
         "dataset": "verify/evidence/datasets/represented-235.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -11932,6 +12186,7 @@
         "dataset": "verify/evidence/datasets/represented-236.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -11945,7 +12200,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=mlock_fail)'",
-        "formal": null,
+        "formal": "verify/formal/src/unsafe_boundary_verify.rs (contract model)",
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "pass",
@@ -11986,6 +12241,7 @@
         "dataset": "verify/evidence/datasets/represented-237.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -11999,7 +12255,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=mlock_fail_when_remap)'",
-        "formal": null,
+        "formal": "verify/formal/src/unsafe_boundary_verify.rs (contract model)",
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "pass",
@@ -12034,6 +12290,7 @@
         "dataset": "verify/evidence/datasets/represented-238.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -12082,6 +12339,7 @@
         "dataset": "verify/evidence/datasets/represented-239.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -12130,6 +12388,7 @@
         "dataset": "verify/evidence/datasets/represented-240.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/failpoint.rs"
       ],
@@ -12182,6 +12441,7 @@
         "dataset": "verify/evidence/datasets/represented-241.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "src/freelist.rs",
         "tests/transaction.rs"
@@ -12197,7 +12457,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=restore_recovers_pre_commit_state)' && cargo nextest run -E 'test(=rollback_discards_changes)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/tx_state.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12232,6 +12492,7 @@
         "dataset": "verify/evidence/datasets/represented-242.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -12280,6 +12541,7 @@
         "dataset": "verify/evidence/datasets/represented-243.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -12328,6 +12590,7 @@
         "dataset": "verify/evidence/datasets/represented-244.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/powerfailure.rs"
       ],
@@ -12378,6 +12641,7 @@
         "dataset": "verify/evidence/datasets/represented-245.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12392,7 +12656,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=check_detects_misplaced_page_and_corrupted_leaf_with_go_messages)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/src/freelist_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12429,6 +12693,7 @@
         "dataset": "verify/evidence/datasets/represented-246.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12443,7 +12708,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=check_reports_no_errors_on_every_rust_produced_file)' && cargo nextest run -E 'test(=check_with_page_id_limits_to_subtree)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12479,6 +12744,7 @@
         "dataset": "verify/evidence/datasets/represented-247.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12530,6 +12796,7 @@
         "dataset": "verify/evidence/datasets/represented-248.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12580,6 +12847,7 @@
         "dataset": "verify/evidence/datasets/represented-249.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12593,7 +12861,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12630,6 +12898,7 @@
         "dataset": "verify/evidence/datasets/represented-250.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12643,7 +12912,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_read_handles_are_rejected_after_rollback)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12680,6 +12949,7 @@
         "dataset": "verify/evidence/datasets/represented-251.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12693,7 +12963,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=read_only_commit_returns_tx_not_writable)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12729,6 +12999,7 @@
         "dataset": "verify/evidence/datasets/represented-252.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12742,7 +13013,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cursor_traversal_and_for_each)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": "tests/btree_model.rs",
         "latest": "pass",
@@ -12779,6 +13050,7 @@
         "dataset": "verify/evidence/datasets/represented-253.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12792,7 +13064,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12829,6 +13101,7 @@
         "dataset": "verify/evidence/datasets/represented-254.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12842,7 +13115,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12879,6 +13152,7 @@
         "dataset": "verify/evidence/datasets/represented-255.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12892,7 +13166,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=tx_for_each_buckets)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -12929,6 +13203,7 @@
         "dataset": "verify/evidence/datasets/represented-256.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12979,6 +13254,7 @@
         "dataset": "verify/evidence/datasets/represented-257.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -12993,7 +13269,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13030,6 +13306,7 @@
         "dataset": "verify/evidence/datasets/represented-258.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -13044,7 +13321,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13081,6 +13358,7 @@
         "dataset": "verify/evidence/datasets/represented-259.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -13094,7 +13372,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13131,6 +13409,7 @@
         "dataset": "verify/evidence/datasets/represented-260.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -13145,7 +13424,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)' && cargo nextest run -E 'test(=create_bucket_rejects_record_key)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13182,6 +13461,7 @@
         "dataset": "verify/evidence/datasets/represented-261.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_contract.rs"
       ],
@@ -13195,7 +13475,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=bucket_lifecycle_and_errors)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13234,6 +13514,7 @@
         "dataset": "verify/evidence/datasets/represented-262.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13247,7 +13528,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=deleted_bucket_pages_reclaimed)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13286,6 +13567,7 @@
         "dataset": "verify/evidence/datasets/represented-263.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13299,7 +13581,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=cloned_writable_handles_are_rejected_after_commit)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13341,6 +13623,7 @@
         "dataset": "verify/evidence/datasets/represented-264.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13354,7 +13637,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=view_rejects_writes)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13393,6 +13676,7 @@
         "dataset": "verify/evidence/datasets/represented-265.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13406,7 +13690,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=delete_bucket_matches_reference_kind_errors)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13442,6 +13726,7 @@
         "dataset": "verify/evidence/datasets/represented-266.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13491,6 +13776,7 @@
         "dataset": "verify/evidence/datasets/represented-267.json"
       },
       "coverage": "represented",
+      "assertion_class": "error-kind",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -13541,6 +13827,7 @@
         "dataset": "verify/evidence/datasets/represented-268.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13554,7 +13841,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=on_commit_handler_runs)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13591,6 +13878,7 @@
         "dataset": "verify/evidence/datasets/represented-269.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -13604,7 +13892,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=on_commit_not_invoked_after_rollback)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13640,6 +13928,7 @@
         "dataset": "verify/evidence/datasets/represented-270.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/interop.rs",
         "tests/transaction.rs"
@@ -13695,6 +13984,7 @@
         "dataset": "verify/evidence/datasets/represented-271.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -13708,7 +13998,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=write_to_propagates_meta_writer_error)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13744,6 +14034,7 @@
         "dataset": "verify/evidence/datasets/represented-272.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -13794,6 +14085,7 @@
         "dataset": "verify/evidence/datasets/represented-273.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13808,7 +14100,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=manual_rollback_discards)' && cargo nextest run -E 'test(=rollback_discards_changes)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13843,6 +14135,7 @@
         "dataset": "verify/evidence/datasets/represented-274.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "src/freelist.rs",
         "tests/durability_parity.rs"
@@ -13895,6 +14188,7 @@
         "dataset": "verify/evidence/datasets/tx-rollback.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/tx_rollback.rs"
       ],
@@ -13910,7 +14204,7 @@
       },
       "verification": {
         "dynamic": "cargo run --example tx_rollback",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -13946,6 +14240,7 @@
         "dataset": "verify/evidence/datasets/tx-copy-file.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/tx_copy_file.rs"
       ],
@@ -13999,6 +14294,7 @@
         "dataset": "verify/evidence/datasets/represented-277.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -14048,6 +14344,7 @@
         "dataset": "verify/evidence/datasets/represented-278.json"
       },
       "coverage": "represented",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -14099,6 +14396,7 @@
         "dataset": "verify/evidence/datasets/represented-279.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -14112,7 +14410,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=churn_keeps_file_bounded)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14156,6 +14454,7 @@
         "dataset": "verify/evidence/datasets/represented-280.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/options.rs"
       ],
@@ -14169,7 +14468,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=mlock_open_and_write)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs + verify/formal/src/unsafe_boundary_verify.rs (contract model)",
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "pass",
@@ -14210,6 +14509,7 @@
         "dataset": "verify/evidence/datasets/represented-281.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/options.rs",
         "tests/transaction.rs"
@@ -14225,7 +14525,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=mlock_open_and_write)' && cargo nextest run -E 'test(=mmap_growth_past_initial_size)'",
-        "formal": null,
+        "formal": "verify/formal/src/unsafe_boundary_verify.rs (contract model)",
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "pass",
@@ -14266,6 +14566,7 @@
         "dataset": "verify/evidence/datasets/represented-282.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/options.rs"
       ],
@@ -14280,7 +14581,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=alloc_size_drives_remap_growth)' && cargo nextest run -E 'test(=mlock_open_and_write)'",
-        "formal": null,
+        "formal": "verify/formal/src/unsafe_boundary_verify.rs (contract model)",
         "dst": "tests/concurrency.rs",
         "property": null,
         "latest": "pass",
@@ -14321,6 +14622,7 @@
         "dataset": "verify/evidence/datasets/grouped-bucket-workflow.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/grouped_bucket_workflow.rs"
       ],
@@ -14373,6 +14675,7 @@
         "dataset": "verify/evidence/datasets/grouped-cursor-workflow.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/grouped_cursor_workflow.rs"
       ],
@@ -14425,6 +14728,7 @@
         "dataset": "verify/evidence/datasets/grouped-db-transaction-workflow.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/grouped_db_transaction_workflow.rs"
       ],
@@ -14477,6 +14781,7 @@
         "dataset": "verify/evidence/datasets/grouped-tx-durability-workflow.json"
       },
       "coverage": "direct",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "examples/grouped_tx_durability_workflow.rs"
       ],
@@ -14526,6 +14831,7 @@
         "dataset": "verify/evidence/datasets/ordered-model-10k.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/btree_model.rs"
       ],
@@ -14539,7 +14845,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=random_10k_ops_match_model_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14577,6 +14883,7 @@
         "dataset": "verify/evidence/datasets/fuzz-key-order.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/property_verification.rs"
       ],
@@ -14628,6 +14935,7 @@
         "dataset": "verify/evidence/datasets/fuzz-nested-buckets.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -14641,7 +14949,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=nested_buckets_and_sequences)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14679,6 +14987,7 @@
         "dataset": "verify/evidence/datasets/fuzz-records-cursors.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/cursor_contract.rs"
       ],
@@ -14692,7 +15001,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=mapped_read_cursor_traverses_multipage_and_nested_buckets)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14730,6 +15039,7 @@
         "dataset": "verify/evidence/datasets/fuzz-sequences.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/api_parity.rs"
       ],
@@ -14743,7 +15053,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=sequence_errors_and_persistence_match_reference)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14781,6 +15091,7 @@
         "dataset": "verify/evidence/datasets/fuzz-split-rebalance-spill.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -14794,7 +15105,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=large_bucket_multipage_split_and_reopen)'",
-        "formal": null,
+        "formal": "verify/formal/src/bucket_verify.rs + verify/formal/src/node_order_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14832,6 +15143,7 @@
         "dataset": "verify/evidence/datasets/fuzz-freelist-reopen.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -14845,7 +15157,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=freelist_reuses_pages_across_commits)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14883,6 +15195,7 @@
         "dataset": "verify/evidence/datasets/fuzz-malformed-metadata-recovery.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/recovery.rs"
       ],
@@ -14896,7 +15209,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=corrupt_page_header_is_rejected_without_panic)'",
-        "formal": null,
+        "formal": "verify/formal/kani/freelist_format.rs + verify/formal/kani/meta_format.rs + verify/formal/src/freelist_verify.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14934,6 +15247,7 @@
         "dataset": "verify/evidence/datasets/fuzz-transaction-export.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -14947,7 +15261,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=write_to_exports_both_transaction_id_parities)'",
-        "formal": null,
+        "formal": "verify/formal/kani/tx_state.rs + verify/formal/src/tx_state_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -14985,6 +15299,7 @@
         "dataset": "verify/evidence/datasets/reader-writer-remap.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/zero_copy_read.rs"
       ],
@@ -15036,6 +15351,7 @@
         "dataset": "verify/evidence/datasets/recovery-single-valid-meta.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/recovery.rs"
       ],
@@ -15049,7 +15365,7 @@
       },
       "verification": {
         "dynamic": "cargo nextest run -E 'test(=one_valid_meta_recovers)'",
-        "formal": null,
+        "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
@@ -15087,6 +15403,7 @@
         "dataset": "verify/evidence/datasets/cross-process-lock.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/concurrency.rs"
       ],
@@ -15138,6 +15455,7 @@
         "dataset": "verify/evidence/datasets/copy-write-to-inventory.json"
       },
       "coverage": "represented",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],

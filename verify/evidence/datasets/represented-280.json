@@ -10,12 +10,40 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMlock_DbOpen",
-        "ledger_row": "bbolt-test-280",
-        "source_path": "unix_test.go"
+        "kind": "reference-op",
+        "call": "skipOnMemlockLimitBelow",
+        "line": 17
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 19
       }
     ],
+    "source_inputs": [
+      "empty",
+      "non-empty",
+      "32",
+      "1024"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "unix_test.go",
+      "source_sha256": "b1d6f1d141c9e8c73776076637cdb08615cefa9aa151d0c354ae95ce55e5a0b9",
+      "entry_line": 15,
+      "body_lines": 8
+    },
     "reference": {
       "path": "unix_test.go",
       "entry": "TestMlock_DbOpen",
@@ -32,7 +60,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-280",
       "requires_rust_status": "PASS"
@@ -42,5 +80,5 @@
     "named Rust executable evidence for TestMlock_DbOpen must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:71505ef218bcdf4ac74abc8183be5119d6af4fb42066a5aac8ad95d795939536"
+  "sha256": "sha256:17d1f37942ff9073f6fe40bed8e0019596729fa0c29faff3ca0787ba919c2b73"
 }

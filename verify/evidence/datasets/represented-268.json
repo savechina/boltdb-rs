@@ -10,12 +10,40 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_OnCommit",
-        "ledger_row": "bbolt-test-268",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 489
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 492
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "1",
+      "2",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 485,
+      "body_lines": 19
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_OnCommit",
@@ -32,7 +60,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-268",
       "requires_rust_status": "PASS"
@@ -42,5 +80,5 @@
     "named Rust executable evidence for TestTx_OnCommit must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:0cf5b3abc2daa7bf2adc7a198942433adfb624eaa00c28e640341b7c2d99c899"
+  "sha256": "sha256:9746789753dc075841679141603b2d886eb1a139d5b0bafcea23c7f916a8e33c"
 }

@@ -10,12 +10,50 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_Bucket",
-        "ledger_row": "bbolt-test-082",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 155
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 156
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 160
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 160
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "cursor bucket mismatch"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 153,
+      "body_lines": 17
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_Bucket",
@@ -32,7 +70,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-082",
       "requires_rust_status": "PASS"
@@ -42,5 +90,5 @@
     "named Rust executable evidence for TestCursor_Bucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b494709345d33e351afcfad2af0b1c85268e2e4f971b17baf347b0e03e799ff2"
+  "sha256": "sha256:c202c225dd7c4ce3dfa52865d0474b9b81fd70527dfc7fe6e53dedb7b5d5b8c9"
 }

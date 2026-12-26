@@ -37,6 +37,7 @@ log = "0.4.20"
 memmap2 = "0.9.5"
 page_size = "0.6.0"
 parking_lot = { version = "0.12.3", features = ["send_guard", "arc_lock"] }
+same-file = "1.0.6"
 thiserror = "1.0.57"
 
 [dev-dependencies]

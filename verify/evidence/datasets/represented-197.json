@@ -10,12 +10,145 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestNode_put",
-        "ledger_row": "bbolt-test-197",
-        "source_path": "node_test.go"
+        "kind": "reference-op",
+        "call": "m.SetPgid",
+        "line": 13
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 15
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 16
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 17
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 18
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 21
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Key",
+        "line": 23
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Value",
+        "line": 23
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 24
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Key",
+        "line": 26
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Value",
+        "line": 26
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 27
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Key",
+        "line": 29
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Value",
+        "line": 29
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 30
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "Flags",
+        "line": 32
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "uint32",
+        "line": 32
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 33
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "Flags",
+        "line": 33
       }
     ],
+    "source_inputs": [
+      "baz",
+      "2",
+      "foo",
+      "0",
+      "bar",
+      "1",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "node_test.go",
+      "source_sha256": "0b21dea4f07d0706f03c4071db5c25f5d0d9daac56dd6bcdbb66850b042331b9",
+      "entry_line": 11,
+      "body_lines": 27
+    },
     "reference": {
       "path": "node_test.go",
       "entry": "TestNode_put",
@@ -32,7 +165,49 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "bar",
+        "nearest_read_line": null,
+        "line": 23
+      },
+      {
+        "kind": "equality",
+        "expect": "1",
+        "nearest_read_line": null,
+        "line": 23
+      },
+      {
+        "kind": "equality",
+        "expect": "baz",
+        "nearest_read_line": null,
+        "line": 26
+      },
+      {
+        "kind": "equality",
+        "expect": "2",
+        "nearest_read_line": null,
+        "line": 26
+      },
+      {
+        "kind": "equality",
+        "expect": "foo",
+        "nearest_read_line": null,
+        "line": 29
+      },
+      {
+        "kind": "equality",
+        "expect": "3",
+        "nearest_read_line": null,
+        "line": 29
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-197",
       "requires_rust_status": "PASS"
@@ -42,5 +217,5 @@
     "named Rust executable evidence for TestNode_put must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:921c10f0c7efd2410bc2476f525c1d9bf8401474c4fed168ac8a001e3aeeeb0f"
+  "sha256": "sha256:f3f1d62f358ea2237eb2df4819b6cb86aa1b9de54849b656518c45844791878a"
 }

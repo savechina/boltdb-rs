@@ -1,6 +1,8 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-12",
+  "generated_date": "2026-12-26",
+  "revision": "e772469ff25e4e76e06d4184e71de46670f57c21",
+  "implementation_tree_digest": "sha256:80da1e042546dec23d4c5743365e6ae99d16a62409c1a3458b9fdfc9d4f1eb23",
   "host": {
     "uname": {
       "system": "Darwin",
@@ -14,16 +16,74 @@
   },
   "allocation_probes": [
     "zero_copy_read::mapped_point_get_makes_no_per_record_allocation_after_warmup",
-    "zero_copy_read::mapped_cursor_makes_no_per_record_allocation_after_setup"
+    "zero_copy_read::mapped_cursor_makes_no_per_record_allocation_after_setup",
+    "db::tests::performance_profile_probe"
   ],
-  "lock_hold_probe": "benches/foundation.rs::reader_writer_churn",
+  "allocation_counts": {
+    "commit_update": 572,
+    "read_point_get_records": 0,
+    "scan_records": 0
+  },
+  "lock_hold_timings_ns": {
+    "commit": 6586917,
+    "read_begin": 792,
+    "scan": 4458
+  },
+  "probe_definitions": {
+    "commit": "minimum elapsed ns for one managed update/commit while the writer lock is held, 8 runs",
+    "commit_update": "allocation_counter count for one managed update/commit (single put)",
+    "read_begin": "minimum elapsed ns for read transaction begin (meta/mapping read locks + reader pin), 8 runs",
+    "read_point_get_records": "allocation_counter count for 128 mapped point gets after warmup",
+    "scan": "minimum elapsed ns for a positioned 128-record mapped cursor scan, 8 runs",
+    "scan_records": "allocation_counter count for a 128-record mapped cursor scan after positioning"
+  },
+  "lock_hold_probe": "db::tests::performance_profile_probe (read begin / mapped scan / commit critical path)",
   "criterion_cases": [
     "point_get",
     "ordered_range_scan",
     "update_commit",
+    "put_path_discard_logger",
     "remap_churn",
     "reader_writer_churn"
   ],
+  "criterion_measurements": {
+    "point_get": {
+      "mean_ns": 2412.029281616211,
+      "baseline_mean_ns": 2478.7038789870708,
+      "ratio": 0.9731010235082592,
+      "status": "PASS"
+    },
+    "ordered_range_scan": {
+      "mean_ns": 38586.761474609375,
+      "baseline_mean_ns": 39940.605642124785,
+      "ratio": 0.9661035643864265,
+      "status": "PASS"
+    },
+    "update_commit": {
+      "mean_ns": 7940974.0,
+      "baseline_mean_ns": 8708462.00133117,
+      "ratio": 0.9118687087095458,
+      "status": "PASS"
+    },
+    "put_path_discard_logger": {
+      "mean_ns": 7940974.0,
+      "baseline_mean_ns": 8708462.00133117,
+      "ratio": 0.9118687087095458,
+      "status": "PASS"
+    },
+    "remap_churn": {
+      "mean_ns": 7872962.28125,
+      "baseline_mean_ns": 9544811.491904762,
+      "ratio": 0.8248420922641891,
+      "status": "PASS"
+    },
+    "reader_writer_churn": {
+      "mean_ns": 7887692.75,
+      "baseline_mean_ns": 9213077.973119047,
+      "ratio": 0.8561408872272528,
+      "status": "PASS"
+    }
+  },
   "regression_budget": "5% same-host via scripts/check-performance-budget.sh",
   "command": "scripts/run-performance-profile.sh"
 }

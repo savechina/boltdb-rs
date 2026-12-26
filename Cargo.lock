@@ -134,6 +134,7 @@ dependencies = [
  "page_size",
  "parking_lot",
  "proptest",
+ "same-file",
  "serde_json",
  "shuttle",
  "tempfile",

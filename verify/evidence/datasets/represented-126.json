@@ -10,12 +10,37 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Update_ManualCommit",
-        "ledger_row": "bbolt-test-126",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 879
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 887
       }
     ],
+    "source_inputs": [
+      "expected panic"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 875,
+      "body_lines": 25
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Update_ManualCommit",
@@ -32,7 +57,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-126",
       "requires_rust_status": "PASS"
@@ -42,5 +77,5 @@
     "named Rust executable evidence for TestDB_Update_ManualCommit must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4bfe9913b63a276a8fe37122dd36147b0f6544c8b511dd46449f84723ea1845b"
+  "sha256": "sha256:ac5b111a96ab21c6520d79fb3887a10f5e28be9f97f28d690b92458ca0a6c30f"
 }

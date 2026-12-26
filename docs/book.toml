@@ -13,7 +13,7 @@ assets_version = "3.1.0"
 [preprocessor.pagetoc]
 
 [output.html]
-site-url = "https://renyan.org/boltdb/rs/"
+site-url = "https://renyan.org/projects/boltdb/"
 default-theme = "rust"
 git-repository-url = "https://github.com/savechina/boltdb-rs"
 git-repository-icon = "fa-github"

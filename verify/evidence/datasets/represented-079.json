@@ -10,12 +10,70 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestConcurrentGenericReadAndWrite",
-        "ledger_row": "bbolt-test-079",
-        "source_path": "concurrent_test.go"
+        "kind": "reference-op",
+        "call": "testing.Short",
+        "line": 71
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.Skip",
+        "line": 72
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "concurrentTestDuration",
+        "line": 75
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 136
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "concurrentReadAndWrite",
+        "line": 137
       }
     ],
+    "source_inputs": [
+      "skipping test in short mode.",
+      "1 worker",
+      "10 workers",
+      "50 workers",
+      "100 workers",
+      "200 workers",
+      "5",
+      "10000",
+      "60",
+      "20",
+      "50",
+      "100",
+      "200",
+      "16000",
+      "1",
+      "10"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "concurrent_test.go",
+      "source_sha256": "44bb8c7305c735ef682d974ed4173b6bed17217fabb25bd350aba763a134dc7f",
+      "entry_line": 70,
+      "body_lines": 75
+    },
     "reference": {
       "path": "concurrent_test.go",
       "entry": "TestConcurrentGenericReadAndWrite",
@@ -32,7 +90,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-079",
       "requires_rust_status": "PASS"
@@ -42,5 +110,5 @@
     "named Rust executable evidence for TestConcurrentGenericReadAndWrite must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6fa977d8991722534f2fec4150717a65d2c589e790aaa22252217b6398652750"
+  "sha256": "sha256:9a2a85f93b0015f5b18f0daab032c42b1234ff686e72821442752809633f972a"
 }

@@ -10,12 +10,82 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_Meta_Validate",
-        "ledger_row": "bbolt-test-058",
-        "source_path": "cmd/bbolt/command_surgery_meta_test.go"
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 19
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 20
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "requireDBNoChange",
+        "line": 22
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "dbData",
+        "line": 22
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 22
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "main.NewRootCommand",
+        "line": 25
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "rootCmd.SetArgs",
+        "line": 26
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "rootCmd.Execute",
+        "line": 29
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 30
       }
     ],
+    "source_inputs": [
+      "surgery",
+      "meta",
+      "validate",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_meta_test.go",
+      "source_sha256": "cb13e25c99cd9c9262a185de1b9406015d8952193a9e748ecb1babdec9d5c164",
+      "entry_line": 17,
+      "body_lines": 20
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_meta_test.go",
       "entry": "TestSurgery_Meta_Validate",
@@ -32,7 +102,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 30
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-058",
       "requires_rust_status": "PASS"
@@ -42,5 +124,5 @@
     "named Rust executable evidence for TestSurgery_Meta_Validate must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2d078c7f8eaef78a1aec524d44011b2ab72eb405fa3d1c4a800d872cf942939b"
+  "sha256": "sha256:fe6cd675cefc6e6efb89d2a3668dd7aee5bf8b7dc21ab5ea6c4ef5489df595cd"
 }

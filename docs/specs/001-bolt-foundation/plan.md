@@ -2771,7 +2771,7 @@ Approval readiness: PASS — D1–D8 cite the recommended defaults applied under
 
 ### Unresolved decisions
 
-None in this review. DX review findings from 2026-12-17 (average 7.1/10) remain open as follow-up work outside Phase 43 scope.
+None in this review. The six DX friction findings from the 2026-12-11 `/plan-devex-review` (scorecard average 7.25/10 across eight dimensions) were mapped to T285 and T286, both of which are completed in `tasks.md`; no untracked DX findings remain open.
 
 ### Completion summary
 
@@ -2912,6 +2912,94 @@ None in this review.
 - Outside voice: unavailable (not attempted; prior runs failed) · Parallelization: 2 lanes, contract/closure sequential
 - Lake Score: N/A
 
+## Concurrency Hardening Architecture: Test-Coverage Closure — CRF-001–CRF-009 (2026-12-20)
+
+### Architecture
+
+No engine or public API change. The concurrency model is verified sound: `RawDB.rwlock: Arc<Mutex<()>>` serializes writers; `meta_lock: RwLock<()>` mirrors bbolt `metalock` for reader/writer begin exclusion; `current_mapping: Arc<RwLock<Option<MappingSnapshot>>>` swaps immutable mmap generations; `freelist: Arc<Mutex<Freelist>>` pins reader TxIds; all public handles are `Send + Sync` by construction with zero `unsafe impl`. The documented lock order is `writer → trees → node_arena → meta → {freelist, dataref, file, stats}`.
+
+The remediation adds six integration tests that reach untested concurrent scenarios and records two documentation boundaries:
+
+1. **Shared read-lock + writer rejection** (T385/CRF-001): two read-only opens hold the `fs4` shared lock; a writer open with timeout must be rejected; after drop, writer open succeeds.
+2. **Multi-thread cursor traversal** (T386/CRF-002): 16 threads iterate `cursor()` forward and reverse on separate read Tx snapshots while a writer churns; each sweep must be internally consistent.
+3. **Close-wait and idempotent-close** (T387/CRF-003): `close_racing_in_flight_view_and_update` holds manual `begin()`/`begin_writable()` transactions while a clone closes: `close()` waits for those active transactions; late callers get `DatabaseNotOpen`; close from two clones is idempotent; no deadlock or panic. The in-flight `view`/`update`/`batch` close race is supplied separately by T392's `close_races_in_flight_view_update_batch`.
+4. **Batch + update/view mixing** and **failed writer + readers** (T388/CRF-004/CRF-005): batch coalescing never drops or duplicates writes when concurrent `update`/`view` callers interleave; a rolling-back writer never leaks partial state to concurrent readers.
+5. **Structural divergence documentation** (T389/CRF-006–CRF-009): the `Mutex<()>` vs `RWMutex` writer-lock divergence and the Go-reference concurrency-test absence are recorded in `docs/arch.md` and `parity-matrix.md`.
+
+### Test review (value cards)
+
+- T385: proves `fs4` shared/exclusive interplay — the only untested file-lock combination. Value: catches accidental lock-mode regressions.
+- T386: proves cursor snapshot reads under concurrent churn — extends `shared_read_handles_allocate_without_race` (which only covers `get`/`for_each`). Value: catches cursor stack/scratch race regressions.
+- T387: proves close-waits-for-manual-transactions and idempotent close from two clones — extends the sequential close tests. Value: catches Condvar/wait-order bugs; T392 supplies the in-flight `view`/`update`/`batch` race coverage.
+- T388: proves batch + update never lose writes when interleaved and rollback isolation under concurrent readers. Value: catches batch-coalescing vs writer-lock interaction bugs.
+- T389: prevents future reviewers from flagging the documented `Mutex` vs `RWMutex` divergence as a defect.
+
+### Failure modes
+
+- False negative risk: tests may pass even with subtle races (timing-dependent). Mitigation: bounded iterations (40 loops) + `cargo nextest` retry + Shuttle DST already covers the pin/snapshot protocol deterministically.
+- Platform variance: `fs4` lock semantics differ Windows/Unix; the shared-lock test relies on `lock_shared` which both support. CI matrix (ubuntu/macos/windows) covers this.
+
+### NOT in scope
+
+- No engine source changes (`src/` untouched).
+- No Loom or Miri thread-model coverage (Shuttle DST remains the deterministic scheduler).
+- No new public API, feature flags, or dependencies.
+- No performance benchmark changes.
+
+### Implementation Tasks
+
+Mapped to Phase 45 T385–T390 in `tasks.md`.
+
+### Completion summary
+
+- Architecture Review: 0 issues (test-only) · Code Quality: 0 · Test Review: 5 gaps, all owned (T385–T388) · Performance: 0
+- Parallelization: 5 independent lanes (T385–T389 [P]), closure sequential (T390)
+- Lake Score: N/A
+
+## Engineering Review Remediation Architecture: Script Argument Contract, Close-Race Coverage, Release Contract Tests and Recovery — ERF-024–ERF-029 (2026-12-20)
+
+### Architecture
+
+No public API, file-format, or transaction behavior change is planned. The 2026-12-20 engineering review of the branch diff (`master...HEAD` at `bc92f3e`, 40 files) accepted four findings and two factual corrections, all in developer/release tooling, tests, and documentation:
+
+1. **`scripts/verify.sh` argument contract** (T391/ERF-024): the dispatcher reads only `$1`, so trailing arguments are ignored and `scripts/verify.sh verus --help` starts `run_verus`. Fix: require exactly one argument and reject trailing arguments with exit 2 before any formal tool runs.
+2. **Close race against in-flight helpers** (T392/ERF-025): the Phase 45 close-race test holds manual `begin()`/`begin_writable()` transactions and never races `close()` against `view`/`update`/`batch` loops. The new test targets the window where `DB::view`/`DB::update` check open, `RawTx::load` registers the freelist pin in `begin_read`, and `DB::close` flips `opened` then drains `tx_active`. If the race exposes `InvalidMapping` or a retained pin, the begin/close path is fixed together with the test that proves it (the only conditional `src/` change in this phase).
+3. **Release script contract tests** (T393/ERF-026): `scripts/release.sh` is offline-testable as an orchestrator: a temporary git copy plus stubbed `cargo`/`gh`/push and a dummy token exercise help and usage exits, `--version patch|minor|major --dry-run`, the stubbed `--bump patch` flow (bump commit, evidence-refresh commit, annotated tag, notes), and complete old-version replacement in tracked docs.
+4. **Release recovery** (T394/ERF-027): the remote-tag preflight fails closed on `git ls-remote` errors before any write, and a `--finish` mode resumes from the push, publish, or GitHub release stage without redoing the bump or evidence refresh.
+5. **Documentation facts** (T395/ERF-028–ERF-029): T377 names the retired `--oracle` flag; the Phase 45 plan text says five tests while six were added.
+
+### Test review (value cards)
+
+- T391: protects `verify.sh` rejects trailing args and never starts Verus/TLA/Kani from `verus --help`; fails when `$2+` is ignored. Value: restores the documented script convention.
+- T392: protects `close()` racing in-flight `view`/`update`/`batch` leaves the DB consistent with no panic, hang, or leaked pin; fails when the check-then-act window returns `InvalidMapping` or retains a pin. Value: supplies the in-flight helper race coverage for CRF-003; T387 covers the manual transactions.
+- T393: protects the `release.sh` bump/changelog/evidence/tag/notes pipeline offline; fails when semver math, CHANGELOG roll, version replacement, or notes extraction regresses. Value: guards the irreversible release workflow in CI.
+- T394: protects the fail-closed remote-tag preflight and `--finish` resume; fails when `ls-remote` errors are swallowed or resume repeats the bump. Value: bounded recovery for partial failures.
+- T395: doc-only; no runtime test.
+
+### Failure modes
+
+- Close race consequence (`InvalidMapping` or retained freelist pin) is verified by T392's test before and after the engine fix; users get a deterministic `DatabaseNotOpen` after close.
+- Release partial failure (publish or `gh release create` fails after tag push) is detected and recovered by `--finish`, verified with stubbed failure injection in T393.
+- Offline or flaky origin preflight fails closed at `git ls-remote`; no commit or tag is written before it passes.
+
+### NOT in scope
+
+- No public API, file-format, transaction, or performance change.
+- No live crates.io or GitHub publish in tests (stubbed binaries only).
+- No product-direction change; design and CEO reviews do not apply to this developer-tooling diff.
+
+### Implementation Tasks
+
+Mapped to Phase 46 T391–T396 in `tasks.md`.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is; structure confirmed (40 files, 0 new classes/services) · Reality rows 7/7 complete
+- Architecture Review: 1 issue (ERF-027) · Code Quality: 1 issue (ERF-024) + 2 factual corrections (ERF-028, ERF-029) · Test Review: 7 gaps (ERF-025, ERF-026 critical) · Performance: 0
+- NOT in scope / What already exists: written · Failure modes: 0 critical gaps · TODOS.md: 0
+- Outside voice: unavailable (`CODEX_MODEL_POLICY: custom_provider_model_not_tier`, no Codex call; native fallback unavailable) · Parallelization: 4 lanes (T391, T392, T393 → T394, T395) then T396 closure
+- Lake Score: 4/4 = 100%
+
 ## GSTACK REVIEW REPORT
 
 **Status note (2026-12-18):** PCA-001–PCA-007 were resolved by T356–T370. PCA-008 (32 formerly excluded library symbols) is closed by Phase 43 (T371–T377), and PCA-009 (44 formerly excluded non-library entry points) is closed by Phase 44 (T378–T384). Closure gates 8–9 are ticked, the evidence bundle is bound to the committed implementation revision, and the CER-005 freshness guard passes — see `spec.md` "Remediation status (2026-12-18 — closed)".
@@ -2919,13 +3007,16 @@ None in this review.
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; owner-directed Phase 42 (30 symbols), Phase 43 (32 symbols, CD-12), and Phase 44 (44 non-library entry points, CD-15) |
-| Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model` (2026-12-17); native fallback incomplete within five minutes; not attempted 2026-12-18 — missing coverage |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
+| Outside Review | claude-code (403) → codex/deepseek-v4-pro | Independent 2nd opinion | 1 | RESOLVED (findings fixed) | 2026-12-20: claude-code failed (403 access to model denied); codex via deepseek-v4-pro reviewed the Phase 48/49 working-tree diff — VERDICT: FINDINGS (2×P1, 1×P2,1×P3); all four findings fixed and re-verified (fail-closed negative matrix + full 606-test suite) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 9 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN (follow-up) | average 7.1/10; 6 friction findings; outside Phase 41–44 scope |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | RESOLVED | scorecard average 7.25/10 (8 dimensions); 6 friction findings mapped to T285 and T286, both completed |
+| Code Review | `/review` + `/speckit-analyze` | Pre-landing diff & cross-artifact audit | 2 | RESOLVED | 2026-12-20 native runs: 0 critical; 6 findings tracked as CF-50–CF-55 → T438–T443, all remediated in Phase 49; skip-hole and marker integrity verified safe |
+| Pre-Landing Evidence Review | `/speckit-analyze` + `/review` | Evidence binding and dirty-tree integrity | 1 | RESOLVED | 2026-12-22: EVR-001/EVR-002 (EVR-D1/D2) tracked as Phase 50 T444–T447; implementation commit landed first, evidence-only commit binds the manifest, report, fuzz/Kani/performance markers, and traceability rows to it; dirty-tree writer/validator refusal probes pass |
+| Post-Closure Verification | native `/speckit-analyze` audit of the landed tree | Residual parity audit after closure | 1 | RESOLVED | 2026-12-25: evidence gates re-verified on the clean tree (`31a46f8`); two residual gaps tracked as PCV-001 (`inspect` name encoding versus Go `encoding/json`) and PCV-002 (release-contract failure diagnostics) → Phase 51 T448–T450; no file-format, transaction, or signature change. Code review of the Phase 51 commits (`4cd8c9d`, `aa9123e`): 0 defects, PCV-003–PCV-006 recorded (one style nit and a CLI-versus-library agreement probe → T451/T452, both landed; PCV-004 withdrawn on re-inspection; the Go toolchain note accepted with manifest evidence). |
 
-**OUTSIDE COVERAGE:** unavailable — no external reviewer ran for the 2026-12-17 or 2026-12-18 reviews (Claude Code requires a provider model; native fallback produced no complete report within five minutes on 2026-12-17 and was not attempted on 2026-12-18); native review only, recorded as missing coverage rather than clean.
+**OUTSIDE COVERAGE:** closed 2026-12-20 with a scope limitation — claude-code failed (403 access to model denied); codex via deepseek-v4-pro completed the review scoped to the Phase 48/49 working-tree diff (branch commits excluded: the provider rejects prompts over its 1M-character cap). VERDICT: FINDINGS (2×P1, 1×P2,1×P3); every finding was fixed and verified by the fail-closed validator negative matrix and the full 606-test suite. The 2026-12-17/18 reviews remain recorded as missing coverage.
 
-**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review findings (average 7.1/10; 6 friction items) remain open as follow-up work outside Phase 41–44 scope.
+**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review closed — the six 2026-12-11 friction findings (scorecard average 7.25/10) were mapped to T285 and T286, both completed; no untracked DX findings remain open. The 2026-12-20 native pre-landing review found 0 critical defects; its six follow-up findings (CF-50–CF-55) were remediated in Phase 49 (T438–T443), and the codex/deepseek outside review's four findings (2×P1, 1×P2, 1×P3) were fixed and re-verified — see spec.md "Review Findings (2026-12-20)". The 2026-12-22 pre-landing evidence review closed in Phase 50 (T444–T447): implementation and evidence-only commits are separated, evidence is bound to implementation revision `1990eb1`, and the writer/validator dirty-tree guards pass their negative probes. The 2026-12-25 post-closure verification closed two residual gaps in Phase 51 (T448–T450): `inspect` names now encode like the reference `encoding/json`, and the release skip-push contract names its failing stage. Its code review's follow-ups (PCV-003–PCV-005) land as T451/T452 before the evidence-only commit.
 
 NO UNRESOLVED DECISIONS

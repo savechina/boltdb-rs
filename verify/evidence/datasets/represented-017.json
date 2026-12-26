@@ -10,12 +10,153 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Nested",
-        "ledger_row": "bbolt-test-017",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 474
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 476
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 482
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 488
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 499
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 500
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 501
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 511
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 512
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 514
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 525
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 526
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 527
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 527
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 537
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 538
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 539
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 539
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 542
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 546
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "0000",
+      "xxxx",
+      "baz",
+      "yyyy",
+      "0",
+      "10000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 471,
+      "body_lines": 86
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Nested",
@@ -32,7 +173,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 539,
+        "line": 539
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 542,
+        "line": 542
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 546,
+        "line": 546
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-017",
       "requires_rust_status": "PASS"
@@ -42,5 +207,5 @@
     "named Rust executable evidence for TestBucket_Nested must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b15188d031bc311ac1282d28418bda01e7ba0a0b01d968db60af6726b581a184"
+  "sha256": "sha256:cee8163e04c39cca167eaae36837d31a017e7ece7f840ba83bbae7550a60eb6f"
 }

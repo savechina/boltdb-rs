@@ -10,12 +10,44 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_FileTooSmall",
-        "ledger_row": "bbolt-test-112",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 432
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 437
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 446
       }
     ],
+    "source_inputs": [
+      "file size too small",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 428,
+      "body_lines": 28
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_FileTooSmall",
@@ -32,7 +64,18 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "expected-error",
+        "line": 447
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-112",
       "requires_rust_status": "PASS"
@@ -40,7 +83,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestOpen_FileTooSmall must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "the reference expects the operation to fail with a pinned error kind"
   ],
-  "sha256": "sha256:fe7f0b70dbbc101a44d2cab38b82b0c30d5a05a239b8703f4114fdaca6a005ca"
+  "sha256": "sha256:525c26619839d767a2400eee0667a4d91ad1e5617823d88ffdf71bcd83dabc7e"
 }

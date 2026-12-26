@@ -10,12 +10,59 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMethodPage",
-        "ledger_row": "bbolt-test-148",
-        "source_path": "db_whitebox_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 96
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 98
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 105
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 107
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 110
       }
     ],
+    "source_inputs": [
+      "write mode",
+      "readonly mode with preloading free pages",
+      "readonly mode without preloading free pages",
+      "0666",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_whitebox_test.go",
+      "source_sha256": "f11dd4137305b22024bd4f43228a76f4d07fa36a90855cefe7ce9cddec230aa3",
+      "entry_line": 58,
+      "body_lines": 57
+    },
     "reference": {
       "path": "db_whitebox_test.go",
       "entry": "TestMethodPage",
@@ -32,7 +79,55 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 86
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 95
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 99
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 102
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 105
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 107
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 110
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-148",
       "requires_rust_status": "PASS"
@@ -42,5 +137,5 @@
     "named Rust executable evidence for TestMethodPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:62b2163cab4eec3ec63bdd1cda3125cb61fb6fca6a691d18ef5310c074f56026"
+  "sha256": "sha256:0f1c7332b389e5851fdce05b1c626f49d9081108e71cbc08bf87ed8f7d89fd08"
 }

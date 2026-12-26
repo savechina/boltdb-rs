@@ -10,12 +10,31 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_MetaInitWriteError",
-        "ledger_row": "bbolt-test-111",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "t.Skip",
+        "line": 424
       }
     ],
+    "source_inputs": [
+      "pending"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 423,
+      "body_lines": 5
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_MetaInitWriteError",
@@ -32,7 +51,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-111",
       "requires_rust_status": "PASS"
@@ -42,5 +71,5 @@
     "named Rust executable evidence for TestOpen_MetaInitWriteError must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:11505364dd804f1fec7eae6a5ac737b5b24becb8e4ce672dd61dac20eb48e21e"
+  "sha256": "sha256:50c579b3c59c2cf5991772d5c1ba665c39788073608487e28681d2cc164bb9a1"
 }

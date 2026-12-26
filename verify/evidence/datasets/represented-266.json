@@ -10,12 +10,51 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_ForEach_NoError",
-        "ledger_row": "bbolt-test-266",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 440
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 441
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 445
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "ForEach",
+        "line": 449
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 438,
+      "body_lines": 23
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_ForEach_NoError",
@@ -32,7 +71,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-266",
       "requires_rust_status": "PASS"
@@ -42,5 +91,5 @@
     "named Rust executable evidence for TestTx_ForEach_NoError must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6a6f2301dd3a87d35a0fd6d88bfee8228ae5b83b2dfd530f87a071948208e97c"
+  "sha256": "sha256:f5fabc5ca4047efaf9cc0ea4e0b4f07882f803f8391a7a93d097ad9a848d7b21"
 }

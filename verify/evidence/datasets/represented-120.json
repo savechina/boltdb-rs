@@ -10,12 +10,100 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Concurrent_WriteTo_and_ConsistentRead",
-        "ledger_row": "bbolt-test-120",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "CopyFile",
+        "line": 693
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 697
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "ForEach",
+        "line": 699
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 712
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 721
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 722
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 728
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 731
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 734
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 740
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 744
       }
     ],
+    "source_inputs": [
+      "data",
+      "4096",
+      "50",
+      "5",
+      "200",
+      "10",
+      "0600",
+      "0",
+      "100",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 674,
+      "body_lines": 89
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Concurrent_WriteTo_and_ConsistentRead",
@@ -32,7 +120,67 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 694
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 703
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 713
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 725
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 729
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 735
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 741
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 745
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "True",
+        "line": 757
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-120",
       "requires_rust_status": "PASS"
@@ -42,5 +190,5 @@
     "named Rust executable evidence for TestDB_Concurrent_WriteTo_and_ConsistentRead must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4685d2bd9dac2bdc10c9723de761e6eed19df3e4b6de8fc2d06d3562570c5550"
+  "sha256": "sha256:0f286919e057748541506967ba27082fffb01853f4d40075386db01465706d08"
 }

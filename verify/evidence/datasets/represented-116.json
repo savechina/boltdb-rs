@@ -10,12 +10,68 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_BigPage",
-        "ledger_row": "bbolt-test-116",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "os.Getpagesize",
+        "line": 575
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 577
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 579
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "fileSize",
+        "line": 581
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "db1.Path",
+        "line": 581
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "db2.Path",
+        "line": 581
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "t.Errorf",
+        "line": 582
       }
     ],
+    "source_inputs": [
+      "2",
+      "4"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 574,
+      "body_lines": 15
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_BigPage",
@@ -32,7 +88,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-116",
       "requires_rust_status": "PASS"
@@ -42,5 +108,5 @@
     "named Rust executable evidence for TestOpen_BigPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:43d15bc0f3525513cea45eec3ef2e6fb335eaf5ccbea6c12ae439b3d18f5d7af"
+  "sha256": "sha256:9592d88077e8fbe438accd96fd8eaed79e3e0e468af085e744b483a98814a5fe"
 }

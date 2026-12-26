@@ -10,12 +10,118 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_Seek",
-        "ledger_row": "bbolt-test-083",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 172
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 173
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 177
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 180
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 183
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 187
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 195
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 196
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 196
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 199
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 206
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 213
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 220
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 227
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "0001",
+      "bar",
+      "0002",
+      "baz",
+      "0003",
+      "bkt",
+      "bas",
+      "zzz"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 170,
+      "body_lines": 69
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_Seek",
@@ -32,7 +138,55 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 199,
+        "line": 199
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 199,
+        "line": 201
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 206,
+        "line": 206
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 206,
+        "line": 208
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 213,
+        "line": 213
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 213,
+        "line": 215
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 227,
+        "line": 227
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-083",
       "requires_rust_status": "PASS"
@@ -42,5 +196,5 @@
     "named Rust executable evidence for TestCursor_Seek must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c0bfd5993cc35f8af0d17441cb2ae5250c8198dff566d0e9bd7a29d7a0795acb"
+  "sha256": "sha256:b0190dfbe6dd119c5182035eb532e49e5f210bdab53953b46e80ae58342e9b94"
 }

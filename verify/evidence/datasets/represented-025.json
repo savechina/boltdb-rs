@@ -10,12 +10,51 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_CreateBucket_IncompatibleValue",
-        "ledger_row": "bbolt-test-025",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 778
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 779
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 784
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 787
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 776,
+      "body_lines": 21
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_CreateBucket_IncompatibleValue",
@@ -32,7 +71,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-025",
       "requires_rust_status": "PASS"
@@ -42,5 +91,5 @@
     "named Rust executable evidence for TestBucket_CreateBucket_IncompatibleValue must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:ce8870a3941f7f6b415a863ee344dfbc18803d6907efb53d0cfe0973d22e80e8"
+  "sha256": "sha256:f477c4bf3f127080d08ca494ee3acc7b0e3f958aa92561064c49794f512dbb37"
 }

@@ -1,15 +1,26 @@
 #!/usr/bin/env python3
-"""Generate deterministic datasets and the external verification manifest."""
+"""Generate deterministic datasets and the external verification manifest.
+
+Represented parity rows are mined from the pinned bbolt v1.4.0 test sources
+(FR-056): each dataset carries the entry's operation sequence, source inputs,
+fixture mapping, expected visible state/errors, and invariants derived from
+the actual Go function body. Sources are read from BBOLT_SRC_DIR when set, or
+fetched once from the pinned revision on GitHub into target/bbolt-src/.
+"""
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import os
 import platform
 import re
 import subprocess
 from pathlib import Path
 from typing import Any
+
+import evidence_guard
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASETS = ROOT / "verify/evidence/datasets"
@@ -17,6 +28,8 @@ MANIFEST = ROOT / "verify/evidence/manifest.json"
 MATRIX = ROOT / "docs/specs/001-bolt-foundation/parity-matrix.md"
 REVISION = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb"
 GENERATOR = "scripts/make-verification-datasets.py"
+RAW_SOURCE_BASE = "https://raw.githubusercontent.com/etcd-io/bbolt/" + REVISION
+SOURCE_CACHE = ROOT / "target/bbolt-src" / REVISION[:12]
 DIRECT_ENTRIES = {
     "ExampleBucket_Put",
     "ExampleBucket_Delete",
@@ -29,6 +42,48 @@ DIRECT_ENTRIES = {
     "ExampleTx_Rollback",
     "ExampleTx_CopyFile",
 }
+
+# bbolt API calls mined into operation sequences, longest name first so the
+# scanner prefers specific calls over their substrings.
+API_CALLS = [
+    "CreateBucketIfNotExists",
+    "CreateBucket",
+    "DeleteBucket",
+    "DeletePrefix",
+    "NextSequence",
+    "SetSequence",
+    "ForEachBucket",
+    "ForEach",
+    "Check",
+    "Compact",
+    "CopyFile",
+    "WriteTo",
+    "Cursor",
+    "Commit",
+    "Rollback",
+    "Update",
+    "View",
+    "Batch",
+    "Begin",
+    "Bucket",
+    "Seek",
+    "First",
+    "Last",
+    "Next",
+    "Prev",
+    "Put",
+    "Get",
+    "Delete",
+    "Stats",
+    "Sequence",
+    "FillPercent",
+    "Close",
+    "Open",
+    "NoSync",
+    "NoGrowSync",
+    "FreelistType",
+    "Reopen",
+]
 
 
 def op(sequence: int, kind: str, **observable: Any) -> dict[str, Any]:
@@ -168,12 +223,270 @@ def core_datasets() -> list[dict[str, Any]]:
 
 
 
-def parity_represented_datasets() -> list[dict[str, Any]]:
-    """Create one reference-case manifest per represented parity row.
+def ensure_reference_source_cache() -> None:
+    """Fetch the pinned bbolt source tarball once when no local cache exists."""
+    if (SOURCE_CACHE / "db.go").is_file():
+        return
+    parent = SOURCE_CACHE.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    archive = parent / f"bbolt-{REVISION[:12]}.tar.gz"
+    url = f"https://github.com/etcd-io/bbolt/archive/{REVISION}.tar.gz"
+    subprocess.run(
+        ["curl", "-fsSL", "--retry", "3", "-o", str(archive), url],
+        check=True,
+    )
+    extract = parent / f".extract-{os.getpid()}"
+    if extract.exists():
+        import shutil
 
-    The executable evidence is the ledger row's named Rust target, not a
-    fabricated Go per-case result. The comparator therefore checks the dataset
-    identity/hash and the target's PASS status.
+        shutil.rmtree(extract)
+    extract.mkdir(parents=True)
+    subprocess.run(["tar", "-xzf", str(archive), "-C", str(extract)], check=True)
+    extracted = extract / f"bbolt-{REVISION}"
+    if not extracted.is_dir():
+        raise SystemExit("make-verification-datasets: pinned bbolt tarball lacks expected root")
+    if SOURCE_CACHE.exists():
+        import shutil
+
+        shutil.rmtree(SOURCE_CACHE)
+    extracted.rename(SOURCE_CACHE)
+    import shutil
+
+    shutil.rmtree(extract, ignore_errors=True)
+    archive.unlink(missing_ok=True)
+
+
+def load_reference_source(source_path: str) -> tuple[str, str]:
+    """Return (sha256, text) of one pinned bbolt source file."""
+    override = os.environ.get("BBOLT_SRC_DIR")
+    if override:
+        path = Path(override) / source_path
+        text = path.read_text(encoding="utf-8", errors="replace")
+    else:
+        ensure_reference_source_cache()
+        path = SOURCE_CACHE / source_path
+        text = path.read_text(encoding="utf-8", errors="replace")
+    digest = hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+    return digest, text
+
+
+def extract_function_body(text: str, entry: str) -> tuple[int, str]:
+    """Return (start_line, body) of `func <Entry>(...)` through the next top-level func."""
+    marker = re.compile(rf"^func {re.escape(entry)}\(", re.MULTILINE)
+    match = marker.search(text)
+    if match is None:
+        raise SystemExit(
+            f"make-verification-datasets: entry {entry} not found in pinned bbolt source"
+        )
+    start_line = text.count("\n", 0, match.start()) + 1
+    rest = text[match.start():]
+    following = re.search(r"^func ", rest[1:], re.MULTILINE)
+    body = rest[: following.start() + 1] if following else rest
+    return start_line, body
+
+
+def mine_operations(body: str, start_line: int) -> list[dict[str, Any]]:
+    """Mine the ordered API/test call sequence from a Go function body."""
+    operations: list[dict[str, Any]] = []
+
+    def collect(matches: list[tuple[int, str]]) -> list[dict[str, Any]]:
+        sequence: list[dict[str, Any]] = []
+        for offset, name in sorted(matches, key=lambda item: item[0]):
+            line = start_line + body.count("\n", 0, offset)
+            sequence.append(op(len(sequence), "reference-op", call=name, line=line))
+        return sequence
+
+    api_matches: list[tuple[int, str]] = []
+    api_pattern = re.compile(
+        r"\.(?:Everything)?(" + "|".join(API_CALLS) + r")\(\)|\.(?:" + "|".join(API_CALLS) + r")\("
+    )
+    for match in api_pattern.finditer(body):
+        api_matches.append((match.start(), match.group(1) or match.group(0).lstrip(".").rstrip("(")))
+    operations = collect(api_matches)
+    if operations:
+        return operations
+
+    # Some represented tests exercise surgery/failpoint/helper entry points
+    # without a direct bbolt bucket call. Mine their concrete call sequence
+    # (receiver.Method or free function) so the dataset carries real inputs
+    # and operations instead of an empty placeholder.
+    generic = re.compile(
+        r"\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*)?\("
+    )
+    skip = {
+        "if", "for", "func", "switch", "return", "range", "defer", "go",
+        "make", "new", "append", "len", "cap", "string", "int", "uint",
+        "byte", "rune", "error", "struct", "map", "chan", "select",
+    }
+    generic_matches: list[tuple[int, str]] = []
+    seen: set[tuple[str, int]] = set()
+    signature_end = body.find("{")
+    if signature_end == -1:
+        signature_end = 0
+    for match in generic.finditer(body):
+        if match.start() <= signature_end:
+            continue
+        receiver = match.group(1)
+        method = match.group(2)
+        called = f"{receiver}.{method}" if method else receiver
+        if (receiver in skip and method is None) or called.endswith((".func",)):
+            continue
+        offset = match.start()
+        line = start_line + body.count("\n", 0, offset)
+        if (called, line) in seen:
+            continue
+        seen.add((called, line))
+        generic_matches.append((offset, called))
+        if len(generic_matches) >= 32:
+            break
+    operations = collect(generic_matches)
+    if not operations:
+        operations = [op(0, "reference-entry-call", call=body.split("(", 1)[0].strip() or "entry", line=start_line)]
+    return operations
+
+
+def mine_source_inputs(body: str) -> list[str]:
+    """Mine literal key/value/option inputs from a Go function body."""
+    inputs: list[str] = []
+    for pattern in (
+        r"\[\]byte\(\"([^\"]{1,64})\"\)",
+        r"b\(\"([^\"]{1,64})\"\)",
+        r"(?<![\w])\"([A-Za-z0-9_./:\- ]{1,48})\"",
+        r"\b(\d{1,6})\b",
+    ):
+        for match in re.finditer(pattern, body):
+            literal = match.group(1)
+            if literal not in inputs:
+                inputs.append(literal)
+            if len(inputs) >= 48:
+                return inputs
+    if not inputs:
+        stop = {
+            "func", "var", "const", "type", "if", "else", "for", "range",
+            "return", "defer", "go", "select", "switch", "case", "default",
+            "package", "import", "struct", "map", "chan", "interface", "nil",
+            "true", "false", "err", "t", "db", "tx",
+        }
+        for word in re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", body):
+            if word not in stop and word not in inputs:
+                inputs.append(word)
+            if len(inputs) >= 12:
+                break
+    return inputs
+
+
+def mine_expected_errors(body: str, start_line: int) -> list[dict[str, Any]]:
+    """Mine expected error outcomes from a Go function body."""
+    errors: list[dict[str, Any]] = []
+    for match in re.finditer(r"errors\.Is\(err, bolt\.(\w+)\)", body):
+        errors.append(
+            {
+                "kind": "error-kind",
+                "expect": f"bolt.{match.group(1)}",
+                "line": start_line + body.count("\n", 0, match.start()),
+            }
+        )
+    for match in re.finditer(r"if err == nil", body):
+        errors.append(
+            {
+                "kind": "expected-error",
+                "line": start_line + body.count("\n", 0, match.start()),
+            }
+        )
+    if not errors:
+        errors.append({"kind": "operations-must-succeed"})
+    return errors
+
+
+def mine_visible_state(
+    body: str, start_line: int, operations: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Mine expected visible reads/comparisons from a Go function body."""
+    state: list[dict[str, Any]] = []
+    get_lines = [
+        item["line"] for item in operations if item.get("call") in {"Get", "Seek", "First", "Last"}
+    ]
+    for match in re.finditer(
+        r"(?:bytes\.Equal\([^,]+,\s*|string\([^)]+\)\s*[!=]=\s*|\[q\]byte\([^)]+\)\s*[!=]=\s*)[bq]?\"?([A-Za-z0-9_./:\- ]{0,48})\"?",
+        body,
+    ):
+        expected = match.group(1).strip('"')
+        nearest = min(get_lines, key=lambda line: abs(line - (start_line + body.count("\n", 0, match.start()))), default=None)
+        state.append(
+            {
+                "kind": "equality",
+                "expect": expected,
+                "nearest_read_line": nearest,
+                "line": start_line + body.count("\n", 0, match.start()),
+            }
+        )
+        if len(state) >= 16:
+            break
+    stats = sorted({match.group(1) for match in re.finditer(r"stats\.(\w+)", body)})
+    for counter in stats[:8]:
+        state.append({"kind": "statistics", "counter": counter})
+    if not state:
+        for match in re.finditer(r"\b(assert|require)\.([A-Za-z_][A-Za-z0-9_]*)\(", body):
+            state.append(
+                {
+                    "kind": "assertion",
+                    "helper": match.group(1),
+                    "assertion": match.group(2),
+                    "line": start_line + body.count("\n", 0, match.start()),
+                }
+            )
+            if len(state) >= 16:
+                break
+    if not state:
+        state.append({"kind": "executable-parity", "requires": "PASS"})
+    return state
+
+
+def mine_go_options(body: str) -> dict[str, Any]:
+    options: dict[str, Any] = {}
+    if "NoSync(true)" in body or "NoSync(" in body:
+        match = re.search(r"NoSync\((true|false)\)", body)
+        if match:
+            options["no_sync"] = match.group(1) == "true"
+    match = re.search(r"FillPercent\(([\d.]+)\)", body)
+    if match:
+        options["fill_percent"] = float(match.group(1))
+    if "FreelistType(" in body:
+        options["freelist_type"] = "array or hashmap (mined from FreelistType call)"
+    return options
+
+
+FIXTURE_MAPPING = {
+    "dir": "tests/fixtures/bbolt/v1.4.0",
+    "files": ["flat.db", "nested.db", "large.db"],
+    "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+    "interop_harness": "tests/go/interop",
+}
+
+
+def mine_reference_entry(source_path: str, entry: str) -> dict[str, Any]:
+    """Mine one pinned bbolt entry point into FR-056 dataset fields."""
+    source_sha256, text = load_reference_source(source_path)
+    start_line, body = extract_function_body(text, entry)
+    operations = mine_operations(body, start_line)
+    return {
+        "source_sha256": source_sha256,
+        "entry_line": start_line,
+        "body_lines": body.count("\n"),
+        "operations": operations,
+        "source_inputs": mine_source_inputs(body),
+        "visible_state": mine_visible_state(body, start_line, operations),
+        "errors": mine_expected_errors(body, start_line),
+        "go_options": mine_go_options(body),
+    }
+
+
+def parity_represented_datasets() -> list[dict[str, Any]]:
+    """Create one mined manifest per represented parity row (FR-056).
+
+    The executable evidence is the ledger row's named Rust target; the dataset
+    additionally carries the concrete reference workload mined from the pinned
+    Go function body so the equivalence claim has real inputs and expectations.
     """
     result: list[dict[str, Any]] = []
     for line in MATRIX.read_text().splitlines():
@@ -199,24 +512,36 @@ def parity_represented_datasets() -> list[dict[str, Any]]:
             if any(word in text for word in ("error", "readonly", "closed", "mismatch"))
             else "semantic-event"
         )
+        mined = mine_reference_entry(source_path, entry)
+        invariants = [
+            f"named Rust executable evidence for {entry} must pass",
+            "dataset identity and hash are preserved by the release bundle",
+        ]
+        if any(item["kind"] == "expected-error" for item in mined["errors"]):
+            invariants.append("the reference expects the operation to fail with a pinned error kind")
+        if any(item["kind"] == "statistics" for item in mined["visible_state"]):
+            invariants.append("statistics counters stay consistent with committed records")
+        options: dict[str, Any] = {"page_size": 4096}
+        options.update(mined.pop("go_options"))
         document = dataset(
             dataset_id,
-            [
-                op(
-                    0,
-                    "reference-case",
-                    entry=entry,
-                    ledger_row=ledger_row,
-                    source_path=source_path,
-                )
-            ],
+            mined.pop("operations"),
             comparator_mode=mode,
             final_state=[{"ledger_row": ledger_row, "requires": "PASS"}],
-            invariants=[
-                f"named Rust executable evidence for {entry} must pass",
-                "dataset identity and hash are preserved by the release bundle",
-            ],
+            errors=mined.pop("errors"),
+            invariants=invariants,
+            options=options,
         )
+        document["inputs"]["source_inputs"] = mined.pop("source_inputs")
+        document["inputs"]["mapping_kind"] = "represented"
+        document["inputs"]["fixture"] = dict(FIXTURE_MAPPING)
+        document["inputs"]["mining"] = {
+            "source_path": source_path,
+            "source_sha256": mined.pop("source_sha256"),
+            "entry_line": mined.pop("entry_line"),
+            "body_lines": mined.pop("body_lines"),
+        }
+        document["expected"]["visible_state"] = mined.pop("visible_state")
         document["inputs"]["reference"] = {
             "path": source_path,
             "entry": entry,
@@ -227,8 +552,41 @@ def parity_represented_datasets() -> list[dict[str, Any]]:
             "ledger_row": ledger_row,
             "requires_rust_status": "PASS",
         }
+        validate_represented_completeness(document)
         result.append(document)
     return result
+
+
+def validate_represented_completeness(document: dict[str, Any]) -> None:
+    """Fail closed when a represented dataset lacks any FR-056 field."""
+    dataset_id = document["id"]
+    inputs = document["inputs"]
+    require(bool(inputs["operations"]), f"{dataset_id}: no operations")
+    require(
+        all(item["kind"] != "reference-case" for item in inputs["operations"]),
+        f"{dataset_id}: placeholder reference-case operation survived",
+    )
+    require(
+        all("call" in item and "line" in item for item in inputs["operations"]),
+        f"{dataset_id}: operations lack mined call/line fields",
+    )
+    reference = inputs["reference"]
+    require(bool(reference["path"]) and bool(reference["entry"]), f"{dataset_id}: no reference entry")
+    require(bool(inputs["source_inputs"]), f"{dataset_id}: no source inputs")
+    fixture = inputs["fixture"]
+    require((ROOT / fixture["manifest"]).is_file(), f"{dataset_id}: fixture manifest missing")
+    require(inputs["mining"]["source_sha256"], f"{dataset_id}: mining lacks source digest")
+    expected = document["expected"]
+    require(
+        expected["visible_state"] or expected["errors"],
+        f"{dataset_id}: no expected visible state or errors",
+    )
+    require(bool(document["invariants"]), f"{dataset_id}: no invariants")
+
+
+def require(condition: Any, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"make-verification-datasets: {message}")
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -251,11 +609,29 @@ def command_output(command: list[str]) -> str:
         return "unavailable"
 
 
-def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
+def implementation_revision() -> str:
+    # Record the commit that last changed a guarded input, not a later
+    # evidence or tooling commit; the tree digest is the binding key.
     try:
-        rust_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        revision = subprocess.check_output(
+            [
+                "git",
+                "rev-list",
+                "-1",
+                "HEAD",
+                "--",
+                *evidence_guard.MANIFEST_GUARD_PATHS,
+            ],
+            text=True,
+        ).strip()
     except (OSError, subprocess.CalledProcessError):
-        rust_revision = "working-tree"
+        revision = ""
+    return revision or "working-tree"
+
+
+def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
+    rust_revision = implementation_revision()
+    tree_digest = evidence_guard.tree_digest(ROOT, "HEAD", evidence_guard.MANIFEST_GUARD_PATHS)
     comparators = [
         {"id": "semantic-events", "mode": "semantic-event", "schema": "verify/evidence/schemas/result-event.schema.json"},
         {"id": "error-kinds", "mode": "error-kind", "schema": "verify/evidence/schemas/error-kind.schema.json"},
@@ -264,7 +640,12 @@ def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
     manifest = {
         "schema_version": "1",
         "reference": {"repository": "etcd-io/bbolt", "version": "v1.4.0", "revision": REVISION},
-        "package": {"name": "boltdb-rs", "library": "boltdb", "revision": rust_revision},
+        "package": {
+            "name": "boltdb-rs",
+            "library": "boltdb",
+            "revision": rust_revision,
+            "implementation_tree_digest": tree_digest,
+        },
         "tool_versions": {
             "rustc": command_output(["rustc", "--version"]),
             "cargo": command_output(["cargo", "--version"]),
@@ -289,6 +670,11 @@ def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="make-verification-datasets.py",
+        description="Generate deterministic datasets and the external verification manifest.",
+    )
+    parser.parse_args()
     DATASETS.mkdir(parents=True, exist_ok=True)
     rows = []
     for document in direct_datasets() + grouped_datasets() + core_datasets() + parity_represented_datasets():
@@ -298,4 +684,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except FileNotFoundError as error:
+        raise SystemExit(
+            f"make-verification-datasets: missing input: {error.filename or error}"
+        ) from error

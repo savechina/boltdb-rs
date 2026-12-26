@@ -10,12 +10,43 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_DeleteBucket_ErrTxClosed",
-        "ledger_row": "bbolt-test-263",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 398
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 402
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 405
       }
     ],
+    "source_inputs": [
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 396,
+      "body_lines": 15
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_DeleteBucket_ErrTxClosed",
@@ -32,7 +63,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-263",
       "requires_rust_status": "PASS"
@@ -42,5 +83,5 @@
     "named Rust executable evidence for TestTx_DeleteBucket_ErrTxClosed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b01196cf7ee135ad418b9c1d9fe05d8ecec3332305cbb1df7543b291c9a92dcc"
+  "sha256": "sha256:d6225f7317548b5354998d99eeb7e2c41876a83328e05c753ede5dfd89265705"
 }

@@ -10,12 +10,47 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucketsCommand_Run",
-        "ledger_row": "bbolt-test-072",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 281
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 283
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 292
       }
     ],
+    "source_inputs": [
+      "foo",
+      "bar",
+      "baz",
+      "buckets",
+      "keys"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 278,
+      "body_lines": 30
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestBucketsCommand_Run",
@@ -32,7 +67,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-072",
       "requires_rust_status": "PASS"
@@ -42,5 +87,5 @@
     "named Rust executable evidence for TestBucketsCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4401d87e4bcdb67c1af44ecd50ffc07327da962dfe6adf86f25ea4b356a51763"
+  "sha256": "sha256:dd063a1d53166a1cab3e0b034cca77b78557e1f9b19f823d90058f1cc5765a38"
 }

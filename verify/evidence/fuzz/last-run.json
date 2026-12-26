@@ -1,10 +1,42 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-18",
+  "generated_date": "2026-12-26",
+  "revision": "e772469ff25e4e76e06d4184e71de46670f57c21",
+  "implementation_tree_digest": "sha256:fd6ccea41bf51d8a88227305729c7f367e6c895ec03aae2786214838790ab8a6",
+  "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
     "sanitizer": "address",
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "budget": {
+    "run_limit": 256
+  },
+  "scope": {
+    "targets": [
+      "kv_model",
+      "nested_bucket_model",
+      "cursor_order",
+      "transaction_export",
+      "freelist_churn",
+      "writer_serialization",
+      "malformed_file_recovery",
+      "meta_semantic_constraints",
+      "durable_reopen",
+      "regime_model"
+    ],
+    "seed": "20261208",
+    "corpus_root": "fuzz/corpus"
+  },
+  "provenance": {
+    "origin": "human",
+    "reviewer": "Repository owner (session user)",
+    "review_date": "2026-12-26",
+    "evidence": [
+      "scripts/run-fuzz.sh",
+      "fuzz/corpus",
+      "verify/evidence/fuzz/last-run.json"
+    ]
   },
   "runs": [
     {
@@ -14,7 +46,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/kv_model",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     },
     {
       "target": "nested_bucket_model",
@@ -23,7 +61,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/nested_bucket_model",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     },
     {
       "target": "cursor_order",
@@ -32,7 +76,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/cursor_order",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     },
     {
       "target": "transaction_export",
@@ -41,7 +91,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/transaction_export",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     },
     {
       "target": "freelist_churn",
@@ -50,7 +106,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/freelist_churn",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     },
     {
       "target": "writer_serialization",
@@ -59,7 +121,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/writer_serialization",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": false,
+        "oracle_checked": true
+      }
     },
     {
       "target": "malformed_file_recovery",
@@ -68,7 +136,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/malformed_file_recovery",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": false,
+        "oracle_checked": true
+      }
     },
     {
       "target": "meta_semantic_constraints",
@@ -77,7 +151,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/meta_semantic_constraints",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": false,
+        "model_compared": false,
+        "oracle_checked": true
+      }
     },
     {
       "target": "durable_reopen",
@@ -86,7 +166,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/durable_reopen",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     },
     {
       "target": "regime_model",
@@ -95,7 +181,13 @@
       "sanitizer": "address",
       "status": "PASS",
       "corpus": "fuzz/corpus/regime_model",
-      "minimized_failures": []
+      "minimized_failures": [],
+      "instrumentation": {
+        "coverage_guided": true,
+        "invariants_checked": true,
+        "model_compared": true,
+        "oracle_checked": true
+      }
     }
   ]
 }

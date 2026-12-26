@@ -1,8 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Run the full integrated verification gate: Verus proofs, formal/production
+congruence pins, widened property/DST/Go-differential tests, structured fuzz,
+evidence validation, TLA+ model check, and the Kani harness gate.
+
+THIS GATE IS HEAVY: it installs/invokes formal tools (Verus, TLA+/TLC, Kani)
+and can run for hours.
+
+usage: scripts/run-integrated-verification.sh
+
+options:
+  -h, --help      show this help and exit
+
+environment:
+  PROPERTY_CASES  property differential cases (default: 1024)
+  DST_ITERATIONS  Shuttle deterministic-schedule iterations (default: 4096)
+  DIFF_CASES      Go/replay differential seeds (default: 16)
+  FUZZ_RUNS       libFuzzer -runs budget passed to run-fuzz.sh (default: 256)
+  FUZZ_SEED       libFuzzer -seed passed to run-fuzz.sh (default: 20261208)
+  BOLTDB_KANI_ALLOW_SKIP
+                  rejected: this gate writes skip-free Kani evidence and must
+                  never skip the Kani harnesses (set it only for local
+                  scripts/verify.sh kani runs)
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+
+# FR-062: this gate is release evidence; a Kani skip must never be possible.
+if [[ "${BOLTDB_KANI_ALLOW_SKIP:-0}" == "1" ]]; then
+  echo "error: BOLTDB_KANI_ALLOW_SKIP=1 is rejected by the integrated gate; a Kani skip is never release evidence" >&2
+  echo "unset BOLTDB_KANI_ALLOW_SKIP and rerun scripts/run-integrated-verification.sh" >&2
+  exit 2
+fi
 
 echo "== integrated verification: Verus proofs (verify/formal/) =="
 scripts/verify.sh verus
@@ -33,16 +74,32 @@ cargo test --test differential_corpus -- --exact
 echo "== integrated verification: structured fuzz targets =="
 FUZZ_RUNS="${FUZZ_RUNS:-256}" scripts/run-fuzz.sh
 
-echo "== integrated verification: evidence bundle schema + hashes =="
-python3 scripts/validate-verification.py --strict --require-fuzz
-
-echo "== integrated verification: evidence + wiring contract =="
-cargo test --test verification_contract
+echo "== integrated verification: refresh verification evidence metadata =="
+# run-fuzz.sh and write-kani-evidence.py regenerated their markers; align the
+# revision/hash metadata and fail closed if any other artifact is still stale.
+python3 scripts/refresh-verification-evidence.py
 
 echo "== integrated verification: TLA+ model check =="
 scripts/verify.sh tla
 
 echo "== integrated verification: Kani bounded harness gate =="
-scripts/verify.sh kani
+mkdir -p target/verification
+if scripts/verify.sh kani > target/verification/kani.log 2>&1; then
+  echo 0 > target/verification/kani.status
+else
+  kani_status=$?
+  echo "$kani_status" > target/verification/kani.status
+  cat target/verification/kani.log >&2
+  exit "$kani_status"
+fi
+
+echo "== integrated verification: record skip-free Kani gate evidence -> verify/evidence/kani/last-run.json =="
+python3 scripts/write-kani-evidence.py
+
+echo "== integrated verification: evidence bundle schema + hashes =="
+python3 scripts/validate-verification.py --strict --require-fuzz
+
+echo "== integrated verification: evidence + wiring contract =="
+cargo test --test verification_contract --test evidence_contract_ext
 
 echo "INTEGRATED VERIFICATION: PASS"

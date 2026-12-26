@@ -10,12 +10,63 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFailpoint_LackOfDiskSpace",
-        "ledger_row": "bbolt-test-239",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 136
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 139
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 143
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 151
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 154
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 157
       }
     ],
+    "source_inputs": [
+      "lackOfDiskSpace",
+      "grow somehow failed",
+      "72"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 130,
+      "body_lines": 42
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestFailpoint_LackOfDiskSpace",
@@ -32,7 +83,79 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 134
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 137
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 140
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 141
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 144
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorIs",
+        "line": 145
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 149
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 152
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 155
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 158
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorIs",
+        "line": 159
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-239",
       "requires_rust_status": "PASS"
@@ -42,5 +165,5 @@
     "named Rust executable evidence for TestFailpoint_LackOfDiskSpace must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:39fc1ff2db371ce23f44e9651a7a32b428b50e89090ef3175248e12a1acf6d02"
+  "sha256": "sha256:22e90941c350dc3ebbc44f240f5b69a18e2047d2fc5774fa0dd4035d58f4808a"
 }

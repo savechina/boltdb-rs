@@ -320,7 +320,7 @@ trait Logger: Send + Sync {
 }
 
 DefaultLogger::new() -> DefaultLogger
-DefaultLogger::with_writer(Box<dyn Write + Send>) -> DefaultLogger
+DefaultLogger::with_writer<W: Write + Send + 'static>(writer: W) -> DefaultLogger
 DefaultLogger::enable_timestamps(&self)
 DefaultLogger::enable_debug(&self)
 ```

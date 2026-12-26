@@ -10,12 +10,33 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpenWithPreLoadFreelist",
-        "ledger_row": "bbolt-test-147",
-        "source_path": "db_whitebox_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 53
       }
     ],
+    "source_inputs": [
+      "write mode always load free pages",
+      "readonly mode load free pages when flag set",
+      "0666"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_whitebox_test.go",
+      "source_sha256": "f11dd4137305b22024bd4f43228a76f4d07fa36a90855cefe7ce9cddec230aa3",
+      "entry_line": 13,
+      "body_lines": 45
+    },
     "reference": {
       "path": "db_whitebox_test.go",
       "entry": "TestOpenWithPreLoadFreelist",
@@ -32,7 +53,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 41
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 49
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 51
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 53
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-147",
       "requires_rust_status": "PASS"
@@ -42,5 +93,5 @@
     "named Rust executable evidence for TestOpenWithPreLoadFreelist must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:e3fbd629131aa4b3db3ef571de0db65f23ffd788491d9b808df1b81fb3bc7b64"
+  "sha256": "sha256:f2b3a26f107f9d44b8926cb8c580c58b14073ad63f9736329ad30f96175f6ff0"
 }

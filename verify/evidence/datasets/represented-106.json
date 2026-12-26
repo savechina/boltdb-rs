@@ -10,12 +10,98 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_ReadPageSize_FromMeta1_OS",
-        "ledger_row": "bbolt-test-106",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDB",
+        "line": 222
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 223
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "db.MustClose",
+        "line": 225
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "os.ReadFile",
+        "line": 228
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "t.Fatal",
+        "line": 230
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "unsafe.Pointer",
+        "line": 234
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "os.WriteFile",
+        "line": 236
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatal",
+        "line": 237
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "btesting.MustOpenDBWithOption",
+        "line": 241
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "require.Equalf",
+        "line": 242
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "os.Getpagesize",
+        "line": 242
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "db.Info",
+        "line": 242
       }
     ],
+    "source_inputs": [
+      "check page size failed",
+      "0666"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 220,
+      "body_lines": 27
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_ReadPageSize_FromMeta1_OS",
@@ -32,7 +118,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equalf",
+        "line": 242
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-106",
       "requires_rust_status": "PASS"
@@ -42,5 +140,5 @@
     "named Rust executable evidence for TestOpen_ReadPageSize_FromMeta1_OS must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:88e4db6b33666472dda60643cc7d1f5172f14ad013e2afcca7672b1e4afb244d"
+  "sha256": "sha256:1a8f401d159dab9af440d54220b06996121595918b11794455652e24642ba3aa"
 }

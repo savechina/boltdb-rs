@@ -132,6 +132,9 @@ impl Meta {
     /// `freelist_sync` is true for databases that persist a freelist page.
     /// Those databases must never publish the no-freelist sentinel; only a
     /// `no_freelist_sync` commit may do so.
+    // INVARIANT(indexing): see the comment on the span writes below — every
+    // offset is a compile-time constant pinned by the module const asserts.
+    #[allow(clippy::indexing_slicing)]
     pub(crate) fn write_to_buffer(&mut self, buffer: &mut [u8], freelist_sync: bool) -> Result<()> {
         if freelist_sync && self.freelist == PGID_NO_FREELIST {
             return Err(Error::Invalid);
@@ -143,6 +146,10 @@ impl Meta {
         let bytes = buffer
             .get_mut(..META_PAGE_SIZE + PAGE_HEADER_SIZE)
             .ok_or(Error::Invalid)?;
+        // INVARIANT(indexing): every span below lies inside the
+        // `META_PAGE_SIZE + PAGE_HEADER_SIZE` prefix checked above; the
+        // offsets are compile-time constants pinned by the const asserts at
+        // the top of this module.
         bytes[PAGE_ID_OFFSET..PAGE_ID_OFFSET + U64_SIZE].copy_from_slice(&page_id.to_le_bytes());
         bytes[PAGE_FLAGS_OFFSET..PAGE_FLAGS_OFFSET + U16_SIZE]
             .copy_from_slice(&PageFlags::META_PAGE.bits().to_le_bytes());
@@ -179,6 +186,10 @@ impl Meta {
     // Sum64 generates the checksum for the meta with bbolt's FNV-1a 64-bit
     // hash. Keeping the loop local (instead of a hasher object) makes the
     // checksum total and bounded for Kani and avoids a hash-state abstraction.
+    // INVARIANT(indexing): every offset below is a compile-time constant
+    // against the fixed `[u8; META_CHECKSUM_PAYLOAD_SIZE]` payload, pinned by
+    // the module const asserts.
+    #[allow(clippy::indexing_slicing)]
     pub fn sum64(&self) -> u64 {
         let mut payload = [0_u8; META_CHECKSUM_PAYLOAD_SIZE];
         payload[META_MAGIC_OFFSET..META_VERSION_OFFSET].copy_from_slice(&self.magic.to_le_bytes());
@@ -456,14 +467,23 @@ impl Meta {
 /// empty root leaf (page 3). Matches bbolt `DB.init`.
 pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     let mut buf = vec![0u8; page_size * INITIAL_PAGE_COUNT];
-    for i in 0..META_SLOT_COUNT {
+    let meta_slot = |buf: &mut [u8], i: usize| -> Result<()> {
         let mut m = Meta::new_init(page_size, i as TxId);
-        m.write_to_buffer(&mut buf[i * page_size..(i + 1) * page_size], true)?;
+        let span = buf
+            .get_mut(i * page_size..(i + 1) * page_size)
+            .ok_or(Error::Invalid)?;
+        m.write_to_buffer(span, true)
+    };
+    for i in 0..META_SLOT_COUNT {
+        meta_slot(&mut buf, i)?;
     }
     {
         PageHeader::write_to_buffer(
-            &mut buf[INITIAL_FREELIST_PGID as usize * page_size
-                ..(INITIAL_FREELIST_PGID as usize + 1) * page_size],
+            buf.get_mut(
+                INITIAL_FREELIST_PGID as usize * page_size
+                    ..(INITIAL_FREELIST_PGID as usize + 1) * page_size,
+            )
+            .ok_or(Error::Invalid)?,
             INITIAL_FREELIST_PGID,
             PageFlags::FREELIST_PAGE,
             0,
@@ -472,8 +492,11 @@ pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     }
     {
         PageHeader::write_to_buffer(
-            &mut buf[INITIAL_ROOT_PGID as usize * page_size
-                ..(INITIAL_ROOT_PGID as usize + 1) * page_size],
+            buf.get_mut(
+                INITIAL_ROOT_PGID as usize * page_size
+                    ..(INITIAL_ROOT_PGID as usize + 1) * page_size,
+            )
+            .ok_or(Error::Invalid)?,
             INITIAL_ROOT_PGID,
             PageFlags::LEAF_PAGE,
             0,
@@ -531,13 +554,32 @@ pub(crate) fn decode_meta_slots(buf: &[u8], page_size: usize) -> (Option<Meta>, 
     (lower, upper)
 }
 
-fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
+pub(crate) fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
     let meta = Meta::from_page_body(buffer)?;
     if meta.page_size() != page_size as u32 {
         return Err(Error::Invalid);
     }
     meta.validate()?;
     Ok(meta)
+}
+
+/// Format the per-slot validation errors for the dual-invalid diagnostic
+/// (`db.go:524`); both slots are invalid when `select_meta` failed.
+pub(crate) fn meta_slot_validation_errors(buf: &[u8], page_size: usize) -> (String, String) {
+    let total = page_size.checked_mul(META_SLOT_COUNT).unwrap_or(0);
+    let lower = buf
+        .get(..page_size)
+        .map(|slot| decode_meta_slot(slot, page_size))
+        .unwrap_or(Err(Error::Invalid));
+    let upper = buf
+        .get(page_size..total)
+        .map(|slot| decode_meta_slot(slot, page_size))
+        .unwrap_or(Err(Error::Invalid));
+    let describe = |result: Result<Meta>| match result {
+        Ok(_) => String::new(),
+        Err(error) => error.to_string(),
+    };
+    (describe(lower), describe(upper))
 }
 
 /// Pure dual-slot selection step. Keeping this separate from decoding makes the

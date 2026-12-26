@@ -10,12 +10,211 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDropWritesExt4",
-        "ledger_row": "bbolt-test-232",
-        "source_path": "tests/dmflakey/dmflakey_test.go"
+        "kind": "reference-op",
+        "call": "initFlakey",
+        "line": 58
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 61
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "mount",
+        "line": 61
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "flakey.DevicePath",
+        "line": 61
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 64
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 65
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "os.MkdirAll",
+        "line": 65
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 67
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 68
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "writeFile",
+        "line": 68
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 69
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "syncfs",
+        "line": 69
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 72
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 73
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "writeFile",
+        "line": 73
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 76
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "flakey.DropWrites",
+        "line": 76
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 77
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "unmount",
+        "line": 77
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 78
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "flakey.AllowWrites",
+        "line": 78
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 79
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "mount",
+        "line": 79
+      },
+      {
+        "sequence": 23,
+        "kind": "reference-op",
+        "call": "flakey.DevicePath",
+        "line": 79
+      },
+      {
+        "sequence": 24,
+        "kind": "reference-op",
+        "call": "os.ReadFile",
+        "line": 81
+      },
+      {
+        "sequence": 25,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 82
+      },
+      {
+        "sequence": 26,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 83
+      },
+      {
+        "sequence": 27,
+        "kind": "reference-op",
+        "call": "os.ReadFile",
+        "line": 85
+      },
+      {
+        "sequence": 28,
+        "kind": "reference-op",
+        "call": "assert.True",
+        "line": 86
+      },
+      {
+        "sequence": 29,
+        "kind": "reference-op",
+        "call": "errors.Is",
+        "line": 86
       }
     ],
+    "source_inputs": [
+      "hello, world from f1",
+      "hello, world from f2",
+      "testdir",
+      "f1",
+      "f2",
+      "1000",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/dmflakey/dmflakey_test.go",
+      "source_sha256": "3dd6413a54fa9d048ad7afea8c6c5ddd3b4eee27dc905f66061329a168db7bc5",
+      "entry_line": 57,
+      "body_lines": 32
+    },
     "reference": {
       "path": "tests/dmflakey/dmflakey_test.go",
       "entry": "TestDropWritesExt4",
@@ -32,7 +231,85 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 61
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 65
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 68
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 69
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 73
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 76
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 77
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 78
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 79
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 82
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 83
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "True",
+        "line": 86
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-232",
       "requires_rust_status": "PASS"
@@ -42,5 +319,5 @@
     "named Rust executable evidence for TestDropWritesExt4 must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:3c462dd850064045f08d82425f31df7d097234546cc4bbe9430d6ff9a378697f"
+  "sha256": "sha256:9a4dc9423a99c8c37d14c836d13d91895211a981795221fdf947511e43ee5a6d"
 }

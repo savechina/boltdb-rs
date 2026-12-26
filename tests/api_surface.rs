@@ -405,6 +405,7 @@ fn assert_public_signatures(
     default_logger.enable_timestamps();
     default_logger.enable_debug();
     let _: bool = default_logger.is_discard();
+    let _: DefaultLogger = DefaultLogger::with_writer(std::io::sink());
     let _: DefaultLogger = DefaultLogger::with_writer(Box::new(std::io::sink()));
 
     let _: &[u8] = entry.key();

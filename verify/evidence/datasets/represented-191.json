@@ -10,12 +10,55 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_RecursivelyCheckPages_MisplacedPage",
-        "ledger_row": "bbolt-test-191",
-        "source_path": "internal/tests/tx_check_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 23
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 41
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 44
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 51
       }
     ],
+    "source_inputs": [
+      "data",
+      "0451",
+      "7563",
+      "1",
+      "10000",
+      "100",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/tests/tx_check_test.go",
+      "source_sha256": "543b99593dced3eb5e3988cd043bf15103976e4d91c3ece915fd2dc21665fdd2",
+      "entry_line": 15,
+      "body_lines": 39
+    },
     "reference": {
       "path": "internal/tests/tx_check_test.go",
       "entry": "TestTx_RecursivelyCheckPages_MisplacedPage",
@@ -32,7 +75,79 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 18
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 23
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 28
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Len",
+        "line": 29
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 32
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Len",
+        "line": 33
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 37
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 41
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Len",
+        "line": 47
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 48
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 51
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-191",
       "requires_rust_status": "PASS"
@@ -42,5 +157,5 @@
     "named Rust executable evidence for TestTx_RecursivelyCheckPages_MisplacedPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:005a6a316b0baccd556b1cd7cff81a65b8f34a60f5ef9e994c2cfe863db85e95"
+  "sha256": "sha256:66981020dde4798a18e7b2d1be76b6eaf26e1150f016212c45f7361e29cbced2"
 }

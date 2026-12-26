@@ -100,6 +100,11 @@ impl MappingSnapshot {
         self.len
     }
 
+    #[cfg(test)]
+    fn mapping_weak(&self) -> std::sync::Weak<memmap2::Mmap> {
+        Arc::downgrade(&self.mapping)
+    }
+
     fn slice(&self, off: usize, end: usize) -> crate::Result<&[u8]> {
         if end > self.len {
             return Err(crate::Error::InvalidMapping);
@@ -220,9 +225,15 @@ pub(crate) struct RawDB {
     /// Condition variable notified whenever `tx_active` reaches zero.
     tx_idle: Condvar,
 
-    /// Optional shared freelist state guarded by a mutex; lock order places it
-    /// after metadata locks.
-    pub(crate) freelist: Option<Arc<Mutex<Freelist>>>,
+    /// Shared freelist state, installed at open (writable or preloaded
+    /// read-only) or lazily by the consistency check (bbolt `loadFreelist`,
+    /// T426); the inner mutex serializes freelist mutation and lock order
+    /// places it after metadata locks.
+    pub(crate) freelist: std::sync::OnceLock<Arc<Mutex<Freelist>>>,
+
+    /// Freelist backend selected for this database; retained so the lazy
+    /// check-time install constructs the configured backend.
+    pub(crate) freelist_type: FreelistType,
 
     /// Mutex guarding the optional active batch and its flush/join state.
     batch_mu: Mutex<Option<Batch>>,
@@ -266,6 +277,11 @@ pub(crate) struct RawDB {
     #[cfg(test)]
     io_failure: AtomicU8,
 
+    /// Test-only path-scoped power-loss injection configured by the test
+    /// `OpenFileHook` (FR-068d). Separate from the legacy env-gated child hooks.
+    #[cfg(any(test, debug_assertions))]
+    powerfail: Mutex<PowerFailState>,
+
     /// Test-only one-shot switch for strict-mode staged corruption.
     #[cfg(any(test, debug_assertions))]
     pub(crate) strict_corrupt_fired: AtomicBool,
@@ -296,7 +312,8 @@ impl Default for RawDB {
             opened: AtomicBool::new(true),
             tx_active: Mutex::new(0),
             tx_idle: Condvar::new(),
-            freelist: None,
+            freelist: std::sync::OnceLock::new(),
+            freelist_type: FreelistType::Array,
             batch_mu: Mutex::new(None),
             next_batch_id: AtomicU64::new(0),
             read_only: false,
@@ -308,6 +325,8 @@ impl Default for RawDB {
             mapping_failure_injected: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             io_failure: AtomicU8::new(0),
+            #[cfg(any(test, debug_assertions))]
+            powerfail: Mutex::new(PowerFailState::default()),
             #[cfg(any(test, debug_assertions))]
             strict_corrupt_fired: AtomicBool::new(false),
         }
@@ -331,9 +350,95 @@ fn drop_power_failure_write(off: u64, len: usize) -> bool {
     sequence >= limit
 }
 
+#[cfg(any(test, debug_assertions))]
+#[derive(Debug, Clone, Copy)]
+enum PowerFailSchedule {
+    Drop { after: usize },
+    Short { after: usize, bytes: usize },
+    Error { after: usize },
+}
+
+#[cfg(any(test, debug_assertions))]
+#[derive(Debug, Clone, Copy)]
+enum PowerFailWrite {
+    Drop,
+    Short(usize),
+    Error,
+}
+
+/// Debug/test-only power-loss schedule state consumed by the write boundary.
+#[cfg(any(test, debug_assertions))]
+#[derive(Debug, Default)]
+struct PowerFailState {
+    /// Parsed drop/short/error schedule from the test open-file hook.
+    schedule: Option<PowerFailSchedule>,
+    /// Number of write attempts observed by this schedule.
+    writes: usize,
+}
+
+#[cfg(any(test, debug_assertions))]
+fn powerfail_sidecar_path(path: &Path) -> PathBuf {
+    let mut sidecar = path.as_os_str().to_os_string();
+    sidecar.push(".powerfail");
+    PathBuf::from(sidecar)
+}
+
+#[cfg(any(test, debug_assertions))]
+impl PowerFailState {
+    fn from_sidecar(path: &Path) -> Self {
+        let sidecar = powerfail_sidecar_path(path);
+        let Ok(text) = std::fs::read_to_string(&sidecar) else {
+            return Self::default();
+        };
+        let _ = std::fs::remove_file(&sidecar);
+        let mut parts = text.split_whitespace();
+        let schedule = match parts.next() {
+            Some("drop") => parts
+                .next()
+                .and_then(|value| value.parse::<usize>().ok())
+                .map(|after| PowerFailSchedule::Drop { after }),
+            Some("short") => {
+                let after = parts.next().and_then(|value| value.parse::<usize>().ok());
+                let bytes = parts.next().and_then(|value| value.parse::<usize>().ok());
+                after
+                    .zip(bytes)
+                    .map(|(after, bytes)| PowerFailSchedule::Short { after, bytes })
+            }
+            Some("error") => parts
+                .next()
+                .and_then(|value| value.parse::<usize>().ok())
+                .map(|after| PowerFailSchedule::Error { after }),
+            _ => None,
+        };
+        Self {
+            schedule,
+            writes: 0,
+        }
+    }
+
+    fn action(&mut self, len: usize) -> Option<PowerFailWrite> {
+        let schedule = self.schedule?;
+        let sequence = self.writes;
+        self.writes = self.writes.saturating_add(1);
+        match schedule {
+            PowerFailSchedule::Drop { after } => {
+                (sequence >= after).then_some(PowerFailWrite::Drop)
+            }
+            PowerFailSchedule::Short { after, bytes } => match sequence.cmp(&after) {
+                std::cmp::Ordering::Less => None,
+                std::cmp::Ordering::Equal => Some(PowerFailWrite::Short(bytes.min(len))),
+                std::cmp::Ordering::Greater => Some(PowerFailWrite::Drop),
+            },
+            PowerFailSchedule::Error { after } => {
+                (sequence >= after).then_some(PowerFailWrite::Error)
+            }
+        }
+    }
+}
+
 fn mmap_size(size: usize) -> usize {
     let step = crate::common::types::MAX_MMAP_STEP;
-    let mut sz: usize = 1 << 15;
+    let mut sz: usize = crate::common::types::MMAP_SIZE_FLOOR;
     while sz < size {
         if sz >= step {
             return size.div_ceil(step).saturating_mul(step);
@@ -380,21 +485,13 @@ fn discover_meta(
     file: &mut File,
     datasz: usize,
     requested: usize,
+    logger: Option<&Arc<dyn Logger>>,
 ) -> crate::Result<(crate::common::meta::Meta, usize)> {
     use std::io::{Read, Seek, SeekFrom};
 
-    let mut candidates = vec![
-        requested,
-        default_page_size(),
-        512,
-        1024,
-        2048,
-        4096,
-        8192,
-        16384,
-        32768,
-        65536,
-    ];
+    let mut candidates = Vec::from(crate::common::types::PAGE_SIZE_CANDIDATES);
+    candidates.push(requested);
+    candidates.push(default_page_size());
     candidates.retain(|size| *size > 0);
     candidates.sort_unstable();
     candidates.dedup();
@@ -405,22 +502,38 @@ fn discover_meta(
     file.read_exact(&mut head)?;
 
     let mut specific_error = None;
+    let mut both_errors: Option<(String, String)> = None;
     let rank = crate::common::meta::meta_error_rank;
     for page_size in candidates {
         if read_len >= page_size * crate::common::meta::META_SLOT_COUNT {
             match crate::common::meta::select_meta(&head, page_size) {
                 Ok(meta) => return Ok((meta, page_size)),
-                Err(error @ crate::Error::VersionMismatch | error @ crate::Error::Checksum) => {
+                Err(error) => {
+                    let error_rank = rank(&error);
                     let should_replace = specific_error
                         .as_ref()
-                        .is_none_or(|current| rank(&error) > rank(current));
+                        .is_none_or(|current| error_rank > rank(current));
                     if should_replace {
-                        specific_error = Some(error);
+                        if matches!(
+                            error,
+                            crate::Error::VersionMismatch | crate::Error::Checksum
+                        ) {
+                            specific_error = Some(error);
+                        }
+                        both_errors = Some(crate::common::meta::meta_slot_validation_errors(
+                            &head, page_size,
+                        ));
                     }
                 }
-                Err(_) => {}
             }
         }
+    }
+    if let Some((meta0, meta1)) = both_errors {
+        crate::logger::log_with(
+            logger,
+            Level::Error,
+            format_args!("both meta pages are invalid, meta0: {meta0}, meta1: {meta1}"),
+        );
     }
     if let Some(error) = specific_error {
         return Err(error);
@@ -615,9 +728,37 @@ impl RawDB {
             let init_result = (|| -> crate::Result<()> {
                 let buf = crate::common::meta::init_buffer(page_size)?;
                 file.seek(SeekFrom::Start(0))?;
-                file.write_all(&buf)?;
+                if let Err(error) = file.write_all(&buf) {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Error,
+                        format_args!("writeAt failed: {}", logger::go_error(&error)),
+                    );
+                    return Err(error.into());
+                }
                 if !options.no_sync {
-                    file.sync_all()?;
+                    #[cfg(any(test, debug_assertions))]
+                    let injected_sync_failure =
+                        std::env::var("BOLTDB_TEST_INIT_SYNC_FAILURE").as_deref() == Ok("1");
+                    #[cfg(not(any(test, debug_assertions)))]
+                    let injected_sync_failure = false;
+                    let sync_result = if injected_sync_failure {
+                        Err(std::io::Error::other("injected fdatasync failure"))
+                    } else {
+                        file.sync_all()
+                    };
+                    if let Err(error) = sync_result {
+                        crate::logger::log_with(
+                            logger.as_ref(),
+                            Level::Error,
+                            format_args!(
+                                "[GOOS: {}, GOARCH: {}] fdatasync failed: {error}",
+                                crate::os::go_os(),
+                                crate::os::go_arch()
+                            ),
+                        );
+                        return Err(error.into());
+                    }
                 }
                 Ok(())
             })();
@@ -645,20 +786,21 @@ impl RawDB {
                 return Err(error.into());
             }
         };
-        let (active_meta, page_size) = match discover_meta(&mut file, datasz, page_size) {
-            Ok(value) => value,
-            Err(error) => {
-                crate::logger::log_with(
-                    logger.as_ref(),
-                    Level::Error,
-                    format_args!(
-                        "failed to get page size from db file ({}): {error}",
-                        path.display()
-                    ),
-                );
-                return Err(error);
-            }
-        };
+        let (active_meta, page_size) =
+            match discover_meta(&mut file, datasz, page_size, logger.as_ref()) {
+                Ok(value) => value,
+                Err(error) => {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Error,
+                        format_args!(
+                            "failed to get page size from db file ({}): {error}",
+                            path.display()
+                        ),
+                    );
+                    return Err(error);
+                }
+            };
         let mut meta_slots = vec![0_u8; page_size * crate::common::meta::META_SLOT_COUNT];
         file.seek(SeekFrom::Start(0))?;
         file.read_exact(&mut meta_slots)?;
@@ -786,22 +928,25 @@ impl RawDB {
         // Freelist loading is decided in `DB::open_with` (preload / scan /
         // transition flush, bbolt Open semantics — T077). Read-only opens
         // without preload keep no freelist so `Tx::page` reports
-        // `FreePagesNotLoaded`, matching the reference.
-        let freelist = if options.read_only && !options.pre_load_freelist {
-            None
-        } else {
-            Some(Arc::new(Mutex::new(Freelist::new(options.freelist_type))))
-        };
+        // `FreePagesNotLoaded`, matching the reference; `Tx::check` installs
+        // one lazily (bbolt `loadFreelist`, T426).
+        let freelist = std::sync::OnceLock::new();
+        if !options.read_only || options.pre_load_freelist {
+            let _ = freelist.set(Arc::new(Mutex::new(Freelist::new(options.freelist_type))));
+        }
 
+        #[cfg(any(test, debug_assertions))]
+        let powerfail = Mutex::new(PowerFailState::from_sidecar(path));
         Ok(RawDB {
             freelist,
+            freelist_type: options.freelist_type,
             strict_mode: AtomicBool::new(false),
             path: Arc::new(path.to_path_buf()),
             file: Some(Arc::new(Mutex::new(Some(file)))),
             current_mapping: Arc::new(parking_lot::RwLock::new(Some(MappingSnapshot::new(mmap)))),
             datasz: AtomicUsize::new(datasz),
-            meta0: meta0.map(|meta| Arc::new(Mutex::new(meta))),
-            meta1: meta1.map(|meta| Arc::new(Mutex::new(meta))),
+            meta0: Some(Arc::new(Mutex::new(meta0.unwrap_or_default()))),
+            meta1: Some(Arc::new(Mutex::new(meta1.unwrap_or_default()))),
             active_meta_slot: AtomicUsize::new(active_meta_slot),
             page_size,
             opened: AtomicBool::new(true),
@@ -815,6 +960,8 @@ impl RawDB {
             alloc_size: AtomicUsize::new(crate::common::types::DEFAULT_ALLOC_SIZE),
             logger: options.logger,
             open_file: options.open_file,
+            #[cfg(any(test, debug_assertions))]
+            powerfail,
             ..Default::default()
         })
     }
@@ -863,7 +1010,7 @@ impl RawDB {
         let mut reachable: HashSet<PgId> = HashSet::new();
         let mut stack = vec![meta.root_bucket().root_page()];
         while let Some(pgid) = stack.pop() {
-            if pgid < 2 || !reachable.insert(pgid) {
+            if pgid < crate::common::types::FIRST_DATA_PGID || !reachable.insert(pgid) {
                 continue;
             }
             let node = self.load_node(pgid)?;
@@ -903,6 +1050,32 @@ impl RawDB {
 
     /// Write bytes at a file offset (commit write path).
     pub(crate) fn write_bytes_at(&self, off: u64, data: &[u8]) -> crate::Result<()> {
+        #[cfg(any(test, debug_assertions))]
+        if let Some(action) = self.powerfail.lock().action(data.len()) {
+            match action {
+                PowerFailWrite::Drop => {
+                    self.trace_io("dropped", off, data.len() as u64);
+                    return Ok(());
+                }
+                PowerFailWrite::Short(bytes) => {
+                    let prefix = data.get(..bytes).ok_or(crate::Error::Invalid)?;
+                    return self.write_bytes_at_unchecked(off, prefix).inspect(|_| {
+                        self.trace_io("short", off, bytes as u64);
+                    });
+                }
+                PowerFailWrite::Error => {
+                    let error = crate::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::StorageFull,
+                        "injected power-loss write failure",
+                    ));
+                    self.log(
+                        Level::Error,
+                        format_args!("writeAt failed, offset: {off}: {error}"),
+                    );
+                    return Err(error);
+                }
+            }
+        }
         if self.test_io_failure("enospc") {
             let error = crate::Error::Io(std::io::Error::new(
                 std::io::ErrorKind::StorageFull,
@@ -910,7 +1083,7 @@ impl RawDB {
             ));
             self.log(
                 Level::Error,
-                format_args!("writeAt failed, offset: {off}, error: {error}"),
+                format_args!("writeAt failed, offset: {off}: {error}"),
             );
             return Err(error);
         }
@@ -992,16 +1165,23 @@ impl RawDB {
     }
 
     /// Allocate `count` pages: reuse a free span, else extend the high-water mark.
-    pub(crate) fn alloc_pgid(&self, meta: &mut Meta, count: usize) -> PgId {
-        if let Some(fl) = &self.freelist {
+    pub(crate) fn alloc_pgid(&self, meta: &mut Meta, count: usize) -> crate::Result<PgId> {
+        #[cfg(any(test, debug_assertions))]
+        if std::env::var("BOLTDB_TEST_ALLOC_FAILURE").as_deref() == Ok("1") {
+            return Err(crate::Error::Invalid);
+        }
+        if let Some(fl) = self.freelist.get() {
             let pid = fl.lock().allocate(meta.txid(), count);
             if pid != 0 {
-                return pid;
+                return Ok(pid);
             }
         }
         let pid = meta.pgid();
-        meta.set_pgid(pid + count as PgId);
-        pid
+        let next = pid
+            .checked_add(count as PgId)
+            .ok_or(crate::Error::Invalid)?;
+        meta.set_pgid(next);
+        Ok(pid)
     }
 
     /// Serialize and write a node to its page (T034 commit write path).
@@ -1183,19 +1363,20 @@ impl RawDB {
         } else {
             need.saturating_add(alloc_size)
         };
+        #[cfg(any(test, debug_assertions))]
+        let injected_map_size_failure =
+            std::env::var("BOLTDB_TEST_MAP_SIZE_FAILURE").as_deref() == Ok("commit");
+        #[cfg(not(any(test, debug_assertions)))]
+        let injected_map_size_failure = false;
         let new_len = mmap_size(grow_target.max(need));
-        if new_len > crate::os::MAX_MAP_SIZE as usize {
+        if injected_map_size_failure || new_len > crate::os::MAX_MAP_SIZE as usize {
             let error = crate::Error::Io(std::io::Error::new(
                 std::io::ErrorKind::OutOfMemory,
                 "required mapping exceeds platform maximum",
             ));
             self.log(
                 Level::Error,
-                format_args!(
-                    "[GOOS: {}, GOARCH: {}] mmap failed, size: {new_len}, error: {error}",
-                    crate::os::go_os(),
-                    crate::os::go_arch()
-                ),
+                format_args!("getting map size failed: {error}"),
             );
             return Err(error);
         }
@@ -1324,9 +1505,17 @@ impl RawDB {
     /// `mmaplock.RLock` + `meta()` critical section in `beginTx`.
     pub(crate) fn begin_mapping_meta(&self) -> crate::Result<(MappingSnapshot, Meta)> {
         let guard = self.current_mapping.read();
-        let snapshot = guard.as_ref().ok_or(crate::Error::InvalidMapping)?;
+        let snapshot = guard.as_ref().ok_or_else(|| self.begin_snapshot_error())?;
         let meta = self.meta()?;
         Ok((snapshot.clone(), meta))
+    }
+
+    fn begin_snapshot_error(&self) -> crate::Error {
+        if self.opened.load(Ordering::Acquire) {
+            crate::Error::InvalidMapping
+        } else {
+            crate::Error::DatabaseNotOpen
+        }
     }
 
     pub(crate) fn begin_read(
@@ -1336,12 +1525,12 @@ impl RawDB {
         // writer begin's pending-page release (bbolt `metalock`).
         let _meta_guard = self.meta_lock.read();
         let guard = self.current_mapping.read();
-        let snapshot = guard.as_ref().ok_or(crate::Error::InvalidMapping)?;
+        let snapshot = guard.as_ref().ok_or_else(|| self.begin_snapshot_error())?;
         let meta = self.meta()?;
         #[cfg(any(test, debug_assertions))]
         self.park_begin_read_before_pin()?;
         let tid = meta.txid();
-        if let Some(fl) = &self.freelist {
+        if let Some(fl) = self.freelist.get() {
             fl.lock().add_readonly_txid(tid);
         }
         Ok((snapshot.clone(), meta, Some(tid)))
@@ -1374,7 +1563,7 @@ impl RawDB {
 
     pub(crate) fn end_read(&self, tid: crate::common::TxId) {
         let _guard = self.current_mapping.read();
-        if let Some(fl) = &self.freelist {
+        if let Some(fl) = self.freelist.get() {
             fl.lock().remove_readonly_txid(tid);
         }
     }
@@ -1507,7 +1696,7 @@ impl DB {
     /// A snapshot of database statistics.
     pub fn stats(&self) -> Stats {
         let mut s = self.0.stats.lock().clone();
-        if let Some(fl) = &self.0.freelist {
+        if let Some(fl) = self.0.freelist.get() {
             let fl = fl.lock();
             let free = fl.free_count();
             let pending = fl.pending_count();
@@ -1752,7 +1941,17 @@ impl DB {
                 && !no_fl_sync
                 && db.0.meta()?.freelist() == crate::common::types::PGID_NO_FREELIST
             {
-                db.update(|_| Ok(()))?;
+                if let Err(error) = db.update(|_| Ok(())) {
+                    crate::logger::log_with(
+                        logger.as_ref(),
+                        Level::Error,
+                        format_args!(
+                            "starting readwrite transaction failed: {}",
+                            logger::go_error(&error)
+                        ),
+                    );
+                    return Err(error);
+                }
             }
             Ok(db)
         })();
@@ -1794,7 +1993,7 @@ impl DB {
         let m = self.0.meta()?;
         let fl_pgid = m.freelist();
         let ps = self.0.page_size;
-        let Some(freelist) = self.0.freelist.as_ref() else {
+        let Some(freelist) = self.0.freelist.get() else {
             return Err(crate::Error::Invalid);
         };
         let mut fl = freelist.lock();
@@ -1894,7 +2093,26 @@ impl DB {
             self.0.sync_file()
         };
 
+        let file_size = self
+            .0
+            .current_mapping
+            .read()
+            .as_ref()
+            .map(MappingSnapshot::len)
+            .unwrap_or_else(|| self.0.datasz.load(Ordering::Acquire));
         let unmap_result = self.0.inject_io_failure("unmap");
+        if let Err(error) = &unmap_result {
+            self.0.log(
+                Level::Error,
+                format_args!(
+                    "[GOOS: {}, GOARCH: {}] munlock failed, fileSize: {}, db.datasz: {}, error: {error}",
+                    crate::os::go_os(),
+                    crate::os::go_arch(),
+                    file_size,
+                    self.0.datasz.load(Ordering::Acquire)
+                ),
+            );
+        }
         // Explicitly release OS resources while the database is transitioning
         // to closed. Dropping the mapping unlocks locked memory; dropping the
         // last file handle releases the advisory lock. Keeping the clone alive
@@ -2444,6 +2662,171 @@ mod tests {
     use super::*;
 
     #[test]
+    fn performance_profile_probe() -> Result<()> {
+        use std::time::Instant;
+
+        let db = TestDb::new().expect("open profile db");
+        db.update(|tx| {
+            let bucket = tx.create_bucket(b"b")?;
+            for index in 0..128u32 {
+                bucket.put(
+                    format!("key-{index:03}").as_bytes(),
+                    vec![index as u8; 32].as_slice(),
+                )?;
+            }
+            Ok(())
+        })
+        .expect("seed profile db");
+
+        // Measured read-begin lock scope: meta/mapping locks + reader pin.
+        let mut read_begin_ns = u64::MAX;
+        for _ in 0..8 {
+            let start = Instant::now();
+            let tx = db.begin().expect("begin read");
+            let elapsed = start.elapsed().as_nanos() as u64;
+            read_begin_ns = read_begin_ns.min(elapsed);
+            tx.rollback().unwrap();
+        }
+
+        // Measured mapped scan critical path (snapshot held, cursor frame lock).
+        let mut scan_ns = u64::MAX;
+        for _ in 0..8 {
+            let tx = db.begin().expect("begin scan");
+            let cursor = tx.bucket(b"b").ok_or(Error::BucketNotFound)?.cursor();
+            let _ = cursor.first();
+            let start = Instant::now();
+            let mut visited = 1usize;
+            while cursor.next().is_some() {
+                visited += 1;
+            }
+            let elapsed = start.elapsed().as_nanos() as u64;
+            scan_ns = scan_ns.min(elapsed);
+            assert_eq!(visited, 128);
+            tx.rollback().unwrap();
+        }
+
+        // Measured commit critical path while the writer lock is held.
+        let mut commit_ns = u64::MAX;
+        for iteration in 0..8u32 {
+            let value = format!("profile-value-{iteration}");
+            let start = Instant::now();
+            db.update(|tx| {
+                tx.bucket(b"b")
+                    .ok_or(Error::BucketNotFound)?
+                    .put(b"key-000", value.as_bytes())?;
+                Ok(())
+            })
+            .unwrap();
+            let elapsed = start.elapsed().as_nanos() as u64;
+            commit_ns = commit_ns.min(elapsed);
+        }
+
+        let read_allocations = {
+            let keys: Vec<Vec<u8>> = (0..128u32)
+                .map(|index| format!("key-{index:03}").into_bytes())
+                .collect();
+            let tx = db.begin().unwrap();
+            let bucket = tx.bucket(b"b").unwrap();
+            assert_eq!(bucket.get(b"key-005"), Some(&[5_u8; 32][..]));
+            let info = allocation_counter::measure(|| {
+                for key in &keys {
+                    assert!(bucket.get(key).is_some());
+                }
+            });
+            tx.rollback().unwrap();
+            info.count_total
+        };
+        let scan_allocations = {
+            let tx = db.begin().unwrap();
+            let cursor = tx.bucket(b"b").unwrap().cursor();
+            let _ = cursor.first();
+            let info = allocation_counter::measure(|| {
+                let mut visited = 1usize;
+                while cursor.next().is_some() {
+                    visited += 1;
+                }
+                assert_eq!(visited, 128);
+            });
+            tx.rollback().unwrap();
+            info.count_total
+        };
+        let commit_allocations = {
+            let info = allocation_counter::measure(|| {
+                db.update(|tx| {
+                    tx.bucket(b"b")
+                        .unwrap()
+                        .put(b"key-001", b"profile-commit")?;
+                    Ok(())
+                })
+                .unwrap();
+            });
+            info.count_total
+        };
+
+        let document = serde_json::json!({
+            "allocation_counts": {
+                "read_point_get_records": read_allocations,
+                "scan_records": scan_allocations,
+                "commit_update": commit_allocations,
+            },
+            "lock_hold_timings_ns": {
+                "read_begin": read_begin_ns,
+                "scan": scan_ns,
+                "commit": commit_ns,
+            },
+            "probe_definitions": {
+                "read_point_get_records": "allocation_counter count for 128 mapped point gets after warmup",
+                "scan_records": "allocation_counter count for a 128-record mapped cursor scan after positioning",
+                "commit_update": "allocation_counter count for one managed update/commit (single put)",
+                "read_begin": "minimum elapsed ns for read transaction begin (meta/mapping read locks + reader pin), 8 runs",
+                "scan": "minimum elapsed ns for a positioned 128-record mapped cursor scan, 8 runs",
+                "commit": "minimum elapsed ns for one managed update/commit while the writer lock is held, 8 runs",
+            },
+        });
+        println!("PERF_PROFILE {document}");
+        Ok(())
+    }
+
+    #[test]
+    fn old_mapping_generation_drops_with_last_transaction_owner() {
+        let db = TestDb::new().expect("open test db");
+        db.update(|tx| {
+            let bucket = tx.create_bucket(b"data")?;
+            bucket.put(b"seed", b"value")?;
+            Ok(())
+        })
+        .expect("seed commit");
+
+        // Capture a read transaction on the current mapping generation.
+        let tx = crate::tx::RawTx::load(db.0.clone(), false).expect("open raw read tx");
+        let weak = tx
+            .mapping_snapshot
+            .as_ref()
+            .expect("read tx snapshot")
+            .mapping_weak();
+        assert!(weak.upgrade().is_some(), "snapshot owns mapping storage");
+
+        // Commit a replacement mapping while the transaction owner remains.
+        db.update(|tx| {
+            tx.bucket(b"data").expect("bucket").put(b"next", b"value")?;
+            Ok(())
+        })
+        .expect("replacement commit");
+        assert!(
+            weak.upgrade().is_some(),
+            "old generation must stay mapped while its transaction owner lives"
+        );
+
+        // Dropping the last owner releases the old generation; close itself
+        // does not clear the snapshot because stale handles may still borrow it.
+        drop(tx);
+        assert!(
+            weak.upgrade().is_none(),
+            "old snapshot storage must be released with the last owner"
+        );
+    }
+
+    #[test]
     fn test_db_size() {
         println!("RawDB size: {} bytes", std::mem::size_of::<RawDB>());
         // 同时也看看 Stats 及其它主要组件的大小
@@ -2481,7 +2864,8 @@ mod tests {
             opened: AtomicBool::new(true),
             tx_active: Mutex::new(0),
             tx_idle: Condvar::new(),
-            freelist: None,
+            freelist: std::sync::OnceLock::new(),
+            freelist_type: FreelistType::Array,
             batch_mu: Mutex::new(None),
             next_batch_id: AtomicU64::new(0),
             read_only: false,
@@ -2493,6 +2877,8 @@ mod tests {
             mapping_failure_injected: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             io_failure: AtomicU8::new(0),
+            #[cfg(any(test, debug_assertions))]
+            powerfail: Mutex::new(PowerFailState::default()),
             #[cfg(any(test, debug_assertions))]
             strict_corrupt_fired: AtomicBool::new(false),
             // ..Default::default()

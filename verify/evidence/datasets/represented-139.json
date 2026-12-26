@@ -10,12 +10,76 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_BatchTime",
-        "ledger_row": "bbolt-test-139",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1310
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1311
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Batch",
+        "line": 1321
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1322
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1322
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1341
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1342
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 1344
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "1",
+      "1000",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1308,
+      "body_lines": 48
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_BatchTime",
@@ -32,7 +96,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-139",
       "requires_rust_status": "PASS"
@@ -42,5 +116,5 @@
     "named Rust executable evidence for TestDB_BatchTime must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d7e5947f865a48a68066a0dd58579d4c9866730833705d2415de7b46d82572ae"
+  "sha256": "sha256:59f5f2297c0edb3e2882a65dce3550420c281de21a2327d872d9095c61ac3220"
 }

@@ -10,12 +10,61 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestNode_split_MinKeys",
-        "ledger_row": "bbolt-test-201",
-        "source_path": "node_test.go"
+        "kind": "reference-op",
+        "call": "m.SetPgid",
+        "line": 140
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 142
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 143
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "n.split",
+        "line": 146
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 148
       }
     ],
+    "source_inputs": [
+      "00000001",
+      "0123456701234567",
+      "00000002",
+      "expected nil parent",
+      "1",
+      "0",
+      "20"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "node_test.go",
+      "source_sha256": "0b21dea4f07d0706f03c4071db5c25f5d0d9daac56dd6bcdbb66850b042331b9",
+      "entry_line": 137,
+      "body_lines": 16
+    },
     "reference": {
       "path": "node_test.go",
       "entry": "TestNode_split_MinKeys",
@@ -32,7 +81,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-201",
       "requires_rust_status": "PASS"
@@ -42,5 +101,5 @@
     "named Rust executable evidence for TestNode_split_MinKeys must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:36bda77b435c4a6f355aa602b87c67ee76dcef2acf701616d37c591ac8942321"
+  "sha256": "sha256:8a52f7cda1ea228de0ece165a2192c3bb9c2fdbfd270ecaa2fecf9fe4bc9f94e"
 }

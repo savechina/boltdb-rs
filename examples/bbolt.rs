@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process;
 use std::time::{Duration, Instant};
 
-use boltdb::{BucketStructure, CheckOptions, DB, Options};
+use boltdb::{Bucket, CheckOptions, Cursor, DB, Options};
 
 const MAIN_USAGE: &str = "Bbolt is a tool for inspecting bbolt databases.\n\nUsage:\n\n\tbbolt command [arguments]\n\nThe commands are:\n\n    version     print the current version of bbolt\n    bench       run synthetic benchmark against bbolt\n    buckets     print a list of buckets\n    check       verifies integrity of bbolt database\n    compact     copies a bbolt database, compacting it in the process\n    dump        print a hexadecimal dump of a single page\n    get         print the value of a key in a bucket\n    info        print basic info\n    keys        print a list of keys in a bucket\n    help        print this screen\n    page        print one or more pages in human readable format\n    pages       print list of pages with their types\n    page-item   print the key and value of a page item.\n    stats       iterate over all pages and generate usage stats\n    inspect     inspect the structure of the database\n    surgery     perform surgery on bbolt database\n\nUse \"bbolt [command] -h\" for more information about a command.\n";
 
@@ -1193,9 +1193,86 @@ fn command_compact(args: &[String]) {
     );
 }
 
-fn json_escape(text: &str) -> String {
+/// The reference `Tx.Inspect` shape with the raw bucket-name bytes, so the
+/// JSON encoder renders non-UTF-8 names exactly like Go's `encoding/json`
+/// (a `String` would already have lost the distinction between an invalid byte
+/// and a genuine U+FFFD character).
+struct RawStructure<'a> {
+    name: &'a [u8],
+    key_n: i64,
+    children: Vec<RawStructure<'a>>,
+}
+
+/// Build the structure the reference CLI prints: the inspected bucket is named
+/// `name`, `key_n` counts non-bucket entries, and child buckets appear in key
+/// order under their raw key.
+fn inspect_walk<'a>(
+    cursor: &Cursor<'a>,
+    child: &dyn Fn(&'a [u8]) -> Option<Bucket<'a>>,
+    name: &'a [u8],
+) -> RawStructure<'a> {
+    let mut structure = RawStructure {
+        name,
+        key_n: 0,
+        children: Vec::new(),
+    };
+    let mut entry = cursor.first();
+    while let Some(item) = entry {
+        let key = item.key();
+        if let Some(bucket) = child(key) {
+            let child_cursor = bucket.cursor();
+            let lookup = |k: &'a [u8]| bucket.bucket(k);
+            structure
+                .children
+                .push(inspect_walk(&child_cursor, &lookup, key));
+        } else {
+            structure.key_n += 1;
+        }
+        entry = cursor.next();
+    }
+    structure
+}
+
+/// Encode a reference `string` built from raw `bytes` as a JSON string the way
+/// the reference CLI's `json.MarshalIndent` does: the JSON escapes (with `\b`
+/// and `\f` for the two remaining shorthand control characters), Go's
+/// HTML-safe escapes for `<`, `>`, and `&`, the U+2028/U+2029 escapes, and
+/// the `\ufffd` escape for every invalid byte (a genuine U+FFFD character
+/// stays raw, exactly like `encoding/json`).
+fn json_escape(bytes: &[u8]) -> String {
     let mut output = String::new();
     output.push('"');
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(valid) => {
+                escape_json_text(valid, &mut output);
+                break;
+            }
+            Err(error) => {
+                let valid_up_to = error.valid_up_to();
+                let invalid_len = error.error_len().unwrap_or(rest.len() - valid_up_to);
+                // INVARIANT(indexing): `valid_up_to` is the length of the valid
+                // UTF-8 prefix `from_utf8` just reported, so it is <= rest.len().
+                let valid = &rest[..valid_up_to];
+                // The prefix is valid UTF-8 by construction, so the lossy
+                // conversion is exact and needs no fallible unwrap.
+                escape_json_text(&String::from_utf8_lossy(valid), &mut output);
+                for _ in 0..invalid_len {
+                    output.push_str("\\ufffd");
+                }
+                // INVARIANT(indexing): `error_len` is `Some(n)` only for a
+                // complete invalid sequence inside `rest` and `None` for the
+                // whole tail, so `valid_up_to + invalid_len` is <= rest.len().
+                rest = &rest[valid_up_to + invalid_len..];
+            }
+        }
+    }
+    output.push('"');
+    output
+}
+
+fn escape_json_text(text: &str, output: &mut String) {
     for character in text.chars() {
         match character {
             '"' => output.push_str("\\\""),
@@ -1205,22 +1282,25 @@ fn json_escape(text: &str) -> String {
             '\t' => output.push_str("\\t"),
             '\u{08}' => output.push_str("\\b"),
             '\u{0c}' => output.push_str("\\f"),
+            '<' => output.push_str("\\u003c"),
+            '>' => output.push_str("\\u003e"),
+            '&' => output.push_str("\\u0026"),
+            '\u{2028}' => output.push_str("\\u2028"),
+            '\u{2029}' => output.push_str("\\u2029"),
             c if (c as u32) < 0x20 => output.push_str(&format!("\\u{:04x}", c as u32)),
-            c => output.push(c),
+            _ => output.push(character),
         }
     }
-    output.push('"');
-    output
 }
 
-fn inspect_json(structure: &BucketStructure, indent: usize) -> String {
+fn inspect_json(structure: &RawStructure<'_>, indent: usize) -> String {
     let pad = " ".repeat(indent);
     let child_pad = " ".repeat(indent + 4);
     let mut output = String::new();
     output.push_str("{\n");
     output.push_str(&format!(
         "{child_pad}\"name\": {},\n",
-        json_escape(&structure.name)
+        json_escape(structure.name)
     ));
     if structure.children.is_empty() {
         output.push_str(&format!("{child_pad}\"keyN\": {}\n", structure.key_n));
@@ -1273,16 +1353,21 @@ fn command_inspect(args: &[String]) {
         Ok(db) => db,
         Err(error) => cobra_fail(&error.to_string(), INSPECT_USAGE),
     };
-    let mut structure = BucketStructure::default();
+    let mut json = String::new();
     let result = db.view(|tx| {
-        structure = tx.inspect();
+        // The reference CLI prints `tx.Inspect()`, whose names are the raw
+        // bucket keys; keep the raw bytes so non-UTF-8 names encode exactly.
+        let cursor = tx.cursor();
+        let lookup = |key: &[u8]| tx.bucket(key);
+        let structure = inspect_walk(&cursor, &lookup, b"root");
+        json = inspect_json(&structure, 0);
         Ok(())
     });
     let _ = db.close();
     if let Err(error) = result {
         cobra_fail(&error.to_string(), INSPECT_USAGE);
     }
-    println!("{}", inspect_json(&structure, 0));
+    println!("{json}");
 }
 
 const CHECK_USAGE: &str = "  bbolt check <bbolt-file> [flags]\n\nFlags:\n      --from-page uint   check db integrity starting from the given page ID\n  -h, --help             help for check\n";

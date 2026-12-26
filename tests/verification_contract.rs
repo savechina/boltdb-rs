@@ -6,11 +6,11 @@ use std::process::Command;
 
 const BBOLT_REVISION: &str = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb";
 
-const TRACEABILITY_IDS: [&str; 28] = [
+const TRACEABILITY_IDS: [&str; 30] = [
     "FR-008", "FR-009", "FR-017", "FR-023", "FR-029", "FR-030", "FR-034", "FR-063", "FR-064",
-    "FR-065", "FR-066", "FR-067", "FR-068", "SC-001", "SC-002", "SC-004", "SC-006", "SC-007",
-    "SC-008", "SC-009", "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036", "SC-037",
-    "SC-038",
+    "FR-065", "FR-066", "FR-067", "FR-068", "FR-069", "SC-001", "SC-002", "SC-004", "SC-006",
+    "SC-007", "SC-008", "SC-009", "SC-010", "SC-030", "SC-033", "SC-034", "SC-035", "SC-036",
+    "SC-037", "SC-038", "SC-039",
 ];
 
 const DIRECT_LEDGER_IDS: [&str; 10] = [
@@ -161,6 +161,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
     for command in [
         "cargo fmt --check",
         "cargo clippy --all-targets -- -D warnings",
+        "cargo clippy --all-targets --all-features -- -D warnings",
         "scripts/check-panic-allowlist.sh",
         "scripts/check-doc-comments.sh",
         "scripts/build-reference-symbol-ledger.py --check",
@@ -168,7 +169,9 @@ fn ci_workflow_is_single_per_step_pipeline() {
         "cargo nextest run",
         "cargo nextest run --features surgery",
         "cargo test --doc",
+        "cargo test --doc --features surgery",
         "cargo doc --no-deps",
+        "cargo doc --no-deps --all-features",
         "RUSTDOCFLAGS: \"-D warnings\"",
         "scripts/run-examples.sh",
         "scripts/run-fuzz.sh",
@@ -192,7 +195,7 @@ fn ci_workflow_is_single_per_step_pipeline() {
         lint_job.contains("repository: etcd-io/bbolt")
             && lint_job.contains("ref: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb")
             && lint_job.contains(
-                "scripts/build-reference-symbol-ledger.py --check --oracle \"$GITHUB_WORKSPACE/bbolt-oracle\""
+                "scripts/build-reference-symbol-ledger.py --check --bbolt-dir \"$GITHUB_WORKSPACE/bbolt-oracle\""
             ),
         "reference surface ledger check must run in lint against the pinned Go oracle"
     );
@@ -201,8 +204,9 @@ fn ci_workflow_is_single_per_step_pipeline() {
     let doc_job = &ci[doc_start..doc_end];
     assert!(
         doc_job.contains("cargo doc --no-deps")
+            && doc_job.contains("cargo doc --no-deps --all-features")
             && doc_job.contains("RUSTDOCFLAGS: \"-D warnings\""),
-        "the independent rustdoc warning gate must remain in the doc job"
+        "the independent rustdoc warning gate must cover default and all-features in the doc job"
     );
     for platform in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         assert!(
@@ -367,6 +371,77 @@ fn kani_toolchain_pin_and_gate_contract_are_present() {
 }
 
 #[test]
+fn kani_gate_evidence_marker_is_persisted_and_skip_free() {
+    let evidence = read_json(root().join("verify/evidence/kani/last-run.json"));
+    assert_eq!(require_string(&evidence, "schema_version"), "1");
+    assert_eq!(
+        evidence.get("skip").and_then(Value::as_bool),
+        Some(false),
+        "Kani gate evidence must record skip=false (FR-062)"
+    );
+    assert_eq!(
+        require_string(&evidence, "result"),
+        "PASS",
+        "Kani gate evidence must record a PASS result"
+    );
+    let pin = read_json(kani_dir().join("kani.json"));
+    let toolchain = evidence.get("toolchain").expect("Kani toolchain evidence");
+    for field in ["kani", "cbmc", "rust_toolchain"] {
+        assert_eq!(
+            require_string(toolchain, field),
+            require_string(&pin, field),
+            "Kani gate evidence toolchain.{field} must match the pinned toolchain"
+        );
+    }
+    let manifest = read_json(kani_dir().join("harnesses.json"));
+    let mut declared = 0usize;
+    for row in require_array(&manifest, "harnesses") {
+        declared += row
+            .get("proofs")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+    }
+    assert_eq!(
+        evidence.get("harness_count").and_then(Value::as_u64),
+        Some(declared as u64),
+        "Kani gate evidence harness_count must match the manifest total"
+    );
+    let generated = require_string(&evidence, "generated_date");
+    assert!(
+        generated.len() == 10
+            && generated
+                .chars()
+                .enumerate()
+                .all(|(index, character)| match index {
+                    4 | 7 => character == '-',
+                    _ => character.is_ascii_digit(),
+                }),
+        "Kani gate evidence generated_date must be an ISO date: {generated}"
+    );
+    assert!(
+        evidence.get("provenance").is_some(),
+        "Kani gate evidence must record provenance"
+    );
+    let revision = require_string(&evidence, "revision");
+    assert!(
+        revision.len() == 40
+            && revision
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f')),
+        "Kani gate evidence revision must be a 40-char lowercase-hex git revision"
+    );
+    let digest = require_string(&evidence, "config_digest");
+    assert!(
+        digest.len() == 71
+            && digest.starts_with("sha256:")
+            && digest[7..]
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f')),
+        "Kani gate evidence config_digest must be a lowercase-hex sha256 digest"
+    );
+}
+
+#[test]
 fn verification_manifest_pins_both_implementations_and_report_contract() {
     let manifest = read_json(root().join("verify/evidence/manifest.json"));
     assert_eq!(require_string(&manifest, "schema_version"), "1");
@@ -396,9 +471,22 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
     let manifest = read_json(root().join("verify/evidence/manifest.json"));
     let package = manifest.get("package").expect("manifest package");
     let recorded = require_string(package, "revision");
-    assert_ne!(
-        recorded, "working-tree",
+    assert!(
+        recorded.len() == 40
+            && recorded
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f'))
+            && recorded != "working-tree",
         "verification evidence must record a concrete package revision"
+    );
+    let digest = require_string(package, "implementation_tree_digest");
+    assert!(
+        digest.len() == 71
+            && digest.starts_with("sha256:")
+            && digest[7..]
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f')),
+        "verification evidence must record a sha256 implementation_tree_digest"
     );
 
     let head = Command::new("git")
@@ -414,78 +502,706 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
         .expect("git rev-parse HEAD returned UTF-8")
         .trim()
         .to_owned();
-    if recorded == head {
-        let dirty = Command::new("git")
-            .args([
-                "status",
-                "--porcelain",
-                "--",
-                "src",
-                "tests",
-                "examples",
-                "benches",
-                "fuzz",
-                "scripts",
-                "verify",
-                "Cargo.toml",
-                "Cargo.lock",
-            ])
-            .current_dir(root())
-            .output()
-            .expect("run git status");
-        assert!(
-            dirty.status.success(),
-            "verification evidence dirty-tree guard requires git status"
-        );
-        assert!(
-            dirty.stdout.is_empty(),
-            "verification evidence is recorded at HEAD {head} with a dirty implementation/verification tree:\n{}\ncommit the implementation and regenerate evidence",
-            String::from_utf8_lossy(&dirty.stdout)
-        );
-        return;
-    }
-
-    // Evidence generated at an ancestor remains valid only while no
-    // implementation or verification source changed between that revision
-    // and the checked-out HEAD.
-    let ancestor = Command::new("git")
-        .args([
-            "merge-base",
-            "--is-ancestor",
-            recorded.as_str(),
-            head.as_str(),
-        ])
+    let clean = Command::new("python3")
+        .args(["scripts/evidence_guard.py", "check-clean", "manifest"])
         .current_dir(root())
-        .status()
-        .expect("run git merge-base");
+        .output()
+        .expect("run evidence_guard.py check-clean");
     assert!(
-        ancestor.success(),
-        "verification evidence revision {recorded} is not an ancestor of HEAD {head}; regenerate the evidence"
+        clean.status.success(),
+        "verification evidence is checked out at {head} with a dirty implementation/verification tree:\n{}{}\ncommit the implementation and regenerate evidence",
+        String::from_utf8_lossy(&clean.stdout),
+        String::from_utf8_lossy(&clean.stderr)
     );
 
-    let unchanged = Command::new("git")
+    let current = Command::new("python3")
+        .args(["scripts/evidence_guard.py", "digest", "manifest"])
+        .current_dir(root())
+        .output()
+        .expect("run evidence_guard.py digest");
+    assert!(
+        current.status.success(),
+        "cannot compute the manifest guard tree digest: {}",
+        String::from_utf8_lossy(&current.stderr)
+    );
+    let current = String::from_utf8(current.stdout)
+        .expect("digest is UTF-8")
+        .trim()
+        .to_owned();
+    assert_eq!(
+        current, digest,
+        "verification evidence is stale: implementation or verification sources changed since recorded revision {recorded}; regenerate the evidence at the current revision"
+    );
+}
+
+#[test]
+fn kani_marker_writer_refuses_dirty_guard_tree() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::create_dir_all(repo.join("verify/formal/kani")).expect("create Kani dir");
+    fs::create_dir_all(repo.join("target/verification")).expect("create target dir");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    fs::write(
+        repo.join("verify/formal/kani/kani.json"),
+        "{\"kani\":\"0.68.0\",\"cbmc\":\"6.11.0\",\"rust_toolchain\":\"1.95.0\"}\n",
+    )
+    .expect("write Kani pin");
+    fs::write(
+        repo.join("verify/formal/kani/harnesses.json"),
+        "{\"schema_version\":1,\"harnesses\":[{\"proofs\":[\"proof\"]}]}\n",
+    )
+    .expect("write harness manifest");
+    fs::write(repo.join("target/verification/kani.status"), "0\n").expect("write Kani status");
+
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "fixture"]);
+
+    fs::write(repo.join("src/lib.rs"), "pub fn dirty() {}\n").expect("dirty guarded source");
+    let output = Command::new("python3")
+        .arg(root().join("scripts/write-kani-evidence.py"))
+        .current_dir(repo)
+        .output()
+        .expect("run write-kani-evidence.py");
+    assert!(
+        !output.status.success(),
+        "write-kani-evidence.py must refuse a dirty guard tree\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("dirty") && stderr.contains("src/lib.rs"),
+        "dirty refusal must name the dirty guard path: {stderr}"
+    );
+    assert!(
+        !repo.join("verify/evidence/kani/last-run.json").exists(),
+        "a refused run must not write verify/evidence/kani/last-run.json"
+    );
+}
+
+#[test]
+fn validator_rejects_marker_at_head_or_old_revision_with_dirty_guard_tree() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    let run_git = |args: &[&str]| -> String {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "fixture"]);
+    let head = run_git(&["rev-parse", "HEAD"]);
+    fs::write(repo.join("src/lib.rs"), "pub fn dirty() {}\n").expect("dirty guarded source");
+
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo, digest_revision, recorded_revision, mode = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+if mode == "kani":
+    label, paths = "kani gate evidence", module.KANI_GUARD_PATHS
+elif mode == "performance":
+    label, paths = "performance evidence", module.PERF_GUARD_PATHS
+else:
+    label, paths = "fuzz evidence", module.FUZZ_GUARD_PATHS
+digest = module.evidence_guard.tree_digest(module.ROOT, digest_revision, paths)
+try:
+    module._git_revision_fresh(recorded_revision, digest, label, paths)
+except SystemExit as error:
+    if error.code == 1:
+        print(f"{mode}: rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print(f"{mode}: accepted a marker recorded with a dirty guard tree", file=sys.stderr)
+sys.exit(2)
+"#;
+    let old_revision = "0".repeat(40);
+    for recorded in [head.as_str(), old_revision.as_str()] {
+        for mode in ["kani", "fuzz", "performance"] {
+            let output = Command::new("python3")
+                .args([
+                    "-c",
+                    probe,
+                    root()
+                        .join("scripts/validate-verification.py")
+                        .to_str()
+                        .expect("validator path"),
+                    repo.to_str().expect("fixture path"),
+                    &head,
+                    recorded,
+                    mode,
+                ])
+                .current_dir(repo)
+                .output()
+                .expect("run validator probe");
+            assert!(
+                output.status.success(),
+                "validator must reject a dirty {mode} marker recorded at {recorded}\nstdout:\n{}\nstderr:\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains("dirty implementation/verification tree")
+                    && stderr.contains("src/lib.rs"),
+                "validator dirty rejection message must name the tree and dirty path: {stderr}"
+            );
+        }
+    }
+}
+
+#[test]
+fn validator_rejects_manifest_with_dirty_guard_tree_even_at_old_revision() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "fixture"]);
+    fs::write(repo.join("src/lib.rs"), "pub fn dirty() {}\n").expect("dirty guarded source");
+
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+digest = module.evidence_guard.tree_digest(module.ROOT, "HEAD", module.MANIFEST_GUARD_PATHS)
+manifest = {
+    "package": {
+        "revision": "0" * 40,
+        "implementation_tree_digest": digest,
+    }
+}
+try:
+    module.check_evidence_revision(manifest)
+except SystemExit as error:
+    if error.code == 1:
+        print("manifest: rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("manifest: accepted a dirty guard tree at an older recorded revision", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
         .args([
-            "diff",
-            "--quiet",
-            recorded.as_str(),
-            "HEAD",
-            "--",
-            "src",
-            "tests",
-            "examples",
-            "benches",
-            "fuzz",
-            "verify",
-            "Cargo.toml",
-            "Cargo.lock",
-            ":(exclude)verify/evidence",
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run manifest dirty-tree probe");
+    assert!(
+        output.status.success(),
+        "validator must reject a manifest on a dirty guard tree even when recorded revision is older\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("dirty implementation/verification tree") && stderr.contains("src/lib.rs"),
+        "manifest dirty rejection must name the tree and dirty path: {stderr}"
+    );
+}
+
+#[test]
+fn tree_digest_binding_ignores_non_guarded_commits_and_rejects_guarded_edits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "implementation"]);
+    let probe = r#"
+import importlib.util
+import pathlib
+import subprocess
+import sys
+
+script, repo = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+paths = ["src"]
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+revision = git("rev-parse", "HEAD")
+digest = module.evidence_guard.tree_digest(module.ROOT, revision, paths)
+pathlib.Path(repo, "docs").mkdir()
+pathlib.Path(repo, "docs/note.md").write_text("non-guarded change\n")
+git("add", "-A")
+git("commit", "-q", "-m", "docs")
+module._git_revision_fresh(revision, digest, "probe evidence", paths)
+pathlib.Path(repo, "src/lib.rs").write_text("pub fn changed() {}\n")
+git("add", "-A")
+git("commit", "-q", "-m", "guarded change")
+try:
+    module._git_revision_fresh(revision, digest, "probe evidence", paths)
+except SystemExit as error:
+    if error.code == 1:
+        print("stale digest rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("accepted a stale guarded tree digest", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run digest binding probe");
+    assert!(
+        output.status.success(),
+        "tree digest binding probe failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("stale digest rejected"),
+        "probe must reject the guarded edit: {stderr}"
+    );
+}
+
+#[test]
+fn tree_digest_ignores_only_package_version_metadata() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write source");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"boltdb-rs\"\nversion = \"0.0.1\"\n\nedition = \"2021\"\n",
+    )
+    .expect("write Cargo.toml");
+    fs::write(
+        repo.join("Cargo.lock"),
+        "[[package]]\nname = \"boltdb-rs\"\nversion = \"0.0.1\"\ndependencies = []\n",
+    )
+    .expect("write Cargo.lock");
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "initial"]);
+    let probe = r#"
+import importlib.util
+import pathlib
+import subprocess
+import sys
+
+script, repo = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+root = pathlib.Path(repo)
+paths = ["src", "Cargo.toml", "Cargo.lock"]
+
+def git(*args):
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+first = module.evidence_guard.tree_digest(root, "HEAD", paths)
+for name in ("Cargo.toml", "Cargo.lock"):
+    path = root / name
+    path.write_text(path.read_text().replace('0.0.1', '0.0.2'))
+git("add", "-A")
+git("commit", "-q", "-m", "version bump")
+second = module.evidence_guard.tree_digest(root, "HEAD", paths)
+if second != first:
+    sys.exit(f"package version bump changed the guarded tree digest: {first} != {second}")
+cargo_toml = root / "Cargo.toml"
+cargo_toml.write_text(cargo_toml.read_text().replace('edition = "2021"', 'edition = "2021"\ndependencies = []'))
+git("add", "-A")
+git("commit", "-q", "-m", "dependency metadata")
+third = module.evidence_guard.tree_digest(root, "HEAD", paths)
+if third == first:
+    sys.exit("non-version Cargo.toml change did not change the guarded tree digest")
+print("version metadata ignored; dependency edit detected")
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run version normalization probe");
+    assert!(
+        output.status.success(),
+        "package version normalization probe failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .contains("version metadata ignored; dependency edit detected"),
+        "probe did not report success"
+    );
+}
+
+#[test]
+fn evidence_refresh_helper_updates_all_revisions_and_fails_on_stale_or_dirty_trees() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    let probe = r#"
+import hashlib
+import importlib.util
+import json
+import pathlib
+import subprocess
+import sys
+
+script, repo = sys.argv[1:]
+root = pathlib.Path(repo)
+spec = importlib.util.spec_from_file_location("refresh_verification_evidence", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+guard = module.evidence_guard
+
+for directory in [
+    "src", "tests", "examples", "verify/formal/kani", "verify/specs",
+    "fuzz", "benches", "docs/specs/001-bolt-foundation", "scripts",
+    "verify/evidence/fuzz", "verify/evidence/kani",
+    "verify/evidence/performance", "verify/evidence/datasets",
+]:
+    (root / directory).mkdir(parents=True, exist_ok=True)
+for relative in [
+    "src/lib.rs", "tests/zero_copy_read.rs", "Cargo.toml", "Cargo.lock",
+    "verify/formal/kani/harnesses.json", "verify/specs/model.tla",
+    "docs/specs/001-bolt-foundation/parity-matrix.md",
+    "scripts/run-verification.sh", "scripts/run-examples.sh",
+    "scripts/make-verification-datasets.py", "scripts/build-conversion-ledger.py",
+    "scripts/build-verification-report.py", "scripts/validate-verification.py",
+    "scripts/_schema_validate.py", "scripts/verify.sh",
+    "scripts/evidence_guard.py", "scripts/run-fuzz.sh",
+    "scripts/run-performance-profile.sh", "scripts/run-bench.sh",
+    "scripts/write-kani-evidence.py",
+]:
+    (root / relative).write_text(f"fixture {relative}\n")
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+git("init", "-q")
+git("config", "user.name", "Evidence Test")
+git("config", "user.email", "evidence-test@example.com")
+git("config", "commit.gpgsign", "false")
+git("config", "tag.gpgsign", "false")
+git("add", "-A")
+git("commit", "-q", "-m", "fixture")
+head = git("rev-parse", "HEAD")
+old = "0" * 40
+
+def digest(paths):
+    return guard.tree_digest(root, "HEAD", paths)
+
+def write(path, document):
+    (root / path).write_text(json.dumps(document, indent=2) + "\n")
+
+manifest_digest = digest(guard.MANIFEST_GUARD_PATHS)
+write("verify/evidence/manifest.json", {
+    "package": {"revision": old, "implementation_tree_digest": manifest_digest}
+})
+write("verify/evidence/verification-report.json", {
+    "verdict": "PASS",
+    "package": {"revision": old, "implementation_tree_digest": manifest_digest},
+    "inputs": {"manifest_sha256": "", "ledger_sha256": "", "dataset_sha256": ""},
+    "run_evidence": {"pinned_revisions": {"boltdb" + "_rs": old}},
+    "fuzz_evidence": {"path": "verify/evidence/fuzz/last-run.json", "sha256": ""},
+})
+for name, guard_set in [
+    ("fuzz", guard.FUZZ_GUARD_PATHS),
+    ("kani", guard.KANI_GUARD_PATHS),
+    ("performance", guard.PERF_GUARD_PATHS),
+]:
+    write(f"verify/evidence/{name}/last-run.json", {
+        "revision": old, "implementation_tree_digest": digest(guard_set)
+    })
+write("verify/evidence/conversion-ledger.json", {"rows": []})
+
+revision = module.refresh(root)
+if revision != head:
+    sys.exit(f"refresh returned {revision}, expected {head}")
+report = json.loads((root / "verify/evidence/verification-report.json").read_text())
+manifest = json.loads((root / "verify/evidence/manifest.json").read_text())
+if manifest["package"]["revision"] != head or report["package"]["revision"] != head:
+    sys.exit("refresh did not align manifest/report revision")
+for name in ("fuzz", "kani", "performance"):
+    document = json.loads((root / f"verify/evidence/{name}/last-run.json").read_text())
+    if document["revision"] != head:
+        sys.exit(f"refresh did not align {name} revision")
+def sha(path):
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+if report["inputs"]["manifest_sha256"] != sha(root / "verify/evidence/manifest.json"):
+    sys.exit("refresh did not update report manifest hash")
+if report["fuzz_evidence"]["sha256"] != sha(root / "verify/evidence/fuzz/last-run.json"):
+    sys.exit("refresh did not update report fuzz hash")
+if report["run_evidence"]["pinned_revisions"]["boltdb" + "_rs"] != head:
+    sys.exit("refresh did not update report pinned_revisions")
+
+(root / "src/lib.rs").write_text("fixture stale\n")
+git("add", "-A")
+git("commit", "-q", "-m", "guarded change")
+try:
+    module.refresh(root)
+except SystemExit as error:
+    if "stale at HEAD" not in str(error):
+        raise
+else:
+    sys.exit("refresh accepted stale guarded digests")
+(root / "src/lib.rs").write_text("fixture dirty\n")
+try:
+    module.refresh(root)
+except SystemExit as error:
+    if "clean guarded tree" in str(error):
+        print("refresh rejected stale digests and dirty guarded tree")
+        sys.exit(0)
+    raise
+sys.exit("refresh accepted a dirty guarded tree")
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/refresh-verification-evidence.py")
+                .to_str()
+                .expect("refresh script path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run refresh probe");
+    assert!(
+        output.status.success(),
+        "refresh helper probe failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .contains("refresh rejected stale digests and dirty guarded tree"),
+        "refresh probe did not report stale/dirty rejection"
+    );
+}
+
+#[test]
+fn validator_rejects_weekly_fuzz_evidence_below_extended_budget() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("weekly-last-run.json");
+    let mut document = read_json(root().join("verify/evidence/fuzz/weekly-last-run.json"));
+    document["budget"]["run_limit"] = Value::from(256);
+    fs::write(&path, serde_json::to_string_pretty(&document).unwrap()).expect("write fixture");
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo, evidence = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+try:
+    module._check_fuzz_document(pathlib.Path(evidence), "weekly fuzz evidence", True, True)
+except SystemExit as error:
+    if error.code == 1:
+        print("weekly budget rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("weekly evidence below the extended budget was accepted", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            root().to_str().expect("repo path"),
+            path.to_str().expect("fixture path"),
         ])
         .current_dir(root())
-        .status()
-        .expect("run git diff");
+        .output()
+        .expect("run validator probe");
     assert!(
-        unchanged.success(),
-        "verification evidence is stale: implementation or verification sources changed since recorded revision {recorded}; regenerate the evidence at the current revision"
+        output.status.success(),
+        "validator must reject weekly evidence below 200000 runs\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("below the weekly extended budget"),
+        "weekly budget rejection must name the extended budget: {stderr}"
+    );
+}
+
+#[test]
+fn validator_rejects_weekly_fuzz_digest_that_does_not_match_recorded_revision() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("weekly-last-run.json");
+    let mut document = read_json(root().join("verify/evidence/fuzz/weekly-last-run.json"));
+    document["implementation_tree_digest"] = Value::String(format!("sha256:{}", "0".repeat(64)));
+    fs::write(&path, serde_json::to_string_pretty(&document).unwrap()).expect("write fixture");
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo, evidence = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+try:
+    module._check_fuzz_document(pathlib.Path(evidence), "weekly fuzz evidence", True, True)
+except SystemExit as error:
+    if error.code == 1:
+        print("weekly digest mismatch rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("weekly digest mismatch accepted", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            root().to_str().expect("repo path"),
+            path.to_str().expect("fixture path"),
+        ])
+        .current_dir(root())
+        .output()
+        .expect("run validation probe");
+    assert!(
+        output.status.success(),
+        "validator must reject weekly fuzz digest mismatch\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("weekly digest mismatch rejected")
+            && stderr.contains("does not match recorded revision"),
+        "weekly digest mismatch probe did not report rejection: {stderr}"
     );
 }
 
@@ -555,6 +1271,7 @@ fn ledger_artifacts_comparators_and_schemas_exist() {
         "verify/evidence/schemas/manifest.schema.json",
         "verify/evidence/schemas/verification-report.schema.json",
         "verify/evidence/schemas/fuzz-evidence.schema.json",
+        "verify/evidence/schemas/performance-evidence.schema.json",
         "verify/evidence/schemas/requirements-traceability.schema.json",
     ] {
         ensure_file(schema);
@@ -741,7 +1458,6 @@ fn crate_manifest_metadata_and_package_include_are_complete() {
     let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");
     for needle in [
         "name = \"boltdb-rs\"",
-        "version = \"0.0.1\"",
         "[lib]",
         "name = \"boltdb\"",
         "description = ",
@@ -758,10 +1474,22 @@ fn crate_manifest_metadata_and_package_include_are_complete() {
             "Cargo.toml lacks required package metadata: {needle}"
         );
     }
+    let package_version = manifest
+        .split("\n[")
+        .next()
+        .unwrap_or(&manifest)
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("version = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("Cargo.toml must declare a package version");
+    assert!(
+        !package_version.is_empty(),
+        "Cargo.toml package version must not be empty"
+    );
     let readme = fs::read_to_string(root().join("README.md")).expect("read README");
     assert!(
-        readme.contains("boltdb-rs = \"0.0.1\""),
-        "README dependency example must stay at 0.0.1 in Phase 39"
+        readme.contains(&format!("boltdb-rs = \"{package_version}\"")),
+        "README dependency example must match the Cargo.toml version ({package_version})"
     );
     let changelog = fs::read_to_string(root().join("CHANGELOG.md")).expect("read CHANGELOG.md");
     assert!(
@@ -982,12 +1710,47 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "scripts/mutation-budget.py",
         "scripts/run-mutation-budget.sh",
         "verify/evidence/schemas/mutation-evidence.schema.json",
+        "verify/evidence/mutation/last-run.json",
     ] {
         assert!(
             root().join(path).is_file(),
             "mutation budget artifact is missing: {path}"
         );
     }
+    let evidence = read_json(root().join("verify/evidence/mutation/last-run.json"));
+    assert_eq!(require_string(&evidence, "schema_version"), "1");
+    let evidence_budget = evidence.get("budget").expect("mutation evidence budget");
+    assert_eq!(
+        evidence_budget.get("named_ratio").and_then(Value::as_f64),
+        Some(0.90)
+    );
+    assert_eq!(
+        evidence_budget.get("overall_ratio").and_then(Value::as_f64),
+        Some(0.85)
+    );
+    assert!(
+        evidence
+            .get("scope")
+            .and_then(Value::as_array)
+            .is_some_and(|scope| !scope.is_empty()),
+        "mutation evidence must declare its scope"
+    );
+    let mode = require_string(&evidence, "mode");
+    assert!(mode == "baseline" || mode == "enforced");
+    assert!(
+        evidence
+            .get("summary")
+            .and_then(|summary| summary.get("total"))
+            .and_then(Value::as_u64)
+            .is_some(),
+        "mutation evidence must include a summary total"
+    );
+    assert!(
+        root()
+            .join("verify/evidence/schemas/mutation-evidence.schema.json")
+            .is_file(),
+        "mutation evidence schema must exist"
+    );
     let budget_script = fs::read_to_string(root().join("scripts/mutation-budget.py"))
         .expect("read mutation budget");
     for needle in [
@@ -1001,6 +1764,7 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "missed.txt",
         "timeout.txt",
         "unviable.txt",
+        "record[\"kind\"] != \"unviable\"",
         "mode = \"enforced\" if existing else \"baseline\"",
     ] {
         assert!(
@@ -1018,8 +1782,22 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "--output target/mutants",
         "--test-tool nextest",
         "scripts/mutation-budget.py",
+        "--shard",
+        "--no-budget",
     ] {
         assert!(runner.contains(needle), "mutation runner lacks {needle}");
+    }
+    let merger = root().join("scripts/merge-mutation-shards.py");
+    assert!(
+        merger.is_file(),
+        "mutation shard merger is missing: scripts/merge-mutation-shards.py"
+    );
+    let merger = fs::read_to_string(&merger).expect("read merge-mutation-shards.py");
+    for needle in ["--expected-shards", "outcomes.json", "mutants.json"] {
+        assert!(
+            merger.contains(needle),
+            "mutation shard merger lacks {needle}"
+        );
     }
     let schema = read_json(root().join("verify/evidence/schemas/mutation-evidence.schema.json"));
     assert_eq!(require_string(&schema, "title"), "Mutation budget evidence");
@@ -1053,6 +1831,10 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
     for needle in [
         "cargo install cargo-mutants --version 27.1.0 --locked",
         "run: scripts/run-mutation-budget.sh",
+        "scripts/run-mutation-budget.sh --shard \"${{ matrix.shard }}\" --no-budget",
+        "scripts/merge-mutation-shards.py --expected-shards 8",
+        "python3 scripts/mutation-budget.py target/mutants/mutants.out",
+        "shard: [\"0/8\", \"1/8\", \"2/8\", \"3/8\", \"4/8\", \"5/8\", \"6/8\", \"7/8\"]",
     ] {
         assert!(mutation_job.contains(needle), "mutation job lacks {needle}");
     }
@@ -1143,11 +1925,26 @@ fn fuzz_is_separate_workspace_wired_to_published_library() {
         fuzz_script.contains("verify/evidence/fuzz/last-run.json"),
         "fuzz runner must emit machine-readable evidence"
     );
+    assert!(
+        fuzz_script.contains("BOLTDB_FUZZ_MARKER_DIR")
+            && fuzz_script.contains("oracle_checked")
+            && fuzz_script.contains("FUZZ_EVIDENCE_PATH")
+            && fuzz_script.contains("run_kind"),
+        "fuzz runner must derive instrumentation from runtime markers and support weekly evidence"
+    );
+    assert!(
+        root()
+            .join("verify/evidence/fuzz/weekly-last-run.json")
+            .is_file(),
+        "weekly extended fuzz evidence must be committed"
+    );
     let validate = fs::read_to_string(root().join("scripts/validate-verification.py"))
         .expect("read validator");
     assert!(
-        validate.contains("--require-fuzz"),
-        "validator must support fail-closed fuzz evidence"
+        validate.contains("--require-fuzz")
+            && validate.contains("FUZZ_WEEKLY_MIN_RUN_LIMIT")
+            && validate.contains("weekly-last-run.json"),
+        "validator must support fail-closed fuzz and weekly evidence"
     );
     assert!(
         root().join("fuzz/sanitizer_stubs.c").is_file()
@@ -1324,6 +2121,43 @@ fn release_build_disables_mapping_failure_env_hook() {
 }
 
 #[test]
+fn verify_dispatcher_rejects_trailing_arguments() {
+    let script = root().join("scripts/verify.sh");
+    let run = |args: &[&str]| {
+        Command::new("bash")
+            .arg(&script)
+            .args(args)
+            .current_dir(root())
+            .output()
+            .expect("run scripts/verify.sh")
+    };
+
+    let help = run(&["--help"]);
+    assert!(help.status.success(), "--help must exit 0");
+    assert!(
+        String::from_utf8_lossy(&help.stdout).contains("usage: scripts/verify.sh"),
+        "--help must print usage to stdout"
+    );
+
+    for args in [
+        vec!["verus", "--help"],
+        vec!["kani", "extra"],
+        vec!["--help", "extra"],
+    ] {
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?} must be a usage error"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("error: unexpected argument"),
+            "{args:?} must report the unexpected argument on stderr"
+        );
+    }
+}
+
+#[test]
 fn panic_source_gate_is_fail_closed() {
     let lib = fs::read_to_string(root().join("src/lib.rs")).expect("read src/lib.rs");
     for lint in [
@@ -1333,12 +2167,22 @@ fn panic_source_gate_is_fail_closed() {
         "clippy::unreachable",
         "clippy::todo",
         "clippy::unimplemented",
+        "clippy::indexing_slicing",
     ] {
         assert!(lib.contains(lint), "src/lib.rs lacks {lint}");
     }
     let script = fs::read_to_string(root().join("scripts/check-panic-allowlist.sh"))
         .expect("read panic allowlist script");
-    for needle in ["PANIC-ALLOW", "assert(?:_eq|_ne)?!", "cfg", "stale"] {
+    for needle in [
+        "PANIC-ALLOW",
+        "assert(?:_eq|_ne)?!",
+        "cfg",
+        "stale",
+        "INVARIANT(indexing)",
+        "unwrap_re",
+        "expect_re",
+        "bail_macros_re",
+    ] {
         assert!(
             script.contains(needle),
             "panic allowlist script lacks {needle}"
@@ -1353,22 +2197,67 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
     let inventory =
         fs::read_to_string(root().join("docs/un\u{73}afe.md")).expect("read memory-safety docs");
     for site in [
-        "src/tx.rs:112",
-        "src/db.rs:80",
-        "src/db.rs:512",
-        "src/db.rs:800",
+        "src/tx.rs:244",
+        "src/db.rs:129",
+        "src/db.rs:876",
+        "src/db.rs:1437",
     ] {
         assert!(
             inventory.contains(site),
             "memory-safety inventory lacks {site}"
         );
     }
+    for (path, line) in [
+        ("src/tx.rs", 244usize),
+        ("src/db.rs", 129),
+        ("src/db.rs", 876),
+        ("src/db.rs", 1437),
+    ] {
+        let source = fs::read_to_string(root().join(path)).expect("read memory-safety source");
+        let actual = source
+            .lines()
+            .nth(line - 1)
+            .expect("memory-safety site line");
+        assert!(
+            actual.contains("un\u{73}afe {"),
+            "memory-safety site {path}:{line} does not carry the audited marker: {actual}"
+        );
+        let source_before = source.lines().take(line).collect::<Vec<_>>().join("\n");
+        let enclosing = source_before
+            .lines()
+            .rev()
+            .find(|source_line| {
+                source_line.trim_start().starts_with("pub(crate) fn ")
+                    || source_line.trim_start().starts_with("fn ")
+            })
+            .unwrap_or_default();
+        let expected_fn = match (path, line) {
+            ("src/tx.rs", 244) => "byte_alloc",
+            ("src/db.rs", 129) => "slice_tx",
+            ("src/db.rs", 876) => "new",
+            ("src/db.rs", 1437) => "build_mapping",
+            _ => "",
+        };
+        assert!(
+            enclosing.contains(expected_fn),
+            "memory-safety site {path}:{line} is not in expected function {expected_fn}: {enclosing}"
+        );
+    }
     let script = fs::read_to_string(root().join("scripts/check-allowlist.sh"))
         .expect("read memory-safety allowlist script");
-    assert!(
-        script.contains("-ne 4"),
-        "memory-safety allowlist must pin exactly four sites"
-    );
+    for needle in [
+        "-ne 4",
+        "try_pod_read_unaligned",
+        "check_allowed_site src/tx.rs 244 byte_alloc",
+        "check_allowed_site src/db.rs 129 slice_tx",
+        "check_allowed_site src/db.rs 876 new",
+        "check_allowed_site src/db.rs 1437 build_mapping",
+    ] {
+        assert!(
+            script.contains(needle),
+            "memory-safety allowlist lacks {needle}"
+        );
+    }
     let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("read CI");
     for needle in [
         "\n  miri:\n",
@@ -1392,6 +2281,86 @@ fn migration_verification_and_performance_evidence_are_wired() {
         assert!(
             root().join(path).is_file(),
             "missing evidence/doc artifact: {path}"
+        );
+    }
+    let performance = read_json(root().join("verify/evidence/performance/last-run.json"));
+    assert_eq!(
+        performance
+            .get("revision")
+            .and_then(Value::as_str)
+            .map(str::len),
+        Some(40),
+        "performance evidence must be bound to a 40-hex revision"
+    );
+    let measurements = performance
+        .get("criterion_measurements")
+        .and_then(Value::as_object)
+        .expect("performance criterion_measurements");
+    for case in [
+        "point_get",
+        "ordered_range_scan",
+        "update_commit",
+        "put_path_discard_logger",
+        "remap_churn",
+        "reader_writer_churn",
+    ] {
+        let row = measurements
+            .get(case)
+            .unwrap_or_else(|| panic!("performance evidence lacks Criterion case {case}"));
+        assert!(
+            row.get("mean_ns")
+                .and_then(Value::as_f64)
+                .is_some_and(|value| value > 0.0),
+            "performance evidence lacks measured mean_ns for {case}"
+        );
+        assert!(
+            row.get("baseline_mean_ns")
+                .and_then(Value::as_f64)
+                .is_some_and(|value| value > 0.0),
+            "performance evidence lacks baseline_mean_ns for {case}"
+        );
+        assert_eq!(
+            row.get("status").and_then(Value::as_str),
+            Some("PASS"),
+            "performance evidence Criterion case is not PASS: {case}"
+        );
+    }
+    let allocation_counts = performance
+        .get("allocation_counts")
+        .expect("performance allocation_counts");
+    for field in ["read_point_get_records", "scan_records", "commit_update"] {
+        assert!(
+            allocation_counts
+                .get(field)
+                .and_then(Value::as_u64)
+                .is_some(),
+            "performance evidence lacks numeric allocation count {field}"
+        );
+    }
+    assert_eq!(
+        allocation_counts
+            .get("read_point_get_records")
+            .and_then(Value::as_u64),
+        Some(0),
+        "mapped point reads must record zero allocations"
+    );
+    assert_eq!(
+        allocation_counts
+            .get("scan_records")
+            .and_then(Value::as_u64),
+        Some(0),
+        "mapped scans must record zero allocations"
+    );
+    let lock_hold = performance
+        .get("lock_hold_timings_ns")
+        .expect("performance lock_hold_timings_ns");
+    for field in ["read_begin", "scan", "commit"] {
+        assert!(
+            lock_hold
+                .get(field)
+                .and_then(Value::as_u64)
+                .is_some_and(|value| value > 0),
+            "performance evidence lacks positive lock-hold timing {field}"
         );
     }
     let manifest = fs::read_to_string(root().join("Cargo.toml")).expect("read Cargo.toml");

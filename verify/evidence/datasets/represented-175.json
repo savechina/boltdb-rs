@@ -10,12 +10,187 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_E2E_SerDe_HappyPath",
-        "ledger_row": "bbolt-test-175",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 488
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "freelist.Init",
+        "line": 489
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "freelist.Free",
+        "line": 490
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 490
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 490
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "freelist.Free",
+        "line": 491
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 491
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 491
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "freelist.ReleasePendingPages",
+        "line": 492
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "requirePages",
+        "line": 493
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "freelist.Free",
+        "line": 495
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 495
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 495
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "freelist.Free",
+        "line": 496
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 496
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 496
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "requirePages",
+        "line": 497
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "common.LoadPage",
+        "line": 500
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 501
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "freelist.EstimatedWritePageSize",
+        "line": 501
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "freelist.Write",
+        "line": 502
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 504
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "loadFreeList.Init",
+        "line": 505
+      },
+      {
+        "sequence": 23,
+        "kind": "reference-op",
+        "call": "loadFreeList.Read",
+        "line": 506
+      },
+      {
+        "sequence": 24,
+        "kind": "reference-op",
+        "call": "requirePages",
+        "line": 507
       }
     ],
+    "source_inputs": [
+      "2",
+      "5",
+      "0",
+      "1",
+      "8",
+      "6",
+      "3",
+      "10",
+      "4",
+      "11",
+      "12",
+      "4096",
+      "80"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 487,
+      "body_lines": 24
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_E2E_SerDe_HappyPath",
@@ -32,7 +207,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 501
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-175",
       "requires_rust_status": "PASS"
@@ -42,5 +229,5 @@
     "named Rust executable evidence for TestFreelist_E2E_SerDe_HappyPath must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:a2af224be4131847be93b2adb4aab3795e4ce912d8ffd16495cf0dca2204bafb"
+  "sha256": "sha256:d33cfe4d05d27679e1e2cb30eb5625edb75b61dd594309db2d0ae07e8be91cab"
 }

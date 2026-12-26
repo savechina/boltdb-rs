@@ -38,7 +38,8 @@ library MSRV separately.
 
 ## Documentation
 
-- [mdBook guide](https://renyan.org/boltdb/rs/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, diagnostics/hooks/repair ([diagnostics chapter](docs/src/diagnostics.md)), and troubleshooting. Read it locally with `mdbook serve docs`.
+- [Manual documentation](https://renyan.org/projects/boltdb/) — project handbook and documentation portal.
+- [mdBook guide](https://renyan.org/projects/boltdb/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, diagnostics/hooks/repair ([diagnostics chapter](docs/src/diagnostics.md)), and troubleshooting. Read it locally with `mdbook serve docs`.
 - [Global architecture design record](docs/arch.md) — primary design decisions (ADR), rejected alternatives, superseded directions, storage engine, transaction lifecycle, lock ordering, and verification boundaries.
 - [Single-page quick reference](docs/getting-started.md) — condensed quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
 - [Project layout](docs/project-layout.md) — source tree and generated-state rules.
@@ -175,6 +176,20 @@ Related examples are also grouped into complete workflows:
 (`cargo run --example foundation`); it is not one of the ten bbolt mappings or
 part of the conversion-ledger inventory.
 
+## Development
+
+```sh
+cargo build     # zero-prerequisite build
+cargo test      # quick local gate
+make help       # all development tasks (tests, lint, formal gates, verification)
+just --list     # same facade via just (optional; cargo install just)
+make release VERSION=0.0.2  # changelog roll, bump, evidence, tag, push, publish crates.io + GitHub release (or VERSION=patch)
+```
+
+The full script index — prerequisites, cost, and tracked-evidence side effects
+for every `scripts/` entry — lives in [`scripts/README.md`](scripts/README.md).
+The optional `justfile` delegates to the Makefile, so both facades stay in sync.
+
 ## Verification ladder
 
 ```sh
@@ -199,9 +214,11 @@ of `.github/workflows/ci.yml`.
 The `verify/formal/` crate proves, for all inputs, that the little-endian
 page-header and bucket-header codecs round-trip and reject short/malformed
 images; the in-crate `formal_pin` tests mount the same mirrors and pin them
-byte-for-byte to the production codecs. `verify/formal/kani/` holds optional
-Kani harnesses and `verify/specs/` defines a TLA+ model of the commit protocol;
-the whole layout is validated from the `tests/` integration crate. The inline
+byte-for-byte to the production codecs. `verify/formal/kani/` holds the required
+registered Kani harnesses, gated fail-closed on release/integrated runs, and
+`verify/specs/` defines the coupled `BoltCommon`/`BoltCommit`/`BoltBtree` TLA+
+models of the commit protocol and B+tree state; the whole layout is validated
+from the `tests/` integration crate. The inline
 `cargo test` gate also includes a 512-schedule Shuttle smoke and a
 10,000-operation B+tree model comparison; `scripts/run-integrated-verification.sh`
 widens those same `tests/` targets in place to 1,024 property cases and 4,096

@@ -10,12 +10,57 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Put_IncompatibleValue",
-        "ledger_row": "bbolt-test-010",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 241
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 242
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 247
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 247
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 250
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 238,
+      "body_lines": 22
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Put_IncompatibleValue",
@@ -32,7 +77,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-010",
       "requires_rust_status": "PASS"
@@ -42,5 +97,5 @@
     "named Rust executable evidence for TestBucket_Put_IncompatibleValue must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:f2d721a883a29da5b5db2d61010fba922627798e0874c155e0cbf3809cbbe873"
+  "sha256": "sha256:6b5768382eafa194c329027b959cfb44ce36579aac71affef151aa2c84ebd092"
 }
