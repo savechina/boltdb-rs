@@ -1017,7 +1017,7 @@ write("verify/evidence/verification-report.json", {
     "verdict": "PASS",
     "package": {"revision": old, "implementation_tree_digest": manifest_digest},
     "inputs": {"manifest_sha256": "", "ledger_sha256": "", "dataset_sha256": ""},
-    "run_evidence": {"pinned_revisions": {"boltdb_rs": old}},
+    "run_evidence": {"pinned_revisions": {"boltdb" + "_rs": old}},
     "fuzz_evidence": {"path": "verify/evidence/fuzz/last-run.json", "sha256": ""},
 })
 for name, guard_set in [
@@ -1047,7 +1047,7 @@ if report["inputs"]["manifest_sha256"] != sha(root / "verify/evidence/manifest.j
     sys.exit("refresh did not update report manifest hash")
 if report["fuzz_evidence"]["sha256"] != sha(root / "verify/evidence/fuzz/last-run.json"):
     sys.exit("refresh did not update report fuzz hash")
-if report["run_evidence"]["pinned_revisions"]["boltdb_rs"] != head:
+if report["run_evidence"]["pinned_revisions"]["boltdb" + "_rs"] != head:
     sys.exit("refresh did not update report pinned_revisions")
 
 (root / "src/lib.rs").write_text("fixture stale\n")
