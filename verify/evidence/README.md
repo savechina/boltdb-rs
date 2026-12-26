@@ -18,15 +18,15 @@ The Rust dependency remains `boltdb-rs`; its public library/import path is
 
 | Path | Purpose |
 |---|---|
-| `manifest.json` | Pinned revisions, tool versions, dataset inventory, comparator profiles, commands, and report location. |
+| `manifest.json` | Pinned revisions, implementation tree digest, tool versions, dataset inventory, comparator profiles, commands, and report location. |
 | `conversion-ledger.json` | Authoritative mapping from Go tests, examples, benchmarks, workflows, and module boundaries to Rust artifacts and evidence. |
 | `datasets/*.json` | Deterministic operation sequences, seeds, options, expected outcomes/errors, invariants, and SHA-256 hashes. |
 | `schemas/*.json` | Versioned dataset, result, error, comparator, manifest, ledger, provenance, and report contracts. |
 | `verification-report.json` | Latest machine-readable release report; copied from `target/verification` by the runner. |
 | `fuzz/last-run.json` | Latest machine-readable pre-release fuzz evidence: targets, seeds, run limits, sanitizer mode, runtime-derived instrumentation, status, and minimized failures. |
 | `fuzz/weekly-last-run.json` | Latest scheduled weekly extended fuzz evidence: 200,000 runs per target, workflow-run provenance, runtime-derived instrumentation, and pass status. |
-| `kani/last-run.json` | Latest skip-free Kani bounded-harness gate marker: pinned Kani/CBMC/Rust toolchain, implementation revision, harness count, PASS verdict, no-skip flag, reproducible configuration digest, and freshness-checked provenance. |
-| `performance/last-run.json` | Revision-bound host fingerprint, allocation probes, lock-hold probes, measured Criterion means/baselines/ratios for all six required cases, and the same-host 5% budget command. |
+| `kani/last-run.json` | Latest skip-free Kani bounded-harness gate marker: pinned Kani/CBMC/Rust toolchain, implementation revision and guard-tree digest, harness count, PASS verdict, no-skip flag, reproducible configuration digest, and freshness-checked provenance. |
+| `performance/last-run.json` | Revision- and guard-tree-digest-bound host fingerprint, allocation probes, lock-hold probes, measured Criterion means/baselines/ratios for all six required cases, and the same-host 5% budget command. |
 
 ## Run the bundle
 
@@ -49,10 +49,15 @@ artifact audit. Use `--profile release` for the full Rust `cargo nextest run`.
 ## Revision freshness
 
 `manifest.json` and `verification-report.json` record the Rust package revision
-that produced the evidence. `tests/verification_contract.rs` and
-`scripts/validate-verification.py` fail when the recorded revision is not the
-checked-out HEAD and implementation or verification sources changed since that
-revision.
+and the `implementation_tree_digest` (SHA-256 over the git tree entries of the
+manifest guard paths in `scripts/evidence_guard.py`) that produced the evidence.
+The fuzz, Kani, and performance markers record their own revision and guard-tree
+digest. `tests/verification_contract.rs` and `scripts/validate-verification.py`
+fail when a recorded digest differs from the checked-out HEAD tree digest for
+its guard set; commits that leave a guard set's tree entries unchanged (docs,
+CI, developer tooling, rebases, or an evidence-only commit) keep that evidence
+fresh. Only the guard paths in `scripts/evidence_guard.py` are evidence inputs;
+for example developer facades and `scripts/release.sh` are not.
 
 Evidence-bearing landings MUST follow the two-commit sequence (FR-069/SC-039):
 
@@ -64,11 +69,13 @@ Evidence-bearing landings MUST follow the two-commit sequence (FR-069/SC-039):
    the evidence commit.
 
 `scripts/write-kani-evidence.py` refuses to write the Kani marker while any Kani
-guard path (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`,
-`Cargo.lock`) is dirty. `scripts/validate-verification.py` rejects a Kani, fuzz,
-or performance marker recorded at HEAD when its guard tree is dirty; the
-negative probes in `tests/verification_contract.rs` pin the refusals. A marker
-must never name a revision at which its harness set does not compile.
+guard path (the `kani` set in `scripts/evidence_guard.py`: `src`,
+`verify/formal/kani`, `scripts/verify.sh`, `scripts/write-kani-evidence.py`,
+`scripts/evidence_guard.py`, `Cargo.toml`, `Cargo.lock`) is dirty.
+`scripts/validate-verification.py` rejects a digest mismatch or a Kani, fuzz, or
+performance marker recorded at HEAD when its guard tree is dirty; the negative
+probes in `tests/verification_contract.rs` pin both refusals. A marker must
+never name a revision at which its harness set does not compile.
 
 ## Comparator rules
 

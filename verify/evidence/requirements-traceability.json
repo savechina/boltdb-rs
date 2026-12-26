@@ -513,9 +513,10 @@
         "scripts/write-kani-evidence.py",
         "scripts/validate-verification.py",
         "tests/verification_contract.rs",
-        "verify/evidence/kani/last-run.json"
+        "verify/evidence/kani/last-run.json",
+        "scripts/evidence_guard.py"
       ],
-      "note": "Verification evidence lands in a separate evidence-only commit after the guarded implementation commit; the Kani marker writer refuses a dirty guard tree and the validator rejects HEAD-recorded Kani and fuzz markers on a dirty guard tree."
+      "note": "Verification evidence records a per-artifact guarded-tree SHA-256 digest (scripts/evidence_guard.py) and lands in a separate evidence-only commit after the implementation commit; non-guarded commits keep evidence fresh, while the Kani marker writer and validator refuse dirty guarded trees and digest mismatches."
     },
     {
       "id": "SC-039",
@@ -532,9 +533,10 @@
         "tests/verification_contract.rs",
         "tests/evidence_contract_ext.rs",
         "verify/evidence/manifest.json",
-        "verify/evidence/kani/last-run.json"
+        "verify/evidence/kani/last-run.json",
+        "scripts/evidence_guard.py"
       ],
-      "note": "The two-commit evidence landing sequence is enforced with dirty-tree refusal and negative probes; the committed manifest, report, and fuzz/Kani/performance markers bind to the implementation revision and pass strict validation on the committed tree."
+      "note": "The two-commit evidence landing sequence is enforced with dirty-tree refusal and negative probes; the committed manifest, report, and fuzz/Kani/performance markers bind to per-artifact guarded tree digests and pass strict validation on the committed tree while non-guarded commits remain fresh."
     },
     {
       "id": "FR-059",

@@ -3,14 +3,67 @@
   "$id": "verification-report.schema.json",
   "title": "Go/Rust equivalence report",
   "type": "object",
-  "required": ["schema_version", "verdict", "reference", "package", "inputs", "rows"],
+  "required": [
+    "schema_version",
+    "verdict",
+    "reference",
+    "package",
+    "inputs",
+    "rows"
+  ],
   "properties": {
-    "schema_version": {"const": "1"},
-    "verdict": {"enum": ["PASS", "FAIL"]},
-    "reference": {"type": "object", "required": ["version", "revision"]},
-    "package": {"type": "object", "required": ["name", "library", "revision"]},
-    "tools": {"type": "object"},
-    "inputs": {"type": "object", "required": ["manifest_sha256", "ledger_sha256", "dataset_sha256"]},
+    "schema_version": {
+      "const": "1"
+    },
+    "verdict": {
+      "enum": [
+        "PASS",
+        "FAIL"
+      ]
+    },
+    "reference": {
+      "type": "object",
+      "required": [
+        "version",
+        "revision"
+      ]
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "name",
+        "library",
+        "revision",
+        "implementation_tree_digest"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "library": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "implementation_tree_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 over git tree entries of the manifest guard paths exercised by this report"
+        }
+      }
+    },
+    "tools": {
+      "type": "object"
+    },
+    "inputs": {
+      "type": "object",
+      "required": [
+        "manifest_sha256",
+        "ledger_sha256",
+        "dataset_sha256"
+      ]
+    },
     "run_evidence": {
       "type": "object",
       "description": "Reproduction inputs: both implementations' commands, log hashes, and pinned revisions (FR-059)."
@@ -18,33 +71,88 @@
     "fuzz_evidence": {
       "type": "object",
       "description": "Extended fuzz evidence consumed by the release gate (FR-053).",
-      "required": ["path", "sha256", "all_pass"],
+      "required": [
+        "path",
+        "sha256",
+        "all_pass"
+      ],
       "properties": {
-        "path": {"const": "verify/evidence/fuzz/last-run.json"},
-        "sha256": {"type": "string"},
-        "run_limit": {"type": "integer", "minimum": 1},
-        "targets_pass": {"type": "integer", "minimum": 0},
-        "targets_total": {"type": "integer", "minimum": 1},
-        "all_pass": {"type": "boolean"}
+        "path": {
+          "const": "verify/evidence/fuzz/last-run.json"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "run_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targets_pass": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "targets_total": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "all_pass": {
+          "type": "boolean"
+        }
       }
     },
     "rows": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "scope", "status", "reproduction"],
+        "required": [
+          "id",
+          "scope",
+          "status",
+          "reproduction"
+        ],
         "properties": {
-          "id": {"type": "string"},
-          "scope": {"enum": ["release", "diagnostic"]},
-          "status": {"enum": ["PASS", "FAIL", "EXCLUDED"]},
-          "comparator_mode": {"enum": ["semantic-event", "file-bytes", "error-kind"]},
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "release",
+              "diagnostic"
+            ]
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "EXCLUDED"
+            ]
+          },
+          "comparator_mode": {
+            "enum": [
+              "semantic-event",
+              "file-bytes",
+              "error-kind"
+            ]
+          },
           "expected": {},
           "actual": {},
-          "logs": {"type": "array", "items": {"type": "string"}},
-          "reproduction": {"type": "string"}
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reproduction": {
+            "type": "string"
+          }
         }
       }
     },
-    "failures": {"type": "array", "items": {"type": "string"}}
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   }
 }

@@ -5,17 +5,34 @@
   "description": "Machine-readable record of one differential fuzz run. The release gate consumes the latest record and fails when it is missing, stale, or below the declared budget (FR-053).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "generated_date", "toolchain", "budget", "scope", "revision", "run_kind", "runs"],
+  "required": [
+    "schema_version",
+    "generated_date",
+    "toolchain",
+    "budget",
+    "scope",
+    "revision",
+    "run_kind",
+    "runs"
+  ],
   "properties": {
-    "schema_version": { "const": "1" },
-    "generated_date": { "type": "string", "format": "date" },
+    "schema_version": {
+      "const": "1"
+    },
+    "generated_date": {
+      "type": "string",
+      "format": "date"
+    },
     "revision": {
       "type": "string",
       "description": "Git revision of the implementation the run exercised.",
       "minLength": 1
     },
     "run_kind": {
-      "enum": ["ci", "weekly_extended"],
+      "enum": [
+        "ci",
+        "weekly_extended"
+      ],
       "description": "Whether this record came from the pre-release CI run or the scheduled extended run."
     },
     "workflow_run": {
@@ -26,37 +43,72 @@
     "toolchain": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cargo_fuzz", "sanitizer", "rustc"],
+      "required": [
+        "cargo_fuzz",
+        "sanitizer",
+        "rustc"
+      ],
       "properties": {
-        "cargo_fuzz": { "type": "string" },
-        "sanitizer": { "enum": ["address", "none", "memory", "thread"] },
-        "rustc": { "type": "string" }
+        "cargo_fuzz": {
+          "type": "string"
+        },
+        "sanitizer": {
+          "enum": [
+            "address",
+            "none",
+            "memory",
+            "thread"
+          ]
+        },
+        "rustc": {
+          "type": "string"
+        }
       }
     },
     "budget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["run_limit"],
+      "required": [
+        "run_limit"
+      ],
       "properties": {
-        "run_limit": { "type": "integer", "minimum": 1 }
+        "run_limit": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
     "scope": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["targets", "seed", "corpus_root"],
+      "required": [
+        "targets",
+        "seed",
+        "corpus_root"
+      ],
       "properties": {
         "targets": {
           "type": "array",
           "minItems": 10,
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "seed": { "type": "string", "minLength": 1 },
-        "corpus_root": { "type": "string", "minLength": 1 }
+        "seed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "corpus_root": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
-    "provenance": { "$ref": "provenance.schema.json" },
+    "provenance": {
+      "$ref": "provenance.schema.json"
+    },
     "runs": {
       "type": "array",
       "minItems": 10,
@@ -74,26 +126,73 @@
           "minimized_failures"
         ],
         "properties": {
-          "target": { "type": "string", "minLength": 1 },
-          "seed": { "type": "string", "minLength": 1 },
-          "run_limit": { "type": "integer", "minimum": 1 },
-          "sanitizer": { "enum": ["address", "none", "memory", "thread"] },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "seed": {
+            "type": "string",
+            "minLength": 1
+          },
+          "run_limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sanitizer": {
+            "enum": [
+              "address",
+              "none",
+              "memory",
+              "thread"
+            ]
+          },
           "instrumentation": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["coverage_guided", "invariants_checked", "model_compared", "oracle_checked"],
+            "required": [
+              "coverage_guided",
+              "invariants_checked",
+              "model_compared",
+              "oracle_checked"
+            ],
             "properties": {
-              "coverage_guided": { "type": "boolean" },
-              "invariants_checked": { "type": "boolean" },
-              "model_compared": { "type": "boolean" },
-              "oracle_checked": { "type": "boolean" }
+              "coverage_guided": {
+                "type": "boolean"
+              },
+              "invariants_checked": {
+                "type": "boolean"
+              },
+              "model_compared": {
+                "type": "boolean"
+              },
+              "oracle_checked": {
+                "type": "boolean"
+              }
             }
           },
-          "status": { "enum": ["PASS", "FAIL", "TIMEOUT"] },
-          "corpus": { "type": "string" },
-          "minimized_failures": { "type": "array", "items": { "type": "string" } }
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "TIMEOUT"
+            ]
+          },
+          "corpus": {
+            "type": "string"
+          },
+          "minimized_failures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
+    },
+    "implementation_tree_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 over git tree entries of the fuzz guard paths exercised by this marker; required for last-run.json"
     }
   }
 }
