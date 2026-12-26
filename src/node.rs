@@ -1557,6 +1557,69 @@ mod engine_tests {
         assert_eq!(node.key, b"apple");
         assert_eq!(node.get(b"banana").expect("banana").value(), b"yellow");
     }
+
+    #[test]
+    fn arena_state_queries_and_parent_map_track_live_nodes() {
+        let mut arena = NodeArena::new();
+        assert!(arena.is_empty());
+        assert_eq!(arena.len(), 0);
+        let root = arena.alloc(false, 0, Vec::new(), None);
+        let leaf_a = arena.alloc(true, 0, b"a".to_vec(), Some(root));
+        let leaf_b = arena.alloc(true, 0, b"b".to_vec(), Some(root));
+        assert_eq!(arena.len(), 3);
+        assert!(!arena.is_empty());
+        let parents = arena.parent_map();
+        assert_eq!(parents.get(&leaf_a), Some(&root));
+        assert_eq!(parents.get(&leaf_b), Some(&root));
+        assert!(!parents.contains_key(&root));
+        assert_eq!(arena.first_key(leaf_a), b"a".to_vec());
+        if let Some(node) = arena.node_mut(leaf_a) {
+            node.inodes = vec![inode(b"k1", b"v1"), inode(b"k2", b"v2")];
+        }
+        assert_eq!(arena.first_key(leaf_a), b"k1".to_vec());
+        arena.clear();
+        assert!(arena.is_empty());
+        assert_eq!(arena.len(), 0);
+        assert!(arena.parent_map().is_empty());
+        assert!(arena.node(root).is_none());
+    }
+
+    #[test]
+    fn node_geometry_helpers_follow_the_node_kind_and_children() {
+        let leaf = Node {
+            is_leaf: true,
+            inodes: vec![inode(b"a", b"1"), inode(b"b", b"2")],
+            ..Node::default()
+        };
+        assert_eq!(leaf.min_keys(), 1);
+        assert_eq!(leaf.num_children(), 2);
+        let branch = Node {
+            is_leaf: false,
+            inodes: vec![inode(b"a", b""), inode(b"b", b""), inode(b"c", b"")],
+            ..Node::default()
+        };
+        assert_eq!(branch.min_keys(), MIN_KEYS_PER_PAGE);
+        assert_eq!(branch.num_children(), 3);
+        let children = vec![
+            NodeId::from_parts(0, 0),
+            NodeId::from_parts(1, 0),
+            NodeId::from_parts(2, 0),
+        ];
+        assert_eq!(leaf.child_at(&children, 0), None);
+        assert_eq!(branch.child_at(&children, 1), Some(children[1]));
+        assert_eq!(branch.child_at(&children, 3), None);
+    }
+
+    #[test]
+    fn branch_capacity_and_leaf_groups_use_exact_page_budgets() {
+        assert_eq!(branch_capacity(4096, 0.5), 127);
+        assert_eq!(branch_capacity(4096, 1.0), 255);
+        let inodes = vec![inode(b"k", b"v"); 4];
+        let groups = NodeData::leaf_groups(&inodes, 64);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].len(), 2);
+        assert_eq!(groups[1].len(), 2);
+    }
 }
 
 #[cfg(test)]

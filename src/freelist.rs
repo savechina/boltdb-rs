@@ -755,4 +755,70 @@ mod tests {
         assert!(f.init_checked(vec![5, 25]).is_ok());
         assert_eq!(f.free_count(), 2);
     }
+    #[test]
+    fn span_helpers_track_exact_bounds_and_erase_them() {
+        let mut count = 0u64;
+        let mut freemaps: HashMap<u64, HashSet<PgId>> = HashMap::new();
+        let mut forward = HashMap::new();
+        let mut backward = HashMap::new();
+        add_span(
+            &mut count,
+            &mut freemaps,
+            &mut forward,
+            &mut backward,
+            10,
+            4,
+        );
+        assert_eq!(count, 4);
+        assert_eq!(forward.get(&10), Some(&4));
+        assert_eq!(backward.get(&13), Some(&4));
+        assert!(freemaps.get(&4).is_some_and(|set| set.contains(&10)));
+        del_span(
+            &mut count,
+            &mut freemaps,
+            &mut forward,
+            &mut backward,
+            10,
+            4,
+        );
+        assert_eq!(count, 0);
+        assert!(forward.is_empty());
+        assert!(backward.is_empty());
+        assert!(freemaps.is_empty());
+    }
+
+    #[test]
+    fn estimated_write_page_size_counts_the_sentinel_extra_id() {
+        let mut small = Freelist::new_array();
+        small.init(vec![10]);
+        assert_eq!(
+            small.estimated_write_page_size(),
+            PAGE_HEADER_SIZE + PGID_SIZE
+        );
+        let mut large = Freelist::new_array();
+        let ids: Vec<PgId> =
+            (FIRST_DATA_PGID..FIRST_DATA_PGID + PAGE_COUNT_SENTINEL as u64).collect();
+        large.init(ids);
+        assert_eq!(large.count(), PAGE_COUNT_SENTINEL as usize);
+        assert_eq!(
+            large.estimated_write_page_size(),
+            PAGE_HEADER_SIZE + PGID_SIZE * (PAGE_COUNT_SENTINEL as usize + 1)
+        );
+    }
+
+    #[test]
+    fn rollback_restores_alloc_ownership_and_skips_unowned_pages() {
+        let mut f = Freelist::new_array();
+        f.init(vec![10, 30]);
+        assert_eq!(f.allocate(7, 1), 10);
+        assert_eq!(f.allocate(0, 1), 30);
+        f.free(8, 10, 0).unwrap();
+        f.free(8, 30, 0).unwrap();
+        f.rollback(8);
+        assert_eq!(f.allocs.get(&10), Some(&7));
+        assert!(!f.allocs.contains_key(&30));
+        assert!(!f.freed(10));
+        assert!(!f.freed(30));
+        assert_eq!(f.pending_count(), 0);
+    }
 }
