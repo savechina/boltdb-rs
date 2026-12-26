@@ -265,6 +265,18 @@ jobs:
         run: cargo install cargo-mutants --version 27.1.0 --locked
       - name: run mutation shard
         run: scripts/run-mutation-budget.sh --shard "${{ matrix.shard }}" --no-budget
+      - name: verify shard outcomes are complete
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          out = pathlib.Path("target/mutants/mutants.out")
+          outcomes = json.loads((out / "outcomes.json").read_text())["outcomes"]
+          assigned = json.loads((out / "mutants.json").read_text())
+          tested = [o for o in outcomes if isinstance(o.get("scenario"), dict)]
+          if not assigned or len(tested) != len(assigned):
+              sys.exit(f"mutation shard incomplete: {len(tested)} tested for {len(assigned)} assigned mutants")
+          print(f"mutation shard complete: {len(tested)} mutants tested")
+          PY
       - name: record mutation shard
         if: always()
         run: |
@@ -292,6 +304,24 @@ jobs:
         with:
           pattern: mutation-shard-*
           path: target/shards
+      - name: verify all shard outcomes are complete
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          dirs = sorted(pathlib.Path("target/shards").rglob("mutants.json"))
+          if len(dirs) != 8:
+              sys.exit(f"expected 8 mutation shard artifacts, found {len(dirs)}")
+          total = 0
+          for mutants_path in dirs:
+              shard = mutants_path.parent
+              assigned = json.loads(mutants_path.read_text())
+              outcomes = json.loads((shard / "outcomes.json").read_text())["outcomes"]
+              tested = [o for o in outcomes if isinstance(o.get("scenario"), dict)]
+              if not assigned or len(tested) != len(assigned):
+                  sys.exit(f"incomplete mutation shard {shard}: {len(tested)} tested for {len(assigned)} assigned")
+              total += len(tested)
+          print(f"all mutation shard outcomes complete: {total} mutants tested")
+          PY
       - name: merge shards and enforce the budget
         run: |
           python3 scripts/merge-mutation-shards.py --expected-shards 8 --output target/mutants/mutants.out target/shards
