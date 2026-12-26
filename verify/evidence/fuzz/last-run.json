@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-26",
-  "revision": "dcd8b60eabe2e8e8f838a47d179d5ced5e401884",
+  "revision": "e772469ff25e4e76e06d4184e71de46670f57c21",
   "implementation_tree_digest": "sha256:fd6ccea41bf51d8a88227305729c7f367e6c895ec03aae2786214838790ab8a6",
   "run_kind": "ci",
   "toolchain": {

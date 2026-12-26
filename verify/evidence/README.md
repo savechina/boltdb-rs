@@ -52,12 +52,17 @@ artifact audit. Use `--profile release` for the full Rust `cargo nextest run`.
 and the `implementation_tree_digest` (SHA-256 over the git tree entries of the
 manifest guard paths in `scripts/evidence_guard.py`) that produced the evidence.
 The fuzz, Kani, and performance markers record their own revision and guard-tree
-digest. `tests/verification_contract.rs` and `scripts/validate-verification.py`
+digest; the weekly extended fuzz marker records the digest of its recorded
+revision. `tests/verification_contract.rs` and `scripts/validate-verification.py`
 fail when a recorded digest differs from the checked-out HEAD tree digest for
-its guard set; commits that leave a guard set's tree entries unchanged (docs,
-CI, developer tooling, rebases, or an evidence-only commit) keep that evidence
+its guard set, and reject a dirty guard tree regardless of the recorded
+revision; commits that leave a guard set's tree entries unchanged (docs, CI,
+developer tooling, rebases, or an evidence-only commit) keep that evidence
 fresh. Only the guard paths in `scripts/evidence_guard.py` are evidence inputs;
 for example developer facades and `scripts/release.sh` are not.
+`scripts/refresh-verification-evidence.py` aligns revisions and cross-file
+hashes after the gates have actually been rerun; it refuses dirty guard trees
+and stale artifact digests instead of masking them.
 
 Evidence-bearing landings MUST follow the two-commit sequence (FR-069/SC-039):
 

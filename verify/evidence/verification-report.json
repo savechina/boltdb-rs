@@ -9,8 +9,8 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "dcd8b60eabe2e8e8f838a47d179d5ced5e401884",
-    "implementation_tree_digest": "sha256:3b2b9fdf22f3891a907a54aa95a2f1f414ac9275eeb64173096769ff48364b76"
+    "revision": "e772469ff25e4e76e06d4184e71de46670f57c21",
+    "implementation_tree_digest": "sha256:6bfc87b23516abf66e0dd36fcd5681be1e5efbc1c9ca9bb410165cada594e7ca"
   },
   "tools": {
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -19,7 +19,7 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:d4d713ed02e11a29f952db7a85c828a24837c144d7b4f1e3fc48ca644c591ce5",
+    "manifest_sha256": "sha256:d4527ca64e2a53186f81405cbcb5fcaf5a98f8717c40a411bdc8d65487701a24",
     "ledger_sha256": "sha256:5433a1004c653cf035e1368a6e344e1ecb1dae2eb88adefda6f80d5a4b4cfa28",
     "dataset_sha256": "sha256:d5803f958cf3203228ad3143a64c4117ad1cb9cf5e739c52ac6b4b25103627ce"
   },
@@ -34,18 +34,18 @@
       "go": "go.log",
       "go_sha256": "sha256:b5b3c4d8cb095b484d60d04fd3bf1ecc8b78b7c5687b2cc778fb8ae5b10c62ae",
       "rust": "profile=release see rust.log",
-      "rust_sha256": "sha256:ab44b30dfadbefafc73c2e91ac0cff3226418d7a91b5460af13aaf21294adfe5",
-      "interop_sha256": "sha256:ae8e50a5f900bb6c1bcb579749286d5e56ed5d2c6fde09f92796bb88eb80657e",
-      "examples_sha256": "sha256:a1bbc3f0937cdc5e48641fa5b1353bf70a835c5e8b19de0297993854c21d1458"
+      "rust_sha256": "sha256:3fbce97ddd9ff0d21ea89a8d565adf983dd233e3f69c07428f197a25a5154e66",
+      "interop_sha256": "sha256:58dd47874dac2b11cd786212d0d3f7307504e5bd32c2c5ca8ba2aaad7edde90c",
+      "examples_sha256": "sha256:e8b884e80b2a69c91021af0ef017f5789964a6d1bdf7fcd3c3d9daa0156fe096"
     },
     "pinned_revisions": {
       "bbolt": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
-      "boltdb_rs": "dcd8b60eabe2e8e8f838a47d179d5ced5e401884"
+      "boltdb_rs": "e772469ff25e4e76e06d4184e71de46670f57c21"
     }
   },
   "fuzz_evidence": {
     "path": "verify/evidence/fuzz/last-run.json",
-    "sha256": "sha256:972bd170cc7b6dc46311981d90fdade5e823da629ac01c4866898b038341ebcd",
+    "sha256": "sha256:b31289b4db27cd9351745d99e210c8228d36c728544f819c5c8868960d32661f",
     "run_limit": 256,
     "targets_pass": 10,
     "targets_total": 10,

@@ -13,7 +13,8 @@
     "scope",
     "revision",
     "run_kind",
-    "runs"
+    "runs",
+    "implementation_tree_digest"
   ],
   "properties": {
     "schema_version": {
@@ -192,7 +193,7 @@
     "implementation_tree_digest": {
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$",
-      "description": "SHA-256 over git tree entries of the fuzz guard paths exercised by this marker; required for last-run.json"
+      "description": "SHA-256 over git tree entries of the fuzz guard paths exercised by this marker; required for both last-run.json and weekly-last-run.json"
     }
   }
 }

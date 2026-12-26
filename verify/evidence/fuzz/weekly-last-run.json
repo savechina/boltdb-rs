@@ -188,5 +188,6 @@
         "oracle_checked": true
       }
     }
-  ]
+  ],
+  "implementation_tree_digest": "sha256:1a09aa1982fc6028d19c56c47a90b488ebce126e73b3690908b67b820a1e3af3"
 }
