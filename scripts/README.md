@@ -30,6 +30,7 @@ whether it rewrites tracked files.
 | `make-verification-datasets.py` | Regenerate deterministic datasets + evidence manifest | python3 | seconds | **yes** — rewrites `verify/evidence/datasets/*` + `manifest.json` |
 | `build-conversion-ledger.py` | Rebuild the conversion ledger from the parity matrix | python3 | seconds | **yes** — rewrites `conversion-ledger.json` |
 | `validate-verification.py` | Validate the evidence bundle (schemas, hashes, per-artifact tree-digest freshness) | python3, git | seconds | no (read-only) |
+| `refresh-verification-evidence.py` | Refresh revision and cross-file hash metadata after artifacts match the clean guarded tree; fails closed on dirty trees or stale digests (used by `release.sh` and the integrated gate) | python3, git | seconds | **yes** — `verify/evidence/{manifest.json,verification-report.json,fuzz/last-run.json,kani/last-run.json,performance/last-run.json}` |
 | `evidence_guard.py` | Single source of truth for per-artifact guard path sets and guarded git-tree SHA-256 digests (`paths`, `digest`, `check-clean`) | python3, git | seconds | no |
 | `build-verification-report.py` | Build the release verification report + update ledger statuses | Go, cargo-nextest, bbolt checkout | tens of minutes | **yes** — overwrites `verification-report.json` + `conversion-ledger.json` |
 | `build-reference-symbol-ledger.py` | Regenerate (or `--check`) the bbolt public-surface ledger | python3; bbolt checkout at the pinned revision | seconds–minutes | **yes** — `contracts/reference-symbols.md` (unless `--check`) |
@@ -44,13 +45,17 @@ record the latest run's evidence. Review the diff before committing.
 Evidence-bearing landings MUST use the two-commit sequence (FR-069/SC-039):
 commit guarded implementation sources first without `verify/evidence/*`, then
 regenerate the manifest, report, and fuzz/Kani/performance markers on the clean
-tree at that revision, and commit only the evidence files. Each artifact records
-the SHA-256 of the git tree entries for its guard set from `scripts/evidence_guard.py`;
-non-guarded commits (docs, CI, developer facades, rebases, evidence commits)
-keep the existing evidence fresh, and only a change to an artifact's guard set
-invalidates it. The Kani marker writer refuses a dirty Kani guard tree, and
-`validate-verification.py` rejects digest mismatches and HEAD-recorded markers
-on a dirty guard tree.
+tree at that revision, run `python3 scripts/refresh-verification-evidence.py`
+to align revisions and cross-file hashes, and commit only the evidence files.
+Each artifact records the SHA-256 of the git tree entries for its guard set from
+`scripts/evidence_guard.py`; non-guarded commits (docs, CI, developer facades,
+rebases, evidence commits) keep the existing evidence fresh, and only a change
+to an artifact's guard set invalidates it. The refresh helper refuses dirty
+guard trees or stale digests rather than masking them; the Kani marker writer
+refuses a dirty Kani guard tree, and `validate-verification.py` rejects digest
+mismatches and markers evaluated on a dirty guard tree regardless of recorded
+revision. Weekly fuzz evidence also records and validates its recorded-revision
+tree digest.
 
 ## Conventions
 

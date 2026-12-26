@@ -41,6 +41,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   change an artifact's guarded inputs (docs, CI, developer tooling, package
   version bumps, rebases) keep evidence fresh; release rebinding verifies
   digests instead of rewriting them, and the parity matrix is a manifest input.
+- Central evidence refresh and stricter freshness contract:
+  `scripts/refresh-verification-evidence.py` aligns revisions and cross-file
+  hashes after gates rerun while refusing dirty guard trees or stale digests;
+  the validator rejects dirty guard trees regardless of recorded revision, and
+  weekly extended fuzz evidence records and validates its tree digest.
 
 ### Fixed
 

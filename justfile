@@ -138,6 +138,11 @@ ledger-check dir:
 evidence-validate:
     make evidence-validate
 
+# Refresh evidence revisions/hashes after gates rerun (fails on dirty/stale tree)
+[group('External equivalence')]
+evidence-refresh:
+    make evidence-refresh
+
 # 10 structured fuzz targets (FUZZ_RUNS/FUZZ_SEED; writes tracked evidence)
 [group('Stress')]
 fuzz:

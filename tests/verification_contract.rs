@@ -502,19 +502,17 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
         .expect("git rev-parse HEAD returned UTF-8")
         .trim()
         .to_owned();
-    if recorded == head {
-        let clean = Command::new("python3")
-            .args(["scripts/evidence_guard.py", "check-clean", "manifest"])
-            .current_dir(root())
-            .output()
-            .expect("run evidence_guard.py check-clean");
-        assert!(
-            clean.status.success(),
-            "verification evidence is recorded at HEAD {head} with a dirty implementation/verification tree:\n{}{}\ncommit the implementation and regenerate evidence",
-            String::from_utf8_lossy(&clean.stdout),
-            String::from_utf8_lossy(&clean.stderr)
-        );
-    }
+    let clean = Command::new("python3")
+        .args(["scripts/evidence_guard.py", "check-clean", "manifest"])
+        .current_dir(root())
+        .output()
+        .expect("run evidence_guard.py check-clean");
+    assert!(
+        clean.status.success(),
+        "verification evidence is checked out at {head} with a dirty implementation/verification tree:\n{}{}\ncommit the implementation and regenerate evidence",
+        String::from_utf8_lossy(&clean.stdout),
+        String::from_utf8_lossy(&clean.stderr)
+    );
 
     let current = Command::new("python3")
         .args(["scripts/evidence_guard.py", "digest", "manifest"])
@@ -600,7 +598,7 @@ fn kani_marker_writer_refuses_dirty_guard_tree() {
 }
 
 #[test]
-fn validator_rejects_marker_recorded_at_head_with_dirty_guard_tree() {
+fn validator_rejects_marker_at_head_or_old_revision_with_dirty_guard_tree() {
     let dir = tempfile::tempdir().expect("tempdir");
     let repo = dir.path();
     fs::create_dir_all(repo.join("src")).expect("create src");
@@ -633,7 +631,7 @@ import importlib.util
 import pathlib
 import sys
 
-script, repo, revision, mode = sys.argv[1:]
+script, repo, digest_revision, recorded_revision, mode = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("validate_verification", script)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -644,46 +642,130 @@ elif mode == "performance":
     label, paths = "performance evidence", module.PERF_GUARD_PATHS
 else:
     label, paths = "fuzz evidence", module.FUZZ_GUARD_PATHS
-digest = module.evidence_guard.tree_digest(module.ROOT, revision, paths)
+digest = module.evidence_guard.tree_digest(module.ROOT, digest_revision, paths)
 try:
-    module._git_revision_fresh(revision, digest, label, paths)
+    module._git_revision_fresh(recorded_revision, digest, label, paths)
 except SystemExit as error:
     if error.code == 1:
         print(f"{mode}: rejected", file=sys.stderr)
         sys.exit(0)
     raise
-print(f"{mode}: accepted a marker recorded at HEAD with a dirty guard tree", file=sys.stderr)
+print(f"{mode}: accepted a marker recorded with a dirty guard tree", file=sys.stderr)
 sys.exit(2)
 "#;
-    for mode in ["kani", "fuzz", "performance"] {
-        let output = Command::new("python3")
-            .args([
-                "-c",
-                probe,
-                root()
-                    .join("scripts/validate-verification.py")
-                    .to_str()
-                    .expect("validator path"),
-                repo.to_str().expect("fixture path"),
-                &head,
-                mode,
-            ])
+    let old_revision = "0".repeat(40);
+    for recorded in [head.as_str(), old_revision.as_str()] {
+        for mode in ["kani", "fuzz", "performance"] {
+            let output = Command::new("python3")
+                .args([
+                    "-c",
+                    probe,
+                    root()
+                        .join("scripts/validate-verification.py")
+                        .to_str()
+                        .expect("validator path"),
+                    repo.to_str().expect("fixture path"),
+                    &head,
+                    recorded,
+                    mode,
+                ])
+                .current_dir(repo)
+                .output()
+                .expect("run validator probe");
+            assert!(
+                output.status.success(),
+                "validator must reject a dirty {mode} marker recorded at {recorded}\nstdout:\n{}\nstderr:\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains("dirty implementation/verification tree")
+                    && stderr.contains("src/lib.rs"),
+                "validator dirty rejection message must name the tree and dirty path: {stderr}"
+            );
+        }
+    }
+}
+
+#[test]
+fn validator_rejects_manifest_with_dirty_guard_tree_even_at_old_revision() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
             .current_dir(repo)
             .output()
-            .expect("run validator probe");
+            .expect("run git in fixture");
         assert!(
             output.status.success(),
-            "validator must reject a dirty HEAD-recorded {mode} marker\nstdout:\n{}\nstderr:\n{}",
-            String::from_utf8_lossy(&output.stdout),
+            "git {args:?} failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            stderr.contains("dirty implementation/verification tree")
-                && stderr.contains("src/lib.rs"),
-            "validator dirty rejection message must name the tree and dirty path: {stderr}"
-        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "fixture"]);
+    fs::write(repo.join("src/lib.rs"), "pub fn dirty() {}\n").expect("dirty guarded source");
+
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+digest = module.evidence_guard.tree_digest(module.ROOT, "HEAD", module.MANIFEST_GUARD_PATHS)
+manifest = {
+    "package": {
+        "revision": "0" * 40,
+        "implementation_tree_digest": digest,
     }
+}
+try:
+    module.check_evidence_revision(manifest)
+except SystemExit as error:
+    if error.code == 1:
+        print("manifest: rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("manifest: accepted a dirty guard tree at an older recorded revision", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run manifest dirty-tree probe");
+    assert!(
+        output.status.success(),
+        "validator must reject a manifest on a dirty guard tree even when recorded revision is older\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("dirty implementation/verification tree") && stderr.contains("src/lib.rs"),
+        "manifest dirty rejection must name the tree and dirty path: {stderr}"
+    );
 }
 
 #[test]
@@ -869,6 +951,152 @@ print("version metadata ignored; dependency edit detected")
 }
 
 #[test]
+fn evidence_refresh_helper_updates_all_revisions_and_fails_on_stale_or_dirty_trees() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    let probe = r#"
+import hashlib
+import importlib.util
+import json
+import pathlib
+import subprocess
+import sys
+
+script, repo = sys.argv[1:]
+root = pathlib.Path(repo)
+spec = importlib.util.spec_from_file_location("refresh_verification_evidence", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+guard = module.evidence_guard
+
+for directory in [
+    "src", "tests", "examples", "verify/formal/kani", "verify/specs",
+    "fuzz", "benches", "docs/specs/001-bolt-foundation", "scripts",
+    "verify/evidence/fuzz", "verify/evidence/kani",
+    "verify/evidence/performance", "verify/evidence/datasets",
+]:
+    (root / directory).mkdir(parents=True, exist_ok=True)
+for relative in [
+    "src/lib.rs", "tests/zero_copy_read.rs", "Cargo.toml", "Cargo.lock",
+    "verify/formal/kani/harnesses.json", "verify/specs/model.tla",
+    "docs/specs/001-bolt-foundation/parity-matrix.md",
+    "scripts/run-verification.sh", "scripts/run-examples.sh",
+    "scripts/make-verification-datasets.py", "scripts/build-conversion-ledger.py",
+    "scripts/build-verification-report.py", "scripts/validate-verification.py",
+    "scripts/_schema_validate.py", "scripts/verify.sh",
+    "scripts/evidence_guard.py", "scripts/run-fuzz.sh",
+    "scripts/run-performance-profile.sh", "scripts/run-bench.sh",
+    "scripts/write-kani-evidence.py",
+]:
+    (root / relative).write_text(f"fixture {relative}\n")
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+git("init", "-q")
+git("config", "user.name", "Evidence Test")
+git("config", "user.email", "evidence-test@example.com")
+git("config", "commit.gpgsign", "false")
+git("config", "tag.gpgsign", "false")
+git("add", "-A")
+git("commit", "-q", "-m", "fixture")
+head = git("rev-parse", "HEAD")
+old = "0" * 40
+
+def digest(paths):
+    return guard.tree_digest(root, "HEAD", paths)
+
+def write(path, document):
+    (root / path).write_text(json.dumps(document, indent=2) + "\n")
+
+manifest_digest = digest(guard.MANIFEST_GUARD_PATHS)
+write("verify/evidence/manifest.json", {
+    "package": {"revision": old, "implementation_tree_digest": manifest_digest}
+})
+write("verify/evidence/verification-report.json", {
+    "verdict": "PASS",
+    "package": {"revision": old, "implementation_tree_digest": manifest_digest},
+    "inputs": {"manifest_sha256": "", "ledger_sha256": "", "dataset_sha256": ""},
+    "run_evidence": {"pinned_revisions": {"boltdb_rs": old}},
+    "fuzz_evidence": {"path": "verify/evidence/fuzz/last-run.json", "sha256": ""},
+})
+for name, guard_set in [
+    ("fuzz", guard.FUZZ_GUARD_PATHS),
+    ("kani", guard.KANI_GUARD_PATHS),
+    ("performance", guard.PERF_GUARD_PATHS),
+]:
+    write(f"verify/evidence/{name}/last-run.json", {
+        "revision": old, "implementation_tree_digest": digest(guard_set)
+    })
+write("verify/evidence/conversion-ledger.json", {"rows": []})
+
+revision = module.refresh(root)
+if revision != head:
+    sys.exit(f"refresh returned {revision}, expected {head}")
+report = json.loads((root / "verify/evidence/verification-report.json").read_text())
+manifest = json.loads((root / "verify/evidence/manifest.json").read_text())
+if manifest["package"]["revision"] != head or report["package"]["revision"] != head:
+    sys.exit("refresh did not align manifest/report revision")
+for name in ("fuzz", "kani", "performance"):
+    document = json.loads((root / f"verify/evidence/{name}/last-run.json").read_text())
+    if document["revision"] != head:
+        sys.exit(f"refresh did not align {name} revision")
+def sha(path):
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+if report["inputs"]["manifest_sha256"] != sha(root / "verify/evidence/manifest.json"):
+    sys.exit("refresh did not update report manifest hash")
+if report["fuzz_evidence"]["sha256"] != sha(root / "verify/evidence/fuzz/last-run.json"):
+    sys.exit("refresh did not update report fuzz hash")
+if report["run_evidence"]["pinned_revisions"]["boltdb_rs"] != head:
+    sys.exit("refresh did not update report pinned_revisions")
+
+(root / "src/lib.rs").write_text("fixture stale\n")
+git("add", "-A")
+git("commit", "-q", "-m", "guarded change")
+try:
+    module.refresh(root)
+except SystemExit as error:
+    if "stale at HEAD" not in str(error):
+        raise
+else:
+    sys.exit("refresh accepted stale guarded digests")
+(root / "src/lib.rs").write_text("fixture dirty\n")
+try:
+    module.refresh(root)
+except SystemExit as error:
+    if "clean guarded tree" in str(error):
+        print("refresh rejected stale digests and dirty guarded tree")
+        sys.exit(0)
+    raise
+sys.exit("refresh accepted a dirty guarded tree")
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/refresh-verification-evidence.py")
+                .to_str()
+                .expect("refresh script path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run refresh probe");
+    assert!(
+        output.status.success(),
+        "refresh helper probe failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .contains("refresh rejected stale digests and dirty guarded tree"),
+        "refresh probe did not report stale/dirty rejection"
+    );
+}
+
+#[test]
 fn validator_rejects_weekly_fuzz_evidence_below_extended_budget() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("weekly-last-run.json");
@@ -919,6 +1147,61 @@ sys.exit(2)
     assert!(
         stderr.contains("below the weekly extended budget"),
         "weekly budget rejection must name the extended budget: {stderr}"
+    );
+}
+
+#[test]
+fn validator_rejects_weekly_fuzz_digest_that_does_not_match_recorded_revision() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("weekly-last-run.json");
+    let mut document = read_json(root().join("verify/evidence/fuzz/weekly-last-run.json"));
+    document["implementation_tree_digest"] = Value::String(format!("sha256:{}", "0".repeat(64)));
+    fs::write(&path, serde_json::to_string_pretty(&document).unwrap()).expect("write fixture");
+    let probe = r#"
+import importlib.util
+import pathlib
+import sys
+
+script, repo, evidence = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+try:
+    module._check_fuzz_document(pathlib.Path(evidence), "weekly fuzz evidence", True, True)
+except SystemExit as error:
+    if error.code == 1:
+        print("weekly digest mismatch rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("weekly digest mismatch accepted", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            root().to_str().expect("repo path"),
+            path.to_str().expect("fixture path"),
+        ])
+        .current_dir(root())
+        .output()
+        .expect("run validation probe");
+    assert!(
+        output.status.success(),
+        "validator must reject weekly fuzz digest mismatch\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("weekly digest mismatch rejected")
+            && stderr.contains("does not match recorded revision"),
+        "weekly digest mismatch probe did not report rejection: {stderr}"
     );
 }
 

@@ -328,7 +328,13 @@ fn schemas_register_the_extended_evidence_contracts() {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    for field in ["budget", "scope", "revision", "run_kind"] {
+    for field in [
+        "budget",
+        "scope",
+        "revision",
+        "run_kind",
+        "implementation_tree_digest",
+    ] {
         assert!(
             fuzz_required.contains(&field),
             "fuzz evidence schema must require {field} (CF-16)"

@@ -11,7 +11,7 @@
 .PHONY: help build test test-nextest test-doc test-doc-surgery fmt fmt-check clippy clippy-surgery lint doc doc-surgery \
 	machete gates-lint verify verify-verus verify-tla verify-kani \
 	verify-integrated verify-bbolt fuzz mutation bench perf-budget \
-	perf-record examples evidence-validate ledger-check release
+	perf-record examples evidence-validate evidence-refresh ledger-check release
 
 help: ## Show this help
 	@awk -F'## ' '/^##@/ {print ""; print substr($$0, 5); next} /^[a-zA-Z_-]+:.*##/ {split($$1,h,":"); printf "  %-20s %s\n", h[1], $$2}' $(MAKEFILE_LIST)
@@ -73,6 +73,8 @@ ledger-check: ## Check bbolt reference-surface ledger (make ledger-check BBOLT_D
 	python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir="$(BBOLT_DIR)"
 evidence-validate: ## Validate the verify/evidence bundle (python3 + git; seconds; read-only)
 	python3 scripts/validate-verification.py --strict
+evidence-refresh: ## Refresh evidence revisions/hashes after gates rerun (fails on dirty/stale tree; writes evidence)
+	python3 scripts/refresh-verification-evidence.py
 
 ##@ Stress
 fuzz: ## 10 structured fuzz targets (FUZZ_RUNS/FUZZ_SEED; writes tracked evidence)

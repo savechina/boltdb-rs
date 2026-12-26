@@ -296,8 +296,7 @@ def check_evidence_revision(manifest: dict[str, Any]) -> None:
         package.get("implementation_tree_digest"), "manifest package"
     )
     head = _head_revision()
-    if recorded == head:
-        _require_clean_guard_tree("verification evidence", head, MANIFEST_GUARD_PATHS)
+    _require_clean_guard_tree("verification evidence", head, MANIFEST_GUARD_PATHS)
     actual = evidence_guard.tree_digest(ROOT, "HEAD", MANIFEST_GUARD_PATHS)
     require(
         actual == digest,
@@ -529,8 +528,7 @@ def _git_revision_fresh(recorded: str, digest: Any, label: str, paths: list[str]
     )
     recorded_digest = _require_tree_digest(digest, label)
     head = _head_revision()
-    if recorded == head:
-        _require_clean_guard_tree(label, head, paths)
+    _require_clean_guard_tree(label, head, paths)
     actual = evidence_guard.tree_digest(ROOT, "HEAD", paths)
     require(
         actual == recorded_digest,
@@ -686,14 +684,20 @@ def _check_fuzz_document(path: Path, label: str, required: bool, weekly: bool) -
         and all(character in "0123456789abcdef" for character in revision),
         f"{label} must record the 40-hex implementation revision it exercised",
     )
-    digest = document.get("implementation_tree_digest")
-    if not weekly:
-        require(
-            isinstance(digest, str),
-            f"{label} must record implementation_tree_digest",
+    digest = _require_tree_digest(document.get("implementation_tree_digest"), label)
+    if weekly:
+        usable_revision = subprocess.run(
+            ["git", "cat-file", "-e", f"{revision}^{{commit}}"],
+            cwd=ROOT,
+            capture_output=True,
         )
-    elif digest is not None:
-        _require_tree_digest(digest, label)
+        if usable_revision.returncode == 0:
+            recorded_tree = evidence_guard.tree_digest(ROOT, revision, FUZZ_GUARD_PATHS)
+            require(
+                recorded_tree == digest,
+                f"{label} implementation_tree_digest does not match recorded revision {revision} "
+                f"(recorded {digest}, revision tree {recorded_tree})",
+            )
     if required:
         if not weekly:
             _git_revision_fresh(revision, digest, label, FUZZ_GUARD_PATHS)

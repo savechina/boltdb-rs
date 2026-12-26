@@ -74,25 +74,10 @@ cargo test --test differential_corpus -- --exact
 echo "== integrated verification: structured fuzz targets =="
 FUZZ_RUNS="${FUZZ_RUNS:-256}" scripts/run-fuzz.sh
 
-echo "== integrated verification: refresh report fuzz evidence hash =="
-# run-fuzz.sh regenerated the tracked fuzz evidence, so the report's pinned
-# sha256 must be refreshed before the strict bundle validation (the release
-# rebind performs the same refresh when landing evidence).
-python3 - <<'PY'
-import hashlib
-import json
-from pathlib import Path
-
-report_path = Path("verify/evidence/verification-report.json")
-fuzz_path = Path("verify/evidence/fuzz/last-run.json")
-report = json.loads(report_path.read_text(encoding="utf-8"))
-fuzz_block = report.get("fuzz_evidence")
-if isinstance(fuzz_block, dict) and fuzz_path.is_file():
-    fuzz_block["sha256"] = "sha256:" + hashlib.sha256(fuzz_path.read_bytes()).hexdigest()
-    report_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-PY
+echo "== integrated verification: refresh verification evidence metadata =="
+# run-fuzz.sh and write-kani-evidence.py regenerated their markers; align the
+# revision/hash metadata and fail closed if any other artifact is still stale.
+python3 scripts/refresh-verification-evidence.py
 
 echo "== integrated verification: TLA+ model check =="
 scripts/verify.sh tla
