@@ -384,8 +384,13 @@ if not isinstance(digest, str) or not digest.startswith("sha256:"):
     raise SystemExit("error: manifest lacks implementation_tree_digest")
 report_path = Path("verify/evidence/verification-report.json")
 report = json.loads(report_path.read_text(encoding="utf-8"))
+report_digest = report.get("package", {}).get("implementation_tree_digest")
+if report_digest != digest:
+    raise SystemExit(
+        f"error: verification report digest {report_digest!r} is stale at release commit {head}; "
+        "rerun scripts/run-verification.sh --profile release before releasing"
+    )
 report.setdefault("package", {})["revision"] = revision
-report.setdefault("package", {})["implementation_tree_digest"] = digest
 report.setdefault("inputs", {})["manifest_sha256"] = (
     "sha256:" + hashlib.sha256(manifest_path.read_bytes()).hexdigest()
 )
@@ -395,10 +400,15 @@ report_path.write_text(
 fuzz_path = Path("verify/evidence/fuzz/last-run.json")
 if fuzz_path.is_file():
     fuzz = json.loads(fuzz_path.read_text(encoding="utf-8"))
-    fuzz["revision"] = revision
-    fuzz["implementation_tree_digest"] = evidence_guard.tree_digest(
+    current_digest = evidence_guard.tree_digest(
         Path.cwd(), "HEAD", evidence_guard.FUZZ_GUARD_PATHS
     )
+    if fuzz.get("implementation_tree_digest") != current_digest:
+        raise SystemExit(
+            f"error: fuzz evidence digest is stale at release commit {head}; "
+            "rerun scripts/run-fuzz.sh before releasing"
+        )
+    fuzz["revision"] = revision
     fuzz_path.write_text(
         json.dumps(fuzz, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -412,20 +422,30 @@ if fuzz_path.is_file():
 kani_path = Path("verify/evidence/kani/last-run.json")
 if kani_path.is_file():
     kani = json.loads(kani_path.read_text(encoding="utf-8"))
-    kani["revision"] = revision
-    kani["implementation_tree_digest"] = evidence_guard.tree_digest(
+    current_digest = evidence_guard.tree_digest(
         Path.cwd(), "HEAD", evidence_guard.KANI_GUARD_PATHS
     )
+    if kani.get("implementation_tree_digest") != current_digest:
+        raise SystemExit(
+            f"error: Kani evidence digest is stale at release commit {head}; "
+            "rerun scripts/verify.sh kani and scripts/write-kani-evidence.py before releasing"
+        )
+    kani["revision"] = revision
     kani_path.write_text(
         json.dumps(kani, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
 performance_path = Path("verify/evidence/performance/last-run.json")
 if performance_path.is_file():
     performance = json.loads(performance_path.read_text(encoding="utf-8"))
-    performance["revision"] = revision
-    performance["implementation_tree_digest"] = evidence_guard.tree_digest(
+    current_digest = evidence_guard.tree_digest(
         Path.cwd(), "HEAD", evidence_guard.PERF_GUARD_PATHS
     )
+    if performance.get("implementation_tree_digest") != current_digest:
+        raise SystemExit(
+            f"error: performance evidence digest is stale at release commit {head}; "
+            "rerun scripts/run-performance-profile.sh before releasing"
+        )
+    performance["revision"] = revision
     performance_path.write_text(
         json.dumps(performance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

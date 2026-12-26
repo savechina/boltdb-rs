@@ -38,8 +38,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and fuzz evidence on a dirty guard tree.
 - Per-artifact guarded-tree digest binding: `scripts/evidence_guard.py` owns
   narrowed guard path sets and SHA-256 tree digests, so commits that do not
-  change an artifact's guarded inputs (docs, CI, developer tooling, rebases)
-  keep evidence fresh.
+  change an artifact's guarded inputs (docs, CI, developer tooling, package
+  version bumps, rebases) keep evidence fresh; release rebinding verifies
+  digests instead of rewriting them, and the parity matrix is a manifest input.
 
 ### Fixed
 

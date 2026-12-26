@@ -774,6 +774,101 @@ sys.exit(2)
 }
 
 #[test]
+fn tree_digest_ignores_only_package_version_metadata() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write source");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"boltdb-rs\"\nversion = \"0.0.1\"\n\nedition = \"2021\"\n",
+    )
+    .expect("write Cargo.toml");
+    fs::write(
+        repo.join("Cargo.lock"),
+        "[[package]]\nname = \"boltdb-rs\"\nversion = \"0.0.1\"\ndependencies = []\n",
+    )
+    .expect("write Cargo.lock");
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "initial"]);
+    let probe = r#"
+import importlib.util
+import pathlib
+import subprocess
+import sys
+
+script, repo = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+root = pathlib.Path(repo)
+paths = ["src", "Cargo.toml", "Cargo.lock"]
+
+def git(*args):
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+first = module.evidence_guard.tree_digest(root, "HEAD", paths)
+for name in ("Cargo.toml", "Cargo.lock"):
+    path = root / name
+    path.write_text(path.read_text().replace('0.0.1', '0.0.2'))
+git("add", "-A")
+git("commit", "-q", "-m", "version bump")
+second = module.evidence_guard.tree_digest(root, "HEAD", paths)
+if second != first:
+    sys.exit(f"package version bump changed the guarded tree digest: {first} != {second}")
+cargo_toml = root / "Cargo.toml"
+cargo_toml.write_text(cargo_toml.read_text().replace('edition = "2021"', 'edition = "2021"\ndependencies = []'))
+git("add", "-A")
+git("commit", "-q", "-m", "dependency metadata")
+third = module.evidence_guard.tree_digest(root, "HEAD", paths)
+if third == first:
+    sys.exit("non-version Cargo.toml change did not change the guarded tree digest")
+print("version metadata ignored; dependency edit detected")
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run version normalization probe");
+    assert!(
+        output.status.success(),
+        "package version normalization probe failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .contains("version metadata ignored; dependency edit detected"),
+        "probe did not report success"
+    );
+}
+
+#[test]
 fn validator_rejects_weekly_fuzz_evidence_below_extended_budget() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("weekly-last-run.json");

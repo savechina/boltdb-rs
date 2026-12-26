@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +30,7 @@ MANIFEST_GUARD_PATHS = [
     "Cargo.lock",
     "verify/formal",
     "verify/specs",
+    "docs/specs/001-bolt-foundation/parity-matrix.md",
     "scripts/run-verification.sh",
     "scripts/run-examples.sh",
     "scripts/make-verification-datasets.py",
@@ -89,8 +91,23 @@ def guard_paths(name: str) -> list[str]:
         raise SystemExit(f"unknown guard set {name!r}; choose from {sorted(GUARD_SETS)}") from error
 
 
+def _normalize_package_version(path: str, data: bytes) -> bytes:
+    """Normalize package-version metadata that cannot change verification results."""
+    text = data.decode("utf-8")
+    if path == "Cargo.toml":
+        text = re.sub(r'(?m)^version = "[^"]*"$', 'version = "<package-version>"', text)
+    elif path == "Cargo.lock":
+        text = re.sub(
+            r'(?m)^(name = "boltdb-rs"\nversion = ")[^"]*(")',
+            r"\1<package-version>\2",
+            text,
+            count=1,
+        )
+    return text.encode("utf-8")
+
+
 def tree_digest(root: Path, revision: str, paths: list[str]) -> str:
-    """SHA-256 over the git tree entries (mode/type/object/path) for paths at revision."""
+    """SHA-256 over guarded git tree entries at revision, ignoring package-version metadata."""
     try:
         output = subprocess.check_output(
             ["git", "ls-tree", "-r", "-z", revision, "--", *paths],
@@ -98,7 +115,24 @@ def tree_digest(root: Path, revision: str, paths: list[str]) -> str:
         )
     except (OSError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"cannot compute tree digest at {revision}: {error}") from error
-    return "sha256:" + hashlib.sha256(output).hexdigest()
+    digest = hashlib.sha256()
+    for entry in output.split(b"\0"):
+        if not entry:
+            continue
+        meta, path = entry.split(b"\t", 1)
+        if path in (b"Cargo.toml", b"Cargo.lock"):
+            try:
+                content = subprocess.check_output(
+                    ["git", "show", f"{revision}:{path.decode()}"], cwd=root
+                )
+            except (OSError, subprocess.CalledProcessError) as error:
+                raise SystemExit(f"cannot read {path.decode()} at {revision}: {error}") from error
+            mode, object_type, _ = meta.split(b" ", 2)
+            normalized = _normalize_package_version(path.decode(), content)
+            object_id = b"sha256:" + hashlib.sha256(normalized).hexdigest().encode()
+            entry = mode + b" " + object_type + b" " + object_id + b"\t" + path
+        digest.update(entry + b"\0")
+    return "sha256:" + digest.hexdigest()
 
 
 def dirty_paths(root: Path, paths: list[str]) -> str:
