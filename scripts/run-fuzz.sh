@@ -315,11 +315,12 @@ fi
 cargo_fuzz_version="$(cargo fuzz --version 2>/dev/null || echo unavailable)"
 rustc_version="$(rustc --version)"
 revision="$(git rev-parse HEAD)"
+tree_digest="$(python3 scripts/evidence_guard.py digest fuzz)"
 coverage_guided=false
 if [[ "$have_cargo_fuzz" == true ]]; then
   coverage_guided=true
 fi
-python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$coverage_guided" "$run_kind" "$workflow_run" "$evidence_path" "${selected[@]}" <<'RUNFUZZ_JSON'
+python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$tree_digest" "$coverage_guided" "$run_kind" "$workflow_run" "$evidence_path" "${selected[@]}" <<'RUNFUZZ_JSON'
 import datetime
 import json
 import pathlib
@@ -333,12 +334,13 @@ import sys
     cargo_fuzz,
     rustc,
     revision,
+    tree_digest,
     coverage_guided,
     run_kind,
     workflow_run,
     evidence_path,
-) = sys.argv[1:12]
-selected_targets = sys.argv[12:]
+) = sys.argv[1:13]
+selected_targets = sys.argv[13:]
 runs = int(runs)
 if not seed.strip():
     print("fuzz evidence: FUZZ_SEED must be non-empty", file=sys.stderr)
@@ -370,6 +372,7 @@ document = {
     "schema_version": "1",
     "generated_date": datetime.date.today().isoformat(),
     "revision": revision.strip(),
+    "implementation_tree_digest": tree_digest.strip(),
     "run_kind": run_kind.strip(),
     "toolchain": {
         "cargo_fuzz": cargo_fuzz.strip(),

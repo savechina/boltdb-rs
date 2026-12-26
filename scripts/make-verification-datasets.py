@@ -20,6 +20,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import evidence_guard
+
 ROOT = Path(__file__).resolve().parents[1]
 DATASETS = ROOT / "verify/evidence/datasets"
 MANIFEST = ROOT / "verify/evidence/manifest.json"
@@ -608,9 +610,8 @@ def command_output(command: list[str]) -> str:
 
 
 def implementation_revision() -> str:
-    # The manifest must record the implementation revision it verified, not
-    # the evidence-commit HEAD: regeneration on a committed bundle then stays
-    # byte-identical, so the standalone verification gates keep passing.
+    # Record the commit that last changed a guarded input, not a later
+    # evidence or tooling commit; the tree digest is the binding key.
     try:
         revision = subprocess.check_output(
             [
@@ -619,16 +620,7 @@ def implementation_revision() -> str:
                 "-1",
                 "HEAD",
                 "--",
-                "src",
-                "tests",
-                "examples",
-                "benches",
-                "fuzz",
-                "scripts",
-                "verify",
-                "Cargo.toml",
-                "Cargo.lock",
-                ":(exclude)verify/evidence",
+                *evidence_guard.MANIFEST_GUARD_PATHS,
             ],
             text=True,
         ).strip()
@@ -639,6 +631,7 @@ def implementation_revision() -> str:
 
 def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
     rust_revision = implementation_revision()
+    tree_digest = evidence_guard.tree_digest(ROOT, "HEAD", evidence_guard.MANIFEST_GUARD_PATHS)
     comparators = [
         {"id": "semantic-events", "mode": "semantic-event", "schema": "verify/evidence/schemas/result-event.schema.json"},
         {"id": "error-kinds", "mode": "error-kind", "schema": "verify/evidence/schemas/error-kind.schema.json"},
@@ -647,7 +640,12 @@ def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
     manifest = {
         "schema_version": "1",
         "reference": {"repository": "etcd-io/bbolt", "version": "v1.4.0", "revision": REVISION},
-        "package": {"name": "boltdb-rs", "library": "boltdb", "revision": rust_revision},
+        "package": {
+            "name": "boltdb-rs",
+            "library": "boltdb",
+            "revision": rust_revision,
+            "implementation_tree_digest": tree_digest,
+        },
         "tool_versions": {
             "rustc": command_output(["rustc", "--version"]),
             "cargo": command_output(["cargo", "--version"]),

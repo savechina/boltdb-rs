@@ -20,16 +20,17 @@ whether it rewrites tracked files.
 | `run-examples.sh` | Run the 10 direct + 4 grouped catalog examples | cargo | minutes | no |
 | `run-fuzz.sh` | Run the 10 structured fuzz targets (`cov [targets]` for coverage mode); instrumentation flags come from runtime markers emitted by each target | cargo; cargo-fuzz + nightly optional | minutes–hours (`FUZZ_RUNS`) | **yes** — `verify/evidence/fuzz/last-run.json` (or `FUZZ_EVIDENCE_PATH`) |
 | `run-integrated-verification.sh` | One-gate chain: Verus + congruence + property/DST + differential fuzz + evidence contract + TLA+ + Kani | Verus, Java, Kani, Go 1.25+, python3 | hours | **yes** — `verify/evidence/fuzz/last-run.json`, `verify/evidence/kani/last-run.json` |
-| `write-kani-evidence.py` | Record the skip-free Kani gate marker after `verify.sh kani` passes; refuses a dirty Kani guard tree (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`, `Cargo.lock`) | python3, git | seconds | **yes** — `verify/evidence/kani/last-run.json` |
+| `write-kani-evidence.py` | Record the skip-free Kani gate marker after `verify.sh kani` passes; refuses a dirty Kani guard tree (the `kani` set in `evidence_guard.py`) | python3, git | seconds | **yes** — `verify/evidence/kani/last-run.json` |
 | `run-mutation-budget.sh` | cargo-mutants over `node`/`cursor`/`freelist` + mutation budget; `--shard I/N --no-budget` runs one CI shard | cargo-mutants 27.1.0, cargo-nextest, python3 | hours (one shard: tens of minutes) | **yes** — `verify/evidence/mutation/last-run.json` (not in `--shard --no-budget` mode) |
-| `run-performance-profile.sh` | Allocation probes + quick Criterion run; records revision-bound measured Criterion values and refuses a dirty guarded tree | cargo, python3, git | minutes | **yes** — `verify/evidence/performance/last-run.json` |
+| `run-performance-profile.sh` | Allocation probes + quick Criterion run; records measured Criterion values bound to the revision and performance guard-tree digest and refuses a dirty guarded tree | cargo, python3, git | minutes | **yes** — `verify/evidence/performance/last-run.json` |
 | `run-verification.sh` | External equivalence verification against a pinned bbolt checkout | Go 1.25+, python3, cargo-nextest, bbolt checkout at the pinned revision | tens of minutes | **yes** — rewrites the tracked evidence bundle |
 | `release.sh` | Semver bump (major/minor/patch) or explicit version release: changelog roll, evidence refresh, tag, push, crates.io publish, GitHub release; `--finish vX.Y.Z` resumes a tagged release after a post-tag failure, and a failed remote-tag preflight exits before any write | git, cargo, python3, gh (authed), crates.io token | minutes | **yes** — version files, CHANGELOG, docs, evidence |
 | `verify.sh` | Formal gates: `verus`, `tla`, `kani`, or `all` | per subcommand: Verus (`VERUS_HOME`), Java (`TLA2TOOLS_JAR`), Kani | minutes–hours | no (downloads pinned tla2tools jar into `target/`) |
 | `ci-install-verification-tools.sh` | Install the pinned verification toolchain (nextest, fuzz, Verus, Kani) | network; **Linux x86_64 only** (CI-oriented) | minutes | no (installs into `~/.verus`, cargo bin, rustup) |
 | `make-verification-datasets.py` | Regenerate deterministic datasets + evidence manifest | python3 | seconds | **yes** — rewrites `verify/evidence/datasets/*` + `manifest.json` |
 | `build-conversion-ledger.py` | Rebuild the conversion ledger from the parity matrix | python3 | seconds | **yes** — rewrites `conversion-ledger.json` |
-| `validate-verification.py` | Validate the evidence bundle (schemas, hashes, revision freshness) | python3, git | seconds | no (read-only) |
+| `validate-verification.py` | Validate the evidence bundle (schemas, hashes, per-artifact tree-digest freshness) | python3, git | seconds | no (read-only) |
+| `evidence_guard.py` | Single source of truth for per-artifact guard path sets and guarded git-tree SHA-256 digests (`paths`, `digest`, `check-clean`) | python3, git | seconds | no |
 | `build-verification-report.py` | Build the release verification report + update ledger statuses | Go, cargo-nextest, bbolt checkout | tens of minutes | **yes** — overwrites `verification-report.json` + `conversion-ledger.json` |
 | `build-reference-symbol-ledger.py` | Regenerate (or `--check`) the bbolt public-surface ledger | python3; bbolt checkout at the pinned revision | seconds–minutes | **yes** — `contracts/reference-symbols.md` (unless `--check`) |
 | `mutation-budget.py` | Enforce the mutation budget from cargo-mutants output (called by `run-mutation-budget.sh`) | python3 | seconds | **yes** — `verify/evidence/mutation/last-run.json` |
@@ -43,9 +44,13 @@ record the latest run's evidence. Review the diff before committing.
 Evidence-bearing landings MUST use the two-commit sequence (FR-069/SC-039):
 commit guarded implementation sources first without `verify/evidence/*`, then
 regenerate the manifest, report, and fuzz/Kani/performance markers on the clean
-tree at that revision, and commit only the evidence files. The Kani marker
-writer refuses a dirty Kani guard tree, and `validate-verification.py` rejects
-a marker recorded at HEAD while its guard tree is dirty.
+tree at that revision, and commit only the evidence files. Each artifact records
+the SHA-256 of the git tree entries for its guard set from `scripts/evidence_guard.py`;
+non-guarded commits (docs, CI, developer facades, rebases, evidence commits)
+keep the existing evidence fresh, and only a change to an artifact's guard set
+invalidates it. The Kani marker writer refuses a dirty Kani guard tree, and
+`validate-verification.py` rejects digest mismatches and HEAD-recorded markers
+on a dirty guard tree.
 
 ## Conventions
 

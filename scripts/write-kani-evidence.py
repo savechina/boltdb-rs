@@ -11,13 +11,9 @@ import pathlib
 import subprocess
 import sys
 
-KANI_GUARD_PATHS = [
-    "src",
-    "verify/formal/kani",
-    "scripts/verify.sh",
-    "Cargo.toml",
-    "Cargo.lock",
-]
+import evidence_guard
+
+KANI_GUARD_PATHS = evidence_guard.KANI_GUARD_PATHS
 
 
 def fail(message: str) -> None:
@@ -37,18 +33,14 @@ def repo_root() -> pathlib.Path:
 
 
 def require_clean_guard_tree(root: pathlib.Path) -> None:
-    result = subprocess.run(
-        ["git", "status", "--porcelain", "--", *KANI_GUARD_PATHS],
-        cwd=root,
-        text=True,
-        capture_output=True,
-    )
-    if result.returncode != 0:
-        fail(f"cannot inspect Kani guard tree: {result.stderr.strip()}")
-    if result.stdout.strip():
+    try:
+        dirty = evidence_guard.dirty_paths(root, KANI_GUARD_PATHS)
+    except SystemExit as error:
+        fail(f"cannot inspect Kani guard tree: {error}")
+    if dirty:
         fail(
             "refusing to write Kani gate evidence: dirty Kani guard tree\n"
-            f"{result.stdout.rstrip()}\n"
+            f"{dirty}\n"
             "commit or clean the guarded paths and rerun the gate"
         )
 
@@ -82,6 +74,7 @@ def main() -> int:
     revision = revision_result.stdout.strip()
     if len(revision) != 40 or any(character not in "0123456789abcdef" for character in revision):
         fail(f"invalid Kani gate evidence revision: {revision!r}")
+    tree_digest = evidence_guard.tree_digest(root, "HEAD", KANI_GUARD_PATHS)
 
     pin_path = root / "verify/formal/kani/kani.json"
     manifest_path = root / "verify/formal/kani/harnesses.json"
@@ -113,6 +106,7 @@ def main() -> int:
         "schema_version": "1",
         "generated_date": today,
         "revision": revision,
+        "implementation_tree_digest": tree_digest,
         "skip": False,
         "toolchain": {
             "kani": pin["kani"],

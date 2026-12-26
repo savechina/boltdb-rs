@@ -390,6 +390,9 @@ def main() -> int:
             "name": "boltdb-rs",
             "library": "boltdb",
             "revision": manifest.get("package", {}).get("revision", "working-tree"),
+            "implementation_tree_digest": manifest.get("package", {}).get(
+                "implementation_tree_digest", ""
+            ),
         },
         "tools": manifest.get("tool_versions", {}),
         "inputs": {

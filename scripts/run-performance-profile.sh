@@ -26,14 +26,13 @@ done
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-guard_paths=(src tests examples benches fuzz scripts verify Cargo.toml Cargo.lock)
-dirty="$(git status --porcelain -- "${guard_paths[@]}" ':(exclude)verify/evidence')"
-if [[ -n "$dirty" ]]; then
+if ! dirty="$(python3 scripts/evidence_guard.py check-clean performance 2>&1)"; then
   echo "error: performance evidence must be recorded on a clean guarded tree:" >&2
   printf '%s\n' "$dirty" >&2
   exit 1
 fi
 revision="$(git rev-parse HEAD)"
+tree_digest="$(python3 scripts/evidence_guard.py digest performance)"
 
 echo "== allocation probes (read/scan/commit paths) =="
 cargo test --test zero_copy_read -- --nocapture
@@ -51,7 +50,7 @@ echo "== Criterion compatibility-API baseline (quick) =="
 cargo bench --bench foundation -- --quick
 
 mkdir -p verify/evidence/performance
-PROFILE_JSON="$profile_json" REVISION="$revision" python3 - <<'PROFILE_JSON'
+PROFILE_JSON="$profile_json" REVISION="$revision" TREE_DIGEST="$tree_digest" python3 - <<'PROFILE_JSON'
 import datetime
 import json
 import math
@@ -116,6 +115,7 @@ document = {
     "schema_version": "1",
     "generated_date": datetime.date.today().isoformat(),
     "revision": os.environ["REVISION"],
+    "implementation_tree_digest": os.environ["TREE_DIGEST"],
     "host": {
         "uname": platform.uname()._asdict(),
         "rustc": version(["rustc", "--version"]),

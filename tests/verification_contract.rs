@@ -471,9 +471,22 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
     let manifest = read_json(root().join("verify/evidence/manifest.json"));
     let package = manifest.get("package").expect("manifest package");
     let recorded = require_string(package, "revision");
-    assert_ne!(
-        recorded, "working-tree",
+    assert!(
+        recorded.len() == 40
+            && recorded
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f'))
+            && recorded != "working-tree",
         "verification evidence must record a concrete package revision"
+    );
+    let digest = require_string(package, "implementation_tree_digest");
+    assert!(
+        digest.len() == 71
+            && digest.starts_with("sha256:")
+            && digest[7..]
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f')),
+        "verification evidence must record a sha256 implementation_tree_digest"
     );
 
     let head = Command::new("git")
@@ -490,76 +503,38 @@ fn verification_evidence_is_not_stale_for_the_checked_out_revision() {
         .trim()
         .to_owned();
     if recorded == head {
-        let dirty = Command::new("git")
-            .args([
-                "status",
-                "--porcelain",
-                "--",
-                "src",
-                "tests",
-                "examples",
-                "benches",
-                "fuzz",
-                "scripts",
-                "verify",
-                "Cargo.toml",
-                "Cargo.lock",
-            ])
+        let clean = Command::new("python3")
+            .args(["scripts/evidence_guard.py", "check-clean", "manifest"])
             .current_dir(root())
             .output()
-            .expect("run git status");
+            .expect("run evidence_guard.py check-clean");
         assert!(
-            dirty.status.success(),
-            "verification evidence dirty-tree guard requires git status"
-        );
-        assert!(
-            dirty.stdout.is_empty(),
+            clean.status.success(),
             "verification evidence is recorded at HEAD {head} with a dirty implementation/verification tree:\n{}\ncommit the implementation and regenerate evidence",
-            String::from_utf8_lossy(&dirty.stdout)
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&clean.stdout),
+                String::from_utf8_lossy(&clean.stderr)
+            )
         );
-        return;
     }
 
-    // Evidence generated at an ancestor remains valid only while no
-    // implementation or verification source changed between that revision
-    // and the checked-out HEAD.
-    let ancestor = Command::new("git")
-        .args([
-            "merge-base",
-            "--is-ancestor",
-            recorded.as_str(),
-            head.as_str(),
-        ])
+    let current = Command::new("python3")
+        .args(["scripts/evidence_guard.py", "digest", "manifest"])
         .current_dir(root())
-        .status()
-        .expect("run git merge-base");
+        .output()
+        .expect("run evidence_guard.py digest");
     assert!(
-        ancestor.success(),
-        "verification evidence revision {recorded} is not an ancestor of HEAD {head}; regenerate the evidence"
+        current.status.success(),
+        "cannot compute the manifest guard tree digest: {}",
+        String::from_utf8_lossy(&current.stderr)
     );
-
-    let unchanged = Command::new("git")
-        .args([
-            "diff",
-            "--quiet",
-            recorded.as_str(),
-            "HEAD",
-            "--",
-            "src",
-            "tests",
-            "examples",
-            "benches",
-            "fuzz",
-            "verify",
-            "Cargo.toml",
-            "Cargo.lock",
-            ":(exclude)verify/evidence",
-        ])
-        .current_dir(root())
-        .status()
-        .expect("run git diff");
-    assert!(
-        unchanged.success(),
+    let current = String::from_utf8(current.stdout)
+        .expect("digest is UTF-8")
+        .trim()
+        .to_owned();
+    assert_eq!(
+        current, digest,
         "verification evidence is stale: implementation or verification sources changed since recorded revision {recorded}; regenerate the evidence at the current revision"
     );
 }
@@ -672,8 +647,9 @@ elif mode == "performance":
     label, paths = "performance evidence", module.PERF_GUARD_PATHS
 else:
     label, paths = "fuzz evidence", module.FUZZ_GUARD_PATHS
+digest = module.evidence_guard.tree_digest(module.ROOT, revision, paths)
 try:
-    module._git_revision_fresh(revision, label, paths)
+    module._git_revision_fresh(revision, digest, label, paths)
 except SystemExit as error:
     if error.code == 1:
         print(f"{mode}: rejected", file=sys.stderr)
@@ -711,6 +687,93 @@ sys.exit(2)
             "validator dirty rejection message must name the tree and dirty path: {stderr}"
         );
     }
+}
+
+#[test]
+fn tree_digest_binding_ignores_non_guarded_commits_and_rejects_guarded_edits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path();
+    fs::create_dir_all(repo.join("src")).expect("create src");
+    fs::write(repo.join("src/lib.rs"), "pub fn clean() {}\n").expect("write clean source");
+    let run_git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("run git in fixture");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["config", "user.name", "Evidence Test"]);
+    run_git(&["config", "user.email", "evidence-test@example.com"]);
+    run_git(&["config", "commit.gpgsign", "false"]);
+    run_git(&["config", "tag.gpgsign", "false"]);
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-q", "-m", "implementation"]);
+    let probe = r#"
+import importlib.util
+import pathlib
+import subprocess
+import sys
+
+script, repo = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("validate_verification", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = pathlib.Path(repo)
+paths = ["src"]
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+revision = git("rev-parse", "HEAD")
+digest = module.evidence_guard.tree_digest(module.ROOT, revision, paths)
+pathlib.Path(repo, "docs").mkdir()
+pathlib.Path(repo, "docs/note.md").write_text("non-guarded change\n")
+git("add", "-A")
+git("commit", "-q", "-m", "docs")
+module._git_revision_fresh(revision, digest, "probe evidence", paths)
+pathlib.Path(repo, "src/lib.rs").write_text("pub fn changed() {}\n")
+git("add", "-A")
+git("commit", "-q", "-m", "guarded change")
+try:
+    module._git_revision_fresh(revision, digest, "probe evidence", paths)
+except SystemExit as error:
+    if error.code == 1:
+        print("stale digest rejected", file=sys.stderr)
+        sys.exit(0)
+    raise
+print("accepted a stale guarded tree digest", file=sys.stderr)
+sys.exit(2)
+"#;
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            probe,
+            root()
+                .join("scripts/validate-verification.py")
+                .to_str()
+                .expect("validator path"),
+            repo.to_str().expect("fixture path"),
+        ])
+        .current_dir(repo)
+        .output()
+        .expect("run digest binding probe");
+    assert!(
+        output.status.success(),
+        "tree digest binding probe failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("stale digest rejected"),
+        "probe must reject the guarded edit: {stderr}"
+    );
 }
 
 #[test]

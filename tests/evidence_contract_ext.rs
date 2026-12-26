@@ -260,6 +260,10 @@ fn integrated_kani_gate_fails_closed_and_records_skip_free_evidence() {
         "kani-gate schema must require the implementation revision it exercised"
     );
     assert!(
+        required_names.contains(&"implementation_tree_digest"),
+        "kani-gate schema must require the guarded tree digest"
+    );
+    assert!(
         required_names.contains(&"provenance"),
         "kani-gate schema must require provenance"
     );

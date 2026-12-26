@@ -366,17 +366,26 @@ PY
 import hashlib
 import json
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, "scripts")
+import evidence_guard
 
 manifest_path = Path("verify/evidence/manifest.json")
 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-revision = manifest.get("package", {}).get("revision", "")
+package = manifest.get("package", {})
+revision = package.get("revision", "")
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 if revision != head:
     raise SystemExit(f"error: manifest revision {revision!r} does not match HEAD {head!r}")
+digest = package.get("implementation_tree_digest", "")
+if not isinstance(digest, str) or not digest.startswith("sha256:"):
+    raise SystemExit("error: manifest lacks implementation_tree_digest")
 report_path = Path("verify/evidence/verification-report.json")
 report = json.loads(report_path.read_text(encoding="utf-8"))
 report.setdefault("package", {})["revision"] = revision
+report.setdefault("package", {})["implementation_tree_digest"] = digest
 report.setdefault("inputs", {})["manifest_sha256"] = (
     "sha256:" + hashlib.sha256(manifest_path.read_bytes()).hexdigest()
 )
@@ -387,6 +396,9 @@ fuzz_path = Path("verify/evidence/fuzz/last-run.json")
 if fuzz_path.is_file():
     fuzz = json.loads(fuzz_path.read_text(encoding="utf-8"))
     fuzz["revision"] = revision
+    fuzz["implementation_tree_digest"] = evidence_guard.tree_digest(
+        Path.cwd(), "HEAD", evidence_guard.FUZZ_GUARD_PATHS
+    )
     fuzz_path.write_text(
         json.dumps(fuzz, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -401,6 +413,9 @@ kani_path = Path("verify/evidence/kani/last-run.json")
 if kani_path.is_file():
     kani = json.loads(kani_path.read_text(encoding="utf-8"))
     kani["revision"] = revision
+    kani["implementation_tree_digest"] = evidence_guard.tree_digest(
+        Path.cwd(), "HEAD", evidence_guard.KANI_GUARD_PATHS
+    )
     kani_path.write_text(
         json.dumps(kani, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -408,6 +423,9 @@ performance_path = Path("verify/evidence/performance/last-run.json")
 if performance_path.is_file():
     performance = json.loads(performance_path.read_text(encoding="utf-8"))
     performance["revision"] = revision
+    performance["implementation_tree_digest"] = evidence_guard.tree_digest(
+        Path.cwd(), "HEAD", evidence_guard.PERF_GUARD_PATHS
+    )
     performance_path.write_text(
         json.dumps(performance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

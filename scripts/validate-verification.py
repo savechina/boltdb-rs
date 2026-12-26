@@ -15,6 +15,13 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import _schema_validate  # noqa: E402
+import evidence_guard  # noqa: E402
+from evidence_guard import (  # noqa: E402
+    FUZZ_GUARD_PATHS,
+    KANI_GUARD_PATHS,
+    MANIFEST_GUARD_PATHS,
+    PERF_GUARD_PATHS,
+)
 
 REVISION = "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb"
 DIRECT_IDS = {
@@ -236,19 +243,6 @@ def check_manifest() -> dict[str, Any]:
     return manifest
 
 
-MANIFEST_GUARD_PATHS = [
-    "src",
-    "tests",
-    "examples",
-    "benches",
-    "fuzz",
-    "scripts",
-    "verify",
-    "Cargo.toml",
-    "Cargo.lock",
-]
-
-
 def _require_clean_guard_tree(label: str, head: str, paths: list[str]) -> None:
     dirty = subprocess.run(
         ["git", "status", "--porcelain", "--", *paths],
@@ -268,51 +262,47 @@ def _require_clean_guard_tree(label: str, head: str, paths: list[str]) -> None:
     )
 
 
-def check_evidence_revision(manifest: dict[str, Any]) -> None:
-    recorded = manifest.get("package", {}).get("revision")
+def _require_tree_digest(value: Any, label: str) -> str:
     require(
-        isinstance(recorded, str) and recorded and recorded != "working-tree",
-        "manifest package revision must be a concrete git revision",
+        isinstance(value, str)
+        and len(value) == 71
+        and value.startswith("sha256:")
+        and all(character in "0123456789abcdef" for character in value[7:]),
+        f"{label} must record a sha256 implementation_tree_digest",
     )
+    return value
+
+
+def _head_revision() -> str:
     try:
-        head = subprocess.check_output(
+        return subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
     except (OSError, subprocess.CalledProcessError) as error:
         fail(f"cannot verify evidence revision without a git checkout: {error}")
+
+
+def check_evidence_revision(manifest: dict[str, Any]) -> None:
+    package = manifest.get("package", {})
+    recorded = package.get("revision")
+    require(
+        isinstance(recorded, str)
+        and len(recorded) == 40
+        and all(character in "0123456789abcdef" for character in recorded)
+        and recorded != "working-tree",
+        "manifest package revision must be a concrete git revision",
+    )
+    digest = _require_tree_digest(
+        package.get("implementation_tree_digest"), "manifest package"
+    )
+    head = _head_revision()
     if recorded == head:
         _require_clean_guard_tree("verification evidence", head, MANIFEST_GUARD_PATHS)
-        return
-    ancestor = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT
-    )
+    actual = evidence_guard.tree_digest(ROOT, "HEAD", MANIFEST_GUARD_PATHS)
     require(
-        ancestor.returncode == 0,
-        f"verification evidence revision {recorded} is not an ancestor of HEAD {head}",
-    )
-    unchanged = subprocess.run(
-        [
-            "git",
-            "diff",
-            "--quiet",
-            recorded,
-            "HEAD",
-            "--",
-            "src",
-            "tests",
-            "examples",
-            "benches",
-            "fuzz",
-            "verify",
-            "Cargo.toml",
-            "Cargo.lock",
-            ":(exclude)verify/evidence",
-        ],
-        cwd=ROOT,
-    )
-    require(
-        unchanged.returncode == 0,
-        f"verification evidence is stale: implementation or verification sources changed since {recorded}",
+        actual == digest,
+        f"verification evidence is stale: implementation or verification sources changed since {recorded} "
+        f"(recorded tree {digest}, current tree {actual}); regenerate the evidence at the current revision",
     )
 
 
@@ -439,6 +429,15 @@ def check_report(ledger: dict[str, Any], strict: bool) -> None:
     report = load(path)
     require(report.get("verdict") == "PASS", "verification report verdict is not PASS")
     require(report.get("reference", {}).get("revision") == REVISION, "report revision mismatch")
+    manifest = load(ROOT / "verify/evidence/manifest.json")
+    report_digest = _require_tree_digest(
+        report.get("package", {}).get("implementation_tree_digest"),
+        "verification report package",
+    )
+    require(
+        report_digest == manifest.get("package", {}).get("implementation_tree_digest"),
+        "report implementation_tree_digest does not match manifest",
+    )
     inputs = report.get("inputs", {})
     require(
         inputs.get("manifest_sha256") == file_sha256(ROOT / "verify/evidence/manifest.json"),
@@ -508,18 +507,6 @@ FUZZ_INVARIANT_TARGETS = FUZZ_TARGETS - {"meta_semantic_constraints"}
 FUZZ_WEEKLY_MIN_RUN_LIMIT = 200000
 
 FUZZ_FRESHNESS_DAYS = 14
-FUZZ_GUARD_PATHS = [
-    "src",
-    "tests",
-    "examples",
-    "benches",
-    "fuzz",
-    "verify",
-    "Cargo.toml",
-    "Cargo.lock",
-    ":(exclude)verify/evidence",
-]
-
 
 def _schema_ok(document: Any, schema_name: str, label: str) -> None:
     schema_path = ROOT / "verify/evidence/schemas" / schema_name
@@ -533,25 +520,22 @@ def _schema_ok(document: Any, schema_name: str, label: str) -> None:
         fail(f"{label}: schema {schema_name} is not validatable: {error}")
 
 
-def _git_revision_fresh(recorded: str, label: str, paths: list[str]) -> None:
-    try:
-        head = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip()
-    except (OSError, subprocess.CalledProcessError) as error:
-        fail(f"cannot check {label} freshness without a git checkout: {error}")
+def _git_revision_fresh(recorded: str, digest: Any, label: str, paths: list[str]) -> None:
+    require(
+        isinstance(recorded, str)
+        and len(recorded) == 40
+        and all(character in "0123456789abcdef" for character in recorded),
+        f"{label} must record the 40-hex implementation revision it exercised",
+    )
+    recorded_digest = _require_tree_digest(digest, label)
+    head = _head_revision()
     if recorded == head:
         _require_clean_guard_tree(label, head, paths)
-        return
-    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", recorded, head], cwd=ROOT)
+    actual = evidence_guard.tree_digest(ROOT, "HEAD", paths)
     require(
-        ancestor.returncode == 0,
-        f"{label} revision {recorded} is not an ancestor of HEAD {head}",
-    )
-    unchanged = subprocess.run(["git", "diff", "--quiet", recorded, "HEAD", "--", *paths], cwd=ROOT)
-    require(
-        unchanged.returncode == 0,
-        f"{label} is stale: guarded sources changed since {recorded}",
+        actual == recorded_digest,
+        f"{label} is stale: guarded sources changed since {recorded} "
+        f"(recorded tree {recorded_digest}, current tree {actual})",
     )
 
 
@@ -695,14 +679,24 @@ def _check_fuzz_document(path: Path, label: str, required: bool, weekly: bool) -
         if provenance.get("origin") == "llm-assisted":
             for field in ("model_tool_version", "task_digest", "reviewer", "review_date"):
                 require(provenance.get(field), f"{label} provenance lacks {field}")
-    if required:
-        revision = document.get("revision")
+    revision = document.get("revision")
+    require(
+        isinstance(revision, str)
+        and len(revision) == 40
+        and all(character in "0123456789abcdef" for character in revision),
+        f"{label} must record the 40-hex implementation revision it exercised",
+    )
+    digest = document.get("implementation_tree_digest")
+    if not weekly:
         require(
-            isinstance(revision, str) and len(revision) == 40,
-            f"{label} must record the implementation revision it exercised",
+            isinstance(digest, str),
+            f"{label} must record implementation_tree_digest",
         )
+    elif digest is not None:
+        _require_tree_digest(digest, label)
+    if required:
         if not weekly:
-            _git_revision_fresh(revision, label, FUZZ_GUARD_PATHS)
+            _git_revision_fresh(revision, digest, label, FUZZ_GUARD_PATHS)
         age_days = (datetime.date.today() - generated_date).days
         require(
             0 <= age_days <= FUZZ_FRESHNESS_DAYS,
@@ -719,18 +713,6 @@ PERF_REQUIRED_CASES = (
     "remap_churn",
     "reader_writer_churn",
 )
-PERF_GUARD_PATHS = [
-    "src",
-    "tests",
-    "examples",
-    "benches",
-    "fuzz",
-    "scripts",
-    "verify",
-    "Cargo.toml",
-    "Cargo.lock",
-    ":(exclude)verify/evidence",
-]
 PERF_FRESHNESS_DAYS = 14
 
 
@@ -753,8 +735,11 @@ def check_performance_evidence(required: bool) -> None:
         and all(character in "0123456789abcdef" for character in revision),
         "performance evidence must record the 40-hex implementation revision it exercised",
     )
+    digest = _require_tree_digest(
+        document.get("implementation_tree_digest"), "performance evidence"
+    )
     if required:
-        _git_revision_fresh(revision, "performance evidence", PERF_GUARD_PATHS)
+        _git_revision_fresh(revision, digest, "performance evidence", PERF_GUARD_PATHS)
         age_days = (datetime.date.today() - generated_date).days
         require(
             0 <= age_days <= PERF_FRESHNESS_DAYS,
@@ -860,15 +845,6 @@ def check_mutation_evidence() -> None:
 
 
 KANI_FRESHNESS_DAYS = 14
-KANI_GUARD_PATHS = [
-    "src",
-    "verify/formal/kani",
-    "scripts/verify.sh",
-    "Cargo.toml",
-    "Cargo.lock",
-]
-
-
 def check_kani_gate_evidence(required: bool = False) -> None:
     path = ROOT / "verify/evidence/kani/last-run.json"
     if not path.is_file():
@@ -892,13 +868,16 @@ def check_kani_gate_evidence(required: bool = False) -> None:
         and all(character in "0123456789abcdef" for character in revision),
         "kani gate evidence must record the 40-hex implementation revision it exercised",
     )
+    digest = _require_tree_digest(
+        document.get("implementation_tree_digest"), "kani gate evidence"
+    )
     generated = document.get("generated_date")
     try:
         generated_date = datetime.date.fromisoformat(generated)
     except Exception:
         fail(f"invalid Kani gate evidence generated_date: {generated!r}")
     if required:
-        _git_revision_fresh(revision, "kani gate evidence", KANI_GUARD_PATHS)
+        _git_revision_fresh(revision, digest, "kani gate evidence", KANI_GUARD_PATHS)
         age_days = (datetime.date.today() - generated_date).days
         require(
             0 <= age_days <= KANI_FRESHNESS_DAYS,

@@ -36,6 +36,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   implementation-then-evidence commit sequence, the Kani marker writer's
   refusal on a dirty guard tree, and validator rejection of HEAD-recorded Kani
   and fuzz evidence on a dirty guard tree.
+- Per-artifact guarded-tree digest binding: `scripts/evidence_guard.py` owns
+  narrowed guard path sets and SHA-256 tree digests, so commits that do not
+  change an artifact's guarded inputs (docs, CI, developer tooling, rebases)
+  keep evidence fresh.
 
 ### Fixed
 
