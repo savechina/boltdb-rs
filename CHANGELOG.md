@@ -42,6 +42,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - GitHub Actions workflows start again: a job-level env value referenced the
   runner context, which GitHub rejects, so every run died at startup before
   any job began; the value moved onto the step that consumes it.
+- The scheduled mutation campaign runs eight cargo-mutants shards in parallel
+  under a 300-minute job timeout and a follow-up job that merges the shard
+  outcomes, so the full 516-mutant campaign over `src/node.rs`, `src/cursor.rs`,
+  and `src/freelist.rs` can finish instead of being cut off at the original
+  120-minute single-job budget.
 - The weekly mutation-budget campaign no longer aborts its baseline run in
   cargo-mutants' git-less scratch copy: the evidence-freshness, release
   fixture, CLI parity, and commit-cost timing gate suites are excluded there

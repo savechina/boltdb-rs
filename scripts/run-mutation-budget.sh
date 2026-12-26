@@ -7,10 +7,14 @@ Run the pinned cargo-mutants campaign over the core B+tree modules
 (src/node.rs, src/cursor.rs, src/freelist.rs) and enforce the mutation-score
 budget via scripts/mutation-budget.py.
 
-usage: scripts/run-mutation-budget.sh
+usage: scripts/run-mutation-budget.sh [--shard I/N] [--no-budget]
 
 options:
   -h, --help      show this help and exit
+  --shard I/N     run only this cargo-mutants shard (requires --no-budget;
+                  shards are merged and budgeted by the mutation-budget job)
+  --no-budget     skip scripts/mutation-budget.py and exit 0 once the shard
+                  outcomes exist
 
 prerequisites:
   cargo mutants   cargo install cargo-mutants --version 27.1.0 --locked
@@ -23,12 +27,25 @@ notes:
 USAGE
 }
 
-for arg in "$@"; do
-  case "$arg" in
+shard=""
+budget=1
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     -h|--help) usage; exit 0 ;;
-    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+    --shard)
+      [[ $# -ge 2 ]] || { echo "error: --shard requires a value like 1/8" >&2; exit 2; }
+      shard="$2"; shift 2 ;;
+    --no-budget) budget=0; shift ;;
+    *) echo "error: unknown argument: $1" >&2; echo "run with --help for usage" >&2; exit 2 ;;
   esac
 done
+if [[ -n "$shard" ]]; then
+  [[ "$shard" =~ ^[0-9]+/[0-9]+$ ]] || { echo "error: --shard must look like I/N" >&2; exit 2; }
+  if (( budget == 1 )); then
+    echo "error: --shard requires --no-budget (merge shards before budgeting)" >&2
+    exit 2
+  fi
+fi
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "required tool missing: cargo" >&2
@@ -54,6 +71,10 @@ cd "$root"
 
 mkdir -p target
 mutant_status=0
+shard_args=()
+if [[ -n "$shard" ]]; then
+  shard_args=(--shard "$shard")
+fi
 # The cargo-mutants scratch copy has no .git and CI provides no pinned bbolt
 # oracle, so checkout/toolchain gates cannot run there: evidence freshness
 # needs the outer repo's git, the release fixture copy lists tracked files
@@ -68,10 +89,16 @@ cargo mutants \
   --timeout 120 \
   --output target/mutants \
   --test-tool nextest \
+  ${shard_args[@]+"${shard_args[@]}"} \
   -- -E 'not test(verification_evidence_is_not_stale_for_the_checked_out_revision) and not binary_id(=boltdb-rs::release_contract) and not binary_id(=boltdb-rs::cli_parity) and not binary_id(=boltdb-rs::commit_cost)' || mutant_status=$?
 
-python3 scripts/mutation-budget.py target/mutants/mutants.out
+if (( budget == 1 )); then
+  python3 scripts/mutation-budget.py target/mutants/mutants.out
+fi
 
-if ((mutant_status != 0)); then
+if (( mutant_status != 0 )); then
+  if (( budget == 0 )) && [[ -s target/mutants/mutants.out/outcomes.json ]]; then
+    exit 0
+  fi
   exit "$mutant_status"
 fi

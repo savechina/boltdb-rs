@@ -244,10 +244,14 @@ jobs:
       - run: scripts/run-fuzz.sh
 
   mutation:
-    name: mutation
+    name: mutation (${{ matrix.shard }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -259,23 +263,53 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: install cargo-mutants
         run: cargo install cargo-mutants --version 27.1.0 --locked
-      - name: run mutation budget
-        run: scripts/run-mutation-budget.sh
-      - name: record mutation evidence
+      - name: run mutation shard
+        run: scripts/run-mutation-budget.sh --shard "${{ matrix.shard }}" --no-budget
+      - name: record mutation shard
         if: always()
         run: |
           {
-            echo "## Mutation budget"
+            echo "## Mutation shard ${{ matrix.shard }}"
             echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs"
             echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
-            echo "- Evidence: verify/evidence/mutation/last-run.json"
             echo "- Results directory: target/mutants"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mutation-results
-          path: target/mutants
+          name: mutation-shard-${{ strategy.job-index }}
+          path: target/mutants/mutants.out
+          if-no-files-found: warn
+
+  mutation-budget:
+    name: mutation budget
+    needs: mutation
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-shard-*
+          path: target/shards
+      - name: merge shards and enforce the budget
+        run: |
+          python3 scripts/merge-mutation-shards.py --expected-shards 8 --output target/mutants/mutants.out target/shards
+          python3 scripts/mutation-budget.py target/mutants/mutants.out | tee target/mutation-budget.txt
+      - name: record mutation evidence
+        if: always()
+        run: |
+          {
+            echo "## Mutation budget"
+            echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
+            echo "- Evidence: verify/evidence/mutation/last-run.json"
+            cat target/mutation-budget.txt 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-evidence
+          path: verify/evidence/mutation/last-run.json
           if-no-files-found: warn
 
   release-gate:

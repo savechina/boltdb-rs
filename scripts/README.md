@@ -21,7 +21,7 @@ whether it rewrites tracked files.
 | `run-fuzz.sh` | Run the 10 structured fuzz targets (`cov [targets]` for coverage mode); instrumentation flags come from runtime markers emitted by each target | cargo; cargo-fuzz + nightly optional | minutes–hours (`FUZZ_RUNS`) | **yes** — `verify/evidence/fuzz/last-run.json` (or `FUZZ_EVIDENCE_PATH`) |
 | `run-integrated-verification.sh` | One-gate chain: Verus + congruence + property/DST + differential fuzz + evidence contract + TLA+ + Kani | Verus, Java, Kani, Go 1.25+, python3 | hours | **yes** — `verify/evidence/fuzz/last-run.json`, `verify/evidence/kani/last-run.json` |
 | `write-kani-evidence.py` | Record the skip-free Kani gate marker after `verify.sh kani` passes; refuses a dirty Kani guard tree (`src`, `verify/formal/kani`, `scripts/verify.sh`, `Cargo.toml`, `Cargo.lock`) | python3, git | seconds | **yes** — `verify/evidence/kani/last-run.json` |
-| `run-mutation-budget.sh` | cargo-mutants over `node`/`cursor`/`freelist` + mutation budget | cargo-mutants 27.1.0, cargo-nextest, python3 | hours | **yes** — `verify/evidence/mutation/last-run.json` |
+| `run-mutation-budget.sh` | cargo-mutants over `node`/`cursor`/`freelist` + mutation budget; `--shard I/N --no-budget` runs one CI shard | cargo-mutants 27.1.0, cargo-nextest, python3 | hours (one shard: tens of minutes) | **yes** — `verify/evidence/mutation/last-run.json` (not in `--shard --no-budget` mode) |
 | `run-performance-profile.sh` | Allocation probes + quick Criterion run; records revision-bound measured Criterion values and refuses a dirty guarded tree | cargo, python3, git | minutes | **yes** — `verify/evidence/performance/last-run.json` |
 | `run-verification.sh` | External equivalence verification against a pinned bbolt checkout | Go 1.25+, python3, cargo-nextest, bbolt checkout at the pinned revision | tens of minutes | **yes** — rewrites the tracked evidence bundle |
 | `release.sh` | Semver bump (major/minor/patch) or explicit version release: changelog roll, evidence refresh, tag, push, crates.io publish, GitHub release; `--finish vX.Y.Z` resumes a tagged release after a post-tag failure, and a failed remote-tag preflight exits before any write | git, cargo, python3, gh (authed), crates.io token | minutes | **yes** — version files, CHANGELOG, docs, evidence |
@@ -33,6 +33,7 @@ whether it rewrites tracked files.
 | `build-verification-report.py` | Build the release verification report + update ledger statuses | Go, cargo-nextest, bbolt checkout | tens of minutes | **yes** — overwrites `verification-report.json` + `conversion-ledger.json` |
 | `build-reference-symbol-ledger.py` | Regenerate (or `--check`) the bbolt public-surface ledger | python3; bbolt checkout at the pinned revision | seconds–minutes | **yes** — `contracts/reference-symbols.md` (unless `--check`) |
 | `mutation-budget.py` | Enforce the mutation budget from cargo-mutants output (called by `run-mutation-budget.sh`) | python3 | seconds | **yes** — `verify/evidence/mutation/last-run.json` |
+| `merge-mutation-shards.py` | Merge downloaded cargo-mutants shard `mutants.out` directories; `--expected-shards` fails closed on a missing shard | python3 | seconds | no |
 
 Scripts marked *writes tracked files* dirty the working tree by design — they
 record the latest run's evidence. Review the diff before committing.

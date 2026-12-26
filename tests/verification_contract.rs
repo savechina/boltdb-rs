@@ -1343,8 +1343,22 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
         "--output target/mutants",
         "--test-tool nextest",
         "scripts/mutation-budget.py",
+        "--shard",
+        "--no-budget",
     ] {
         assert!(runner.contains(needle), "mutation runner lacks {needle}");
+    }
+    let merger = root().join("scripts/merge-mutation-shards.py");
+    assert!(
+        merger.is_file(),
+        "mutation shard merger is missing: scripts/merge-mutation-shards.py"
+    );
+    let merger = fs::read_to_string(&merger).expect("read merge-mutation-shards.py");
+    for needle in ["--expected-shards", "outcomes.json", "mutants.json"] {
+        assert!(
+            merger.contains(needle),
+            "mutation shard merger lacks {needle}"
+        );
     }
     let schema = read_json(root().join("verify/evidence/schemas/mutation-evidence.schema.json"));
     assert_eq!(require_string(&schema, "title"), "Mutation budget evidence");
@@ -1378,6 +1392,10 @@ fn mutation_budget_evidence_is_recorded_and_enforced() {
     for needle in [
         "cargo install cargo-mutants --version 27.1.0 --locked",
         "run: scripts/run-mutation-budget.sh",
+        "scripts/run-mutation-budget.sh --shard \"${{ matrix.shard }}\" --no-budget",
+        "scripts/merge-mutation-shards.py --expected-shards 8",
+        "python3 scripts/mutation-budget.py target/mutants/mutants.out",
+        "shard: [\"1/8\", \"2/8\", \"3/8\", \"4/8\", \"5/8\", \"6/8\", \"7/8\", \"8/8\"]",
     ] {
         assert!(mutation_job.contains(needle), "mutation job lacks {needle}");
     }
