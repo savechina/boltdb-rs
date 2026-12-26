@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-26",
-  "revision": "a932aba457eed75c1df07bbfc7280fe060a17ab9",
-  "implementation_tree_digest": "sha256:fb871278d312e47bcfe0dc3b4f79a8e73adc98e173fbed675b575ae6cde81905",
+  "revision": "dcd8b60eabe2e8e8f838a47d179d5ced5e401884",
+  "implementation_tree_digest": "sha256:80da1e042546dec23d4c5743365e6ae99d16a62409c1a3458b9fdfc9d4f1eb23",
   "host": {
     "uname": {
       "system": "Darwin",
@@ -25,9 +25,9 @@
     "scan_records": 0
   },
   "lock_hold_timings_ns": {
-    "commit": 6929375,
-    "read_begin": 833,
-    "scan": 4583
+    "commit": 6586917,
+    "read_begin": 792,
+    "scan": 4458
   },
   "probe_definitions": {
     "commit": "minimum elapsed ns for one managed update/commit while the writer lock is held, 8 runs",
@@ -48,39 +48,39 @@
   ],
   "criterion_measurements": {
     "point_get": {
-      "mean_ns": 2430.8179321289062,
+      "mean_ns": 2412.029281616211,
       "baseline_mean_ns": 2478.7038789870708,
-      "ratio": 0.9806810538103756,
+      "ratio": 0.9731010235082592,
       "status": "PASS"
     },
     "ordered_range_scan": {
-      "mean_ns": 38835.87646484375,
+      "mean_ns": 38586.761474609375,
       "baseline_mean_ns": 39940.605642124785,
-      "ratio": 0.9723407004095127,
+      "ratio": 0.9661035643864265,
       "status": "PASS"
     },
     "update_commit": {
-      "mean_ns": 8689401.0625,
+      "mean_ns": 7940974.0,
       "baseline_mean_ns": 8708462.00133117,
-      "ratio": 0.9978112163975389,
+      "ratio": 0.9118687087095458,
       "status": "PASS"
     },
     "put_path_discard_logger": {
-      "mean_ns": 8689401.0625,
+      "mean_ns": 7940974.0,
       "baseline_mean_ns": 8708462.00133117,
-      "ratio": 0.9978112163975389,
+      "ratio": 0.9118687087095458,
       "status": "PASS"
     },
     "remap_churn": {
-      "mean_ns": 7858227.5390625,
+      "mean_ns": 7872962.28125,
       "baseline_mean_ns": 9544811.491904762,
-      "ratio": 0.8232983486082776,
+      "ratio": 0.8248420922641891,
       "status": "PASS"
     },
     "reader_writer_churn": {
-      "mean_ns": 8003643.25,
+      "mean_ns": 7887692.75,
       "baseline_mean_ns": 9213077.973119047,
-      "ratio": 0.8687263120264684,
+      "ratio": 0.8561408872272528,
       "status": "PASS"
     }
   },

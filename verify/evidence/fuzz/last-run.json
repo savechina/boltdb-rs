@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-26",
-  "revision": "a932aba457eed75c1df07bbfc7280fe060a17ab9",
-  "implementation_tree_digest": "sha256:9318347d20c604cf00cffcceb0b6970868c496e24a9b7ff767e6899f3cb5998d",
+  "revision": "dcd8b60eabe2e8e8f838a47d179d5ced5e401884",
+  "implementation_tree_digest": "sha256:fd6ccea41bf51d8a88227305729c7f367e6c895ec03aae2786214838790ab8a6",
   "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
