@@ -22,7 +22,7 @@ The Rust dependency remains `boltdb-rs`; its public library/import path is
 | `conversion-ledger.json` | Authoritative mapping from Go tests, examples, benchmarks, workflows, and module boundaries to Rust artifacts and evidence. |
 | `datasets/*.json` | Deterministic operation sequences, seeds, options, expected outcomes/errors, invariants, and SHA-256 hashes. |
 | `schemas/*.json` | Versioned dataset, result, error, comparator, manifest, ledger, provenance, and report contracts. |
-| `verification-report.json` | Latest machine-readable release report; copied from `target/verification` by the runner. |
+| `verification-report.json.gz` | Lossless gzip archive of the original UTF-8 JSON produced by the runner. |
 | `fuzz/last-run.json` | Latest machine-readable pre-release fuzz evidence: targets, seeds, run limits, sanitizer mode, runtime-derived instrumentation, status, and minimized failures. |
 | `fuzz/weekly-last-run.json` | Latest scheduled weekly extended fuzz evidence: 200,000 runs per target, workflow-run provenance, runtime-derived instrumentation, and pass status. |
 | `kani/last-run.json` | Latest skip-free Kani bounded-harness gate marker: pinned Kani/CBMC/Rust toolchain, implementation revision and guard-tree digest, harness count, PASS verdict, no-skip flag, reproducible configuration digest, and freshness-checked provenance. |
@@ -48,7 +48,7 @@ artifact audit. Use `--profile release` for the full Rust `cargo nextest run`.
 
 ## Revision freshness
 
-`manifest.json` and `verification-report.json` record the Rust package revision
+`manifest.json` and `verification-report.json.gz` record the Rust package revision
 and the `implementation_tree_digest` (SHA-256 over the git tree entries of the
 manifest guard paths in `scripts/evidence_guard.py`) that produced the evidence.
 The fuzz, Kani, and performance markers record their own revision and guard-tree
@@ -69,7 +69,7 @@ Evidence-bearing landings MUST follow the two-commit sequence (FR-069/SC-039):
 1. Land the guarded implementation and documentation changes first as an
    implementation commit containing no `verify/evidence/*` files.
 2. On the clean tree at that revision, regenerate `manifest.json`,
-   `verification-report.json`, the `fuzz`/`kani`/`performance` markers, and the
+   `verification-report.json.gz`, the `fuzz`/`kani`/`performance` markers, and the
    requirements traceability appendix, then commit only `verify/evidence/*` as
    the evidence commit.
 
@@ -113,7 +113,7 @@ checkout, run:
 
 ```sh
 python3 scripts/build-verification-report.py \
-  --sync-ledger-from verify/evidence/verification-report.json
+  --sync-ledger-from verify/evidence/verification-report.json.gz
 ```
 
 Any materially LLM-assisted artifact records model/tool/version, task or prompt
@@ -127,3 +127,25 @@ comparator, stale/pending release row, incomplete provenance, missing, stale,
 non-PASS, or skipped Kani gate marker, or failed command blocks release.
 Failure rows retain expected/actual evidence, logs, hashes, and a reproduction
 command.
+
+
+### Read the raw report
+
+The repository tracks only the gzip archive. Read the original JSON
+without creating a cache or requiring Git LFS.
+
+```sh
+python3 scripts/verification_report.py | jq '.verdict, (.rows | length)'
+```
+
+To export a plain copy for another tool, run the following from the repository root.
+
+```sh
+mkdir -p target/verification
+python3 scripts/verification_report.py > target/verification/verification-report.json
+```
+
+The verification runner also writes that plain file in its selected output
+directory. The archive is the only published input for strict validation,
+release resume and metadata refresh. A local export is never a fallback.
+Reconciliation with `--sync-ledger-from` accepts either plain JSON or gzip.

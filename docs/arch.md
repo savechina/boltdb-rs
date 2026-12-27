@@ -445,7 +445,7 @@ and provenance; FR-010 exclusions are named rather than silently omitted.
 `scripts/run-verification.sh` generates deterministic datasets, executes Rust
 and pinned bbolt validation, applies the declared `file-bytes`,
 `semantic-event`, or `error-kind` comparison, emits
-`verify/evidence/verification-report.json`, updates ledger evidence, and fails on
+`verify/evidence/verification-report.json.gz`, updates ledger evidence, and fails on
 stale/pending release rows. Benchmark wall-clock data is workload evidence only;
 performance acceptance remains the host-local FR-044 Criterion gate.
 
