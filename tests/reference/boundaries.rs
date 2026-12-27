@@ -120,6 +120,8 @@ fn process_lock() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("locked.db");
     let db = DB::open(&path).unwrap();
+    // The interprocess lock must not cover any database bytes.
+    assert!(!fs::read(&path).unwrap().is_empty());
     let go = go_probe("try_lock", &path);
     let out = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "boundaries::process_lock", "--nocapture"])

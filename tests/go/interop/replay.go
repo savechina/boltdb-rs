@@ -251,7 +251,7 @@ func runReplay(path, opsPath string) {
 		case "copy_snapshot":
 			dest := path + ".copy"
 			must(db.View(func(read *bolt.Tx) error { return read.CopyFile(dest, 0600) }))
-			copied, err := bolt.Open(dest, 0600, nil)
+			copied, err := bolt.Open(dest, 0600, &bolt.Options{ReadOnly: true})
 			must(err)
 			snap, err := dumpSnapshot(copied)
 			must(err)

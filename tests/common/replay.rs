@@ -617,7 +617,8 @@ pub fn run_rust(path: &std::path::Path, header: Header, ops: &[ReplayOp]) -> Vec
             ReplayOp::CopySnapshot => {
                 let copy = path.with_extension("db.copy");
                 db.view(|read| read.copy_file(&copy)).unwrap();
-                let reopened = DB::open(copy).unwrap();
+                // Writable Windows mappings can extend the copy before byte comparison.
+                let reopened = DB::open_with(copy, Options::default().read_only(true)).unwrap();
                 json!({"snapshot":snapshot(&reopened).unwrap()})
             }
             ReplayOp::BeginWrite => {

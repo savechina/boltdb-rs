@@ -405,7 +405,7 @@ fn mmap_size(size: usize) -> usize {
     sz
 }
 
-/// Acquire a file lock, honoring `timeout` (zero waits indefinitely).
+#[cfg(not(all(windows, target_pointer_width = "64")))]
 fn lock_with_timeout(file: &File, timeout: Duration, shared: bool) -> crate::Result<()> {
     use fs4::fs_std::FileExt;
     if timeout.is_zero() {
@@ -3310,4 +3310,34 @@ fn mutation_guard_db_constructor_rejects_non_power_of_two() {
         RawDB::new(&dir.path().join("invalid"), options),
         Err(crate::Error::Invalid)
     ));
+}
+
+/// Match bbolt's LockFileEx offset without locking the mapped data itself.
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn lock_with_timeout(file: &File, timeout: Duration, shared: bool) -> crate::Result<()> {
+    use file_guard::Lock;
+    let mode = if shared {
+        Lock::Shared
+    } else {
+        Lock::Exclusive
+    };
+    let start = std::time::Instant::now();
+    loop {
+        match file_guard::try_lock(file, mode, usize::MAX, 1) {
+            Ok(guard) => {
+                // The guard borrows the file and owns no handle. Suppress its
+                // early unlock so final handle close releases the range, as
+                // for the other platforms, including outstanding snapshots.
+                std::mem::forget(guard);
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if !timeout.is_zero() && start.elapsed() >= timeout {
+                    return Err(crate::Error::Timeout);
+                }
+                std::thread::sleep(FLOCK_RETRY_INTERVAL);
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
 }
