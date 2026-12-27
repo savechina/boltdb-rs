@@ -1451,5 +1451,5 @@ See the [v0.0.2 release decision](phase53-release.md).
 
 ## Phase 102
 
-- [ ] T545 SC-032 Reject missing or duplicate outcomes and failed baselines, and check measured timeouts on a real shard.
-- [ ] T546 FR-052 Isolate generated seeds, verify read-only corpus replay and refresh guarded fuzz evidence.
+- [X] T545 SC-032 Reject missing or duplicate outcomes and failed baselines, and check measured timeouts on a real shard.
+- [X] T546 FR-052 Isolate generated seeds, verify read-only corpus replay and refresh guarded fuzz evidence.
