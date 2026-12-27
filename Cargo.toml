@@ -38,13 +38,13 @@ memmap2 = "0.9.5"
 page_size = "0.6.0"
 parking_lot = { version = "0.12.3", features = ["send_guard", "arc_lock"] }
 same-file = "1.0.6"
+tempfile = "3.10.1"
 thiserror = "1.0.57"
 
 [dev-dependencies]
 criterion = "0.5"
 env_logger = "0.11.2"
 proptest = "=1.11.0"
-tempfile = "3.10.1"
 allocation-counter = "0.8.1"
 serde_json = "1.0"
 shuttle = "0.9.11"

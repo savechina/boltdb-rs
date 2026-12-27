@@ -1574,3 +1574,29 @@ revision with the digest algorithm used at generation. Version 1 includes
 the raw fuzz lockfile Git object. Version 2 normalizes only the local
 package version there. Require version 2 for new fuzz runs and never
 rewrite a historical weekly result to match current sources.
+
+### Phases 88–96 — backup, compaction and workload boundaries
+
+* FR-036 (88–90). Within an application-controlled directory, concurrent
+  copies must each own an exclusively created sibling. No copy may truncate
+  the source, a pre-existing temporary alias or the destination. Reject final
+  symlinks and source aliases. Clean up only the owned sibling on pre-publish
+  error. Apply source permissions before file sync and atomic replacement.
+  Sync the Unix parent after publication. A parent-sync error reports uncertain
+  durability after publication. Export both freelist encodings regardless of
+  read-only preload settings. Bound write calls and avoid database-sized heap
+  copies while retaining the transaction mapping.
+* FR-066i (91). Traverse one snapshot in order. Keep only the traversal path
+  and current item beyond engine state. Commit on overflow of the byte budget
+  and retain completed batches on later failure. Zero permits a single batch.
+* FR-068a (92). Exercise random and sequential writes and reads, flat and nested
+  keys and configurable fill. Reject unsupported runtime-specific profiling
+  explicitly. Validate retained data and invalid modes in addition to headings.
+* FR-043/046 (93). Reapply supported Linux populate flags on growth. Multiple
+  pinned generations must remain readable and release on last reference.
+* FR-065 (94). Distinguish exact observations, Rust equivalents, adaptations,
+  partial and unsupported capabilities from derived evidence. Cross opening
+  mode, producer, page size, freelist and export options in executable tests.
+* SC-036 (95–96). Check bounded models of backup ownership, snapshot export,
+  compaction prefixes and mapping lifetimes with named counterexamples.
+  Require current release evidence on committed inputs.

@@ -3334,3 +3334,115 @@ fn write_flag_platform_parity() {
     tx.rollback().unwrap();
     db.close().unwrap();
 }
+
+#[test]
+fn backup_isolation_preserves_unowned_siblings() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("source.db");
+    let db = DB::open(&src).unwrap();
+    let sibling = dir.path().join("copy.bolttmp");
+    let dest = dir.path().join("copy.db");
+    std::fs::write(&sibling, b"unrelated").unwrap();
+    db.view(|tx| tx.copy_file(&dest)).unwrap();
+    assert_eq!(std::fs::read(&sibling).unwrap(), b"unrelated");
+    std::fs::remove_file(&sibling).unwrap();
+    std::fs::hard_link(&src, &sibling).unwrap();
+    let before = std::fs::read(&src).unwrap();
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| db.view(|tx| tx.copy_file(&dest)).unwrap());
+        }
+    });
+    assert_eq!(std::fs::read(&src).unwrap(), before);
+    assert!(same_file::is_same_file(&src, &sibling).unwrap());
+    DB::open(&dest).unwrap();
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+}
+
+#[test]
+fn backup_readonly_freelist_matrix() {
+    for size in [4096, 8192, 16384, 65536] {
+        for backend in [boltdb::FreelistType::Array, boltdb::FreelistType::HashMap] {
+            for absent in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let src = dir.path().join("db");
+                let copy = dir.path().join("backup.bolttmp");
+                let options = Options::default().page_size(size).freelist_type(backend);
+                DB::open_with(&src, options.clone().no_freelist_sync(absent))
+                    .unwrap()
+                    .update(|tx| tx.create_bucket(b"b")?.put(b"k", b"value"))
+                    .unwrap();
+                for preload in [false, true] {
+                    let db = DB::open_with(
+                        &src,
+                        options.clone().read_only(true).pre_load_freelist(preload),
+                    )
+                    .unwrap();
+                    db.view(|tx| {
+                        let mut bytes = Vec::new();
+                        tx.write_to(&mut bytes)?;
+                        tx.copy_file(&copy)?;
+                        assert_eq!(std::fs::read(&copy)?, bytes);
+                        DB::open_with(&copy, options.clone().read_only(true))?.view(|r| {
+                            assert_eq!(r.bucket(b"b").unwrap().get(b"k"), Some(&b"value"[..]));
+                            Ok(())
+                        })
+                    })
+                    .unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn backup_and_compact_bound_heap() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = DB::open(dir.path().join("src")).unwrap();
+    let dst = DB::open(dir.path().join("dst")).unwrap();
+    src.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        for i in 0u32..128 {
+            b.put(&i.to_be_bytes(), &[7; 16384])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let export =
+        allocation_counter::measure(|| src.view(|tx| tx.write_to(std::io::sink())).unwrap());
+    let compact = allocation_counter::measure(|| boltdb::compact(&dst, &src, 65536).unwrap());
+    assert!(
+        export.bytes_max < 256 * 1024 && compact.bytes_max < 2 * 1024 * 1024,
+        "{export:?} {compact:?}"
+    );
+}
+
+#[test]
+fn compact_failure_retains_only_committed_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = DB::open(dir.path().join("src")).unwrap();
+    src.update(|tx| {
+        for name in [b"a", b"b", b"c"] {
+            tx.create_bucket(name)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    for limit in [0, 2] {
+        let dst = DB::open(dir.path().join(limit.to_string())).unwrap();
+        dst.update(|tx| tx.create_bucket(b"c")?.put(b"k", b"existing"))
+            .unwrap();
+        assert!(matches!(
+            boltdb::compact(&dst, &src, limit),
+            Err(Error::BucketExists)
+        ));
+        dst.view(|tx| {
+            for name in [b"a", b"b"] {
+                assert_eq!(tx.bucket(name).is_some(), limit == 2);
+            }
+            assert_eq!(tx.bucket(b"c").unwrap().get(b"k"), Some(&b"existing"[..]));
+            Ok(())
+        })
+        .unwrap();
+    }
+}

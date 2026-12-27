@@ -42,6 +42,7 @@ dependencies = [
  "page_size",
  "parking_lot",
  "same-file",
+ "tempfile",
  "thiserror",
 ]
 

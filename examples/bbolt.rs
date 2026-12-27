@@ -969,6 +969,23 @@ fn command_pages(args: &[String]) {
     }
 }
 
+fn bench_key_source(size: usize, random: bool) -> impl FnMut() -> Vec<u8> {
+    use std::hash::{BuildHasher, RandomState};
+    let seed = RandomState::new();
+    let mut index = 0u32;
+    move || {
+        index = index.wrapping_add(1);
+        let number = if random {
+            seed.hash_one(index) as u32
+        } else {
+            index
+        };
+        let mut key = vec![0; size];
+        key[..4].copy_from_slice(&number.to_be_bytes());
+        key
+    }
+}
+
 fn command_bench(args: &[String]) {
     let value_flags = [
         "profile-mode",
@@ -1028,76 +1045,137 @@ fn command_bench(args: &[String]) {
     if !matches!(write_mode, "seq" | "rnd" | "seq-nest" | "rnd-nest") {
         main_error(format!("write: invalid write mode: {write_mode}"));
     }
+    if iterations <= 0 || batch_size <= 0 || key_size < 4 {
+        main_error("bench requires a positive count and batch size and at least four key bytes");
+    }
+    let random_read = match parsed
+        .values
+        .get("read-mode")
+        .map(String::as_str)
+        .unwrap_or("seq")
+    {
+        "seq" => false,
+        "rnd" => true,
+        other => main_error(format!("bench: read: invalid read mode: {other}")),
+    };
+    for name in ["profile-mode", "cpuprofile", "memprofile", "blockprofile"] {
+        if parsed.values.contains_key(name) {
+            main_error(format!(
+                "Go runtime profiling is unavailable in Rust: -{name}"
+            ));
+        }
+    }
+    let fill = parsed
+        .values
+        .get("fill-percent")
+        .map_or(boltdb::DEFAULT_FILL_PERCENT, |v| {
+            v.parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite())
+                .unwrap_or_else(|| main_error("invalid fill-percent"))
+        });
+    let nested = write_mode.ends_with("-nest");
+    let mut next_key = bench_key_source(key_size, write_mode.starts_with("rnd"));
     let work = parsed.bools.contains("work");
-    let path = if let Some(path) = parsed.values.get("path") {
+    let path = parsed.values.get("path").map(std::path::PathBuf::from);
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("bolt-bench-");
+    let file = if let Some(path) = &path {
+        // Reserve without truncating an existing database.
+        File::create_new(path).unwrap_or_else(|e| main_error(e));
         path.clone()
     } else {
-        let path = env::temp_dir().join(format!("bolt-bench-{}", process::id()));
-        path.to_string_lossy().into_owned()
+        let (_, path) = builder
+            .tempfile()
+            .and_then(|tmp| tmp.keep().map_err(|e| e.error))
+            .unwrap_or_else(|e| main_error(e));
+        path
     };
     if work {
-        eprintln!("work: {path}");
+        eprintln!("work: {}", file.display());
     }
     let no_sync = parsed.bools.contains("no-sync");
-    let db = match DB::open_with(&path, Options::default().no_sync(no_sync)) {
-        Ok(db) => db,
-        Err(error) => main_error(error),
-    };
+    let db =
+        DB::open_with(&file, Options::default().no_sync(no_sync)).unwrap_or_else(|e| main_error(e));
     eprintln!("starting write benchmark.");
     let write_start = Instant::now();
     let mut write_ops = 0u64;
-    let mut keys: Vec<u32> = Vec::new();
-    let mut iteration = 0i64;
-    while iteration < iterations {
+    let mut keys = Vec::new();
+    let value = vec![0; value_size];
+    for iteration in (0..iterations).step_by(batch_size as usize) {
         eprintln!("Starting write iteration {iteration}");
-        let end = (iteration + batch_size).min(iterations);
-        let result = db.update(|tx| {
-            let bucket = tx.create_bucket_if_not_exists(b"bench")?;
-            bucket.set_fill_percent(0.5);
-            for offset in iteration..end {
-                let key = ((offset + 1) as u32).to_be_bytes();
-                let mut full_key = vec![0u8; key_size.max(4)];
-                full_key[..4].copy_from_slice(&key);
-                bucket.put(&full_key, &vec![0u8; value_size])?;
-                if write_mode == "rnd" {
-                    keys.push((offset + 1) as u32);
+        db.update(|tx| {
+            let top = tx.create_bucket_if_not_exists(b"bench")?;
+            top.set_fill_percent(fill);
+            let name = nested.then(&mut next_key);
+            let bucket = if let Some(name) = &name {
+                top.create_bucket_if_not_exists(name)?
+            } else {
+                top
+            };
+            bucket.set_fill_percent(fill);
+            for _ in 0..batch_size {
+                let key = next_key();
+                bucket.put(&key, &value)?;
+                if random_read {
+                    keys.push((name.clone(), key));
                 }
                 write_ops += 1;
             }
             Ok(())
-        });
-        if let Err(error) = result {
-            main_error(format!("write: {error}"));
-        }
+        })
+        .unwrap_or_else(|e| main_error(format!("write: {e}")));
         eprintln!("Finished write iteration {iteration}");
-        iteration = end;
     }
     let write_elapsed = write_start.elapsed();
     eprintln!("starting read benchmark.");
     let read_start = Instant::now();
     let mut read_ops = 0u64;
-    if keys.is_empty() {
-        keys.extend((0..iterations).map(|index| (index + 1) as u32));
-    }
-    let result = db.view(|tx| {
-        let bucket = tx.bucket(b"bench").ok_or(boltdb::Error::BucketNotFound)?;
-        for key_value in &keys {
-            let key = key_value.to_be_bytes();
-            let mut full_key = vec![0u8; key_size.max(4)];
-            full_key[..4].copy_from_slice(&key);
-            if bucket.get(&full_key).is_some() {
-                read_ops += 1;
+    db.view(|tx| {
+        let top = tx.bucket(b"bench").ok_or(boltdb::Error::BucketNotFound)?;
+        loop {
+            let before = read_ops;
+            if random_read {
+                for (name, key) in &keys {
+                    let child = name
+                        .as_ref()
+                        .map(|name| top.bucket(name).ok_or(boltdb::Error::BucketNotFound))
+                        .transpose()?;
+                    child
+                        .as_ref()
+                        .unwrap_or(&top)
+                        .get(key)
+                        .ok_or(boltdb::Error::Invalid)?;
+                    read_ops += 1;
+                }
+            } else {
+                let mut scan = |bucket: &Bucket<'_>| {
+                    bucket.for_each(|_, value| {
+                        value.ok_or(boltdb::Error::Invalid)?;
+                        read_ops += 1;
+                        Ok(())
+                    })
+                };
+                if nested {
+                    top.for_each_bucket(|_, child| scan(child))?;
+                } else {
+                    scan(&top)?;
+                }
+            }
+            if write_mode.starts_with("seq") && read_ops - before != write_ops {
+                return Err(boltdb::Error::Invalid);
+            }
+            if read_start.elapsed() >= Duration::from_secs(1) {
+                break;
             }
         }
         Ok(())
-    });
-    if let Err(error) = result {
-        main_error(format!("bench: read: {error}"));
-    }
+    })
+    .unwrap_or_else(|e| main_error(format!("bench: read: {e}")));
     let read_elapsed = read_start.elapsed();
     let _ = db.close();
     if !work {
-        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(file);
     }
     if parsed.bools.contains("gobench-output") {
         print_go_bench("BenchmarkWrite", write_ops, write_elapsed);

@@ -51,7 +51,19 @@
     "SkipMovedSubtree",
     "LeakOpenLock",
     "DirtyRejectedWrite",
-    "PublishFailedOpen"
+    "PublishFailedOpen",
+    "TempAliasesSource",
+    "DeleteUnownedTemporaryFile",
+    "SharedTemporaryFile",
+    "TempAliasesDestination",
+    "PublishBeforeSync",
+    "RemoveDestinationOnFailure",
+    "IgnoreBudget",
+    "DiscardPrefix",
+    "RejectSentinel",
+    "WholeImage",
+    "UnmapPinned",
+    "LeakGeneration"
   ],
   "runs": [
     {
@@ -586,6 +598,142 @@
       ],
       "expect": "violation",
       "invariant": "NoFailedHandle",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "TempAliasesSource"
+      ],
+      "expect": "violation",
+      "invariant": "Owned",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "DeleteUnownedTemporaryFile"
+      ],
+      "expect": "violation",
+      "invariant": "Owned",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "SharedTemporaryFile"
+      ],
+      "expect": "violation",
+      "invariant": "Separate",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "TempAliasesDestination"
+      ],
+      "expect": "violation",
+      "invariant": "Atomic",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "PublishBeforeSync"
+      ],
+      "expect": "violation",
+      "invariant": "Atomic",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "RemoveDestinationOnFailure"
+      ],
+      "expect": "violation",
+      "invariant": "Atomic",
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [
+        "IgnoreBudget"
+      ],
+      "expect": "violation",
+      "invariant": "Budget",
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [
+        "DiscardPrefix"
+      ],
+      "expect": "violation",
+      "invariant": "Prefix",
+      "erf": []
+    },
+    {
+      "model": "BoltSnapshotExport",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltSnapshotExport",
+      "defects": [
+        "RejectSentinel"
+      ],
+      "expect": "violation",
+      "invariant": "Readable",
+      "erf": []
+    },
+    {
+      "model": "BoltSnapshotExport",
+      "defects": [
+        "WholeImage"
+      ],
+      "expect": "violation",
+      "invariant": "ChunkBound",
+      "erf": []
+    },
+    {
+      "model": "BoltMappingLifetime",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltMappingLifetime",
+      "defects": [
+        "UnmapPinned"
+      ],
+      "expect": "violation",
+      "invariant": "Pinned",
+      "erf": []
+    },
+    {
+      "model": "BoltMappingLifetime",
+      "defects": [
+        "LeakGeneration"
+      ],
+      "expect": "violation",
+      "invariant": "Reclaimed",
       "erf": []
     }
   ],

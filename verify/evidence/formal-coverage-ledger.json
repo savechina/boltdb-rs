@@ -65,7 +65,11 @@
       "verify/specs/BoltSplit.tla",
       "verify/specs/BoltRebalance.tla",
       "verify/specs/BoltGrowth.tla",
-      "verify/specs/BoltOpen.tla"
+      "verify/specs/BoltOpen.tla",
+      "verify/specs/BoltBackup.tla",
+      "verify/specs/BoltCompact.tla",
+      "verify/specs/BoltSnapshotExport.tla",
+      "verify/specs/BoltMappingLifetime.tla"
     ],
     "configs": [
       "verify/specs/BoltCommit.cfg",
@@ -79,7 +83,11 @@
       "verify/specs/BoltSplit.cfg",
       "verify/specs/BoltRebalance.cfg",
       "verify/specs/BoltGrowth.cfg",
-      "verify/specs/BoltOpen.cfg"
+      "verify/specs/BoltOpen.cfg",
+      "verify/specs/BoltBackup.cfg",
+      "verify/specs/BoltCompact.cfg",
+      "verify/specs/BoltSnapshotExport.cfg",
+      "verify/specs/BoltMappingLifetime.cfg"
     ],
     "outcomes": "verify/specs/outcomes.json",
     "dispatcher": "scripts/verify.sh tla"

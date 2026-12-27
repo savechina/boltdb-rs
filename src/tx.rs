@@ -2460,7 +2460,10 @@ impl<'tx> Tx<'tx> {
         let current = meta.txid();
         for (slot, generation) in [(0, current), (1, current.saturating_sub(1))] {
             meta.set_txid(generation);
-            meta.write_to_buffer(&mut page, !self.state.db.no_freelist_sync)?;
+            // The snapshot may predate the current open options, especially
+            // on a read-only reopen of a NoFreelistSync file.
+            let synced = meta.freelist() != crate::common::types::PGID_NO_FREELIST;
+            meta.write_to_buffer(&mut page, synced)?;
             put_u64(&mut page, PAGE_ID_OFFSET, slot)?;
             w.write_all(&page)?;
         }
@@ -2469,8 +2472,18 @@ impl<'tx> Tx<'tx> {
         if data_len > 0 {
             let flag = self.write_flag();
             if flag == 0 {
-                let data = self.state.read_range(meta_bytes, data_len)?;
-                w.write_all(&data)?;
+                let snapshot = self
+                    .state
+                    .mapping_snapshot
+                    .as_ref()
+                    .ok_or(Error::InvalidMapping)?;
+                let end = usize::try_from(size).map_err(|_| Error::InvalidMapping)?;
+                for chunk in snapshot
+                    .slice(meta_bytes as usize, end)?
+                    .chunks(WRITE_FLAG_BUFFER_LEN)
+                {
+                    w.write_all(chunk)?;
+                }
             } else {
                 let chunk_size = ps.min(WRITE_FLAG_BUFFER_LEN);
                 #[cfg(not(windows))]
@@ -2509,8 +2522,9 @@ impl<'tx> Tx<'tx> {
     /// Copy the snapshot to `path` (FR-036): rejects the source file and a
     /// symlink at the final destination component, writes a complete temp
     /// file, flushes it, preserves Unix source mode, and atomically replaces
-    /// the destination. Partial failure removes the temp and preserves the
-    /// prior destination.
+    /// the destination. Before publication, errors preserve the prior destination.
+    /// On Unix, directory sync can fail after the new file becomes visible.
+    /// As with database creation, use an application-controlled directory.
     pub fn copy_file<P: AsRef<std::path::Path>>(&self, path: P) -> crate::Result<()> {
         self.state.check_open()?;
         let path = path.as_ref();
@@ -2531,24 +2545,20 @@ impl<'tx> Tx<'tx> {
                 return Err(Error::Invalid);
             }
         }
-        let tmp = path.with_extension("bolttmp");
-        let result = (|| -> crate::Result<()> {
-            let mut f = std::fs::File::create(&tmp)?;
-            self.write_to(&mut f)?;
-            f.sync_all()?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let mode = std::fs::metadata(&src)?.permissions().mode();
-                f.set_permissions(std::fs::Permissions::from_mode(mode))?;
-            }
-            std::fs::rename(&tmp, path)?;
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        result
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+        self.write_to(tmp.as_file_mut())?;
+        #[cfg(unix)]
+        tmp.as_file()
+            .set_permissions(std::fs::metadata(&src)?.permissions())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(path).map_err(|e| e.error)?;
+        #[cfg(unix)]
+        std::fs::File::open(parent)?.sync_all()?;
+        Ok(())
     }
 
     /// Register a handler run after a successful commit.

@@ -108,7 +108,7 @@ impl MappingSnapshot {
         Arc::downgrade(&self.mapping)
     }
 
-    fn slice(&self, off: usize, end: usize) -> crate::Result<&[u8]> {
+    pub(crate) fn slice(&self, off: usize, end: usize) -> crate::Result<&[u8]> {
         if end > self.len {
             return Err(crate::Error::InvalidMapping);
         }
@@ -184,6 +184,8 @@ pub(crate) struct RawDB {
     /// `mlock` (Unix only); prevents major page faults but pins reclaimed
     /// memory.
     mlock: bool,
+    /// Host mapping flags retained across all growth generations.
+    mmap_flags: i32,
 
     /// Database file path shared by clones; used by open/close/error
     /// reporting and file operations.
@@ -302,6 +304,7 @@ impl Default for RawDB {
             max_batch_delay: Mutex::new(Duration::from_millis(0)),
             alloc_size: AtomicUsize::new(0),
             mlock: false,
+            mmap_flags: 0,
             page_size: default_page_size(),
             rwlock: Arc::new(parking_lot::Mutex::new(())),
             meta_lock: parking_lot::RwLock::new(()),
@@ -495,6 +498,17 @@ fn discover_meta(
         );
     }
     Err(specific_error.unwrap_or(crate::Error::Invalid))
+}
+
+fn mapping_options(len: usize, _flags: i32) -> memmap2::MmapOptions {
+    let mut options = memmap2::MmapOptions::new();
+    options.len(len);
+    // MAP_POPULATE is the only raw Linux flag exposed by memmap2.
+    #[cfg(target_os = "linux")]
+    if _flags & crate::common::types::LINUX_MAP_POPULATE != 0 {
+        options.populate();
+    }
+    options
 }
 
 impl RawDB {
@@ -788,14 +802,7 @@ impl RawDB {
             datasz = initial;
         }
         let map_len = datasz.max(if options.read_only { initial } else { 0 });
-        let mut map_opts = memmap2::MmapOptions::new();
-        map_opts.len(map_len);
-        // MAP_POPULATE (Linux) is the one raw host flag memmap2 exposes; other
-        // raw flags are best-effort ignored (documented in api-contract §3).
-        #[cfg(target_os = "linux")]
-        if options.mmap_flags & crate::common::types::LINUX_MAP_POPULATE != 0 {
-            map_opts.populate();
-        }
+        let map_opts = mapping_options(map_len, options.mmap_flags);
         // bbolt runs its unmap hook before installing even the first mapping.
         // No previous mapping exists here. Exercise the same error exit while
         // the lock and file are still owned by local RAII guards.
@@ -922,6 +929,7 @@ impl RawDB {
             read_only: options.read_only,
             no_sync: AtomicBool::new(options.no_sync),
             mlock: options.mlock,
+            mmap_flags: options.mmap_flags,
             max_batch_size: AtomicIsize::new(crate::common::types::DEFAULT_MAX_BATCH_SIZE as isize),
             max_batch_delay: Mutex::new(crate::common::types::DEFAULT_MAX_BATCH_DELAY),
             alloc_size: AtomicUsize::new(crate::common::types::DEFAULT_ALLOC_SIZE),
@@ -1399,7 +1407,7 @@ impl RawDB {
         // metadata publication keep old snapshots' reachable pages immutable.
         // memmap2 0.9 deliberately exposes this OS ownership contract to the
         // caller.
-        let mapping = match unsafe { memmap2::Mmap::map(&*f) } {
+        let mapping = match unsafe { mapping_options(new_len, self.mmap_flags).map(&*f) } {
             Ok(mapping) => mapping,
             Err(error) => {
                 self.log(
@@ -2151,42 +2159,22 @@ impl DB {
     }
 }
 
-enum CompactOp {
-    Bucket {
-        parent: Vec<Vec<u8>>,
-        name: Vec<u8>,
-        sequence: u64,
-    },
-    Record {
-        parent: Vec<Vec<u8>>,
-        key: Vec<u8>,
-        value: Vec<u8>,
-    },
-}
-
-fn collect_compact_ops(
+// Visit borrowed entries while the read transaction pins their mapping.
+// Only the path to the current bucket survives the callback.
+fn walk_compact(
     bucket: &crate::bucket::Bucket<'_>,
     path: &mut Vec<Vec<u8>>,
-    ops: &mut Vec<CompactOp>,
+    visit: &mut impl FnMut(&[Vec<u8>], &[u8], Option<&[u8]>, u64) -> crate::Result<()>,
 ) -> crate::Result<()> {
     bucket.for_each(|key, value| {
-        if let Some(value) = value {
-            ops.push(CompactOp::Record {
-                parent: path.clone(),
-                key: key.to_vec(),
-                value: value.to_vec(),
-            });
-        } else {
-            let child = bucket.bucket(key).ok_or(crate::Error::BucketNotFound)?;
-            ops.push(CompactOp::Bucket {
-                parent: path.clone(),
-                name: key.to_vec(),
-                sequence: child.sequence()?,
-            });
-            path.push(key.to_vec());
-            collect_compact_ops(&child, path, ops)?;
-            path.pop();
+        if value.is_some() {
+            return visit(path, key, value, 0);
         }
+        let child = bucket.bucket(key).ok_or(crate::Error::BucketNotFound)?;
+        visit(path, key, None, child.sequence()?)?;
+        path.push(key.to_vec());
+        walk_compact(&child, path, visit)?;
+        path.pop();
         Ok(())
     })
 }
@@ -2209,67 +2197,43 @@ fn destination_bucket<'tx>(
 /// the open destination transaction rolls back and earlier committed batches
 /// remain.
 pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> crate::Result<()> {
-    let mut ops = Vec::new();
-    src.view(|tx| {
-        tx.for_each(|name, bucket| {
-            ops.push(CompactOp::Bucket {
-                parent: Vec::new(),
-                name: name.to_vec(),
-                sequence: bucket.sequence()?,
-            });
-            let mut path = vec![name.to_vec()];
-            collect_compact_ops(bucket, &mut path, &mut ops)
-        })
-    })?;
-
     let mut dst_tx = Some(dst.begin_writable()?);
     let mut size = 0u64;
-    let result = (|| -> crate::Result<()> {
-        for op in ops {
-            let operation_size = match &op {
-                CompactOp::Bucket { name, .. } => name.len() as u64,
-                CompactOp::Record { key, value, .. } => (key.len() + value.len()) as u64,
-            };
-            if tx_max_size != 0 && size.saturating_add(operation_size) > tx_max_size {
-                let tx = dst_tx.take().ok_or(crate::Error::Invalid)?;
-                tx.commit()?;
+    src.view(|tx| {
+        let mut visit = |parent: &[Vec<u8>], key: &[u8], value: Option<&[u8]>, sequence: u64| {
+            let bytes = (key.len() + value.map_or(0, <[u8]>::len)) as u64;
+            if tx_max_size != 0 && size.saturating_add(bytes) > tx_max_size {
+                dst_tx.take().ok_or(crate::Error::Invalid)?.commit()?;
                 dst_tx = Some(dst.begin_writable()?);
                 size = 0;
             }
-            size = size.saturating_add(operation_size);
-            let tx = dst_tx.as_ref().ok_or(crate::Error::Invalid)?;
-            match op {
-                CompactOp::Bucket {
-                    parent,
-                    name,
-                    sequence,
-                } => {
-                    let bucket = if parent.is_empty() {
-                        tx.create_bucket(&name)?
-                    } else {
-                        let parent_bucket = destination_bucket(tx, &parent)?;
-                        parent_bucket.set_fill_percent(1.0);
-                        parent_bucket.create_bucket(&name)?
-                    };
-                    bucket.set_sequence(sequence)?;
-                    bucket.set_fill_percent(1.0);
+            size = size.saturating_add(bytes);
+            let out = dst_tx.as_ref().ok_or(crate::Error::Invalid)?;
+            let created = if parent.is_empty() {
+                out.create_bucket(key)?
+            } else {
+                let bucket = destination_bucket(out, parent)?;
+                bucket.set_fill_percent(1.0);
+                if let Some(data) = value {
+                    return bucket.put(key, data);
                 }
-                CompactOp::Record { parent, key, value } => {
-                    let bucket = destination_bucket(tx, &parent)?;
-                    bucket.set_fill_percent(1.0);
-                    bucket.put(&key, &value)?;
-                }
-            }
+                bucket.create_bucket(key)?
+            };
+            created.set_sequence(sequence)
+        };
+        let cursor = tx.cursor();
+        let mut entry = cursor.first();
+        while let Some(item) = entry {
+            let name = item.key();
+            let bucket = tx.bucket(name).ok_or(crate::Error::BucketNotFound)?;
+            visit(&[], name, None, bucket.sequence()?)?;
+            walk_compact(&bucket, &mut vec![name.to_vec()], &mut visit)?;
+            entry = cursor.next();
         }
-        let tx = dst_tx.take().ok_or(crate::Error::Invalid)?;
-        tx.commit()
-    })();
-    if result.is_err() {
-        if let Some(tx) = dst_tx.take() {
-            let _ = tx.rollback();
-        }
-    }
-    result
+        Ok(())
+    })?;
+    // Dropping a still-open transaction rolls back only its current batch.
+    dst_tx.ok_or(crate::Error::Invalid)?.commit()
 }
 
 /// Options that can be set when opening a database, controlling open,
@@ -2839,6 +2803,31 @@ mod tests {
     }
 
     #[test]
+    fn mapping_options_survive_multiple_pinned_generations() -> Result<()> {
+        let db = TestDb::with_options(Options::default().mmap_flags(0x8000))?;
+        db.update(|tx| tx.create_bucket(b"data")?.put(b"k", &[0]))?;
+        let mut readers = Vec::new();
+        for generation in 0..3 {
+            let reader = crate::tx::RawTx::load(db.0.clone(), false)?;
+            let snapshot = reader.mapping_snapshot.as_ref().unwrap();
+            let weak = snapshot.mapping_weak();
+            let data = vec![generation + 1; snapshot.len()];
+            db.update(|tx| tx.bucket(b"data").unwrap().put(b"k", &data))?;
+            readers.push((reader, weak, generation));
+        }
+        for (reader, weak, generation) in readers.into_iter().rev() {
+            assert_eq!(
+                reader.get(&[b"data".to_vec()], b"k").unwrap()[0],
+                generation
+            );
+            drop(reader);
+            assert!(weak.upgrade().is_none());
+        }
+        assert_eq!(db.0.mmap_flags, 0x8000);
+        Ok(())
+    }
+
+    #[test]
     fn old_mapping_generation_drops_with_last_transaction_owner() {
         let db = TestDb::new().expect("open test db");
         db.update(|tx| {
@@ -2902,6 +2891,7 @@ mod tests {
             max_batch_size: AtomicIsize::new(0),
             max_batch_delay: Mutex::new(Duration::from_secs(0)),
             alloc_size: AtomicUsize::new(0),
+            mmap_flags: 0,
             mlock: false,
             page_size: 4096,
             rwlock: Arc::new(parking_lot::Mutex::new(())),

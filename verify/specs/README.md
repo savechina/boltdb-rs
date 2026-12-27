@@ -187,3 +187,14 @@ a four-page closed file. It does not model partial device writes, arbitrary
 OS errors or fairness. See the read-only descriptor regression in
 `tests/reference/boundaries.rs` and the ownership test in
 `tests/reference/storage.rs`.
+
+### Backup and resource bounds
+
+BoltBackup interleaves two staging operations on one destination, including
+pre-publication failures. BoltSnapshotExport checks 1–4 chunks with both
+freelist encodings, sync and preload options. BoltCompact uses five unit
+records and budgets 0–3 to check prefix preservation. BoltMappingLifetime
+tracks the last pin on each of four mapping generations. The executable
+counterparts are the backup, compact failure and mapping generation tests.
+These abstractions do not model OS directory crash semantics, arbitrary
+filesystem interference, physical memory consumption or scheduler fairness.

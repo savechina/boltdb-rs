@@ -347,3 +347,23 @@ instead of a panic, `Info::mapped_bytes`, function-pointer stringers, a
 `Vec<CheckError>` result, `f64` fill percent); pluggable logging,
 `Tx.WriteFlag`, and `OpenFile` are provided by Phase 43 (FR-067, CD-12/CD-13);
 the CLI and surgery are ported outside the library surface; no CLI product is shipped (Phase 44, FR-068).
+
+### Capability and evidence qualifiers (Phase 94)
+
+Provided in the symbol ledger means a public counterpart exists. Read its
+mapping with the following qualifiers. Exact applies only to observations
+compared byte-for-byte. Other mappings are Rust equivalents unless qualified
+below. Derived describes how a scenario is exercised and is independent of
+the capability classification.
+
+| Surface | Class | Boundary |
+|---|---|---|
+| Tx.WriteTo, Tx.Copy | Adapted | Result without count, bounded snapshot chunks by default |
+| Tx.CopyFile | Adapted | Atomic replacement, source permissions, no mode argument |
+| Info.Data | Adapted | Mapped length, no raw pointer |
+| Options.MmapFlags, DB.MmapFlags | Partial | Linux MAP_POPULATE at open and growth, other raw flags ignored |
+| DB.FreelistType, DB.Mlock, DB.NoGrowSync | Adapted | Open-time settings |
+| CLI bench workloads | Rust equivalent | Structural comparison, host-dependent timing and random keys |
+| CLI Go runtime profile switches | Unsupported | Explicit diagnostic before file creation |
+| TestOpen_MetaInitWriteError | Derived | Descriptor fault, upstream skip retained |
+| Freelist reset and reader remap | Adapted | Phase 86 per-engine assertions |

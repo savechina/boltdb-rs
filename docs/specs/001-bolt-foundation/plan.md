@@ -3238,3 +3238,14 @@ repositories read access to historical objects through Git alternates.
 Reject missing historical commits and require v2 on current fuzz evidence.
 Exercise offline bump, both resume paths, invalid digest versions and missing
 history before both full test profiles. No storage, API or format changes.
+
+### Phases 88–96 — T466–T474
+
+Replace predictable staging with exclusive same-directory creation and scoped
+cleanup. Preserve the public API and wire format. Borrow pinned mapping chunks,
+serialize the snapshot's own freelist mode and pass each source entry to the
+destination immediately. Avoid retaining a second complete source image.
+Use the same map options on growth. Keep Go runtime profiling outside Rust
+and diagnose unsupported switches. Run red regressions before each change,
+then TLC positive/negative controls and release verification. Keep the two
+Phase 86 engine-specific expectations unchanged.

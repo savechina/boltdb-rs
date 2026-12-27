@@ -272,3 +272,17 @@ optional zero-copy cargo feature and no file-read fallback.
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+### Backup and compaction limits
+
+Use an application-controlled destination directory for `Tx::copy_file`.
+Concurrent backups use independent temporary files. The last successful
+replacement wins. Unix directory sync errors can occur after publication.
+Default export streams from the pinned mapping. Compaction keeps one source
+snapshot and commits destination batches by key and value bytes. Previously
+committed batches survive a later error. A zero budget uses one transaction.
+
+The example benchmark supports sequential and random reads with flat or
+nested writes. It reserves a new database path and rejects Go runtime
+profiling switches. Linux MAP_POPULATE applies on open and growth. Other raw
+mapping flags are best-effort ignored.

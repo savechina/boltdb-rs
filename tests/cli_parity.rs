@@ -964,3 +964,72 @@ fn version_command_matches_go_except_go_runtime_deviation() {
     assert_ne!(rust_lines[1], go_lines[1]);
     assert_eq!(rust_lines[2], go_lines[2], "Go OS/Arch line");
 }
+
+#[test]
+fn bench_modes_exercise_actual_buckets() {
+    let Some(bins) = bins() else { return };
+    let dir = tempdir().unwrap();
+    for mode in ["seq-nest", "rnd-nest", "rnd", "seq"] {
+        for read in ["rnd", "seq"] {
+            for (engine, bin) in [("rust", &bins.rust), ("go", &bins.go)] {
+                let file = dir.path().join(format!("{engine}-{mode}-{read}"));
+                let out = run(
+                    bin,
+                    &[
+                        "bench",
+                        "-work",
+                        "-path",
+                        &path_arg(&file),
+                        "-count",
+                        "12",
+                        "-batch-size",
+                        "4",
+                        "-write-mode",
+                        mode,
+                        "-read-mode",
+                        read,
+                        "-fill-percent",
+                        "0.8",
+                    ],
+                );
+                assert!(out.status.success(), "{engine} {out:?}");
+                DB::open(&file)
+                    .unwrap()
+                    .view(|tx| {
+                        let top = tx.bucket(b"bench").unwrap();
+                        let mut children = 0;
+                        let mut keys = Vec::new();
+                        let mut record = |key: &[u8], value: Option<&[u8]>| {
+                            assert_eq!(value.unwrap().len(), 32);
+                            keys.push(u32::from_be_bytes(key[..4].try_into().unwrap()));
+                            Ok(())
+                        };
+                        top.for_each(|key, value| {
+                            if let Some(child) = top.bucket(key) {
+                                children += 1;
+                                child.for_each(&mut record)
+                            } else {
+                                record(key, value)
+                            }
+                        })?;
+                        assert_eq!(
+                            children,
+                            if mode.ends_with("-nest") { 3 } else { 0 },
+                            "{engine} {mode}"
+                        );
+                        assert_eq!(keys.len(), 12);
+                        assert_eq!(keys.iter().any(|k| *k > 15), mode.starts_with("rnd"));
+                        Ok(())
+                    })
+                    .unwrap();
+            }
+        }
+    }
+    for flag in ["-read-mode", "-cpuprofile", "-memprofile", "-blockprofile"] {
+        assert!(
+            !run(&bins.rust, &["bench", flag, "unsupported", "-count", "4"])
+                .status
+                .success()
+        );
+    }
+}
