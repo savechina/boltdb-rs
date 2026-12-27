@@ -137,6 +137,7 @@ exit 4
                 self.assertEqual(campaign.exists(), status == 0)
                 if status == 0:
                     self.assertIn(f"not test(={test})", campaign.read_text())
+                    self.assertIn("--gitignore true", campaign.read_text())
                     self.assertIn("--minimum-test-timeout 120 --timeout-multiplier 2",
                                   campaign.read_text())
 

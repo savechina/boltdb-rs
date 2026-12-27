@@ -91,6 +91,7 @@ fi
 # the whole campaign. All of these stay in the normal test, lint, and
 # release-gate jobs.
 cargo mutants \
+  --gitignore true \
   --file src/node.rs \
   --file src/cursor.rs \
   --file src/freelist.rs \
