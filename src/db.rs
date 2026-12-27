@@ -2195,7 +2195,8 @@ fn destination_bucket<'tx>(
 /// `fill_percent = 1.0` and committing `dst` periodically when `tx_max_size`
 /// (key+value bytes; zero means one transaction) would be exceeded. On error,
 /// the open destination transaction rolls back and earlier committed batches
-/// remain.
+/// remain. A source traversal error also aborts the copy. Discard the
+/// partial destination before retrying.
 pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> crate::Result<()> {
     let mut dst_tx = Some(dst.begin_writable()?);
     let mut size = 0u64;
@@ -2221,16 +2222,10 @@ pub fn compact(dst: &DB, src: &DB, tx_max_size: u64) -> crate::Result<()> {
             };
             created.set_sequence(sequence)
         };
-        let cursor = tx.cursor();
-        let mut entry = cursor.first();
-        while let Some(item) = entry {
-            let name = item.key();
-            let bucket = tx.bucket(name).ok_or(crate::Error::BucketNotFound)?;
+        tx.for_each(|name, bucket| {
             visit(&[], name, None, bucket.sequence()?)?;
-            walk_compact(&bucket, &mut vec![name.to_vec()], &mut visit)?;
-            entry = cursor.next();
-        }
-        Ok(())
+            walk_compact(bucket, &mut vec![name.to_vec()], &mut visit)
+        })
     })?;
     // Dropping a still-open transaction rolls back only its current batch.
     dst_tx.ok_or(crate::Error::Invalid)?.commit()

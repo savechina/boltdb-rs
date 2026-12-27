@@ -569,27 +569,14 @@ impl<'tx> RawTx<'tx> {
         Ok(output)
     }
 
-    pub(crate) fn bucket_names(&self) -> Vec<Vec<u8>> {
-        if self.check_open().is_err() {
-            return Vec::new();
-        }
-        self.bucket_inodes(&[])
-            .unwrap_or_default()
+    pub(crate) fn child_names(&self, path: &[Vec<u8>]) -> crate::Result<Vec<Vec<u8>>> {
+        self.check_open()?;
+        Ok(self
+            .bucket_inodes(path)?
             .into_iter()
             .filter(|inode| inode.flags() & BUCKET_LEAF_FLAG != 0)
             .map(|inode| inode.key().clone())
-            .collect()
-    }
-    pub(crate) fn child_names(&self, path: &[Vec<u8>]) -> Vec<Vec<u8>> {
-        if self.check_open().is_err() {
-            return Vec::new();
-        }
-        self.bucket_inodes(path)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|inode| inode.flags() & BUCKET_LEAF_FLAG != 0)
-            .map(|inode| inode.key().clone())
-            .collect()
+            .collect())
     }
 
     fn log_bucket_start(&self, action: &str, key: &[u8]) {
@@ -2384,16 +2371,11 @@ impl<'tx> Tx<'tx> {
         self.state.delete_bucket(&[name.to_vec()])
     }
     /// Visit every top-level bucket in key order, passing its name and handle.
-    pub fn for_each<F>(&self, mut f: F) -> crate::Result<()>
+    pub fn for_each<F>(&self, f: F) -> crate::Result<()>
     where
         F: FnMut(&[u8], &Bucket<'tx>) -> crate::Result<()>,
     {
-        self.state.check_open()?;
-        for name in self.state.bucket_names() {
-            let b = Bucket::new(self.state.clone(), vec![name.clone()]);
-            f(&name, &b)?;
-        }
-        Ok(())
+        Bucket::new(self.state.clone(), Vec::new()).for_each_bucket(f)
     }
     /// Move a child bucket between namespaces (`None` = root). The only public
     /// bucket-move operation (FR-035).
@@ -2411,7 +2393,8 @@ impl<'tx> Tx<'tx> {
     }
 
     /// Run consistency checks and return every finding in encounter order.
-    /// Messages are byte-equal to the pinned Go `Tx.Check` output; the default
+    /// Shared findings follow Go `Tx.Check`. Rust also reports malformed element
+    /// spans that cannot safely be traversed. The default
     /// [`CheckOptions`] checks the whole database from the root with hex
     /// key/value rendering.
     pub fn check(&self, options: CheckOptions) -> Vec<CheckError> {

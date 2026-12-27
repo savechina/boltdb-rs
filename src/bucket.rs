@@ -83,19 +83,13 @@ impl<'tx> Bucket<'tx> {
 
     /// Iterate records and child buckets in key order; `value` is `None` for a
     /// nested bucket.
-    pub fn for_each<F>(&self, mut f: F) -> crate::Result<()>
+    pub fn for_each<F>(&self, f: F) -> crate::Result<()>
     where
         F: FnMut(&[u8], Option<&[u8]>) -> crate::Result<()>,
     {
         self.state.check_open()?;
         if !self.state.is_writable() {
-            let cursor = self.cursor();
-            let mut entry = cursor.first();
-            while let Some(item) = entry {
-                f(item.key(), item.value())?;
-                entry = cursor.next();
-            }
-            return Ok(());
+            return self.cursor().scan_mapped(f);
         }
         self.state.for_each_entry(&self.path, f)
     }
@@ -107,26 +101,23 @@ impl<'tx> Bucket<'tx> {
     {
         self.state.check_open()?;
         if self.state.is_writable() {
-            for name in self.state.child_names(&self.path) {
+            for name in self.state.child_names(&self.path)? {
                 let mut path = self.path.clone();
                 path.push(name.clone());
-                let b = Bucket::new(self.state.clone(), path);
-                f(&name, &b)?;
+                f(&name, &Bucket::new(self.state.clone(), path))?;
             }
             return Ok(());
         }
-        let cursor = self.cursor();
-        let mut entry = cursor.first();
-        while let Some(item) = entry {
-            if item.value().is_none() {
+        self.cursor().scan_mapped(|key, value| {
+            if value.is_none() {
                 let mut path = self.path.clone();
-                path.push(item.key().to_vec());
-                let b = Bucket::new(self.state.clone(), path);
-                f(item.key(), &b)?;
+                path.push(key.to_vec());
+                f(key, &Bucket::new(self.state.clone(), path))?;
+            } else if self.path.is_empty() {
+                return Err(crate::Error::Invalid);
             }
-            entry = cursor.next();
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// Create a nested bucket.

@@ -3446,3 +3446,135 @@ fn compact_failure_retains_only_committed_prefix() {
         .unwrap();
     }
 }
+
+#[test]
+fn damaged_scan_never_commits_a_successful_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"data")?;
+        for i in 0u32..120 {
+            b.put(&i.to_be_bytes(), &[i as u8; 128])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let root = db.begin().unwrap().bucket(b"data").unwrap().root();
+    db.close().unwrap();
+    let image = std::fs::read(&path).unwrap();
+    let leaf = branch_children(&image, root, 4096)[1] as usize * 4096;
+    assert_eq!(read_u16_at(&image, leaf + 8), 2);
+    let mut failures = Vec::new();
+    for case in ["valid", "value", "id", "key", "cycle"] {
+        let mut bytes = image.clone();
+        match case {
+            "cycle" => {
+                let child = root as usize * 4096 + 16 + 16 + 8;
+                bytes[child..child + 8].copy_from_slice(&root.to_le_bytes());
+            }
+            "value" => bytes[leaf + 44..leaf + 48].fill(0xff),
+            "id" => bytes[leaf..leaf + 8].fill(0),
+            "key" => bytes[leaf + 24..leaf + 28].fill(0xff),
+            _ => {}
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let src = DB::open_with(&path, opts().read_only(true).pre_load_freelist(true)).unwrap();
+        let tx = src.begin().unwrap();
+        let b = tx.bucket(b"data").unwrap();
+        let mut seen = 0;
+        let scan = b.for_each(|_, _| {
+            seen += 1;
+            Ok(())
+        });
+        let children = b.for_each_bucket(|_, _| Ok(()));
+        let errors = tx.check(Default::default());
+        let valid = case == "valid";
+        if scan.is_ok() != valid || children.is_ok() != valid || errors.is_empty() != valid {
+            failures.push(format!(
+                "{case} scan={scan:?} seen={seen} children={children:?} check={errors:?}"
+            ));
+        }
+        for limit in [0, 512] {
+            let dst = DB::open_with(dir.path().join(format!("{case}-{limit}")), opts()).unwrap();
+            let result = boltdb::compact(&dst, &src, limit);
+            let copy = dst.begin().unwrap();
+            let data = copy.bucket(b"data");
+            // Three 132-byte records fit each 512-byte batch. Only starting
+            // the next batch commits the previous one.
+            let expected = if valid {
+                assert_eq!(seen, 120);
+                120
+            } else if limit == 0 {
+                0
+            } else {
+                assert!(seen > 3 && seen < 120);
+                (seen - 1) / 3 * 3
+            };
+            for i in 0u32..120 {
+                let value = [i as u8; 128];
+                assert_eq!(
+                    data.as_ref().and_then(|b| b.get(&i.to_be_bytes())),
+                    (i < expected).then_some(value.as_slice()),
+                    "{case} limit={limit} record={i}"
+                );
+            }
+            if result.is_ok() != valid || (!valid && limit == 0 && data.is_some()) {
+                failures.push(format!(
+                    "{case} limit={limit} result={result:?} expected={expected}/120"
+                ));
+            }
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn damaged_inline_value_fails_check_and_compaction() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.update(|tx| tx.create_bucket(b"tiny")?.put(b"k", b"v"))
+        .unwrap();
+    let root = db.begin().unwrap().cursor().bucket().root() as usize * 4096;
+    db.close().unwrap();
+    assert!(root >= 8192);
+    let image = std::fs::read(&path).unwrap();
+    let slot = root + 16;
+    let inline = slot + read_u32_at(&image, slot + 4) as usize + 4 + 16;
+    assert_eq!(read_u16_at(&image, inline + 8), 2);
+    let offset = inline + 28;
+    let mut bytes = image.clone();
+    bytes[offset..offset + 4].fill(0xff);
+    std::fs::write(&path, bytes).unwrap();
+    let db = DB::open_with(&path, opts().read_only(true)).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(!tx.check(Default::default()).is_empty());
+    let dst = DB::open(dir.path().join(format!("{offset}"))).unwrap();
+    assert!(boltdb::compact(&dst, &db, 0).is_err());
+}
+
+#[test]
+fn damaged_top_level_leaf_aborts_transaction_iteration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.update(|tx| {
+        for i in 0u32..160 {
+            tx.create_bucket(&i.to_be_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let root = db.begin().unwrap().cursor().bucket().root();
+    db.close().unwrap();
+    let mut image = std::fs::read(&path).unwrap();
+    let leaf = branch_children(&image, root, 4096)[1] as usize * 4096;
+    image[leaf..leaf + 8].fill(0);
+    std::fs::write(&path, image).unwrap();
+    let db = DB::open_with(&path, opts().read_only(true)).unwrap();
+    let dst = DB::open(dir.path().join("dst")).unwrap();
+    assert!(db.view(|tx| tx.for_each(|_, _| Ok(()))).is_err());
+    assert!(boltdb::compact(&dst, &db, 0).is_err());
+}

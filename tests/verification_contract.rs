@@ -2447,6 +2447,7 @@ fn discovery_and_cursor_models_have_clean_runs_and_named_counterexamples() {
     for (model, defect, invariant) in [
         ("BoltCommit", "PublishByParity", "AlternatePublication"),
         ("BoltBtree", "PublishByParity", "AlternatePublication"),
+        ("BoltCompact", "ReadErrorAsEof", "Complete"),
         ("BoltOpen", "LeakOpenLock", "RetryEnabled"),
         ("BoltOpen", "DirtyRejectedWrite", "NoPartialInit"),
         ("BoltOpen", "PublishFailedOpen", "NoFailedHandle"),

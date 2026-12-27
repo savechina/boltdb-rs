@@ -1,10 +1,12 @@
-//! Reference-equal `Tx::check` diagnostics over one transaction page view.
+//! Snapshot-based `Tx::check` diagnostics over one transaction page view.
 
 use std::collections::HashSet;
 
+use crate::Error;
 use crate::common::PgId;
-use crate::common::bucket::InBucket;
+use crate::common::bucket::{BUCKET_HEADER_SIZE, InBucket};
 use crate::common::meta::Meta;
+use crate::common::page::MappedPage;
 use crate::common::page::{
     BUCKET_LEAF_FLAG, MappedBranchElement, MappedLeafElement, PAGE_HEADER_SIZE, PageHeader,
 };
@@ -134,7 +136,9 @@ impl Checker<'_, '_> {
     }
 
     fn recursively_check_page(&mut self, page_id: PgId) {
-        self.check_invariant_properties(page_id);
+        if !self.check_invariant_properties(page_id) {
+            return;
+        }
         self.recursively_check_bucket_in_page(page_id);
     }
 
@@ -191,7 +195,9 @@ impl Checker<'_, '_> {
         if root_page == 0 {
             return;
         }
-        self.check_invariant_properties(root_page);
+        if !self.check_invariant_properties(root_page) {
+            return;
+        }
         let mut child_roots = Vec::new();
         self.collect_bucket_roots(root_page, &mut child_roots);
         for root in child_roots {
@@ -236,33 +242,67 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn check_invariant_properties(&mut self, page_id: PgId) {
-        let mut stack = Vec::new();
-        self.walk_pages_for_reachability(page_id, &mut stack);
-        let mut key_stack = Vec::new();
-        self.recursively_check_page_key_order(page_id, None, None, &mut key_stack);
+    // Only follow links in the later recursive passes once the graph is
+    // known to be acyclic and its elements have been decoded successfully.
+    fn check_invariant_properties(&mut self, page_id: PgId) -> bool {
+        if !self.walk_pages_for_reachability(page_id, &mut Vec::new()) {
+            return false;
+        }
+        self.recursively_check_page_key_order(page_id, None, None, &mut Vec::new());
+        true
     }
 
-    fn walk_pages_for_reachability(&mut self, page_id: PgId, stack: &mut Vec<PgId>) {
+    fn walk_pages_for_reachability(&mut self, page_id: PgId, stack: &mut Vec<PgId>) -> bool {
         let Some(page) = self.load_page(page_id) else {
-            return;
+            return false;
         };
+        if page.header.id() != page_id {
+            self.push(
+                Some(page_id),
+                format!("page {page_id}: unexpected page id {}", page.header.id()),
+            );
+            return false;
+        }
         stack.push(page_id);
+        let repeated = self.reachable.contains(&page_id);
         self.verify_page_reachable(&page, stack);
-        if page.header.is_branch_page() {
-            let count = usize::from(page.header.count());
-            let mut children = Vec::with_capacity(count);
-            for index in 0..count {
-                match MappedBranchElement::from_page_bytes(&page.bytes, index) {
-                    Ok(element) => children.push(element.pgid()),
-                    Err(_) => break,
+        let valid = !repeated && self.check_elements(&page, stack);
+        stack.pop();
+        valid
+    }
+
+    fn check_elements(&mut self, page: &PageBytes, stack: &mut Vec<PgId>) -> bool {
+        let id = page.header.id();
+        for index in 0..usize::from(page.header.count()) {
+            let result = if page.header.is_branch_page() {
+                MappedBranchElement::from_page_bytes(&page.bytes, index).and_then(|element| {
+                    if element.key()?.is_empty() {
+                        return Err(Error::Invalid);
+                    }
+                    Ok(Some(element.pgid()))
+                })
+            } else if page.header.is_leaf_page() {
+                check_leaf_record(&page.bytes, index, false).map(|()| None)
+            } else {
+                return false;
+            };
+            match result {
+                Ok(Some(child)) => {
+                    if !self.walk_pages_for_reachability(child, stack) {
+                        return false;
+                    }
+                }
+                Ok(None) => (),
+                Err(error) => {
+                    self.push(
+                        Some(id),
+                        format!("page {id}: invalid element {index}: {error}"),
+                    );
+                    return false;
                 }
             }
-            for child in children {
-                self.walk_pages_for_reachability(child, stack);
-            }
         }
-        stack.pop();
+        true
     }
 
     fn verify_page_reachable(&mut self, page: &PageBytes, stack: &[PgId]) {
@@ -449,6 +489,31 @@ impl Checker<'_, '_> {
             }
         }
     }
+}
+
+// An inline bucket has one leaf and cannot contain another bucket.
+fn check_leaf_record(bytes: &[u8], index: usize, inline: bool) -> crate::Result<()> {
+    let element = MappedLeafElement::from_page_bytes(bytes, index)?;
+    if element.key()?.is_empty() {
+        return Err(Error::Invalid);
+    }
+    let value = element.value()?;
+    if element.is_bucket() {
+        if inline {
+            return Err(Error::Invalid);
+        }
+        if InBucket::from_value(value)?.root_page() == 0 {
+            let bytes = value.get(BUCKET_HEADER_SIZE..).ok_or(Error::Invalid)?;
+            let page = MappedPage::from_node_bytes(bytes, 0)?;
+            if !page.header().is_leaf_page() || page.header().overflow() != 0 {
+                return Err(Error::Invalid);
+            }
+            for slot in 0..usize::from(page.header().count()) {
+                check_leaf_record(bytes, slot, true)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn format_stack(stack: &[PgId]) -> String {

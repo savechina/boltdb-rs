@@ -60,6 +60,7 @@
     "RemoveDestinationOnFailure",
     "IgnoreBudget",
     "DiscardPrefix",
+    "ReadErrorAsEof",
     "RejectSentinel",
     "WholeImage",
     "UnmapPinned",
@@ -684,6 +685,15 @@
       ],
       "expect": "violation",
       "invariant": "Prefix",
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [
+        "ReadErrorAsEof"
+      ],
+      "expect": "violation",
+      "invariant": "Complete",
       "erf": []
     },
     {

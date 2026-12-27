@@ -3249,3 +3249,12 @@ Use the same map options on growth. Keep Go runtime profiling outside Rust
 and diagnose unsupported switches. Run red regressions before each change,
 then TLC positive/negative controls and release verification. Keep the two
 Phase 86 engine-specific expectations unchanged.
+
+### Phases 97–99 — T537–T540
+
+Carry mapped traversal errors separately from exhaustion, validate element
+ranges in the checker and stream through checked iteration. Avoid a full
+source pre-copy or relying on a destination check to prove completeness.
+Add source corruption tests before changing production code. Model read
+failure independently of successful EOF, including a mutation that drops
+the unread suffix. Run the release gate on clean guarded inputs.

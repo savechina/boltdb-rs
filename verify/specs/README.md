@@ -8,11 +8,11 @@ replace the pinned Go corpus, Rust tests, or the evidence ledgers.
 
 ## What the checks establish
 
-The sixteen configurations have 74 declared runs. Each configuration has
-one clean run. Fifty-four runs enable a defect in a model where it must
+The sixteen configurations have 75 declared runs. Each configuration has
+one clean run. Fifty-five runs enable a defect in a model where it must
 violate the declared invariant. Four other runs enable tree-only defects
 in BoltCommit and must remain clean. These inert controls do not increase
-the number of detected defects. There are 50 distinct switches.
+the number of detected defects. There are 51 distinct switches.
 
 | Model | Scope and bounds | Expected counterexamples |
 |---|---|---:|
@@ -29,7 +29,7 @@ the number of detected defects. There are 50 distinct switches.
 | BoltFreelist | All subsets of reader IDs 0–3, one pending page and one unrelated page | 4 |
 | BoltBackup | Two concurrent copies sharing a destination | 6 |
 | BoltSnapshotExport | Two encodings, sync and preload modes, four chunks | 2 |
-| BoltCompact | Five unit records, batch sizes 0–3 | 2 |
+| BoltCompact | Five unit records, readable prefix 0–5, batch sizes 0–3 | 3 |
 | BoltMappingLifetime | Four generations with last-owner release | 2 |
 | BoltCursor | All subsets of six keys, three leaves, 14 targets, three operations | 2 |
 
@@ -197,7 +197,7 @@ OS errors or fairness. See the read-only descriptor regression in
 BoltBackup interleaves two staging operations on one destination, including
 pre-publication failures. BoltSnapshotExport checks 1–4 chunks with both
 freelist encodings, sync and preload options. BoltCompact uses five unit
-records and budgets 0–3 to check prefix preservation. BoltMappingLifetime
+records and budgets 0–3 to check prefix preservation and reject success after a read error. BoltMappingLifetime
 tracks the last pin on each of four mapping generations. The executable
 counterparts are the backup, compact failure and mapping generation tests.
 These abstractions do not model OS directory crash semantics, arbitrary

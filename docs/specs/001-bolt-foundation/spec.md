@@ -1606,3 +1606,20 @@ recorded weekly revision and current v2 fuzz digest (T463–T465).
 * SC-036 (95–96). Check bounded models of backup ownership, snapshot export,
   compaction prefixes and mapping lifetimes with named counterexamples.
   Require current release evidence on committed inputs.
+
+### Phases 97–99 — checked traversal and compaction
+
+FR-002/FR-066i. An exhausted, valid path is the only normal end of a
+read-only scan. Page identity, child lookup, page span or record decoding
+failures must propagate through Tx::for_each, Bucket::for_each,
+Bucket::for_each_bucket and compact. Keep the existing Option cursor API
+for source compatibility. A fallible bulk traversal must never infer EOF
+from that API. Check must report invalid ordinary value spans, including
+inline data, without changing valid-file behavior or existing bbolt key
+ordering messages. For corrupt input Rust may report additional diagnostics.
+
+Guard the second leaf of a multileaf source with bad length and bad page
+identity. Verify intact controls independently by generated key and value,
+plus single-transaction and batched compaction. On failure roll back the
+open batch. Previously committed batches can remain but the caller must
+discard that partial destination. No file-format or version change.
