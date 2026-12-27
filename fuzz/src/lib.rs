@@ -56,7 +56,7 @@ pub const TARGETS: [&str; 10] = [
 #[cfg(test)]
 mod regression_tests {
     use super::{replay, seedgen, TARGETS};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     fn repo_root() -> PathBuf {
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("fuzz manifest dir"))
@@ -107,8 +107,18 @@ mod regression_tests {
     /// FR-052: the persistent seed corpus is present and replays cleanly.
     #[test]
     fn seed_corpus_is_present_and_replayable() {
-        let corpus = repo_root().join("fuzz/corpus");
-        seedgen::generate(&corpus);
+        replay_corpus(&repo_root().join("fuzz/corpus"));
+    }
+
+    /// Generating a host-specific database image must not replace tracked seeds.
+    #[test]
+    fn generated_seeds_are_replayable() {
+        let corpus = tempfile::tempdir().expect("temporary seed corpus");
+        seedgen::generate(corpus.path());
+        replay_corpus(corpus.path());
+    }
+
+    fn replay_corpus(corpus: &Path) {
         let mut replayed = 0_usize;
         for target in TARGETS {
             let dir = corpus.join(target);
