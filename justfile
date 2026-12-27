@@ -153,6 +153,11 @@ fuzz:
 mutation:
     make mutation
 
+# Run fast Gamma regression sites (all, cursor, db, logger or tx)
+[group('Stress')]
+mutation-fast module="all":
+    scripts/run-gamma.sh --module {{quote(module)}}
+
 # Run checkout contracts before cargo-gamma instruments the source
 [group('Stress')]
 mutation-gamma:

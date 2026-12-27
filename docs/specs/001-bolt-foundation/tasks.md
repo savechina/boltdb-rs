@@ -1456,6 +1456,6 @@ See the [v0.0.2 release decision](phase53-release.md).
 
 ## Phase 103
 
-- [ ] T547 FR-002 Exercise malformed scans, open boundaries and mapped statistics directly.
-- [ ] T548 SC-032 Add bounded Gamma module runs with persistent scheduling hints and dated equivalence review.
-- [ ] T549 FR-052 Recheck the survivors and refresh affected guarded evidence.
+- [X] T547 FR-002 Exercise malformed scans, open boundaries and mapped statistics directly.
+- [X] T548 SC-032 Add bounded Gamma module runs with persistent scheduling hints and dated equivalence review.
+- [X] T549 FR-052 Recheck the survivors and refresh affected guarded evidence.

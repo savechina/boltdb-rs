@@ -176,6 +176,48 @@ exit 3
                     source = (guard.ROOT / "tests" / f"{target}.rs").read_text()
                     self.assertIn(f"fn {test}()", source)
 
+    def test_gamma_focus_checks_results_before_merging_hints(self):
+        for script in ("run-gamma.sh", "gamma-focus.sh", "check-gamma-focus.py"):
+            shutil.copy(guard.ROOT / "scripts" / script, self.root / "scripts")
+        mock = self.root / "cargo"
+        mock.write_text("""#!/bin/sh
+echo "$*" >> calls
+if [ "$2" = hints ]; then exit 0; fi
+while [ "$1" != --artifact-dir ]; do shift || exit 1; done
+cp report "$2/gamma-report.json"
+exit "$RUN_STATUS"
+""")
+        mock.chmod(0o755)
+        calls = self.root / "calls"
+        rows = [{"id": str(i), "status": "Killed"} for i in range(6)]
+
+        def run(jobs="3", status=0):
+            calls.write_text("")
+            report = {"files": {"src/cursor.rs": {"mutants": rows}}}
+            (self.root / "report").write_text(json.dumps(report))
+            env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}",
+                       GAMMA_JOBS=jobs, RUN_STATUS=str(status))
+            return subprocess.run(["bash", "scripts/run-gamma.sh", "--module", "cursor"],
+                                  cwd=self.root, env=env, capture_output=True).returncode
+
+        self.assertEqual(run("5"), 2)
+        self.assertEqual(calls.read_text(), "")
+        self.assertEqual(run("4"), 0)
+        command, promotion = calls.read_text().splitlines()
+        self.assertIn("gamma run -j 4 --test-lib --file src/cursor.rs", command)
+        self.assertTrue(command.endswith("-- mutation_guard_cursor"))
+        self.assertEqual(promotion, "gamma hints")
+        self.assertEqual(run(status=130), 130)
+        self.assertNotIn("gamma hints", calls.read_text())
+        for outcome in ("Survived", "Timeout", "NoCoverage"):
+            rows[0]["status"] = outcome
+            self.assertNotEqual(run(), 0)
+            self.assertNotIn("gamma hints", calls.read_text())
+        rows[0] = rows[1]
+        self.assertNotEqual(run(), 0)
+        rows.pop(0)
+        self.assertNotEqual(run(), 0)
+
     def test_budget_requires_one_result_per_assigned_mutant(self):
         script = guard.ROOT / "scripts/mutation-budget.py"
         a, b = ({"name": name, "file": "src/node.rs", "function": {"function_name": "split"}}

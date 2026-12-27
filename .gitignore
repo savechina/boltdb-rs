@@ -66,3 +66,6 @@ states/
 mutants.out/
 mutants.out.old
 libprobe.rmeta
+
+# Local Gamma scheduling history survives cargo clean.
+/gamma-hints.yaml

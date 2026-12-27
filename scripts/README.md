@@ -21,6 +21,7 @@ whether it rewrites tracked files.
 | `run-fuzz.sh` | Run the 10 structured fuzz targets (`cov [targets]` for coverage mode); instrumentation flags come from runtime markers emitted by each target | cargo; cargo-fuzz + nightly optional | minutes–hours (`FUZZ_RUNS`) | **yes** — `verify/evidence/fuzz/last-run.json` (or `FUZZ_EVIDENCE_PATH`) |
 | `run-integrated-verification.sh` | One-gate chain: Verus + congruence + property/DST + differential fuzz + evidence contract + TLA+ + Kani | Verus, Java, Kani, Go 1.25+, python3 | hours | **yes** — `verify/evidence/fuzz/last-run.json`, `verify/evidence/kani/last-run.json` |
 | `write-kani-evidence.py` | Record the skip-free Kani gate marker after `verify.sh kani` passes; refuses a dirty Kani guard tree (the `kani` set in `evidence_guard.py`) | python3, git | seconds | **yes** — `verify/evidence/kani/last-run.json` |
+| `run-gamma.sh --module` | `just mutation-fast [module]` selects focused library regressions. | cargo-gamma 0.4.0, Python 3 | seconds | no |
 | `run-gamma.sh` | `just mutation-gamma` runs checkout contracts before Gamma rewrites Cargo.toml and source positions. Additional Gamma options can be passed directly to the script. | cargo-gamma 0.4.0, cargo-nextest | varies | no |
 | `run-mutation-budget.sh` | Weekly digest rejection in a full Git checkout, then cargo-mutants over `node`/`cursor`/`freelist` + mutation budget; `--shard I/N --no-budget` runs one CI shard | cargo-mutants 27.1.0, cargo-nextest, python3 | hours (one shard: tens of minutes) | **yes** — `verify/evidence/mutation/last-run.json` (not in `--shard --no-budget` mode) |
 | `run-performance-profile.sh` | Allocation probes + quick Criterion run; records measured Criterion values bound to the revision and performance guard-tree digest and refuses a dirty guarded tree | cargo, python3, git | minutes | **yes** — `verify/evidence/performance/last-run.json` |
@@ -184,3 +185,19 @@ Each rule is pinned to the workload digest. Every other difference and
 every missing output fails. The report includes both observations and its
 acceptance rule. For row 111 the OpenFile workload has its own dataset.
 functional-adaptations.json retains the upstream pending skip.
+
+### Gamma feedback loop
+
+Use `just mutation-fast` or `make mutation-fast MODULE=tx`. Choose cursor,
+db, logger, tx or all (default). Read the [site review](../docs/specs/001-bolt-foundation/mutation-review.md)
+and `target/gamma-modules/latest-<module>/gamma-report.json`. Each run
+gets its own directory. Only a checked run advances the latest link.
+Run one campaign at a time because Gamma shares its workspace cache.
+
+Both wrappers use three jobs. Set `GAMMA_JOBS=4` for four. A successful
+default-cache campaign merges scheduling history into the local ignored
+`gamma-hints.yaml`. Gamma reads it on the next run even after cargo clean.
+It orders tests without exempting mutants. Preserve the file when cleaning
+artifacts. For custom caches use `cargo gamma hints --cache-dir PATH`
+after a successful run. Keep `just mutation-gamma` for the full checkout
+preflight and campaign, and `just mutation` for the cargo-mutants budget.
