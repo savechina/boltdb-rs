@@ -97,7 +97,7 @@
   },
   "expected": {
     "result_schema": "verify/evidence/schemas/result-event.schema.json",
-    "comparator_mode": "error-kind",
+    "comparator_mode": "semantic-event",
     "final_state": [
       {
         "ledger_row": "bbolt-test-248",
@@ -124,5 +124,5 @@
     "named Rust executable evidence for TestTx_Check_ReadOnly must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2f5a70eb72f03afe6c9f5c88ba472fe2217202820e93185fa467ff85417ac19a"
+  "sha256": "sha256:bd247bd1435319091ba77c331f97495c1ed49478dab75ae7b1bfed017e08adda"
 }

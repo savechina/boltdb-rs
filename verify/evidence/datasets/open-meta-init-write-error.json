@@ -1,0 +1,66 @@
+{
+  "schema_version": "1",
+  "id": "open-meta-init-write-error",
+  "bbolt_revision": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+  "generator": "scripts/make-verification-datasets.py",
+  "options": {
+    "page_size": 4096
+  },
+  "inputs": {
+    "operations": [
+      {
+        "sequence": 0,
+        "kind": "observe-upstream-skip",
+        "source": "represented-111",
+        "reason": "pending"
+      },
+      {
+        "sequence": 1,
+        "kind": "create-empty-file"
+      },
+      {
+        "sequence": 2,
+        "kind": "open-writable",
+        "descriptor": "read-only"
+      },
+      {
+        "sequence": 3,
+        "kind": "stat"
+      },
+      {
+        "sequence": 4,
+        "kind": "retry-writable"
+      },
+      {
+        "sequence": 5,
+        "kind": "close"
+      },
+      {
+        "sequence": 6,
+        "kind": "stat"
+      }
+    ]
+  },
+  "expected": {
+    "result_schema": "verify/evidence/schemas/result-event.schema.json",
+    "comparator_mode": "error-kind",
+    "final_state": [
+      {
+        "failed_length": 0,
+        "retry_length": 16384
+      }
+    ],
+    "errors": [
+      {
+        "kind": "Io",
+        "errno": "EBADF",
+        "operation": "initial write"
+      }
+    ]
+  },
+  "invariants": [
+    "no partial initialization",
+    "the first opener releases the file lock"
+  ],
+  "sha256": "sha256:6ba56c3d81f75e4b8b2eecc93096f51c27360a56d6d3ae4f7002020a239386ea"
+}

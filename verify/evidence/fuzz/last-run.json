@@ -1,8 +1,9 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-26",
-  "revision": "e772469ff25e4e76e06d4184e71de46670f57c21",
-  "implementation_tree_digest": "sha256:fd6ccea41bf51d8a88227305729c7f367e6c895ec03aae2786214838790ab8a6",
+  "generated_date": "2026-12-27",
+  "revision": "d7ae4526aa9c563d1eb00b5b64af2ce0aaab95ab",
+  "digest_version": 2,
+  "implementation_tree_digest": "sha256:ab45863d23a02dc5b83956c3beda813baef310e981902865e0c635a4a867c73d",
   "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
@@ -31,7 +32,7 @@
   "provenance": {
     "origin": "human",
     "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-26",
+    "review_date": "2026-12-27",
     "evidence": [
       "scripts/run-fuzz.sh",
       "fuzz/corpus",

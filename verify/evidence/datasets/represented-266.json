@@ -64,7 +64,7 @@
   },
   "expected": {
     "result_schema": "verify/evidence/schemas/result-event.schema.json",
-    "comparator_mode": "error-kind",
+    "comparator_mode": "semantic-event",
     "final_state": [
       {
         "ledger_row": "bbolt-test-266",
@@ -91,5 +91,5 @@
     "named Rust executable evidence for TestTx_ForEach_NoError must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:f5fabc5ca4047efaf9cc0ea4e0b4f07882f803f8391a7a93d097ad9a848d7b21"
+  "sha256": "sha256:5b296af342aef41dc0e465eaa9b351567e74f4e1c7c185fa6be3720c9f55813e"
 }

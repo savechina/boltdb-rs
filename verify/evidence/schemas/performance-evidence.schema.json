@@ -90,6 +90,52 @@
         }
       }
     },
+    "lock_wait_timings_ns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "read_begin",
+        "scan"
+      ],
+      "properties": {
+        "commit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "read_begin": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scan": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "operation_timings_ns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "read_begin",
+        "scan"
+      ],
+      "properties": {
+        "commit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "read_begin": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scan": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "probe_definitions": {
       "type": "object"
     },

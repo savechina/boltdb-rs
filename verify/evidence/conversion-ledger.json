@@ -5788,17 +5788,19 @@
         "FR-042"
       ],
       "inputs": {
-        "fixture": "represented-111",
+        "fixture": "open-meta-init-write-error",
         "generator": "scripts/make-verification-datasets.py",
-        "dataset": "verify/evidence/datasets/represented-111.json"
+        "dataset": "verify/evidence/datasets/open-meta-init-write-error.json"
       },
       "coverage": "represented",
       "assertion_class": "error-kind",
       "rust_artifacts": [
-        "tests/platform_parity.rs"
+        "tests/platform_parity.rs",
+        "tests/reference/boundaries.rs"
       ],
       "rust_targets": [
-        "tests/platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error"
+        "tests/platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error",
+        "tests/reference/boundaries.rs:readonly_descriptor_rejects_initial_metadata_write_and_allows_retry"
       ],
       "comparator": {
         "mode": "error-kind",
@@ -5806,12 +5808,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)'",
+        "dynamic": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)' && cargo nextest run -E 'test(=readonly_descriptor_rejects_initial_metadata_write_and_allows_retry)'",
         "formal": "verify/formal/kani/meta_format.rs + verify/formal/src/page_verify.rs",
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)'",
+        "command": "cargo nextest run -E 'test(=meta_initialization_io_failure_preserves_parent_and_reports_error)' && cargo nextest run -E 'test(=readonly_descriptor_rejects_initial_metadata_write_and_allows_retry)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12133,10 +12135,12 @@
       "coverage": "represented",
       "assertion_class": "committed-state",
       "rust_artifacts": [
-        "tests/failpoint.rs"
+        "tests/failpoint.rs",
+        "tests/reference/storage.rs"
       ],
       "rust_targets": [
-        "tests/failpoint.rs:unmap_fail_db_close"
+        "tests/failpoint.rs:unmap_fail_db_close",
+        "tests/reference/storage.rs:ownership"
       ],
       "comparator": {
         "mode": "semantic-event",
@@ -12144,12 +12148,12 @@
         "normalization_version": "1"
       },
       "verification": {
-        "dynamic": "cargo nextest run -E 'test(=unmap_fail_db_close)'",
+        "dynamic": "cargo nextest run -E 'test(=unmap_fail_db_close)' && cargo nextest run -E 'test(=ownership)'",
         "formal": null,
         "dst": null,
         "property": null,
         "latest": "pass",
-        "command": "cargo nextest run -E 'test(=unmap_fail_db_close)'",
+        "command": "cargo nextest run -E 'test(=unmap_fail_db_close)' && cargo nextest run -E 'test(=ownership)'",
         "evidence": "verify/evidence/verification-report.json"
       },
       "provenance": {
@@ -12796,7 +12800,7 @@
         "dataset": "verify/evidence/datasets/represented-248.json"
       },
       "coverage": "represented",
-      "assertion_class": "error-kind",
+      "assertion_class": "committed-state",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -12804,8 +12808,8 @@
         "tests/transaction.rs:check_reports_no_errors_on_every_rust_produced_file"
       ],
       "comparator": {
-        "mode": "error-kind",
-        "schema": "verify/evidence/schemas/error-kind.schema.json",
+        "mode": "semantic-event",
+        "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {
@@ -13726,7 +13730,7 @@
         "dataset": "verify/evidence/datasets/represented-266.json"
       },
       "coverage": "represented",
-      "assertion_class": "error-kind",
+      "assertion_class": "return-shape",
       "rust_artifacts": [
         "tests/transaction.rs"
       ],
@@ -13734,8 +13738,8 @@
         "tests/transaction.rs:tx_for_each_buckets"
       ],
       "comparator": {
-        "mode": "error-kind",
-        "schema": "verify/evidence/schemas/error-kind.schema.json",
+        "mode": "semantic-event",
+        "schema": "verify/evidence/schemas/result-event.schema.json",
         "normalization_version": "1"
       },
       "verification": {

@@ -38,7 +38,7 @@
   },
   "kani_harnesses": {
     "manifest": "verify/formal/kani/harnesses.json",
-    "harness_count": 29,
+    "harness_count": 30,
     "features": [
       "page_format",
       "meta_format",
@@ -55,11 +55,31 @@
     "path": "verify/specs/BoltCommon.tla",
     "models": [
       "verify/specs/BoltCommit.tla",
-      "verify/specs/BoltBtree.tla"
+      "verify/specs/BoltBtree.tla",
+      "verify/specs/BoltRecovery.tla",
+      "verify/specs/BoltNamespace.tla",
+      "verify/specs/BoltBatch.tla",
+      "verify/specs/BoltProbe.tla",
+      "verify/specs/BoltCursor.tla",
+      "verify/specs/BoltFreelist.tla",
+      "verify/specs/BoltSplit.tla",
+      "verify/specs/BoltRebalance.tla",
+      "verify/specs/BoltGrowth.tla",
+      "verify/specs/BoltOpen.tla"
     ],
     "configs": [
       "verify/specs/BoltCommit.cfg",
-      "verify/specs/BoltBtree.cfg"
+      "verify/specs/BoltBtree.cfg",
+      "verify/specs/BoltRecovery.cfg",
+      "verify/specs/BoltNamespace.cfg",
+      "verify/specs/BoltBatch.cfg",
+      "verify/specs/BoltProbe.cfg",
+      "verify/specs/BoltCursor.cfg",
+      "verify/specs/BoltFreelist.cfg",
+      "verify/specs/BoltSplit.cfg",
+      "verify/specs/BoltRebalance.cfg",
+      "verify/specs/BoltGrowth.cfg",
+      "verify/specs/BoltOpen.cfg"
     ],
     "outcomes": "verify/specs/outcomes.json",
     "dispatcher": "scripts/verify.sh tla"
@@ -151,7 +171,10 @@
       "name": "meta-page selection and publication",
       "artifacts": [
         "verify/formal/kani/meta_format.rs: meta_select_highest_valid_slot",
-        "verify/specs/BoltCommit.tla: meta publication"
+        "verify/specs/BoltCommit.tla: AlternatePublication",
+        "verify/specs/BoltBtree.tla: AlternatePublication",
+        "verify/specs/BoltProbe.tla: FullSlots, RecoverAvailable, NewestGeneration",
+        "verify/formal/kani/meta_format.rs: meta_select_rejects_short_buffer"
       ],
       "evidence_kind": "kani_bounded + tla_model",
       "proof_status": "bounded_proven"
@@ -331,7 +354,7 @@
     },
     {
       "id": "frontier-kani-freelist",
-      "description": "Kani freelist_format harness: <= 4 free ids, 128-byte pages",
+      "description": "Kani freelist_format harness: <= 4 free ids, 128-byte pages, arbitrary u64 reader gap membership",
       "artifact": "verify/formal/kani/freelist_format.rs",
       "limit": "bounded free-id count and page size"
     },
