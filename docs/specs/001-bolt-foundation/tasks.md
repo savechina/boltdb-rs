@@ -1530,5 +1530,5 @@ See the [v0.0.2 release decision](phase53-release.md).
 
 ## Phase 120
 
-- [ ] T571 Publish only a deterministic gzip archive and decode report data on demand.
-- [ ] T572 Verify round-trip bytes, corruption rejection, clean checkout, refresh and release contracts.
+- [X] T571 Publish only a deterministic gzip archive and decode report data on demand.
+- [X] T572 Verify round-trip bytes, corruption rejection, clean checkout, refresh and release contracts.
