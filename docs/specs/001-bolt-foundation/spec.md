@@ -1653,3 +1653,33 @@ Strict evidence validation establishes freshness and structure. Pending
 or automated reviewer entries do not satisfy FR-060 or SC-030. Before
 publication record the human reviewer, date, reviewed revision, scope,
 compatibility decision and supporting evidence in the review ledger.
+
+### Phase 101 — mutation baseline and historical evidence
+
+FR-053 / SC-032. Run the weekly fuzz digest rejection contract once per
+mutation invocation in the source checkout with the recorded Git history.
+Require the exact test to execute and pass before starting cargo-mutants.
+Its scratch copy cannot resolve historical revisions. Keep the validator
+and test assertions intact. A failed preflight or unmutated baseline must
+fail both local and shard runs before any score or evidence publication.
+
+Gamma 0.4 injects a runtime dependency and rewrites source positions. Run
+the release, verification, API and documentation contracts on the actual
+checkout first. Only move the six source-sensitive cases that fail under
+instrumentation out of the Gamma test binaries. Require the complete
+preflight before starting Gamma. Keep its baseline enabled and its score
+separate from the pinned cargo-mutants campaign.
+
+### Phase 102 — mutation evidence completeness and read-only seed replay
+
+SC-032. Before publishing a score or accepting a shard, require successful
+baseline results and exactly one classified outcome for every assigned
+mutant. Unknown, duplicated or missing assignments and mismatched summary
+lists invalidate the run. List files cannot supply missing outcomes.
+FR-052. Replay committed fuzz seeds before exercising generation in a
+temporary directory. A test run must neither replace a missing fixture
+nor rewrite guarded corpus bytes on hosts with different page sizes.
+
+The unmutated suite must finish successfully before measurements count.
+Use a measured timeout for mutant runs under contention. Failed, timed out
+or missing baselines cannot count as detected mutants.

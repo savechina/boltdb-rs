@@ -10,7 +10,7 @@
 
 .PHONY: help build test test-nextest test-doc test-doc-surgery fmt fmt-check clippy clippy-surgery lint doc doc-surgery \
 	machete gates-lint verify verify-verus verify-tla verify-kani \
-	verify-integrated verify-bbolt fuzz mutation bench perf-budget \
+	verify-integrated verify-bbolt fuzz mutation mutation-gamma bench perf-budget \
 	perf-record examples evidence-validate evidence-refresh ledger-check release
 
 help: ## Show this help
@@ -81,6 +81,9 @@ fuzz: ## 10 structured fuzz targets (FUZZ_RUNS/FUZZ_SEED; writes tracked evidenc
 	scripts/run-fuzz.sh
 mutation: ## Mutation budget (needs cargo-mutants 27.1.0; hours; writes tracked evidence)
 	scripts/run-mutation-budget.sh
+
+mutation-gamma: ## Run checkout contracts then cargo-gamma 0.4 mutation tests
+	scripts/run-gamma.sh
 
 ##@ Performance
 bench: ## Record the Criterion baseline (minutes; writes target/criterion)

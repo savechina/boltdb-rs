@@ -3267,3 +3267,19 @@ failures, run the unmodified controls before and after, and run the guard
 in release-gate before evidence generation. The existing TLC matrix guards
 the model independently. Keep generated artifacts and normal source
 untouched. Check strict evidence and the release dry run separately.
+
+### Phase 101 — checkout-dependent mutation checks
+
+Use the pinned cargo-mutants campaign for the score. Run its weekly
+revision contract in the original checkout first, without copying Git
+metadata to mutable scratch workers. Exercise baseline failures with a
+disposable runner fixture and verify one real shard. Use a separate Gamma
+entry point for instrumented analysis and check a known cursor mutation.
+
+### Phase 102 — baseline timing and complete results
+
+Supersede the CD-5 fixed 120-second limit for normal campaigns. Measure
+the unmutated suite first. Set the per-mutant timeout to twice the measured
+duration with a 120-second floor. Keep the fixed limit available for
+historical comparisons. Reject failed baselines and partial results before
+scoring. Exercise generation and replay separately from the stored corpus.

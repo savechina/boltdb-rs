@@ -153,6 +153,11 @@ fuzz:
 mutation:
     make mutation
 
+# Run checkout contracts before cargo-gamma instruments the source
+[group('Stress')]
+mutation-gamma:
+    make mutation-gamma
+
 # Record the Criterion baseline (minutes; writes target/criterion)
 [group('Performance')]
 bench:

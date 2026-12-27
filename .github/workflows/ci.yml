@@ -57,6 +57,8 @@ jobs:
       - run: scripts/check-allowlist.sh
       - run: scripts/check-panic-allowlist.sh
       - run: scripts/check-doc-comments.sh
+      - name: Check verification and mutation runner contracts
+        run: python3 scripts/test_guarded_runs.py
       - name: Check reference symbol ledger
         run: python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir "$GITHUB_WORKSPACE/bbolt-oracle"
       - name: unused dependencies
