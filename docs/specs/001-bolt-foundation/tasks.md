@@ -1434,7 +1434,7 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [X] T474 SC-036 run final gates and refresh bound evidence
 
 ## Phases 97–99
-- [ ] T537 FR-002 Reproduce damaged element and page ID in public scan and check APIs.
-- [ ] T538 FR-066i Require errors in both compaction modes and exact intact contents.
-- [ ] T539 FR-049 Check premature success and unread suffix with TLC.
-- [ ] T540 FR-069 Refresh guarded release evidence and verify both feature suites.
+- [X] T537 FR-002 Reproduce damaged element and page ID in public scan and check APIs.
+- [X] T538 FR-066i Require errors in both compaction modes and exact intact contents.
+- [X] T539 FR-049 Check premature success and unread suffix with TLC.
+- [X] T540 FR-069 Refresh guarded release evidence and verify both feature suites.
