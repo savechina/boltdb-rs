@@ -313,3 +313,99 @@ fn paired_example_observations() {
     assert_eq!(pairs.as_object().unwrap().len(), 151);
     assert!(mismatches.is_empty(), "{mismatches:?}");
 }
+
+/// Compare both engines with a logically independent ordered map. Shrink
+/// whole transactions so the reduced workload always has valid handles.
+#[test]
+fn nested_snapshots_match_independent_model() {
+    use ReplayOp::*;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn compare(header: Header, rounds: &[u8]) -> Option<String> {
+        let root = vec![b"r".to_vec()];
+        let path = vec![b"r".to_vec(), b"c".to_vec()];
+        let mut ops = vec![
+            BeginWrite,
+            CreateBucket(root),
+            CreateBucket(path.clone()),
+            Commit,
+        ];
+        let mut committed = BTreeMap::<u8, u8>::new();
+        let mut sequence = 0;
+        let mut observations = Vec::new();
+        for &round in rounds {
+            let mut staged = committed.clone();
+            let k = round % 5;
+            ops.push(BeginWrite);
+            if round % 3 == 0 {
+                staged.remove(&k);
+                ops.push(Delete {
+                    path: path.clone(),
+                    key: vec![k],
+                });
+            } else {
+                staged.insert(k, round);
+                ops.push(Put {
+                    path: path.clone(),
+                    key: vec![k],
+                    value: vec![round],
+                });
+            }
+            ops.push(NextSequence(path.clone()));
+            if round % 4 == 0 {
+                ops.push(Rollback);
+            } else {
+                ops.push(Commit);
+                committed = staged;
+                sequence += 1;
+            }
+            ops.push(Seek {
+                path: path.clone(),
+                key: vec![k],
+            });
+            let item = committed.range(k..).next();
+            observations.push(json!({"status":"ok",
+                "key":item.map(|(k,_)|format!("{k:02x}")),
+                "value":item.map(|(_,v)|format!("{v:02x}"))}));
+            ops.push(CopySnapshot);
+            let values: Vec<_> = committed
+                .iter()
+                .map(|(k, v)| [format!("{k:02x}"), format!("{v:02x}")])
+                .collect();
+            observations.push(json!({"snapshot":{"buckets":[{"name":"72","sequence":0,
+                "values":[],"buckets":[{"name":"63","sequence":sequence,"values":values,"buckets":[]}]}]}}));
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (go, rust, _) = run_case(dir.path(), header, &ops);
+        if let Some((i, detail)) = first_difference(&go, &rust) {
+            return Some(format!("engine divergence at {i} {detail}"));
+        }
+        let actual: Vec<_> = rust
+            .iter()
+            .filter(|r| matches!(r["kind"].as_str(), Some("seek" | "copy_snapshot")))
+            .map(|r| r["outcome"].clone())
+            .collect();
+        first_difference(&observations, &actual)
+            .map(|(i, d)| format!("model divergence at {i} {d}"))
+    }
+
+    for seed in [1, 17, 91] {
+        let header = Header {
+            seed,
+            page_size: 4096,
+            value_size: 1,
+        };
+        let mut rounds: Vec<u8> = (0..16).map(|i| (seed as u8).wrapping_add(i * 11)).collect();
+        if let Some(detail) = compare(header, &rounds) {
+            for i in (0..rounds.len()).rev() {
+                let mut shorter = rounds.clone();
+                shorter.remove(i);
+                if compare(header, &shorter).is_some() {
+                    rounds = shorter;
+                }
+            }
+            panic!("seed {seed}, reduced transaction inputs {rounds:?}, {detail}");
+        }
+    }
+}

@@ -63,3 +63,74 @@ def year(d, a=1460, b=36524, c=146096):
 for d in range(146097):
     assert year(d) == year(d, a=1459) == year(d, b=36523) == year(d, c=146095)
 ```
+
+## Coverage gaps in the fast campaign
+
+The 2026-12-27 inventory from `cargo gamma list mutants --color never`
+lists 7,097 candidates across 15 files before compiler exclusions. The
+57 selected sites span four files. This is a selection count, not a measure
+of code coverage. Other suites exercise these behaviors separately.
+
+| Priority | Missing fast mutation scenarios | Required regression observation |
+| --- | --- | --- |
+| P0 | tx commit, rollback and failed data or metadata sync | Reopen after each fault and compare a complete committed snapshot, transaction ID and callback count. |
+| P0 | freelist allocation, release ranges, overflow and rollback | Hold readers across commits. Reject reuse of every pinned page, then verify reclamation after readers close in both backends. |
+| P0 | node split, spill, rebalance and nested bucket movement | Cross a separator with insertion and deletion. Check sorted reachability, child ownership and overflow extents after reopen. |
+| P0 | page and meta decoding, consistency checks and recovery | Mutate sizes, offsets, IDs and checksums. Check fallback to the valid meta and rejection of conflicting ownership without panic. |
+| P1 | cursor seek, next, prev, deletion and bucket boundaries | Check exact hits, gaps, end positions, mutation during iteration and nested bucket values. |
+| P1 | database remapping, close, concurrent readers and writer errors | Preserve old-reader bytes and new-reader visibility. Check lock release and bounded completion. |
+| P1 | bucket sequence, move and copy semantics | Compare persisted sequence and values with the pinned Go reference, including failed operations. |
+
+Use deterministic in-process witnesses for quick iterations. Keep real
+power loss, long concurrent schedules, cross-engine replay and complete
+mutation runs as independent gates.
+
+## Checking an equivalence review
+
+The focused runner emits `equivalence-review.json` next to the unmodified
+Gamma report. A reviewed ID must match its file, coordinates, operator and
+replacement, and the reported file must match the checkout. Fingerprints
+cover the reviewed files and supporting decoders listed in INPUTS. Even
+unrelated edits in those files require review before updating fingerprints.
+
+The checker evaluates the equality cases for page sizes, the reduced depth
+comparisons and the complete Gregorian day domain. The two decoder arguments
+remain source-based. Four killed controls exercise short headers, invalid
+inline pages, external children and branch overflow. These controls cannot
+prove all possible future callers satisfy the same preconditions. Review
+the call paths again on changes, then rerun the affected module and all
+modules. Never refresh a fingerprint solely to clear a failing check.
+
+## Phase 105 storage samples
+
+The separate module campaign covers selected examples from the gap table.
+It does not close whole categories. The initial 28-site experiment detected
+25 mutations. Adding explicit sync counts and a failed-sync retry caught
+the skipped data sync and swallowed I/O error. The public rollback test
+checks the outer closed-handle rejection. It cannot observe the redundant
+inner RawTx::rollback error at tx.rs line 2289 because Tx::rollback already
+checks the same state. The inner mutation survived the probe and is not
+included in the public sample or counted as killed. Revisit with a direct
+internal caller test before claiming that defensive path is covered.
+
+The delivered Gamma sample checks the public rollback error propagation
+at 2564, the other 27 original sites and two cursor controls also exercised
+by the earlier loop. Keep the two campaigns separate when reporting totals.
+Neither sample proves a complete storage migration or replaces the original
+cargo-mutants budget.
+
+## Freelist constructor controls
+
+The Default replacements of new_array and new_hashmap fail compilation
+with E0277 because Freelist requires an explicit backend. Preserve these as
+unviable. Two independent local controls ran against passing baselines in a
+disposable checkout of 978e4d6. Seeding the array cache with page 10 caused
+free_double_free_errors to reject the first free. Starting the hashmap
+free_pages_count at 1 caused hashmap_zero_count_skips_seeded_spans to
+observe 1 instead of 0. Neither control changes the release mutation totals.
+
+The separate `just mutation-module mutants constructors` replay detected
+both wrong-backend replacements. Each baseline passed and each mutation
+failed its constructor_backend assertion. These results apply only to
+the temporary test implementations of Default. They cannot be added to
+the production mutation score.

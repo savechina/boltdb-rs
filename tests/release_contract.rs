@@ -290,6 +290,13 @@ exec "$RELEASE_TEST_REAL_GIT" "$@"
 echo "gh $*" >> "$RELEASE_TEST_STUB_LOG"
 case "${1:-}:${2:-}" in
   auth:status) exit 0 ;;
+  run:list)
+    if [[ -n "${RELEASE_TEST_NO_CANDIDATE:-}" ]]; then echo '[]'; exit 0; fi
+    printf '[{"headSha":"%s","databaseId":123,"conclusion":"success"}]\n' "$(git rev-list --max-parents=0 HEAD)"
+    exit 0 ;;
+  run:view)
+    printf '{"headSha":"%s","jobs":[{"name":"candidate-qualification","conclusion":"success"}]}\n' "$(git rev-list --max-parents=0 HEAD)"
+    exit 0 ;;
   release:view)
     if [[ -f "$RELEASE_TEST_STATE/release-created" ]]; then exit 0; else exit 1; fi ;;
   release:create)
@@ -490,6 +497,11 @@ fn release_dry_run_reports_bump_versions_without_changes() {
 #[test]
 fn release_bump_commit_tag_notes_and_errors() {
     let repo = ReleaseRepo::new();
+    let blocked =
+        repo.command_with_env(&["--bump", "patch"], &[("RELEASE_TEST_NO_CANDIDATE", "1")]);
+    assert!(!blocked.status.success());
+    assert!(stderr(&blocked).contains("candidate qualification"));
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "1");
     let output = repo.command(&["--bump", "patch"]);
     assert!(
         output.status.success(),
@@ -563,6 +575,7 @@ fn release_bump_commit_tag_notes_and_errors() {
     );
 
     let log = repo.log_text();
+    assert!(log.contains("cargo --locked publish --dry-run"));
     assert!(
         log.lines().any(|line| line == "cargo nextest run"),
         "default gates must run:\n{log}"

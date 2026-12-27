@@ -1700,3 +1700,175 @@ never publish a module score as the complete campaign. Preserve verified
 Gamma scheduling hints across builds. Document each equivalence claim
 with its input domain and a falsification condition. Do not suppress
 survivors or count timeouts as proof of correctness.
+
+### Phase 104 — verify surviving Gamma cases
+
+SC-032. An ID alone cannot certify equivalence. Validate each reviewed
+survivor against its source, operator and replacement. Recheck its input
+domain and reject changes to the reviewed assumptions. Report raw kills,
+reviewed equivalents and unexplained survivors separately. Retain all
+mutants and keep both full mutation budgets unchanged.
+
+### Phase 105 — storage mutation witnesses
+
+SC-032. Add a separate fast run for transaction publication and rollback,
+freelist ownership, node structure, mapped page bounds, metadata selection
+and integrity checks. Require a real test failure for each selected mutant.
+Run unmodified baselines, retain raw reports and refuse omissions, timeouts
+and survivors. Preserve the original 57 cases and the full budgets.
+
+### Phase 106 — bounded local cargo-mutants builds
+
+SC-032. Keep the full release population, baseline and test filters. Allow
+parallel local compile/test workers with a shared compiler job limit.
+Respect explicit resource choices and avoid multiplying existing CI shards.
+
+### Phase 107 — distinguish mutation progress from a completed budget
+
+SC-032. Inspect incomplete runs without publishing a score or changing
+the assignment. Separate detections, compile failures, timeouts and misses.
+Exercise viable bad initial states for both freelist backends separately
+from unbuildable Default replacements. Do not add a default backend.
+
+### Phase 108 — executable constructor replacements
+
+SC-032. Exercise both generated Freelist Default replacements against
+explicit backend selection in isolated library tests. Require a passing
+baseline and a failing backend assertion for each. Preserve the production
+API, file format, full assignment and raw release outcomes.
+
+### Phases 109–118 — production readiness contract
+
+These are acceptance requirements for the next candidate. Open tasks
+indicate missing implementation or evidence. Keep the existing release
+checks, report format, public API, storage format and package version.
+A green development run alone cannot authorize publication or deployment.
+
+#### Phase 109 — bidirectional traceability (FR-065, SC-036)
+
+Enumerate upstream symbols, tests, examples and benchmarks at the pinned
+revision and exported Rust APIs independently of the ledger. Link each
+entry to a requirement, implementation, observable result, positive and
+negative tests, applicable invariant and evidence. Check both directions.
+Reject duplicates, orphaned links, empty selections and unexplained gaps.
+Distinguish direct executions, representative workloads, platform limits,
+derived faults and per-engine results. Preserve the two scoped exceptions
+for freelist cache reset and reader remapping. Record the skipped upstream
+TestOpen_MetaInitWriteError separately from the derived fault. Record
+short-mode omissions and their replacements. An inventory match alone
+cannot certify execution.
+
+#### Phase 110 — mutation quality (SC-032)
+
+Keep the existing named and overall budgets as historical checks. Add a
+separate production decision from raw outcomes. Require a clean baseline
+and exactly one result per assigned identity across disjoint, complete
+shards. Count only observed kills as detections. Divide by all assigned
+mutants except documented compiler failures and independently reviewed
+equivalents. Require a nonempty denominator, at least 90% overall and 100%
+on viable non-equivalent P0 sites. Block unresolved timeouts, unknowns,
+uncovered P0 sites and unexplained P0 survivors. Preserve failed attempts
+when replaying. Bind exclusions to source, operator, replacement, tool,
+diagnostic or equivalence argument and assumptions. Invalidate on change.
+Fast samples and isolated constructor controls cannot replace full runs.
+
+#### Phase 111 — critical invariants (FR-045, SC-023)
+
+Register these P0 obligations with stable identifiers and owning modules.
+
+| ID | Required observation |
+|---|---|
+| INV-01 | A transaction publishes a complete old or new state. |
+| INV-02 | Acknowledged synchronous commits survive recovery under the documented storage assumptions. |
+| INV-03 | A reader retains one consistent snapshot across commits. |
+| INV-04 | Reachable pages have valid ownership within each snapshot. |
+| INV-05 | No page visible to a live reader is reallocated. |
+| INV-06 | Recovery selects the newest valid eligible meta or reports a defined error. |
+| INV-07 | Tree separators and cursor traversal preserve key order. |
+| INV-08 | Bucket moves and deletion preserve unique namespace ownership. |
+| INV-09 | Ownership and bounds checks cover every overflow page. |
+| INV-10 | Pinned mappings outlive all views and are reclaimed on last release. |
+| INV-11 | Closed or managed handles cannot perform prohibited transitions. |
+| INV-12 | Read, decode and write failures reach the caller under the API contract. |
+| INV-13 | Supported Go and Rust files round-trip with equivalent logical data. |
+| INV-14 | Repeated recovery preserves state and cannot double-free pages. |
+| INV-15 | Malformed input cannot escape checked bounds or cause undefined behavior. |
+
+Require three independent checks per invariant, including a real Rust
+execution and a negative control that detects the intended violation.
+Record model bounds, OS assumptions and alternative checks for domains
+outside the proof tools. Repeating one oracle in several runners counts once.
+
+#### Phases 112–114 — independent oracles, models and recovery
+
+Replay seeded operations against Go, Rust and a simple independent ordered
+map with nested namespaces, sequences and transaction snapshots. Compare
+observable results, errors, cursor order, active readers and reopened data
+at each applicable step. Retain minimized failing traces and seeds.
+
+Map each applicable TLA+ transition to executable operations and state
+observations. Require the intended invariant to fail on each declared
+defect and the corrected replay to pass. Document abstract steps with no
+concrete counterpart. Feed Rust failures back into the model or record
+a checked model limitation. Require current Verus, Kani and TLC evidence.
+
+Inject short, lost and failed writes, ENOSPC, sync errors and termination
+at applicable allocation, data, freelist, meta, publication and reclamation
+boundaries. Exercise both freelists, overflow, nested buckets and pinned
+readers. Reopen twice and check ownership, data and transaction IDs.
+Permit only documented outcomes for uncertain commits. Distinguish
+no-sync, process termination, simulated faults and device-level recovery.
+
+#### Phases 115–116 — operational qualification
+
+Before production promotion, run at least 24 hours of mixed load on the
+target filesystem and representative database sizes. Predeclare latency,
+memory, disk growth and recovery budgets. Include long readers, remapping,
+concurrent writers, repeated restarts and reclamation after reader exit.
+Verify Go → Rust → Go on disposable copies of approved representative
+data, including backup, restore and rollback. Check logical contents,
+sequences, integrity and recovery time. Keep originals untouched.
+Require zero unexplained divergence, corruption or sanitizer findings.
+
+#### Phases 117–118 — evidence and decisions
+
+Use the event and dependency matrix in plan.md. Bind every required result
+to candidate revision, relevant input digests (including harness, policy
+and model), platform, tools, parameters, seed and log checksum. Validate
+before execution and publication. Reuse only explicitly equivalent inputs
+with original provenance. Unknown impact requires full verification.
+
+Return FAIL for a demonstrated violation, BLOCKED for missing, stale,
+skipped, cancelled, incomplete or untrusted required results, and PASS
+only for a complete successful set. FAIL takes precedence. Both non-pass
+states must return nonzero. Verify the candidate before tagging, pushing
+or publishing. A tag-triggered job cannot substitute for preflight.
+Require an additional production decision after operational qualification
+and a reversible 24–72 hour canary with monitored integrity, latency,
+resource usage and rollback triggers. Never infer readiness from a
+different revision or a successful artifact upload.
+
+### Phase 119 — library crate qualification
+
+For boltdb-rs, publication means consumers can resolve the package,
+import boltdb and use the supported API from the actual Cargo archive.
+Before publication require locked library checks at the declared MSRV and
+project toolchain with default and all features, verified cargo package,
+archive inventory, and a fresh external consumer for both feature sets.
+Exercise create, commit, close, reopen and read without repository fixtures.
+Compare public APIs against v0.0.1 including lifetime-sensitive compile
+fixtures. Require migration notes and a compatible version decision for
+breaking changes. Run cargo publish --locked --dry-run on the clean,
+unpublished candidate before any push or upload. A development package
+check cannot replace this decision. Production workload and canary checks
+belong to consuming deployments and are separate from crate publication.
+
+### T568 — Windows interoperability boundaries
+
+Match bbolt's Windows lock byte at offset u64::MAX on 64-bit Windows.
+Require conflict in both engines without denying ordinary data reads,
+and reacquisition after close. Retain existing fs4 locking elsewhere.
+The selected safe range API uses usize offsets, so 32-bit Windows
+cross-engine locking remains unqualified. Compare exact backup bytes
+before any writable reopen can grow the Windows file. Reopen both copies
+read-only for content validation. Preserve transaction and format contracts.

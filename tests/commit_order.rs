@@ -35,7 +35,13 @@ fn commit_order_child() {
         return;
     };
     let mode = std::env::var("BOLTDB_COMMIT_ORDER_MODE").unwrap_or_default();
-    let db = DB::open_with(&db_path, Options::default().page_size(PAGE_SIZE)).unwrap();
+    let options = Options::default().page_size(PAGE_SIZE);
+    let options = match std::env::var("BOLTDB_ORDER_BACKEND").as_deref() {
+        Ok("hashmap") => options.freelist_type(boltdb::FreelistType::HashMap),
+        Ok("array") => options.freelist_type(boltdb::FreelistType::Array),
+        _ => options,
+    };
+    let db = DB::open_with(&db_path, options).unwrap();
     let result = db.update(|tx| {
         tx.bucket(b"b").unwrap().put(b"k05", &[77u8; 80][..])?;
         Ok(())
@@ -105,19 +111,48 @@ fn non_growing_commit_syncs_data_before_meta() {
 fn data_sync_failure_keeps_previous_state() {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("sync_failure.db");
-    {
-        let db = DB::open_with(&db_path, Options::default().page_size(PAGE_SIZE)).unwrap();
+    for backend in [boltdb::FreelistType::Array, boltdb::FreelistType::HashMap] {
+        let options = || {
+            Options::default()
+                .page_size(PAGE_SIZE)
+                .freelist_type(backend)
+        };
+        let db = DB::open_with(&db_path, options()).unwrap();
         seed(&db);
+        let id = db.begin().unwrap().id();
+        db.close().unwrap();
+        spawn_child(
+            &db_path,
+            "sync_failure",
+            &[
+                ("BOLTDB_TEST_IO_FAILURE", "fsync"),
+                (
+                    "BOLTDB_ORDER_BACKEND",
+                    if backend == boltdb::FreelistType::Array {
+                        "array"
+                    } else {
+                        "hashmap"
+                    },
+                ),
+            ],
+        );
+        for _ in 0..2 {
+            let db = DB::open_with(&db_path, options()).unwrap();
+            db.view(|tx| {
+                assert_eq!(tx.id(), id);
+                assert!(tx.check(Default::default()).is_empty());
+                let bucket = tx.bucket(b"b").unwrap();
+                for i in 0..20u32 {
+                    assert_eq!(
+                        bucket.get(format!("k{i:02}").as_bytes()),
+                        Some(&[i as u8; 80][..])
+                    );
+                }
+                Ok(())
+            })
+            .unwrap();
+            db.close().unwrap();
+        }
+        std::fs::remove_file(&db_path).unwrap();
     }
-    spawn_child(
-        &db_path,
-        "sync_failure",
-        &[("BOLTDB_TEST_IO_FAILURE", "fsync")],
-    );
-    let db = DB::open_with(&db_path, Options::default().page_size(PAGE_SIZE)).unwrap();
-    db.view(|tx| {
-        assert_eq!(tx.bucket(b"b").unwrap().get(b"k05"), Some(&[5u8; 80][..]));
-        Ok(())
-    })
-    .unwrap();
 }

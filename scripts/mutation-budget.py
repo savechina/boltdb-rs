@@ -76,7 +76,7 @@ def classify(summary: str) -> str | None:
     return None
 
 
-def parse_outcomes(mutants_out: pathlib.Path) -> list[dict]:
+def read_snapshot(mutants_out: pathlib.Path) -> tuple[list[dict], dict]:
     outcomes_path = mutants_out / "outcomes.json"
     if not outcomes_path.is_file():
         raise SystemExit(f"mutation budget: missing {outcomes_path}")
@@ -127,6 +127,11 @@ def parse_outcomes(mutants_out: pathlib.Path) -> list[dict]:
 
     if not baselines:
         raise SystemExit("mutation budget: missing successful baseline")
+    return records, pending
+
+
+def parse_outcomes(mutants_out: pathlib.Path) -> list[dict]:
+    records, pending = read_snapshot(mutants_out)
     if pending:
         raise SystemExit(f"mutation budget: missing {len(pending)} outcomes: {sorted(pending)[:3]}")
     for kind in ("caught", "missed", "timeout", "unviable"):
@@ -152,11 +157,27 @@ def main() -> int:
         default=str(DEFAULT_EVIDENCE),
         help="path to write mutation evidence JSON",
     )
-    parser.add_argument("--check-only", action="store_true",
-                        help="validate a shard without publishing a score")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-only", action="store_true",
+                      help="validate a shard without publishing a score")
+    mode.add_argument("--status", action="store_true",
+                      help="inspect a partial run without validating or writing a score")
     args = parser.parse_args()
 
     mutants_out = pathlib.Path(args.mutants_out)
+    if args.status:
+        # During a run the sidecar text files can lag the JSON snapshot.
+        records, remaining = read_snapshot(mutants_out)
+        pending = len(remaining)
+        print(f"{len(records)}/{len(records) + pending} processed, {pending} pending")
+        print(", ".join(f"{sum(r['kind'] == kind for r in records)} {kind}"
+                        for kind in ("caught", "missed", "timeout", "unviable")))
+        print("Caught = detected by tests. Unviable = failed to build. No score published.")
+        for record in records:
+            if record["kind"] != "caught":
+                print(f"{record['kind']}: {record['name']}")
+        return 0
+
     evidence_path = pathlib.Path(args.evidence)
     existing = evidence_path.is_file()
     records = parse_outcomes(mutants_out)

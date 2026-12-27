@@ -117,6 +117,7 @@ case "$2" in
     run) echo "$*" > probe; exit "$PROBE_STATUS" ;;
 esac
 echo "$*" > campaign
+echo "$CARGO_PROFILE_TEST_DEBUG" > debug-profile
 mkdir -p target/mutants/mutants.out
 echo '{"outcomes":[{"scenario":"Baseline","summary":"Failure"}],"total_mutants":0}' > target/mutants/mutants.out/outcomes.json
 exit 4
@@ -128,6 +129,8 @@ exit 4
                 campaign = self.root / "campaign"
                 campaign.unlink(missing_ok=True)
                 env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", PROBE_STATUS=str(status))
+                for key in ("CARGO_MUTANTS_JOBS", "CI", "CARGO_PROFILE_TEST_DEBUG"):
+                    env.pop(key, None)
                 run = subprocess.run(["bash", "scripts/run-mutation-budget.sh", *args],
                                      cwd=self.root, env=env, capture_output=True, text=True)
                 self.assertEqual(run.returncode, status or 4, run.stderr)
@@ -138,6 +141,8 @@ exit 4
                 if status == 0:
                     self.assertIn(f"not test(={test})", campaign.read_text())
                     self.assertIn("--gitignore true", campaign.read_text())
+                    self.assertIn("--jobs 1" if args else "--jobs 3", campaign.read_text())
+                    self.assertEqual((self.root / "debug-profile").read_text().strip(), "0")
                     self.assertIn("--minimum-test-timeout 120 --timeout-multiplier 2",
                                   campaign.read_text())
 
@@ -217,6 +222,115 @@ exit "$RUN_STATUS"
         self.assertNotEqual(run(), 0)
         rows.pop(0)
         self.assertNotEqual(run(), 0)
+
+    def test_gamma_survivor_requires_matching_operator_and_assumptions(self):
+        import runpy
+        check = runpy.run_path(str(guard.ROOT / "scripts/check-gamma-focus.py"))["check"]
+        for path in ("db.rs", "common/types.rs", "common/meta.rs"):
+            dest = self.root / "src" / path
+            dest.parent.mkdir(exist_ok=True)
+            shutil.copy(guard.ROOT / "src" / path, dest)
+        source = self.root / "src/db.rs"
+        row = {"id": "ab6b16cc18f0", "status": "Survived",
+               "location": {"start": {"line": 603, "column": 16}},
+               "mutatorName": "relational.lt_to_le",
+               "replacement": "(page_size) <= (crate::common::meta::META_PREFIX)"}
+        rows = [row] + [{"id": str(i), "status": "Killed"} for i in range(5)]
+        entry = {"source": source.read_text(), "mutants": rows}
+        report = {"files": {"src/db.rs": entry}}
+        for field, value in (("replacement", "true"), ("mutatorName", "cond.always_true"),
+                             ("location", {"start": {"line": 604, "column": 16}})):
+            original = row[field]
+            row[field] = value
+            with self.assertRaises(ValueError):
+                check("db", report)
+            row[field] = original
+        result = check("db", report, self.root)
+        self.assertEqual(result["killed"], 5)
+        self.assertEqual(result["equivalent"], [row["id"]])
+        entry["source"] += "// stale"
+        with self.assertRaises(ValueError):
+            check("db", report, self.root)
+        entry["source"] = source.read_text().replace("!page_size.is_power_of_two()", "false")
+        source.write_text(entry["source"])
+        with self.assertRaises(ValueError):
+            check("db", report, self.root)
+
+    def test_storage_gamma_requires_exact_sites_and_named_killers(self):
+        import runpy
+        module = runpy.run_path(str(guard.ROOT / "scripts/mutation-modules.py"))
+        self.assertEqual(set(module["SITES"]), set(module["TESTS"]))
+        self.assertEqual(set(module["SITES"]), set(module["MUTANTS"]))
+        check = module["check_gamma"]
+        for name, sites in module["SITES"].items():
+            path = module["source"](name)
+            rows = [{"id": str(line), "location": {"start": {"line": line}},
+                     "mutatorName": op, "status": "Killed", "killedBy": module["TESTS"][name]}
+                    for line, op in sites.items()]
+            files = {path: {"source": (guard.ROOT / path).read_text(), "mutants": rows}}
+            check([name], files)
+            for changes in ({"status": "Timeout"}, {"status": "Survived"},
+                            {"killedBy": ["other"]}, {"mutatorName": "unexpected"},
+                            {"id": rows[1]["id"]}):
+                original = rows[0]
+                rows[0] = {**original, **changes}
+                with self.assertRaises(ValueError):
+                    check([name], files)
+                rows[0] = original
+            rows.pop()
+            with self.assertRaises(ValueError):
+                check([name], files)
+
+    def test_module_mutants_require_baseline_and_complete_detections(self):
+        import runpy
+        check = runpy.run_path(str(guard.ROOT / "scripts/mutation-modules.py"))["check_mutants"]
+        baseline = {"scenario": "Baseline", "summary": "Success"}
+        caught = {"scenario": {"Mutant": {"name": "one"}}, "summary": "CaughtMutant"}
+        check(["one"], [baseline, caught])
+        for outcomes in ([caught], [baseline], [baseline, caught, caught],
+                         [dict(baseline, summary="Failure"), caught],
+                         [baseline, dict(caught, summary="Timeout")],
+                         [baseline, dict(caught, summary="MissedMutant")]):
+            with self.assertRaises(ValueError):
+                check(["one"], outcomes)
+
+    def test_constructor_controls_require_named_backend_failure(self):
+        import runpy
+        check = runpy.run_path(str(guard.ROOT / "scripts/mutation-modules.py"))["check_constructor"]
+        rows = [{"scenario": "Baseline", "summary": "Success"},
+                {"scenario": {"Mutant": {"name": "one"}}, "summary": "CaughtMutant"}]
+        check("one", rows, "wrong backend from new_array", "array")
+        for log in ["wrong backend from new_hashmap", "build failed"]:
+            with self.assertRaises(ValueError):
+                check("one", rows, log, "array")
+        rows[1]["summary"] = "Unviable"
+        with self.assertRaises(ValueError):
+            check("one", rows, "wrong backend from new_array", "array")
+
+    def test_live_mutation_status_never_scores_a_partial_run(self):
+        script = guard.ROOT / "scripts/mutation-budget.py"
+        assigned = [{"name": key} for key in ("a", "b", "c", "d", "e")]
+        (self.root / "mutants.json").write_text(json.dumps(assigned))
+        rows = [{"scenario": "Baseline", "summary": "Success"}]
+        for item, summary in zip(assigned, ("CaughtMutant", "Unviable", "Timeout", "MissedMutant")):
+            rows.append({"scenario": {"Mutant": item}, "summary": summary})
+        path = self.root / "outcomes.json"
+        path.write_text(json.dumps({"outcomes": rows}))
+        marker = self.root / "marker.json"
+        marker.write_text("unchanged")
+        cmd = ["python3", str(script), str(self.root), "--evidence", str(marker)]
+        result = subprocess.run([*cmd, "--status"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("4/5 processed, 1 pending", result.stdout)
+        self.assertIn("1 caught, 1 missed, 1 timeout, 1 unviable", result.stdout)
+        self.assertIn("unviable: b", result.stdout)
+        self.assertNotIn("caught: a", result.stdout)
+        self.assertNotIn("%", result.stdout)
+        self.assertNotEqual(subprocess.run([*cmd, "--check-only"], capture_output=True).returncode, 0)
+        for bad in (rows + [rows[1]], [dict(rows[0], summary="Failure"), *rows[1:]]):
+            path.write_text(json.dumps(bad))
+            self.assertNotEqual(subprocess.run([*cmd, "--status"], capture_output=True).returncode, 0)
+        self.assertEqual(marker.read_text(), "unchanged")
 
     def test_budget_requires_one_result_per_assigned_mutant(self):
         script = guard.ROOT / "scripts/mutation-budget.py"

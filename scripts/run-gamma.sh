@@ -23,9 +23,19 @@ if [[ ${1-} == --module ]]; then
   if [[ $module != all ]]; then filter+="$module"; fi
   mkdir -p target/gamma-modules
   out=$(mktemp -d "target/gamma-modules/$module.XXXXXX")
+  echo "Checking $module. Raw Gamma output: $out/gamma.log"
   cargo gamma run -j "$jobs" --test-lib "${args[@]}" --artifact-dir "$out" \
-    --progress never -- "$filter"
-  python3 scripts/check-gamma-focus.py "$module" "$out/gamma-report.json"
+    --progress never -- "$filter" >"$out/gamma.log" 2>&1 || {
+      status=$?
+      cat "$out/gamma.log" >&2
+      exit "$status"
+    }
+  python3 scripts/check-gamma-focus.py "$module" "$out/gamma-report.json" || {
+    cat "$out/gamma.log" >&2
+    exit 1
+  }
+  # The checker prints the reviewed survivors. Keep all other Gamma output.
+  awk '!/^[[:space:]]*SURVIVED /' "$out/gamma.log"
   ln -sfn "${out##*/}" "target/gamma-modules/latest-$module"
   exec cargo gamma hints
 fi

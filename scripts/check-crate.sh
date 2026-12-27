@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Verify the packaged library from a consumer outside the repository.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cargo check --locked --lib
+cargo check --locked --lib --all-features
+cargo package --locked
+archive=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c '
+import json, pathlib, sys
+data = json.load(sys.stdin)
+pkg, = [p for p in data["packages"] if p["name"] == "boltdb-rs"]
+print(pathlib.Path(data["target_directory"]) / "package" / ("boltdb-rs-" + pkg["version"] + ".crate"))
+')
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tar -xf "$archive" -C "$tmp"
+cd "$tmp"
+mv boltdb-rs-* packaged
+for file in Cargo.toml README.md LICENSE src/lib.rs; do
+    test -s "packaged/$file" || { echo "Missing crate file $file" >&2; exit 1; }
+done
+mkdir src
+cat > Cargo.toml <<'TOML'
+[workspace]
+[package]
+name = "boltdb-consumer"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+boltdb-rs = { path = "packaged" }
+[features]
+surgery = ["boltdb-rs/surgery"]
+TOML
+cat > src/main.rs <<'RS'
+use boltdb::{DB, Options};
+fn main() -> boltdb::Result<()> {
+    let path = if cfg!(feature = "surgery") { "surgery.db" } else { "default.db" };
+    let db = DB::open_with(path, Options::default())?;
+    db.update(|tx| tx.create_bucket(b"test")?.put(b"k", b"v"))?;
+    db.close()?;
+    let db = DB::open_with(path, Options::default())?;
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"test").unwrap().get(b"k"), Some(b"v".as_slice()));
+        Ok(())
+    })?;
+    db.close()
+}
+RS
+cargo run --quiet
+cargo run --quiet --locked --features surgery

@@ -1459,3 +1459,42 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [X] T547 FR-002 Exercise malformed scans, open boundaries and mapped statistics directly.
 - [X] T548 SC-032 Add bounded Gamma module runs with persistent scheduling hints and dated equivalence review.
 - [X] T549 FR-052 Recheck the survivors and refresh affected guarded evidence.
+
+## Phase 104
+
+- [X] T550 SC-032 Reject changed assumptions and mutated report identities.
+- [X] T551 SC-032 Verify the eleven cases and distinguish equivalent survivors from kills.
+
+## Phase 105
+
+- [X] T552 SC-032 Exercise six storage modules using focused mutation witnesses.
+- [X] T553 SC-032 Reject incomplete or surviving results and measure the combined run.
+
+## Phase 106
+
+- [X] T554 SC-032 Check local worker limits and measure an isolated full-test shard.
+
+## Phase 107
+
+- [X] T555 SC-032 Test live status and preserve final completeness checks.
+- [X] T556 SC-032 Verify both constructor controls against passing baselines.
+
+## Phase 108
+
+- [X] T557 SC-032 Replay both constructor replacements with opposite test defaults and require named failures.
+
+## Phases 109–118 — production qualification backlog
+
+- [ ] T558 Phase 109. Reject missing and orphaned reference, API, test and evidence links with deletion controls.
+- [ ] T559 Phase 110. Add strict raw mutation scoring and exercise timeout, duplicate, exclusion and incomplete-shard controls.
+- [ ] T560 Phase 111. Bind INV-01 through INV-15 to owners, independent checks, proof limits and failing controls.
+- [ ] T561 Phase 112. Replay and minimize identical traces across Go, Rust and the independent snapshot model.
+- [ ] T562 Phase 113. Replay model counterexamples and trace implementation defects back to model coverage.
+- [ ] T563 Phase 114. Exercise the recovery fault matrix with two reopens and ownership checks.
+- [ ] T564 Phase 115. Capture sustained target-platform load, sanitizer, recovery and resource budgets.
+- [ ] T565 Phase 116. Validate representative round-trip migration, restore and rollback on copies.
+- [ ] T566 Phase 117. Test event routing, artifact provenance, missing dependencies and stale candidate rejection. Wire required checks into CI.
+- [ ] T567 Phase 118. Enforce pre-publication and production decisions separately with negative controls and canary evidence.
+- [ ] T568 Phase 117. Reproduce and resolve Windows paired_example_observations, boundaries::process_lock and backup_isolation_preserves_unowned_siblings from run 52053554504. Require green Windows evidence on the candidate.
+- [ ] T569 Phase 119. Gate the verified Cargo archive, external consumer, MSRV, API compatibility and clean candidate publish dry run.
+- [X] T570 Phase 119. Wire locked default and all-feature MSRV checks, verified packaging and two external consumer runs into existing required jobs. Validate locally.

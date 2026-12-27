@@ -320,6 +320,7 @@ if [[ -z "$FINISH_VERSION" ]]; then
   # is still intact. The post-bump check validates the refreshed bundle.
   echo "== validating evidence before the version bump"
   python3 scripts/validate-verification.py --strict --require-fuzz
+  python3 scripts/qualification.py --candidate "$(git rev-parse HEAD)"
   echo "== bumping boltdb-rs $CURRENT_VERSION -> $VERSION"
   python3 - "$CURRENT_VERSION" "$VERSION" <<'PY'
 import re
@@ -413,10 +414,16 @@ PY
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --quiet
   python3 scripts/validate-verification.py --strict --require-fuzz
 
+  cargo --locked publish --dry-run
   echo "== tagging v$VERSION"
   git tag -a "v$VERSION" -m "v$VERSION"
 else
   echo "== resuming boltdb-rs v$VERSION from tag"
+  candidate_ref=HEAD^
+  if [[ "$HEAD_SUBJECT" == "chore: refresh verification evidence" ]]; then
+    candidate_ref=HEAD~2
+  fi
+  python3 scripts/qualification.py --candidate "$(git rev-parse "$candidate_ref")"
   python3 scripts/validate-verification.py --strict --require-fuzz
 fi
 

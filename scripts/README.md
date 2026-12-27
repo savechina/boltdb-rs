@@ -201,3 +201,57 @@ It orders tests without exempting mutants. Preserve the file when cleaning
 artifacts. For custom caches use `cargo gamma hints --cache-dir PATH`
 after a successful run. Keep `just mutation-gamma` for the full checkout
 preflight and campaign, and `just mutation` for the cargo-mutants budget.
+
+The 57-site runner saves raw output in `gamma.log` and prints the reason for each reviewed survivor. Failed checks print the raw output. Each successful focused run writes `equivalence-review.json` beside the raw
+report. The summary separates killed mutants from reviewed equivalents.
+A changed operation, source fingerprint, missing transaction control or
+unexplained survivor fails the check before hint promotion. See the
+[coverage gaps](../docs/specs/001-bolt-foundation/mutation-review.md#coverage-gaps-in-the-fast-campaign)
+before deciding which wider tests to run.
+
+### Storage mutation checks by module
+
+Run `just mutation-module gamma freelist` or
+`make mutation-module TOOL=mutants MODULE=freelist`. Tool defaults to
+`gamma`, module to `all`. Modules are `cursor`, `freelist`, `node`, `page`,
+`meta`, `tx` and `check`. The combined campaigns select 30 Gamma sites or
+15 cargo-mutants sites. Use one combined command to amortize cold builds.
+The tools have different operators and cannot share a numerical score.
+
+The runner limits compilation to the library and/or transaction and commit
+order tests. It keeps a baseline, writes separate directories under
+`target/mutation-modules`, and fails on missing detections. For cargo-mutants
+27.1.0, the generated `sites.diff` only specifies line ranges. Regex filters
+alone also selected unrelated struct field deletions. The runner checks
+the list before starting and compares it with completed results. Neither
+tool publishes a module run as full mutation evidence.
+
+`just mutation` retains the full three-file cargo-mutants scope. Each
+worker builds its own scratch copy. Multiple workers trade disk, RAM and
+cold-start time for parallel throughput. Local runs default to three workers. CI and shards default to one worker.
+Choose `CARGO_MUTANTS_JOBS=1` through `4` before starting a new process.
+The shared compiler jobserver remains enabled. Test debug symbols default
+to zero without changing debug assertions. Do not run two full campaigns
+against the same output directory.
+
+Use `just mutation-status` during a full cargo-mutants run after the
+baseline is recorded. It reads the last saved assignment and outcomes,
+lists misses, timeouts and non-compiling mutations, and never publishes a
+score. A successful status command means the snapshot could be read.
+The full budget still requires all assigned outcomes and matching text logs.
+
+Run `just mutation-module mutants constructors` to replay the two
+non-compiling Freelist Default replacements separately. Each temporary
+library test build defines Default as the opposite backend. The command
+requires both baselines to pass and both mutations to fail the specific
+backend assertion. Results stay under `target/mutation-modules` and
+do not change the full campaign's unviable count.
+
+### Library crate check
+
+Run `scripts/check-crate.sh` from the checkout. It checks the locked library,
+verifies the Cargo archive and runs a separate consumer against the extracted
+package with default and surgery features. The consumer creates, commits,
+closes, reopens and reads a temporary database. It does not publish.
+Run `cargo +1.85 check --locked --lib` with and without `--all-features`
+to reproduce the MSRV job. API migration checks remain separate.

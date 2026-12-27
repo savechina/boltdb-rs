@@ -3291,3 +3291,78 @@ against small Rust tests in the library binary, measure cold and warm
 runs, and check the actual selected population. Use a separate report
 directory per module. Merge completed scheduling hints without replacing
 other modules. Keep the pinned cargo-mutants budgets and release suite.
+
+### Phase 104 — executable equivalence review
+
+Use executable domain checks with source fingerprints for the reviewed
+assumptions. Keep Gamma reports intact and write the classification beside
+them. Reject stale source, altered operations and failed checks before
+promoting hints. No changes to storage, API or production error handling.
+
+### Phase 105 — targeted storage checks
+
+Reuse existing Rust unit and transaction integration tests with bounded
+Gamma workers. Check exact operator locations and killing tests before
+publishing hints. Measure separately from the original feedback loop.
+No production or format changes.
+
+### Phase 106 — measure build cost separately
+
+Compare a small shard using the full test selection against historical
+per-phase timings. Use isolated output. Strip debug symbols in test builds
+without disabling assertions. Keep checkout preflight and budget intact.
+
+### Phase 107 — read-only progress and constructor controls
+
+Reuse assignment and baseline checks for the live JSON snapshot. Defer
+cross-file and completeness checks to final validation. Use a disposable
+copy for constructor probes. Never merge its outcomes into release evidence.
+
+### Phase 108 — opposite backend control
+
+A single production default would make one replacement equivalent and
+silently choose a backend. In a temporary source copy only, supply a test
+Default selecting the opposite constructor per run. Require the exact
+cargo-mutants replacement, clean baseline and named assertion failure.
+
+### Phases 109–118 — CI and production qualification
+
+Keep quick local feedback and separate expensive work by event. Require
+an explicit candidate decision before publication because independent
+jobs may fail after a release job succeeds. Retain raw results and the
+existing report schema. No change to storage, API or version.
+
+| Event | Required scope (target design) |
+|---|---|
+| Local | Format, lint, relevant tests and focused mutation |
+| PR | Existing platform matrix and integrated checks, traceability, changed-module mutation, paired-output and workflow contracts |
+| Merge | PR scope plus full compatibility, proofs and Miri |
+| Nightly | Extended DST, replay, faults, sanitizers and fuzz |
+| Weekly | Complete mutation campaigns, extended fuzz and sustained workloads |
+| Candidate dispatch | All release checks, pinned oracle, complete mutation budget, Miri, ASan, extended fuzz and validated evidence for the candidate |
+| Tag | Verify previously approved candidate identity and rerun release checks |
+| Production | Candidate PASS plus target workload, migration, restore and canary evidence |
+
+Use explicit dependencies or verified candidate-bound results for each
+required job. Test the event graph for skipped dependencies, failed matrix
+legs, cancellation and absent artifacts. A job name found in YAML cannot
+prove execution. Require a successful platform-specific replacement for
+any unsupported test. Preserve Windows coverage of copy, locking and
+backup isolation. Run negative controls before wiring each new guard.
+Treat the existing weekly schedule as weekly only. Distinguish integrated
+short fuzz from standalone extended jobs. Keep incremental selections out
+of full campaign scores. See tasks.md for implementation status.
+
+### Phase 119 — Cargo artifact checks
+
+Add a PR and candidate crate job before the release decision. Build a
+verified archive in a fresh target directory. Resolve the extracted
+package from a separate Cargo project with no workspace inheritance.
+Exercise both feature sets and compare public APIs to the published
+baseline. Recheck the exact clean candidate with Cargo dry-run. Keep
+deployment canaries downstream of package qualification.
+
+T568 uses the Windows-only safe file-guard range API on 64-bit targets.
+Lock lifetime follows the OS file handle including snapshot leases.
+Avoid direct Win32 calls and retain the four audited boundaries. Keep
+the failing Windows tests enabled and run them unchanged on Windows CI.

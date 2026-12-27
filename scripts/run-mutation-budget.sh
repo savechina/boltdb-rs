@@ -23,6 +23,8 @@ prerequisites:
   python3
 
 notes:
+  CARGO_MUTANTS_JOBS=1..4 overrides the local default of 3 (1 for CI/shards)
+  CARGO_PROFILE_TEST_DEBUG defaults to 0 for mutation builds
   the first run with no prior evidence records a baseline and exits 0
   (see scripts/mutation-budget.py)
 USAGE
@@ -49,6 +51,16 @@ if [[ -n "$shard" ]]; then
     exit 2
   fi
 fi
+
+# cargo-mutants owns one scratch tree per worker. Leave its shared Cargo
+# jobserver enabled to bound concurrent compilers across those trees.
+workers=3
+if [[ -n "$shard" || -n "${CI:-}" ]]; then workers=1; fi
+workers=${CARGO_MUTANTS_JOBS:-$workers}
+case "$workers" in
+  1|2|3|4) ;;
+  *) echo "CARGO_MUTANTS_JOBS must be 1..4" >&2; exit 2 ;;
+esac
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "required tool missing: cargo" >&2
@@ -90,7 +102,8 @@ fi
 # timing budget is noise under per-mutant rebuilds and a baseline flake aborts
 # the whole campaign. All of these stay in the normal test, lint, and
 # release-gate jobs.
-cargo mutants \
+CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}" cargo mutants \
+  --jobs "$workers" \
   --gitignore true \
   --file src/node.rs \
   --file src/cursor.rs \

@@ -153,6 +153,16 @@ fuzz:
 mutation:
     make mutation
 
+# Read the current cargo-mutants results without publishing a score
+[group('Stress')]
+mutation-status:
+    make mutation-status
+
+# Focused storage mutations by tool and module
+[group('Stress')]
+mutation-module tool="gamma" module="all":
+    python3 scripts/mutation-modules.py {{quote(tool)}} {{quote(module)}}
+
 # Run fast Gamma regression sites (all, cursor, db, logger or tx)
 [group('Stress')]
 mutation-fast module="all":
