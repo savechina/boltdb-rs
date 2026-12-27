@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-27",
-  "revision": "313bb61a15d96fdc379c640ef4aa589bd8c31487",
+  "revision": "6a48059ecce3b1afe752aa958065e9b9422f3dd0",
   "digest_version": 2,
-  "implementation_tree_digest": "sha256:455c814b7c850f13d168a221c3d4b792e1e9182675040b2d76bcdcc1f760663d",
+  "implementation_tree_digest": "sha256:9e0239f28c010327714f54fc3929f07bb9827a36e4d6de687553431a1484ac0d",
   "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
@@ -39,7 +39,7 @@
       "verify/evidence/fuzz/last-run.json"
     ],
     "model_tool_version": "OpenAI Codex GPT-6",
-    "task_digest": "sha256:466cba707692fb6b0c8c260794f655d21dc1c54005c9d2a2d6044c29d2833ff4"
+    "task_digest": "sha256:9614e8af5ecf2eca4a608b0f04b2a317fe7a626882519b0a909527919e7dd159"
   },
   "runs": [
     {

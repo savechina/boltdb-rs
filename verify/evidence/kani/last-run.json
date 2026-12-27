@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-27",
-  "revision": "313bb61a15d96fdc379c640ef4aa589bd8c31487",
-  "implementation_tree_digest": "sha256:4d26151e3ac95d2cffeae69cedd5339e370da349d10a8eb218e51d48f3984328",
+  "revision": "6a48059ecce3b1afe752aa958065e9b9422f3dd0",
+  "implementation_tree_digest": "sha256:b544e1e595354fa047e06c622d1d589d2be6e0117095294e96ac0eebb1981197",
   "skip": false,
   "toolchain": {
     "kani": "0.68.0",
@@ -23,6 +23,6 @@
       "verify/evidence/kani/last-run.json"
     ],
     "model_tool_version": "OpenAI Codex GPT-6",
-    "task_digest": "sha256:d6f4494898e6aa038b9c9ee677cc479d58fda26eaf57d2b77467a4b752e67d9a"
+    "task_digest": "sha256:9614e8af5ecf2eca4a608b0f04b2a317fe7a626882519b0a909527919e7dd159"
   }
 }
