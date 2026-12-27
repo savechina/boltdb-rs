@@ -2787,3 +2787,7 @@ mod tests {
 #[cfg(all(test, unix))]
 #[path = "../tests/reference/storage.rs"]
 mod storage_observations;
+
+#[cfg(test)]
+#[path = "../tests/reference/mutation_guards.rs"]
+mod mutation_guards;

@@ -1683,3 +1683,20 @@ nor rewrite guarded corpus bytes on hosts with different page sizes.
 The unmutated suite must finish successfully before measurements count.
 Use a measured timeout for mutant runs under contention. Failed, timed out
 or missing baselines cannot count as detected mutants.
+
+### Phase 103 — focused mutation checks for reported survivors
+
+FR-002, FR-052, SC-032. Before promotion to full mutation campaigns, check
+duplicate and descending cursor keys, closed snapshots, invalid open
+options before I/O, zero-length existing files, malformed statistics
+records, nested inline counts and Gregorian leap boundaries. Require
+specific errors without panic and independently calculated valid results.
+No production API, storage layout or compatibility policy changes.
+
+Provide module-scoped runs for cursor, db, tx and logger with three jobs
+by default and four at most. Use only focused tests for rapid feedback,
+retain full checkout, differential and release gates separately, and
+never publish a module score as the complete campaign. Preserve verified
+Gamma scheduling hints across builds. Document each equivalence claim
+with its input domain and a falsification condition. Do not suppress
+survivors or count timeouts as proof of correctness.

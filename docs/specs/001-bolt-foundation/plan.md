@@ -3283,3 +3283,11 @@ the unmutated suite first. Set the per-mutant timeout to twice the measured
 duration with a 120-second floor. Keep the fixed limit available for
 historical comparisons. Reject failed baselines and partial results before
 scoring. Exercise generation and replay separately from the stored corpus.
+
+### Phase 103 — controlled experiments
+
+Reproduce reported mutation survivors first. Run the same mutation sites
+against small Rust tests in the library binary, measure cold and warm
+runs, and check the actual selected population. Use a separate report
+directory per module. Merge completed scheduling hints without replacing
+other modules. Keep the pinned cargo-mutants budgets and release suite.

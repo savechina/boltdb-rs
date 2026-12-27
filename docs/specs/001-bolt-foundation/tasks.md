@@ -1453,3 +1453,9 @@ See the [v0.0.2 release decision](phase53-release.md).
 
 - [X] T545 SC-032 Reject missing or duplicate outcomes and failed baselines, and check measured timeouts on a real shard.
 - [X] T546 FR-052 Isolate generated seeds, verify read-only corpus replay and refresh guarded fuzz evidence.
+
+## Phase 103
+
+- [ ] T547 FR-002 Exercise malformed scans, open boundaries and mapped statistics directly.
+- [ ] T548 SC-032 Add bounded Gamma module runs with persistent scheduling hints and dated equivalence review.
+- [ ] T549 FR-052 Recheck the survivors and refresh affected guarded evidence.

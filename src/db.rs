@@ -3298,3 +3298,16 @@ mod tests {
 #[cfg(test)]
 #[path = "../tests/reference/lifecycle.rs"]
 mod lifecycle_observations;
+
+// The public open path can reject a default RawDB later during freelist
+// initialization. Check the constructor's own contract before that fallback.
+#[cfg(test)]
+#[test]
+fn mutation_guard_db_constructor_rejects_non_power_of_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = Options::default().page_size(4095);
+    assert!(matches!(
+        RawDB::new(&dir.path().join("invalid"), options),
+        Err(crate::Error::Invalid)
+    ));
+}
