@@ -1227,157 +1227,167 @@ See the [local review and remaining blockers](phase52-review.md).
 
 ## Phase 53
 
+Task IDs T475–T534 were assigned retrospectively to Phases 53–84. Existing task references are unchanged.
+
 See the [v0.0.2 release decision](phase53-release.md).
 
-- [x] Verify the 0.0.2 floor and dry-run bump before and after rolling the changelog.
-- [x] Capture dual-engine replay, lifecycle, simulation and CLI observations and report missing IDs locally.
-- [x] Verify the old and candidate Rust clients and Go can reopen and modify a shared file.
-- [x] Regress leaf-local movement, check cached slot bounds with Kani and measure ordered scans.
-- [x] Resolve the full-sample commit, remap and concurrent reader/writer budget failures.
-- [X] Complete interrupted release and resume checks with fresh candidate evidence.
-- [X] Execute both engines on represented inputs and inventory missing and divergent outputs.
-- [X] Regenerate clean evidence and verify both unfiltered profiles, formal checks and release recovery.
+- [x] T475 Verify the 0.0.2 floor and dry-run bump before and after rolling the changelog.
+- [x] T476 Capture dual-engine replay, lifecycle, simulation and CLI observations and report missing IDs locally.
+- [x] T477 Verify the old and candidate Rust clients and Go can reopen and modify a shared file.
+- [x] T478 Regress leaf-local movement, check cached slot bounds with Kani and measure ordered scans.
+- [x] T479 Resolve the full-sample commit, remap and concurrent reader/writer budget failures.
+- [X] T480 Complete interrupted release and resume checks with fresh candidate evidence.
+- [X] T481 Execute both engines on represented inputs and inventory missing and divergent outputs.
+- [X] T482 Regenerate clean evidence and verify both unfiltered profiles, formal checks and release recovery.
 
 ### Phase 54
-- [x] Correct successful read-only check and iteration comparator selection.
-- [x] Compare managed callbacks, rollback and namespace observations against bbolt.
-- [X] Rebuild isolated evidence and repeat release gates.
+- [x] T483 Correct successful read-only check and iteration comparator selection.
+- [x] T484 Compare managed callbacks, rollback and namespace observations against bbolt.
+- [X] T485 Rebuild isolated evidence and repeat release gates.
 
 ### Phase 55
 
-- [x] Verify open and recovery rows on both engines.
-- [X] Recheck the full ledger and release gates.
+- [x] T486 Verify open and recovery rows on both engines.
+- [X] T487 Recheck the full ledger and release gates.
 
 ### Phase 56
 
-- [x] Check metadata probing and leaf traversal against positive and negative controls.
-- [x] Audit model coverage and document exclusions.
+- [x] T488 Check metadata probing and leaf traversal against positive and negative controls.
+- [x] T489 Audit model coverage and document exclusions.
 
 ### Phase 57
 
-- [x] Reproduce and fix pending overlap and maximum reader ID handling.
-- [x] Execute pinned freelist comparisons, including serialization and large inputs.
-- [X] Resolve the release disposition of the bbolt-test-164 cache difference without compromising rollback safety.
-- [x] Check bounds and rerun local gates. Record the outstanding release failures in phase53-release.md.
-- [X] Regenerate release evidence on a clean revision after resolving the remaining comparator gaps.
+- [x] T490 Reproduce and fix pending overlap and maximum reader ID handling.
+- [x] T491 Execute pinned freelist comparisons, including serialization and large inputs.
+- [X] T492 Resolve the release disposition of the bbolt-test-164 cache difference without compromising rollback safety.
+- [x] T493 Check bounds and rerun local gates. Record the outstanding release failures in phase53-release.md.
+- [X] T494 Regenerate release evidence on a clean revision after resolving the remaining comparator gaps.
 
 ### Phase 58
 
-- [x] Compare database gauges, transaction addition, increments and subtraction.
+- [x] T495 Compare database gauges, transaction addition, increments and subtraction.
 
 ### Phase 59
 
-- [x] Reject incomplete node observations and compare all six pinned cases.
+- [x] T496 Reject incomplete node observations and compare all six pinned cases.
 
 ### Phase 60
 
-- [x] Reproduce wrong solo results and panic propagation, then fix both.
-- [x] Exercise retry ownership and an intentional misdelivery in TLC.
-- [x] Compare grouped updates and the three benchmark workloads.
+- [x] T497 Reproduce wrong solo results and panic propagation, then fix both.
+- [x] T498 Exercise retry ownership and an intentional misdelivery in TLC.
+- [x] T499 Compare grouped updates and the three benchmark workloads.
 
 ### Phase 61
 
-- [x] Compare concurrent opening, pinned reader, close and preload cases.
+- [x] T500 Compare concurrent opening, pinned reader, close and preload cases.
 
 ### Phase 62
 
-- [x] Exercise 100 databases with the full reference commit count.
-- [x] Check all ten moves and the cross-database and cross-transaction errors.
-- [x] Check the complete comparison and repeat both test profiles.
+- [x] T501 Exercise 100 databases with the full reference commit count.
+- [x] T502 Check all ten moves and the cross-database and cross-transaction errors.
+- [x] T503 Check the complete comparison and repeat both test profiles.
 
 ### Phase 63
 
-- [x] Compare metadata reversion and both XRay searches.
-- [x] Compare recursive errors, sibling scope and nested-root checks.
+- [x] T504 Compare metadata reversion and both XRay searches.
+- [x] T505 Compare recursive errors, sibling scope and nested-root checks.
 
 ### Phase 64
 
-- [x] Reproduce the odd snapshot byte difference and correct export order.
-- [x] Check both slot orders in the model and repeat the release checks.
+- [x] T506 Reproduce the odd snapshot byte difference and correct export order.
+- [x] T507 Check both slot orders in the model and repeat the release checks.
 
 ### Phase 65
 
-- [x] Compare both surviving slots and real child process timeout results.
+- [x] T508 Compare both surviving slots and real child process timeout results.
 
 ### Phase 66
 
-- [x] Exercise seeded module datasets with independent Go and Rust state observations.
+- [x] T509 Exercise seeded module datasets with independent Go and Rust state observations.
 
 ### Phase 67
 
-- [x] Collect allocation, page, reader, bucket and Unix memory-lock observations.
+- [x] T510 Collect allocation, page, reader, bucket and Unix memory-lock observations.
 
 ### Phase 68
 
-- [x] Check large inserts, value limits and preallocation.
+- [x] T511 Check large inserts, value limits and preallocation.
 
 ### Phase 69
 
-- [x] Bound retained split slots and verify order, ownership and large commits.
+- [x] T512 Bound retained split slots and verify order, ownership and large commits.
 
 ### Phase 70
 
-- [x] Inject faults on both engines and compare retry data.
+- [x] T513 Inject faults on both engines and compare retry data.
 
 ### Phase 71
 
-- [x] Verify byte-exact resize recovery and logical snapshot length.
+- [x] T514 Verify byte-exact resize recovery and logical snapshot length.
 
 ### Phase 72
 
-- [x] Verify mutation recovery and source immutability.
+- [x] T515 Verify mutation recovery and source immutability.
 
 ### Phase 73
 
-- [x] Compare raw type names, dump and merge results.
+- [x] T516 Compare raw type names, dump and merge results.
 
 ### Phase 74
 
-- [x] Compare concurrent visibility, repeatability and snapshot copies.
+- [x] T517 Compare concurrent visibility, repeatability and snapshot copies.
 
 ### Phase 75
 
-- [x] Compare writeMeta rollback, key ownership and unmap retries.
+- [x] T518 Compare writeMeta rollback, key ownership and unmap retries.
 
 ### Phase 76
 
-- [x] Verify large reopen, freelist overflow and million-bucket lookup.
+- [x] T519 Verify large reopen, freelist overflow and million-bucket lookup.
 
 ### Phase 77
 
-- [x] Match chunked large file growth and rerun original volume.
+- [x] T520 Match chunked large file growth and rerun original volume.
 
 ### Phase 78
 
-- [x] Capture quick settings and reader/writer remap scheduling.
+- [x] T521 Capture quick settings and reader/writer remap scheduling.
 
 ### Phase 79
 
-- [x] Verify deep deletion inline conversion, sequence and freelist.
+- [x] T522 Verify deep deletion inline conversion, sequence and freelist.
 
 ### Phase 80
 
-- [x] Compare actual metadata initialization errors and recovery.
+- [x] T523 Compare actual metadata initialization errors and recovery.
 
 ### Phase 81
 
-- [x] Reject incomplete recovery, missing fault injection and false dispatch.
-- [x] Compare both Linux TestMain gates and deterministic recovery schedules.
-- [x] Report strict and adapted coverage separately for the pinned inventory.
+- [x] T524 Reject incomplete recovery, missing fault injection and false dispatch.
+- [x] T525 Compare both Linux TestMain gates and deterministic recovery schedules.
+- [x] T526 Report strict and adapted coverage separately for the pinned inventory.
 
 ### Phase 82
-- [x] Run pinned controls and paired native filesystem probes on a disposable guest.
-- [x] Reject missing native subcases and fault-free traces.
+- [x] T527 Run pinned controls and paired native filesystem probes on a disposable guest.
+- [x] T528 Reject missing native subcases and fault-free traces.
 
 ### Phase 83
-- [x] Check completeness against the pinned tree, including duplicate names across packages.
+- [x] T529 Check completeness against the pinned tree, including duplicate names across packages.
 
 ### Phase 84
-- [x] Compile all 241 provided forms, including the public default fill constant.
-- [x] Preserve ordinary writes and neighboring files while testing opt-in faults.
-- [x] Reject stale Kani results and dirty fuzz runs. Refresh after both gates.
-- [x] Exercise both workspace lockfiles in an isolated release bump.
-- [X] Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.
+- [x] T530 Compile all 241 provided forms, including the public default fill constant.
+- [x] T531 Preserve ordinary writes and neighboring files while testing opt-in faults.
+- [x] T532 Reject stale Kani results and dirty fuzz runs. Refresh after both gates.
+- [x] T533 Exercise both workspace lockfiles in an isolated release bump.
+- [X] T534 Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.
+
+### Phase 85 — open-time fault parity
+
+- [X] T535 Preserve the upstream skip and compare descriptor fault and clean retry separately (row 111).
+
+### Phase 86 — per-engine acceptance
+
+- [X] T536 Keep the two approved engine-specific observations separate from exact matches and reject invalid deviations.
 
 ## Phase 87: Convergence
 
@@ -1386,12 +1396,39 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [X] T465 Add negative tests for missing and v1 digest_version on current fuzz evidence and enforce v2 in scripts/validate-verification.py. Preserve valid legacy weekly verification and cover new weekly generation in scripts/run-fuzz.sh per spec Phase 86 and FR-053 (partial)
 
 ## Phases 88–96
+
+### Phase 88
+
 - [X] T466 FR-036 isolate simultaneous backups and temporary aliases
+
+### Phase 89
+
 - [X] T467 FR-036 export read-only snapshots with absent freelist
+
+### Phase 90
+
 - [X] T468 FR-036 bound default snapshot writes
+
+### Phase 91
+
 - [X] T469 FR-066i stream compaction and test transaction boundaries
+
+### Phase 92
+
 - [X] T470 FR-068a verify actual bench workloads and flags
+
+### Phase 93
+
 - [X] T471 FR-043/046 retain mapping options and validate generations
+
+### Phase 94
+
 - [X] T472 FR-065 document API classifications and exercise combinations
-- [ ] T473 SC-036 check four TLC models and counterexamples
-- [ ] T474 SC-036 run final gates and refresh bound evidence
+
+### Phase 95
+
+- [X] T473 SC-036 check four TLC models and counterexamples
+
+### Phase 96
+
+- [X] T474 SC-036 run final gates and refresh bound evidence

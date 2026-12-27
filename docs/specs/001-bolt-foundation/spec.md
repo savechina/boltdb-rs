@@ -1575,6 +1575,12 @@ the raw fuzz lockfile Git object. Version 2 normalizes only the local
 package version there. Require version 2 for new fuzz runs and never
 rewrite a historical weekly result to match current sources.
 
+### Phase 87 — offline release and evidence provenance
+
+Version-only changes may reuse validated pinned datasets after strict checks
+on both sides of the bump. Keep release recovery offline and require the
+recorded weekly revision and current v2 fuzz digest (T463–T465).
+
 ### Phases 88–96 — backup, compaction and workload boundaries
 
 * FR-036 (88–90). Within an application-controlled directory, concurrent
