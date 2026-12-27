@@ -456,15 +456,17 @@
   },
   "provenance": {
     "origin": "llm-assisted",
-    "model_tool_version": "OpenCode agent, 2026-12-20 (proof_count/FR-045 test symbols/sampled properties update)",
-    "task_digest": "sha256:d5bc46d94a5df4b5fb6af8fbdcfe39db18d9a3611197e73c7dff0820f1237f84",
-    "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-20",
+    "model_tool_version": "OpenAI Codex GPT-6",
+    "task_digest": "sha256:cc83ef610f7b5f5816c278366a6573f6b9a92d022795e4b75a1096b018172e79",
+    "reviewer": "Codex automated checks only (human review pending)",
+    "review_date": "2026-12-27",
     "evidence": [
       "docs/specs/001-bolt-foundation/tasks.md",
       "verify/formal/src",
       "verify/formal/kani/harnesses.json",
-      "tests/formal_coverage_contract.rs"
+      "tests/formal_coverage_contract.rs",
+      "verify/specs/outcomes.json",
+      "tests/verification_contract.rs"
     ]
   }
 }

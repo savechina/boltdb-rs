@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-27",
-  "revision": "d7ae4526aa9c563d1eb00b5b64af2ce0aaab95ab",
-  "implementation_tree_digest": "sha256:eec7ec60f2085c0662dbf15f812120b893333aa57295d678689b39f67f096684",
+  "revision": "9f325201160f94675c7dcbfbae7d5d5512463117",
+  "implementation_tree_digest": "sha256:6d8e3c371d84e4998d0891dc9dbceff213ac051513a283ebc112e8c5837b0d5c",
   "skip": false,
   "toolchain": {
     "kani": "0.68.0",
@@ -13,14 +13,16 @@
   "result": "PASS",
   "config_digest": "sha256:b6ec28ecbd0dab2ed82e862a5d81f64a278028b103fa4ff0aa035d159713f398",
   "provenance": {
-    "origin": "human",
-    "reviewer": "Repository owner (session user)",
+    "origin": "llm-assisted",
+    "reviewer": "Codex automated checks only (human review pending)",
     "review_date": "2026-12-27",
     "evidence": [
       "scripts/run-integrated-verification.sh",
       "scripts/write-kani-evidence.py",
       "verify/formal/kani/harnesses.json",
       "verify/evidence/kani/last-run.json"
-    ]
+    ],
+    "model_tool_version": "OpenAI Codex GPT-6",
+    "task_digest": "sha256:cc83ef610f7b5f5816c278366a6573f6b9a92d022795e4b75a1096b018172e79"
   }
 }
