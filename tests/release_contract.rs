@@ -10,17 +10,6 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn cached_reference_source_dir() -> Option<PathBuf> {
-    [
-        std::env::var_os("BBOLT_SRC_DIR").map(PathBuf::from),
-        std::env::var_os("BBOLT_ROOT").map(PathBuf::from),
-        Some(repo_root().join("target/bbolt-src/0d516858c4ba")),
-    ]
-    .into_iter()
-    .flatten()
-    .find(|path| path.join("db.go").is_file())
-}
-
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
@@ -193,6 +182,20 @@ impl ReleaseRepo {
             );
         };
         git(&["init", "-q"]);
+        // Resolve historical weekly evidence without adding fixture ancestors.
+        let objects = Command::new(&real_git)
+            .args([
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "objects",
+            ])
+            .current_dir(repo_root())
+            .output()
+            .expect("locate source object database");
+        assert!(objects.status.success());
+        fs::write(root.join(".git/objects/info/alternates"), objects.stdout)
+            .expect("share read-only access to historical objects");
         git(&["symbolic-ref", "HEAD", "refs/heads/master"]);
         for (key, value) in [
             ("user.name", "Release Test"),
@@ -237,6 +240,10 @@ impl ReleaseRepo {
         write_executable(
             &self.bin.join("curl"),
             r#"#!/usr/bin/env bash
+if [[ "$*" == *github.com* ]]; then
+  echo "unexpected source download during version bump" >&2
+  exit 1
+fi
 case "${RELEASE_TEST_INDEX:-absent}" in
   absent) echo 404 ;;
   unknown) exit 7 ;;
@@ -326,9 +333,8 @@ exit 0
             .env("BBOLT_ROOT", &self.root)
             .env("RELEASE_TEST_STATE", &self.state)
             .env("TMPDIR", self.dir.path());
-        if let Some(source) = cached_reference_source_dir() {
-            command.env("BBOLT_SRC_DIR", source);
-        }
+        // A version-only refresh must work without a checkout or download.
+        command.env_remove("BBOLT_SRC_DIR");
         command
     }
 

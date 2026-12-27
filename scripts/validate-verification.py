@@ -706,17 +706,22 @@ def _check_fuzz_document(path: Path, label: str, required: bool, weekly: bool) -
             cwd=ROOT,
             capture_output=True,
         )
-        if usable_revision.returncode == 0:
-            # Pre-v2 weekly runs included the unmodified fuzz/Cargo.lock blob.
-            recorded_tree = evidence_guard.tree_digest(
-                ROOT, revision, FUZZ_GUARD_PATHS,
-                normalize_fuzz_lock=document.get("digest_version", 1) == 2,
-            )
-            require(
-                recorded_tree == digest,
-                f"{label} implementation_tree_digest does not match recorded revision {revision} "
-                f"(recorded {digest}, revision tree {recorded_tree})",
-            )
+        require(
+            usable_revision.returncode == 0,
+            f"{label} recorded revision unavailable: {revision}. Fetch full history before validation.",
+        )
+        # Pre-v2 weekly runs included the unmodified fuzz/Cargo.lock blob.
+        recorded_tree = evidence_guard.tree_digest(
+            ROOT, revision, FUZZ_GUARD_PATHS,
+            normalize_fuzz_lock=document.get("digest_version", 1) == 2,
+        )
+        require(
+            recorded_tree == digest,
+            f"{label} implementation_tree_digest does not match recorded revision {revision} "
+            f"(recorded {digest}, revision tree {recorded_tree})",
+        )
+    else:
+        require(document.get("digest_version") == 2, f"{label} requires digest_version 2")
     if required:
         if not weekly:
             _git_revision_fresh(revision, digest, label, FUZZ_GUARD_PATHS)

@@ -379,7 +379,8 @@ PY
   git commit -m "chore(release): v$VERSION"
 
   echo "== refreshing verification evidence revision"
-  python3 scripts/make-verification-datasets.py
+  # A version bump preserves the validated datasets. Re-mining them here
+  # would introduce untested inputs and a source download after the commit.
   python3 scripts/refresh-verification-evidence.py
   git add verify/evidence
   if git diff --cached --quiet; then

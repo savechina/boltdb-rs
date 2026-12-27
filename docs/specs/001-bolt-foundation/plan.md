@@ -3228,3 +3228,13 @@ Validate all events against fixed per-engine requirements for the two
 approved differences, with digest and type checks. Recheck the validation
 bundle with a clean implementation snapshot. Preserve historical weekly
 records under the digest format used when they ran.
+
+### Phase 87 — offline release and evidence provenance (T463–T465)
+
+A version-only bump preserves the guarded inputs. Validate before mutation,
+refresh metadata without regenerating datasets or downloading Go sources,
+then validate again. Keep the registry stub isolated. Give temporary release
+repositories read access to historical objects through Git alternates.
+Reject missing historical commits and require v2 on current fuzz evidence.
+Exercise offline bump, both resume paths, invalid digest versions and missing
+history before both full test profiles. No storage, API or format changes.

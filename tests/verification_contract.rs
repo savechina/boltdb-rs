@@ -2521,3 +2521,47 @@ fn formal_inventory_covers_every_tlc_configuration() {
         assert_eq!(clean, 1, "expected one clean run for {name}");
     }
 }
+
+#[test]
+fn fuzz_validation_requires_weekly_history_and_current_digest_version() {
+    let probe = r#"
+import importlib.util, json, pathlib, tempfile
+spec = importlib.util.spec_from_file_location("validator", "scripts/validate-verification.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+directory = pathlib.Path("verify/evidence/fuzz")
+accepted = []
+with tempfile.TemporaryDirectory() as tmp:
+    path = pathlib.Path(tmp) / "marker.json"
+    for weekly, version in [(True, None), (False, None), (False, 1)]:
+        source = directory / ("weekly-last-run.json" if weekly else "last-run.json")
+        document = json.loads(source.read_text())
+        if weekly:
+            document["revision"] = "0" * 40
+        elif version is None:
+            document.pop("digest_version", None)
+        else:
+            document["digest_version"] = version
+        path.write_text(json.dumps(document))
+        try:
+            module._check_fuzz_document(path, "probe", False, weekly)
+        except SystemExit as error:
+            assert error.code == 1
+        else:
+            accepted.append((weekly, version))
+assert not accepted, accepted
+"#;
+    let output = Command::new("python3")
+        .current_dir(root())
+        .args(["-c", probe])
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+    assert!(errors.contains("recorded revision unavailable"), "{errors}");
+    assert_eq!(
+        errors.matches("requires digest_version 2").count(),
+        2,
+        "{errors}"
+    );
+}

@@ -125,6 +125,22 @@ releases, or unreleased API. All 241 exported bbolt v1.4.0 library symbols are
 provided, and every one of the 282 reference entry points in the parity matrix
 has a Rust mapping.
 
+The v1.4.0 verification report covers 282 reference entries and 17 additional
+workflows and boundary checks. Of these 299 comparisons, 297 have equal
+outputs. Two use separate expectations for each engine.
+
+- **Freelist reset** (TestFreeList_init). Both report zero free pages after
+  reset. Go's hashmap cache retains IDs 5, 6 and 8. Rust clears the cache
+  so membership reflects the reset state.
+- **Reader/writer remapping**. Go waits for the old reader. Rust retains the
+  old mapping so the writer can finish while that reader still sees its
+  snapshot. A new reader must see the published 1 MiB value.
+
+**Upstream skip** (TestOpen_MetaInitWriteError, row 111). The original Go
+test skips. One of the 297 equal comparisons uses a separate descriptor
+fault on both engines. It checks EBADF on the first write, an empty file
+and successful retry. It does not count as a pass of the skipped Go test.
+
 The library includes inspection (`Tx::inspect`/`Bucket::inspect`), consistency
 checks (`Tx::check`), strict mode, page information (`Tx::page`), per-bucket fill
 percent, `Info`, `Bucket::root`/`move_bucket`, deprecated `Tx::copy`,
@@ -196,7 +212,7 @@ The optional `justfile` delegates to the Makefile, so both facades stay in sync.
 scripts/run-integrated-verification.sh  # formal + wide property/DST + fuzz + contract (one gate)
 scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
 scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
-scripts/verify.sh kani                  # fail-closed Kani gate (29 harnesses; release fails when absent/mismatched)
+scripts/verify.sh kani                  # fail-closed Kani gate (30 harnesses; release fails when absent/mismatched)
 scripts/run-fuzz.sh                     # 10 structured public-API fuzz targets (including regime_model)
 scripts/run-fuzz.sh cov kv_model           # coverage after run-fuzz seeds fuzz/corpus/
 DIFF_CASES=16 cargo nextest run --test differential_replay --test differential_corpus  # replay differential + corpus

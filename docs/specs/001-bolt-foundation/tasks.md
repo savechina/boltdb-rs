@@ -1378,3 +1378,9 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [x] Reject stale Kani results and dirty fuzz runs. Refresh after both gates.
 - [x] Exercise both workspace lockfiles in an isolated release bump.
 - [ ] Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.
+
+## Phase 85: Convergence
+
+- [ ] T463 CRITICAL Reproduce the three failing bump and resume cases in tests/release_contract.rs with BBOLT_SRC_DIR and BBOLT_ROOT unset and an empty source cache. Capture the first failing subprocess, isolate registry stubbing from pinned source acquisition and make the fixture deterministic offline. Retain stale-evidence rejection and push/publish assertions. Regenerate affected evidence on clean inputs and pass strict validation, fmt, clippy and both full nextest profiles with --no-fail-fast per Constitution V, FR-059, FR-069 and Phase 53 (partial)
+- [ ] T464 Add a missing-revision regression in tests/verification_contract.rs and require scripts/validate-verification.py to verify the historical weekly digest against the recorded revision or fail strict validation. Supply the required historical objects to isolated release fixtures and clean verification environments without rewriting weekly records per spec Phase 86 and SC-024 (contradicts)
+- [ ] T465 Add negative tests for missing and v1 digest_version on current fuzz evidence and enforce v2 in scripts/validate-verification.py. Preserve valid legacy weekly verification and cover new weekly generation in scripts/run-fuzz.sh per spec Phase 86 and FR-053 (partial)
