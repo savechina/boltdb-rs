@@ -1012,31 +1012,23 @@ fn command_bench(args: &[String]) {
     if parsed.bools.contains("h") {
         usage_exit("usage: bolt bench [options]\n");
     }
-    let iterations: i64 = parsed
-        .values
-        .get("count")
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(1000);
-    let mut batch_size: i64 = parsed
-        .values
-        .get("batch-size")
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0);
-    if batch_size == 0 {
-        batch_size = iterations;
-    } else if iterations % batch_size != 0 {
-        main_error("number of iterations must be divisible by the batch size");
+    let number = |name: &str, default: usize| {
+        parsed.values.get(name).map_or(default, |v| {
+            v.parse::<usize>()
+                .unwrap_or_else(|_| main_error(format!("invalid {name}: {v}")))
+        })
+    };
+    let iterations = number("count", 1000);
+    let batch_size = match number("batch-size", 0) {
+        0 => iterations,
+        size if iterations % size == 0 => size,
+        _ => main_error("number of iterations must be divisible by the batch size"),
+    };
+    let key_size = number("key-size", 8);
+    let value_size = number("value-size", 32);
+    if !(4..=boltdb::MAX_KEY_SIZE).contains(&key_size) || value_size > boltdb::MAX_VALUE_SIZE {
+        main_error("invalid benchmark key or value size");
     }
-    let key_size: usize = parsed
-        .values
-        .get("key-size")
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(8);
-    let value_size: usize = parsed
-        .values
-        .get("value-size")
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(32);
     let write_mode = parsed
         .values
         .get("write-mode")
@@ -1045,8 +1037,8 @@ fn command_bench(args: &[String]) {
     if !matches!(write_mode, "seq" | "rnd" | "seq-nest" | "rnd-nest") {
         main_error(format!("write: invalid write mode: {write_mode}"));
     }
-    if iterations <= 0 || batch_size <= 0 || key_size < 4 {
-        main_error("bench requires a positive count and batch size and at least four key bytes");
+    if iterations == 0 {
+        main_error("bench requires a positive count");
     }
     let random_read = match parsed
         .values
@@ -1102,7 +1094,7 @@ fn command_bench(args: &[String]) {
     let mut write_ops = 0u64;
     let mut keys = Vec::new();
     let value = vec![0; value_size];
-    for iteration in (0..iterations).step_by(batch_size as usize) {
+    for iteration in (0..iterations).step_by(batch_size) {
         eprintln!("Starting write iteration {iteration}");
         db.update(|tx| {
             let top = tx.create_bucket_if_not_exists(b"bench")?;

@@ -1033,3 +1033,31 @@ fn bench_modes_exercise_actual_buckets() {
         );
     }
 }
+
+#[test]
+fn bench_invalid_numbers_and_existing_paths_do_not_write() {
+    let Some(bins) = bins() else { return };
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("bench.db");
+    for flag in [
+        "-count",
+        "-batch-size",
+        "-key-size",
+        "-value-size",
+        "-fill-percent",
+    ] {
+        let out = run(
+            &bins.rust,
+            &["bench", "-path", &path_arg(&path), flag, "invalid"],
+        );
+        assert!(!out.status.success(), "{flag}");
+        assert!(!path.exists());
+    }
+    std::fs::write(&path, b"keep").unwrap();
+    assert!(
+        !run(&bins.rust, &["bench", "-path", &path_arg(&path)])
+            .status
+            .success()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep");
+}
