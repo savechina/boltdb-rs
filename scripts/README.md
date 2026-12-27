@@ -55,7 +55,10 @@ guard trees or stale digests rather than masking them; the Kani marker writer
 refuses a dirty Kani guard tree, and `validate-verification.py` rejects digest
 mismatches and markers evaluated on a dirty guard tree regardless of recorded
 revision. Weekly fuzz evidence also records and validates its recorded-revision
-tree digest.
+tree digest. Use a full checkout (CI uses `fetch-depth: 0`). If a shallow
+clone lacks the recorded weekly commit, fetch the history before validating.
+A missing historical object blocks validation. Legacy weekly results keep
+their original digest algorithm. Current fuzz markers require version 2.
 
 ## Conventions
 
@@ -153,7 +156,9 @@ Power loss and sync failures need separate fault tests. Other rows remain blocke
 outputs. A row containing Go source locations alone cannot be replayed.
 
 A live release checks the guarded bundle before creating a version commit,
-then rechecks the refreshed bundle after the bump. Stale input leaves the
+then rechecks the refreshed bundle after the bump. A version-only refresh
+reuses the validated datasets without downloading the Go source. Changes to
+guarded inputs require a fresh verification run before the bump. Stale input leaves the
 original HEAD intact. Check stderr before assuming the injected push ran. A live `--finish` compares annotated tag object IDs and queries
 the crates.io sparse index with curl. For an existing version it runs
 `cargo package --locked --no-verify` and checks the archive with `shasum`.

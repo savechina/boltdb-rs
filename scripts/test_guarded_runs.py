@@ -1,4 +1,5 @@
 """Evidence producers must not certify untested inputs."""
+import json
 import os
 import shutil
 import subprocess
@@ -89,6 +90,23 @@ esac
             self.assertIn("src/lib.rs", run.stderr)
             self.assertEqual((self.root / "invoked").exists(), not dirty)
             self.assertFalse(marker.exists())
+
+    def test_new_weekly_marker_uses_v2(self):
+        # Only test serialization in the disposable repository.
+        mock = self.root / "cargo"
+        mock.write_text("#!/bin/sh\n[ \"$1\" = run ]\n")
+        mock.chmod(0o755)
+        marker = self.root / "weekly-last-run.json"
+        environment = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}",
+                           FUZZ_EVIDENCE_PATH=str(marker), FUZZ_RUNS="200000",
+                           FUZZ_RUN_KIND="weekly_extended")
+        subprocess.run(["bash", "scripts/run-fuzz.sh", "kv_model"],
+                       cwd=self.root, env=environment, check=True, capture_output=True)
+        document = json.loads(marker.read_text())
+        self.assertEqual(document["run_kind"], "weekly_extended")
+        self.assertEqual(document["digest_version"], 2)
+        self.assertEqual(document["implementation_tree_digest"],
+                         guard.tree_digest(self.root, "HEAD", guard.FUZZ_GUARD_PATHS))
 
     def test_refresh_order(self):
         runner = (guard.ROOT / "scripts/run-integrated-verification.sh").read_text()

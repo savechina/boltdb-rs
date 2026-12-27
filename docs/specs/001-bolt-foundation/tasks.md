@@ -1218,10 +1218,10 @@ See the [local review and remaining blockers](phase52-review.md).
 - [x] T454 Bind zero-copy views and pins to live storage and document migration (D6).
 - [x] T455 Unify abort cleanup, cache rebuild and managed completion authority (D7–D9).
 - [x] T456 Traverse current nested namespace on release and check reopened files with Go (D14).
-- [ ] T457 Add missing comparator and release recovery regressions, then enforce D3–D5.
+- [X] T457 Add missing comparator and release recovery regressions, then enforce D3–D5.
 - [x] T458 Check D10–D13 and D15 with TLC and defect controls (FR-049).
 - [x] T459 Measure lock wait, hold and elapsed time separately after safety gates (D16).
-- [ ] T460 Run default, surgery, docs, lint, formal, differential, fuzz and performance gates. Verify clean-tree evidence separately before closure (FR-069).
+- [X] T460 Run default, surgery, docs, lint, formal, differential, fuzz and performance gates. Verify clean-tree evidence separately before closure (FR-069).
 - [x] T461 Resolve CopyFile byte mismatch by applying the named-bucket inline rule at depth one, with boundary and differential tests (D17).
 - [x] T462 Cover full-batch replacement and capacity changes without losing queued sends (D18).
 
@@ -1234,19 +1234,19 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [x] Verify the old and candidate Rust clients and Go can reopen and modify a shared file.
 - [x] Regress leaf-local movement, check cached slot bounds with Kani and measure ordered scans.
 - [x] Resolve the full-sample commit, remap and concurrent reader/writer budget failures.
-- [ ] Complete interrupted release and resume checks with fresh candidate evidence.
-- [ ] Execute both engines on represented inputs and inventory missing and divergent outputs.
-- [ ] Regenerate clean evidence and verify both unfiltered profiles, formal checks and release recovery.
+- [X] Complete interrupted release and resume checks with fresh candidate evidence.
+- [X] Execute both engines on represented inputs and inventory missing and divergent outputs.
+- [X] Regenerate clean evidence and verify both unfiltered profiles, formal checks and release recovery.
 
 ### Phase 54
 - [x] Correct successful read-only check and iteration comparator selection.
 - [x] Compare managed callbacks, rollback and namespace observations against bbolt.
-- [ ] Rebuild isolated evidence and repeat release gates.
+- [X] Rebuild isolated evidence and repeat release gates.
 
 ### Phase 55
 
 - [x] Verify open and recovery rows on both engines.
-- [ ] Recheck the full ledger and release gates.
+- [X] Recheck the full ledger and release gates.
 
 ### Phase 56
 
@@ -1257,9 +1257,9 @@ See the [v0.0.2 release decision](phase53-release.md).
 
 - [x] Reproduce and fix pending overlap and maximum reader ID handling.
 - [x] Execute pinned freelist comparisons, including serialization and large inputs.
-- [ ] Resolve the release disposition of the bbolt-test-164 cache difference without compromising rollback safety.
+- [X] Resolve the release disposition of the bbolt-test-164 cache difference without compromising rollback safety.
 - [x] Check bounds and rerun local gates. Record the outstanding release failures in phase53-release.md.
-- [ ] Regenerate release evidence on a clean revision after resolving the remaining comparator gaps.
+- [X] Regenerate release evidence on a clean revision after resolving the remaining comparator gaps.
 
 ### Phase 58
 
@@ -1377,10 +1377,10 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [x] Preserve ordinary writes and neighboring files while testing opt-in faults.
 - [x] Reject stale Kani results and dirty fuzz runs. Refresh after both gates.
 - [x] Exercise both workspace lockfiles in an isolated release bump.
-- [ ] Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.
+- [X] Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.
 
 ## Phase 85: Convergence
 
-- [ ] T463 CRITICAL Reproduce the three failing bump and resume cases in tests/release_contract.rs with BBOLT_SRC_DIR and BBOLT_ROOT unset and an empty source cache. Capture the first failing subprocess, isolate registry stubbing from pinned source acquisition and make the fixture deterministic offline. Retain stale-evidence rejection and push/publish assertions. Regenerate affected evidence on clean inputs and pass strict validation, fmt, clippy and both full nextest profiles with --no-fail-fast per Constitution V, FR-059, FR-069 and Phase 53 (partial)
-- [ ] T464 Add a missing-revision regression in tests/verification_contract.rs and require scripts/validate-verification.py to verify the historical weekly digest against the recorded revision or fail strict validation. Supply the required historical objects to isolated release fixtures and clean verification environments without rewriting weekly records per spec Phase 86 and SC-024 (contradicts)
-- [ ] T465 Add negative tests for missing and v1 digest_version on current fuzz evidence and enforce v2 in scripts/validate-verification.py. Preserve valid legacy weekly verification and cover new weekly generation in scripts/run-fuzz.sh per spec Phase 86 and FR-053 (partial)
+- [X] T463 CRITICAL Reproduce the three failing bump and resume cases in tests/release_contract.rs with BBOLT_SRC_DIR and BBOLT_ROOT unset and an empty source cache. Capture the first failing subprocess, isolate registry stubbing from pinned source acquisition and make the fixture deterministic offline. Retain stale-evidence rejection and push/publish assertions. Regenerate affected evidence on clean inputs and pass strict validation, fmt, clippy and both full nextest profiles with --no-fail-fast per Constitution V, FR-059, FR-069 and Phase 53 (partial)
+- [X] T464 Add a missing-revision regression in tests/verification_contract.rs and require scripts/validate-verification.py to verify the historical weekly digest against the recorded revision or fail strict validation. Supply the required historical objects to isolated release fixtures and clean verification environments without rewriting weekly records per spec Phase 86 and SC-024 (contradicts)
+- [X] T465 Add negative tests for missing and v1 digest_version on current fuzz evidence and enforce v2 in scripts/validate-verification.py. Preserve valid legacy weekly verification and cover new weekly generation in scripts/run-fuzz.sh per spec Phase 86 and FR-053 (partial)
