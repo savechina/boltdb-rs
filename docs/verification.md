@@ -16,7 +16,7 @@ Run gates in order. Correctness and compatibility precede performance.
 | Fast tests | `cargo nextest run` | all tests pass | Unit, integration, recovery, B+tree model, concurrency, durability, Go interop. |
 | Docs | `cargo test --doc` | all doctests pass | Public examples and rustdoc snippets. |
 | Docs build | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | exit 0 | API documentation links and warnings; independent of the coverage audit. |
-| TLA+ | `scripts/verify.sh tla` | TLC reports no error clean and the declared violation for each defect | Coupled `BoltCommit`/`BoltBtree` models via `BoltCommon`, defect matrix in `outcomes.json`. |
+| TLA+ | `scripts/verify.sh tla` | TLC reports no error clean and the declared violation for each defect | Eight bounded [models](../verify/specs/README.md) and their declared negative controls in `outcomes.json`. |
 | Kani | `scripts/verify.sh kani` | all registered harnesses verify | Bounded page/meta/bucket/freelist/arena/tx-state proofs. |
 | Verus | `scripts/verify.sh verus` | all proofs verify | Page/bucket/freelist/arena transition contracts. |
 | Fuzz | `scripts/run-fuzz.sh` | all targets `DONE`, no artifacts | Public-API malformed input, model, cursor, transaction, durability, freelist, writer. |
@@ -46,13 +46,14 @@ Run gates in order. Correctness and compatibility precede performance.
 | Page/meta/bucket byte layout and bounds | Kani format harnesses, `tests/format_constants.rs`, `tests/file_format.rs` |
 | Transaction state and commit publication | Kani tx-state harness, TLA+ `BoltCommit.tla`/`BoltBtree.tla`, `tests/transaction.rs`, `tests/commit_order.rs` |
 | B+tree split/merge/rebalance | Verus tree contracts, Kani arena harness, `tests/btree_engine.rs`, `tests/btree_rebalance.rs`, `tests/btree_regime.rs`, model tests |
-| Recovery and metadata selection | `tests/recovery.rs`, Kani meta harness, TLA+ `SelectionHighestValid`/`MetaSlotFollowsParity` |
+| Recovery and metadata selection | `tests/recovery.rs`, Kani meta harness, TLA+ `SelectionHighestValid`/`AlternatePublication` |
 | Freelist spans and reuse | Kani freelist harness, `tests/transaction.rs`, `tests/durability_parity.rs`, `tests/bucket_namespace.rs`, page-graph checker |
 | Zero-copy snapshot lifetime | `tests/zero_copy_read.rs`, `tests/deterministic_simulation.rs`, `tests/verification_contract.rs` |
 | Go/Rust file compatibility | `tests/interop.rs`, `tests/differential_replay.rs`, fixtures, external verification report |
 | Panic-free public failure paths | panic lint, `scripts/check-panic-allowlist.sh`, recovery/fuzz gates |
 | API and internal type documentation | `scripts/check-doc-comments.sh`, `tests/documentation_contract.rs`, `tests/verification_contract.rs` |
 | Reference public-surface completeness | `scripts/build-reference-symbol-ledger.py --check`, `tests/reference_surface.rs`, `tests/api_surface.rs`, lint CI oracle checkout |
+| Freelist reload and reader gaps | TLA+ `BoltFreelist`, Kani `freelist_reader_gap_membership`, Rust freelist tests and pinned Go overlay |
 | Reader snapshot/pin exclusion and locked order | `tests/deterministic_simulation.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, `tests/hidden_state_inventory.rs` |
 | Reference-equivalent statistics and counters | `tests/interop.rs:bucket_stats_match_go_on_both_implementations_files`, `tests/transaction.rs:bucket_stats_match_reference_table`, `tests/transaction.rs:tx_stats_count_rebalance_and_split_like_the_reference` |
 | Performance budget | `benches/foundation.rs`, `scripts/check-performance-budget.sh` |

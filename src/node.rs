@@ -299,9 +299,9 @@ impl Node {
 
     /// bbolt's short-circuit size test: `false` as soon as the serialized
     /// node reaches `limit`, avoiding a full calculation for large nodes.
-    pub(crate) fn size_less_than(&self, limit: usize) -> bool {
+    fn size_less_than(&self, entries: &[Inode], limit: usize) -> bool {
         let mut size = PAGE_HEADER_SIZE;
-        for inode in &self.inodes {
+        for inode in entries {
             size += self.page_element_size() + inode.key().len() + inode.value().len();
             if size >= limit {
                 return false;
@@ -431,20 +431,27 @@ impl NodeArena {
         id: NodeId,
         page_size: usize,
         fill_percent: f64,
+        remaining: &mut Option<std::vec::IntoIter<Inode>>,
         on_split: &mut impl FnMut(),
     ) -> (NodeId, Option<NodeId>) {
         let node = self
             .node(id)
             // INVARIANT: `split_node_id` only receives live arena handles (PANIC-ALLOW).
             .unwrap_or_else(|| panic!("split: stale node handle {id:?}"));
-        if node.inodes.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(page_size) {
+        let entries = remaining
+            .as_ref()
+            .map_or(node.inodes.as_slice(), |it| it.as_slice());
+        if entries.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(entries, page_size) {
+            if let Some(tail) = remaining.take() {
+                self.node_mut(id).expect("split: stale node").inodes = tail.collect();
+            }
             return (id, None);
         }
 
         let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
         let threshold = (page_size as f64 * fill) as usize;
-        let inode_count = node.inodes.len();
-        let split_index = split_node_index(node, threshold);
+        let inode_count = entries.len();
+        let split_index = split_node_index(entries, node.page_element_size(), threshold);
         let split_index = split_index.clamp(
             MIN_KEYS_PER_PAGE,
             inode_count.saturating_sub(MIN_KEYS_PER_PAGE),
@@ -467,12 +474,13 @@ impl NodeArena {
 
         let is_leaf = self.node(id).expect("split: stale node").is_leaf;
         let next = self.alloc(is_leaf, 0, Vec::new(), Some(parent));
-        let next_inodes = self
-            .node_mut(id)
-            .expect("split: stale node")
-            .inodes
-            .split_off(split_index);
-        let next_key = next_inodes
+        // Consume each prefix once. Repeated split_off retains a suffix-sized
+        // allocation on every completed page, quadratic in a bulk insert.
+        let left = &mut self.node_mut(id).expect("split: stale node").inodes;
+        let tail = remaining.get_or_insert_with(|| std::mem::take(left).into_iter());
+        *left = tail.by_ref().take(split_index).collect();
+        let next_key = tail
+            .as_slice()
             .first()
             .map(|inode| inode.key().clone())
             .unwrap_or_default();
@@ -502,7 +510,6 @@ impl NodeArena {
             moved
         };
         if let Some(next_node) = self.node_mut(next) {
-            next_node.inodes = next_inodes;
             next_node.key = next_key;
             next_node.spilled = true;
         }
@@ -521,9 +528,9 @@ impl NodeArena {
             let position = parent_node
                 .children
                 .iter()
-                .position(|candidate| *candidate == id)
-                .unwrap_or(parent_node.children.len());
-            parent_node.children.insert(position + 1, next);
+                .rposition(|candidate| *candidate == id)
+                .map_or(parent_node.children.len(), |i| i + 1);
+            parent_node.children.insert(position, next);
             parent_node.spilled = true;
         }
         on_split();
@@ -539,8 +546,10 @@ impl NodeArena {
     ) -> Vec<NodeId> {
         let mut nodes = Vec::new();
         let mut current = Some(id);
+        let mut remaining = None;
         while let Some(node_id) = current {
-            let (left, right) = self.split_node_id(node_id, page_size, fill_percent, on_split);
+            let (left, right) =
+                self.split_node_id(node_id, page_size, fill_percent, &mut remaining, on_split);
             nodes.push(left);
             current = right;
         }
@@ -877,17 +886,21 @@ impl NodeArena {
         source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<()> {
-        let children = match self.node(id) {
-            Some(node) => node.children.clone(),
-            None => return Ok(()),
-        };
-        for child in children {
-            if self.node(child).is_some() {
-                self.rebalance_all(child, page_size, fill_percent, source, sink)?;
+        // A merge can move an unvisited subtree into a sibling that was
+        // already visited. Snapshot live handles before mutating ownership.
+        // Generation checks discard handles released by earlier merges.
+        let mut pending = vec![id];
+        let mut order = Vec::new();
+        while let Some(current) = pending.pop() {
+            if let Some(node) = self.node(current) {
+                order.push(current);
+                pending.extend(node.children.iter().copied());
             }
         }
-        if self.node(id).is_some() {
-            self.rebalance(id, page_size, fill_percent, source, sink)?;
+        for current in order.into_iter().rev() {
+            if self.contains(current) {
+                self.rebalance(current, page_size, fill_percent, source, sink)?;
+            }
         }
         Ok(())
     }
@@ -1002,13 +1015,12 @@ pub(crate) fn branch_capacity(page_size: usize, fill_percent: f64) -> usize {
     (threshold.saturating_sub(PAGE_HEADER_SIZE) / BRANCH_PAGE_ELEMENT_SIZE).max(MIN_KEYS_PER_PAGE)
 }
 
-pub(crate) fn split_node_index(node: &Node, threshold: usize) -> usize {
+pub(crate) fn split_node_index(entries: &[Inode], element_size: usize, threshold: usize) -> usize {
     let mut index = 0;
     let mut size = PAGE_HEADER_SIZE;
-    let element_size = node.page_element_size();
-    for position in 0..node.inodes.len().saturating_sub(MIN_KEYS_PER_PAGE) {
+    for position in 0..entries.len().saturating_sub(MIN_KEYS_PER_PAGE) {
         index = position;
-        let Some(inode) = node.inodes.get(position) else {
+        let Some(inode) = entries.get(position) else {
             break;
         };
         let element = element_size + inode.key().len() + inode.value().len();
@@ -1745,6 +1757,39 @@ mod remediation_tests {
     }
 
     #[test]
+    fn split_retains_linear_inode_capacity_and_order() {
+        let mut arena = NodeArena::new();
+        let id = arena.alloc(true, 7, Vec::new(), None);
+        let n = 1024u32;
+        arena.node_mut(id).unwrap().inodes = (0..n)
+            .map(|i| Inode::new(0, 0, i.to_be_bytes().to_vec(), vec![i as u8; 500]))
+            .collect();
+        let mut splits = 0;
+        let parts = arena.split_with_hook(id, 4096, 0.5, &mut || splits += 1);
+        assert_eq!(parts[0], id);
+        assert_eq!(splits + 1, parts.len());
+        let parent = arena.node(id).unwrap().parent.unwrap();
+        assert_eq!(arena.node(parent).unwrap().children, parts);
+        let mut slots = 0;
+        let mut index = 0u32;
+        for part in parts {
+            let node = arena.node(part).unwrap();
+            assert_eq!(node.parent, Some(parent));
+            if part != id {
+                assert_eq!(node.key, index.to_be_bytes());
+            }
+            slots += node.inodes.capacity();
+            for inode in &node.inodes {
+                assert_eq!(inode.key().as_slice(), index.to_be_bytes());
+                assert_eq!(inode.value().as_slice(), [index as u8; 500]);
+                index += 1;
+            }
+        }
+        assert_eq!(index, n);
+        assert!(slots <= 2 * n as usize, "{slots} slots for {n} entries");
+    }
+
+    #[test]
     fn split_leaves_no_page_zero_separator_and_thresholds_match_fill() {
         let mut arena = NodeArena::new();
         let root = arena.alloc(true, 7, Vec::new(), None);
@@ -1888,3 +1933,7 @@ mod nodedata_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/reference/node.rs"]
+mod node_observations;

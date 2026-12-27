@@ -2,8 +2,8 @@
 (***************************************************************************
  * Commit-protocol model of boltdb-rs (bbolt v1.4.0), ED5 / task T322.     *
  *                                                                         *
- * The metadata slot alternates with transaction-id parity: a commit       *
- * publishes txid T into physical slot T % 2, i.e. into the non-active     *
+ * Either physical slot can hold the only valid starting state. A commit       *
+ * publishes the next transaction into the non-active                      *
  * slot. `MaxTxid = 3` allows three commits and `MaxGen = 4` generations;  *
  * two readers may hold snapshots. Data durability is explicit:            *
  * `dataOnDisk` is the set of generation indexes whose data reached        *
@@ -46,10 +46,10 @@ LastGen == Len(gens)
 \* ----------------------------------------------------------------------------
 Init ==
   /\ held = {}
+  /\ sel \in Slots
   /\ meta = [s \in Slots |->
-        [txid |-> 0, gen |-> 1, status |-> IF s = 0 THEN "valid" ELSE "invalid"]]
-  /\ sel = 0
-  /\ gens = << [txid |-> 0, root |-> Nil] >>
+        [txid |-> 0, gen |-> 1, status |-> IF s = sel THEN "valid" ELSE "invalid"]]
+  /\ gens = << [slot |-> sel, txid |-> 0, root |-> Nil] >>
   /\ free = Pages
   /\ pending = {}
   /\ dataOnDisk = {1}
@@ -98,7 +98,7 @@ ReleaseLocks ==
   /\ ~txActive
   /\ held # {}
   /\ held' = {}
-  /\ UNCHANGED <<held, gens, free, pending, dataOnDisk, sel, meta,
+  /\ UNCHANGED <<gens, free, pending, dataOnDisk, sel, meta,
                  rpins, rroots, rmaps, dbMap, dbOpen,
                  handleGen, handleOpen, handleView, txActive,
                  batchQueued, batchCommits, batchRetries>>
@@ -161,7 +161,7 @@ Remap ==
 
 \* ----------------------------------------------------------------------------
 \* Logical write transaction (atomic commit / rollback). The commit publishes
-\* txid T into slot T % 2, retires the previous root page to `pending`, and
+\* txid T into the non-active slot, retires the previous root page to `pending`, and
 \* records the new generation as durably written (data sync precedes meta).
 \* ----------------------------------------------------------------------------
 BeginWrite ==
@@ -177,9 +177,9 @@ BeginWrite ==
 
 Publish(T) ==
   \E newRoot \in free :
-    LET target == T % 2
+    LET target == IF DefectOn("PublishByParity") THEN T % 2 ELSE 1 - sel
     IN
-      /\ gens' = Append(gens, [txid |-> T, root |-> newRoot])
+      /\ gens' = Append(gens, [slot |-> target, txid |-> T, root |-> newRoot])
       /\ meta' = [meta EXCEPT ![target] =
            [txid |-> T, gen |-> LastGen + 1, status |-> "valid"]]
       /\ sel' = target
@@ -396,7 +396,7 @@ TypeOK ==
   /\ held \in SUBSET Resources
   /\ meta \in [Slots -> [txid : 0..MaxTxid, gen : 1..MaxGen, status : Status]]
   /\ sel \in Slots
-  /\ gens \in Seq([txid : 0..MaxTxid, root : Pages \cup {Nil}])
+  /\ gens \in Seq([slot : Slots, txid : 0..MaxTxid, root : Pages \cup {Nil}])
   /\ Len(gens) \in 1..MaxGen
   /\ free \in SUBSET Pages
   /\ pending \in SUBSET Pages
@@ -433,7 +433,9 @@ PinWithSnapshot ==
   \A r \in Readers :
     rpins[r] > 0 => rroots[r] = gens[rpins[r]].root /\ rroots[r] \notin free
 
-MetaSlotFollowsParity == meta[sel].txid % 2 = sel
+AlternatePublication ==
+  /\ gens[LastGen].slot = sel
+  /\ \A i \in 2..LastGen : gens[i].slot # gens[i-1].slot
 
 HistoryMonotone ==
   \A i, j \in 1..Len(gens) : i < j => gens[i].txid < gens[j].txid
@@ -461,7 +463,7 @@ Safety ==
   /\ SelectionIsLatest
   /\ NoReuseOfPinned
   /\ PinWithSnapshot
-  /\ MetaSlotFollowsParity
+  /\ AlternatePublication
   /\ HistoryMonotone
   /\ FreelistDisjoint
   /\ FixedLockOrder

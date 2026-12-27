@@ -6,10 +6,10 @@ implementations and is not part of this inventory.
 
 | Site | Function | Invariant |
 |---|---|---|
-| `src/tx.rs:244` | `byte_alloc` | Lifetime/alignment/aliasing (writable-transaction arena branding): the transaction owns an append-only `bumpalo::Bump`; every handle holds `Arc<RawTx>` for `'tx`, allocations are copied into the arena and never freed or moved during the transaction, and prior slices are not mutably aliased. The returned byte slice has alignment 1 and is only ever read through safe byte codecs; the lifetime extension is the transaction's sole arena branding boundary. |
-| `src/db.rs:129` | `MappingSnapshot::slice_tx` | Lifetime/bounds/aliasing (committed-snapshot branding): the caller holds a cloned `Arc<MappingSnapshot>` for `'tx`; the requested offset/length is checked against the snapshot length before branding; old generation reachable pages are immutable under COW plus the writer lock, the mapping is not unmapped while any snapshot owner exists, and the returned slice is never mutably aliased. Byte reads are alignment-1 safe codecs. |
-| `src/db.rs:876` | `RawDB::new` initial mapping | Lifetime/alignment/truncation-remap/aliasing (initial writable-file mapping construction): the file is a locked regular database, mapped length comes from the checked file length/page-size calculation, and all page access is bounds-checked against committed `datasz`. `&[u8]` access assumes only byte alignment and never casts whole mapped structs; the writer lock excludes mutable aliasing, and COW leaves committed pages immutable. Initial mapping failure returns an actionable error and exposes no handle. |
-| `src/db.rs:1437` | `RawDB::build_mapping` | Lifetime/alignment/truncation-remap/aliasing (commit replacement mapping construction): the writer lock and cross-process file lock exclude database writers; the file is grown/checked to at least `new_len` before `Mmap::map`, access remains bounds-checked, and the replacement snapshot is constructed before metadata publication so truncation/remap failure preserves the previous generation. Byte reads are alignment-1 safe codecs; COW plus metadata publication keep old snapshots' reachable pages immutable, and no mutable alias to mapped bytes exists. |
+| `src/tx.rs:253` | `byte_alloc` | Lifetime/alignment/aliasing (writable-transaction arena branding): the transaction owns an append-only `bumpalo::Bump`; every handle holds `Arc<RawTx>` for `'tx`, allocations are copied into the arena and never freed or moved during the transaction, and prior slices are not mutably aliased. The returned byte slice has alignment 1 and is only ever read through safe byte codecs; the lifetime extension is the transaction's sole arena branding boundary. |
+| `src/db.rs:132` | `MappingSnapshot::slice_tx` | Lifetime/bounds/aliasing (committed-snapshot branding): the caller holds a cloned `Arc<MappingSnapshot>` for `'tx`; the requested offset/length is checked against the snapshot length before branding; old generation reachable pages are immutable under COW plus the writer lock, the mapping is not unmapped while any snapshot owner exists, and the returned slice is never mutably aliased. Byte reads are alignment-1 safe codecs. |
+| `src/db.rs:839` | `RawDB::new` initial mapping | Lifetime/alignment/truncation-remap/aliasing (initial writable-file mapping construction): the file is a locked regular database, mapped length comes from the checked file length/page-size calculation, and all page access is bounds-checked against committed `datasz`. `&[u8]` access assumes only byte alignment and never casts whole mapped structs; the writer lock excludes mutable aliasing, and COW leaves committed pages immutable. Initial mapping failure returns an actionable error and exposes no handle. |
+| `src/db.rs:1402` | `RawDB::build_mapping` | Lifetime/alignment/truncation-remap/aliasing (commit replacement mapping construction): the writer lock and cross-process file lock exclude database writers; the file is grown/checked to at least `new_len` before `Mmap::map`, access remains bounds-checked, and the replacement snapshot is constructed before metadata publication so truncation/remap failure preserves the previous generation. Byte reads are alignment-1 safe codecs; COW plus metadata publication keep old snapshots' reachable pages immutable, and no mutable alias to mapped bytes exists. |
 
 ## Required properties
 
@@ -37,3 +37,13 @@ implementations and is not part of this inventory.
 - `scripts/check-allowlist.sh` fails on any fifth site or stale allowances.
 - `tests/verification_contract.rs` pins this inventory, the allowlist count, and
   the CI job names.
+
+## Migrating borrowed reads (0.0.2)
+
+Bind the bucket or cursor to a local variable before borrowing from it. For
+example, use `let bucket = tx.bucket(b"data")?;` in an Option-returning
+function and consume `bucket.get(key)` while the bucket lives. Copy with
+`.map(<[u8]>::to_vec)` if the value must escape. A closed transaction clone
+can keep pages pinned until the last handle drops. Drop all handles before
+reopening the file. Managed callbacks return their result to the manager.
+Manual completion through a clone returns `Error::TxManaged`.

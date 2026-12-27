@@ -23,7 +23,8 @@ fn main() -> Result<()> {
 
     let copy = DB::open_with(&destination, Options::default().page_size(4096))?;
     copy.view(|tx| {
-        let created = tx.bucket(b"backup").expect("backup bucket").get(b"created");
+        let owner = tx.bucket(b"backup").expect("backup bucket");
+        let created = owner.get(b"created");
         assert_eq!(created, Some(b"yes".as_slice()));
         println!("backup/created = yes");
         Ok(())

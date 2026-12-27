@@ -475,3 +475,60 @@ fn batch_mixes_with_concurrent_update_and_view() {
     })
     .unwrap();
 }
+
+#[test]
+fn batch_returns_the_solo_error_and_preserves_callback_state() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let mut first = true;
+    let result = db.batch(move |_| {
+        if std::mem::take(&mut first) {
+            Err(boltdb::Error::Invalid)
+        } else {
+            Err(boltdb::Error::BucketNotFound)
+        }
+    });
+    assert!(matches!(result, Err(boltdb::Error::BucketNotFound)));
+}
+
+#[test]
+fn batch_panic_retries_on_submitter_without_losing_peer() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.set_max_batch_size(2).unwrap();
+    db.set_max_batch_delay(Duration::from_secs(1)).unwrap();
+    let start = Arc::new(Barrier::new(2));
+    let peer = {
+        let db = db.clone();
+        let start = start.clone();
+        thread::spawn(move || {
+            start.wait();
+            db.batch(|tx| tx.create_bucket(b"peer").map(|_| ()))
+        })
+    };
+    let owner = thread::current().id();
+    let mut first = true;
+    start.wait();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        db.batch(move |tx| {
+            if std::mem::take(&mut first) {
+                tx.create_bucket(b"discard")?;
+                panic!("group attempt");
+            }
+            assert_eq!(thread::current().id(), owner);
+            assert!(tx.bucket(b"discard").is_none());
+            panic!("solo attempt");
+        })
+    }));
+    peer.join().unwrap().unwrap();
+    assert_eq!(
+        result.unwrap_err().downcast_ref::<&str>(),
+        Some(&"solo attempt")
+    );
+    db.view(|tx| {
+        assert!(tx.bucket(b"peer").is_some());
+        assert!(tx.bucket(b"discard").is_none());
+        Ok(())
+    })
+    .unwrap();
+}

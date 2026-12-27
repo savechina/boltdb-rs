@@ -93,6 +93,12 @@ fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+if [[ "$mode" == run ]]; then
+  revision="$(git rev-parse HEAD)"
+  python3 scripts/evidence_guard.py check-clean fuzz
+  tree_digest="$(python3 scripts/evidence_guard.py digest fuzz --revision "$revision")"
+fi
+
 runs="${FUZZ_RUNS:-256}"
 seed="${FUZZ_SEED:-20261208}"
 run_kind="${FUZZ_RUN_KIND:-ci}"
@@ -314,8 +320,11 @@ if [[ "$have_cargo_fuzz" == true && "$have_nightly" == true ]]; then
 fi
 cargo_fuzz_version="$(cargo fuzz --version 2>/dev/null || echo unavailable)"
 rustc_version="$(rustc --version)"
-revision="$(git rev-parse HEAD)"
-tree_digest="$(python3 scripts/evidence_guard.py digest fuzz)"
+python3 scripts/evidence_guard.py check-clean fuzz
+if [[ "$(git rev-parse HEAD)" != "$revision" ]]; then
+  echo "fuzz inputs changed revision during verification" >&2
+  exit 1
+fi
 coverage_guided=false
 if [[ "$have_cargo_fuzz" == true ]]; then
   coverage_guided=true
@@ -372,6 +381,7 @@ document = {
     "schema_version": "1",
     "generated_date": datetime.date.today().isoformat(),
     "revision": revision.strip(),
+    "digest_version": 2,
     "implementation_tree_digest": tree_digest.strip(),
     "run_kind": run_kind.strip(),
     "toolchain": {

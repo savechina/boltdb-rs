@@ -72,16 +72,16 @@ fn assert_one_committed_generation(path: &Path) {
             let key = format!("base-{index}");
             assert_eq!(bucket.get(key.as_bytes()), Some(b"base".as_slice()));
         }
-        let has_new = bucket.get(b"new-0").is_some();
-        let missing = (0..20)
-            .filter(|index| {
-                let key = format!("new-{index}");
-                bucket.get(key.as_bytes()).is_none()
-            })
-            .count();
+        let mut present = 0;
+        for index in 0..20 {
+            if let Some(value) = bucket.get(format!("new-{index}").as_bytes()) {
+                assert_eq!(value, &[9u8; 100]);
+                present += 1;
+            }
+        }
         assert!(
-            has_new == (missing == 0),
-            "partially durable generation: has_new={has_new}, missing={missing}"
+            matches!(present, 0 | 20),
+            "partially durable generation: {present} keys"
         );
         Ok(())
     })
@@ -111,6 +111,18 @@ fn grow_attempt(db: &DB) -> boltdb::Result<()> {
         }
         Ok(())
     })
+}
+
+#[test]
+#[should_panic(expected = "partially durable generation")]
+fn missing_first_key_cannot_hide_a_partial_generation() {
+    let t = common::TempDb::new();
+    seed(&t.path());
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| tx.bucket(b"data").unwrap().put(b"new-1", &[9u8; 100]))
+        .unwrap();
+    db.close().unwrap();
+    assert_one_committed_generation(&t.path());
 }
 
 #[test]
@@ -261,5 +273,28 @@ fn powerfailure_stage_child() {
     match result {
         Err(Error::Io(_)) => {}
         other => panic!("expected injected error, got {other:?}"),
+    }
+}
+
+#[path = "reference/power.rs"]
+mod power;
+
+#[test]
+fn ordinary_open_ignores_neighboring_fault_files() {
+    for contents in ["drop 0", "unrelated"] {
+        let t = common::TempDb::new();
+        let path = t.path();
+        let mut neighbor = path.as_os_str().to_owned();
+        neighbor.push(".powerfail");
+        std::fs::write(&neighbor, contents).unwrap();
+        seed(&path);
+        assert_eq!(std::fs::read_to_string(&neighbor).unwrap(), contents);
+        let db = DB::open_with(&path, opts()).unwrap();
+        db.view(|tx| {
+            assert!(tx.bucket(b"data").is_some());
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
     }
 }

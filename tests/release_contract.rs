@@ -38,6 +38,51 @@ fn find_tool(name: &str) -> PathBuf {
     PathBuf::from(String::from_utf8(output.stdout).expect("tool path").trim())
 }
 
+// The release gate runs again after the bump. Reconstruct the starting
+// version in the temporary repository only. Leave all guarded code and
+// evidence intact so stale reports still block publication.
+fn seed_release_version(root: &Path) {
+    let current = env!("CARGO_PKG_VERSION");
+    if current == "0.0.1" {
+        return;
+    }
+    for rel in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "fuzz/Cargo.lock",
+        "README.md",
+        "SECURITY.md",
+        "docs/getting-started.md",
+        "docs/src/introduction.md",
+        "docs/src/getting-started.md",
+        "docs/src/diagnostics.md",
+    ] {
+        let path = root.join(rel);
+        let text = fs::read_to_string(&path).unwrap();
+        let restored = match rel {
+            "Cargo.toml" => text.replacen(
+                &format!(r#"version = "{current}""#),
+                r#"version = "0.0.1""#,
+                1,
+            ),
+            "Cargo.lock" | "fuzz/Cargo.lock" => text.replacen(
+                &format!("name = \"boltdb-rs\"\nversion = \"{current}\""),
+                "name = \"boltdb-rs\"\nversion = \"0.0.1\"",
+                1,
+            ),
+            _ => text.replace(current, "0.0.1"),
+        };
+        assert_ne!(text, restored, "missing version reference in {rel}");
+        fs::write(path, restored).unwrap();
+    }
+    let path = root.join("CHANGELOG.md");
+    let text = fs::read_to_string(&path).unwrap();
+    let heading = format!("## [{current}] - ");
+    if let Some(line) = text.lines().find(|line| line.starts_with(&heading)) {
+        fs::write(path, text.replacen(line, "", 1)).unwrap();
+    }
+}
+
 fn copy_tracked_tree(dest: &Path) {
     let output = Command::new("git")
         .args([
@@ -133,6 +178,7 @@ impl ReleaseRepo {
         let real_git = find_tool("git");
         let real_cargo = find_tool("cargo");
         copy_tracked_tree(&root);
+        seed_release_version(&root);
 
         let git = |args: &[&str]| {
             let output = Command::new(&real_git)
@@ -189,12 +235,26 @@ impl ReleaseRepo {
 
     fn install_stubs(&self) {
         write_executable(
+            &self.bin.join("curl"),
+            r#"#!/usr/bin/env bash
+case "${RELEASE_TEST_INDEX:-absent}" in
+  absent) echo 404 ;;
+  unknown) exit 7 ;;
+  *) printf '{"name":"boltdb-rs","vers":"0.0.2","cksum":"%s"}\n' "$RELEASE_TEST_INDEX" > "$2"; echo 200 ;;
+esac
+"#,
+        );
+        write_executable(
             &self.bin.join("cargo"),
             r#"#!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then
   exec "$RELEASE_TEST_REAL_CARGO" --version
 fi
 echo "cargo $*" >> "$RELEASE_TEST_STUB_LOG"
+if [[ "${1:-}" == "package" ]]; then
+  mkdir -p "$CARGO_TARGET_DIR/package"
+  printf abc > "$CARGO_TARGET_DIR/package/boltdb-rs-0.0.2.crate"
+fi
 if [[ "${1:-}" == "publish" ]]; then
   if [[ -n "${RELEASE_TEST_FAIL_PUBLISH_ONCE:-}" && ! -f "$RELEASE_TEST_STATE/publish-failed" ]]; then
     : > "$RELEASE_TEST_STATE/publish-failed"
@@ -371,6 +431,12 @@ fn release_help_and_invalid_arguments_fail_cleanly() {
     assert_eq!(finish_untagged.status.code(), Some(1));
     assert!(stderr(&finish_untagged).contains("Cargo.toml is at 0.0.1"));
 
+    repo.run_git(&["commit", "--allow-empty", "-qm", "chore(release): v0.0.1"]);
+    repo.run_git(&["tag", "-a", "v0.0.1", "-m", "legacy"]);
+    let below_floor = repo.command(&["--finish", "v0.0.1", "--dry-run"]);
+    assert_eq!(below_floor.status.code(), Some(1));
+    assert!(stderr(&below_floor).contains("minimum release is 0.0.2"));
+
     let log = repo.log_text();
     assert!(
         !log.lines().any(|line| line.starts_with("cargo ")),
@@ -451,8 +517,10 @@ fn release_bump_commit_tag_notes_and_errors() {
     let manifest = repo.read("Cargo.toml");
     assert!(manifest.contains("\nversion = \"0.0.2\"\n"));
     assert!(!manifest.contains("version = \"0.0.1\""));
-    let lock = repo.read("Cargo.lock");
-    assert!(lock.contains("name = \"boltdb-rs\"\nversion = \"0.0.2\""));
+    for file in ["Cargo.lock", "fuzz/Cargo.lock"] {
+        let lock = repo.read(file);
+        assert!(lock.contains("name = \"boltdb-rs\"\nversion = \"0.0.2\""));
+    }
     for file in [
         "README.md",
         "SECURITY.md",
@@ -489,7 +557,15 @@ fn release_bump_commit_tag_notes_and_errors() {
     );
 
     let log = repo.log_text();
-    assert!(log.contains("cargo nextest run"), "gates must run:\n{log}");
+    assert!(
+        log.lines().any(|line| line == "cargo nextest run"),
+        "default gates must run:\n{log}"
+    );
+    assert!(
+        log.lines()
+            .any(|line| line == "cargo nextest run --features surgery"),
+        "surgery gates must run:\n{log}"
+    );
     assert!(
         log.contains("cargo publish --locked"),
         "publish must run:\n{log}"
@@ -570,6 +646,12 @@ fn release_finish_resumes_from_failed_push_without_rebumping() {
         !failed.status.success(),
         "simulated push failure must fail the release:\n{}",
         stdout(&failed)
+    );
+    assert!(
+        stderr(&failed).contains("simulated push failure"),
+        "release stopped before the injected push failure\n{}\n{}",
+        stdout(&failed),
+        stderr(&failed)
     );
     assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "3");
     let head = repo.run_git(&["rev-parse", "HEAD"]);
@@ -706,4 +788,52 @@ fn release_finish_requires_release_commit_and_annotated_tag() {
     assert!(stdout(&dry).contains("not on origin (will push)"));
     assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "2");
     assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
+
+    repo.run_git(&["push", "origin", "refs/tags/v0.0.2"]);
+    repo.run_git(&["tag", "-fa", "v0.0.2", "-m", "different annotation"]);
+    let conflict = repo.command(&["--finish", "v0.0.2", "--dry-run"]);
+    assert!(
+        stderr(&conflict).contains("remote tag differs"),
+        "{}",
+        stderr(&conflict)
+    );
+    repo.run_git(&[
+        "fetch",
+        "--force",
+        "origin",
+        "refs/tags/v0.0.2:refs/tags/v0.0.2",
+    ]);
+    for index in ["unknown", "conflict"] {
+        let result =
+            repo.command_with_env(&["--finish", "v0.0.2"], &[("RELEASE_TEST_INDEX", index)]);
+        assert!(!result.status.success());
+    }
+    fs::write(repo.state.join("release-created"), "").unwrap();
+    let matched = repo.command_with_env(
+        &["--finish", "v0.0.2"],
+        &[(
+            "RELEASE_TEST_INDEX",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        )],
+    );
+    assert!(matched.status.success(), "{}", stderr(&matched));
+    assert!(!repo.log_text().contains("cargo publish"));
+}
+
+#[test]
+fn release_rejects_stale_evidence_before_mutating_the_version() {
+    let repo = ReleaseRepo::new();
+    let path = repo.root.join("src/lib.rs");
+    let mut source = repo.read("src/lib.rs");
+    source.push_str("\n// Simulate an implementation change after verification.\n");
+    fs::write(path, source).unwrap();
+    repo.run_git(&["commit", "-qam", "test: invalidate guarded source"]);
+    let head = repo.run_git(&["rev-parse", "HEAD"]);
+    let result = repo.command(&["--bump", "patch"]);
+    assert!(!result.status.success());
+    assert!(stderr(&result).contains("stale"), "{}", stderr(&result));
+    assert_eq!(repo.run_git(&["rev-parse", "HEAD"]), head);
+    assert!(repo.run_git(&["status", "--porcelain"]).is_empty());
+    assert!(repo.run_git(&["tag", "--list"]).is_empty());
+    assert!(!repo.log_text().contains("cargo publish"));
 }

@@ -19,6 +19,7 @@ const EXPORTED_NAMES: &[&str] = &[
     "CheckOptions",
     "Cursor",
     "DB",
+    "DEFAULT_FILL_PERCENT",
     "DefaultLogger",
     "Entry",
     "Error",
@@ -30,6 +31,7 @@ const EXPORTED_NAMES: &[&str] = &[
     "OpenFileHook",
     "Options",
     "PageInfo",
+    "PowerFailSchedule",
     "Result",
     "Stats",
     "Tx",
@@ -128,6 +130,7 @@ const METHOD_NAMES: &[&str] = &[
     "stats",
     "strict_mode",
     "sync",
+    "test_write_fault",
     "timeout",
     "tx",
     "update",
@@ -234,6 +237,8 @@ fn public_export_inventory_is_stable() {
             continue;
         };
         let Some(open) = rest.find('{') else {
+            let name = rest.trim_end_matches(';').rsplit("::").next().unwrap();
+            exported.insert(name.to_owned());
             continue;
         };
         let Some(close) = rest.find('}') else {

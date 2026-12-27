@@ -10,6 +10,13 @@ use crate::common::{PgId, TxId};
 use crate::db::FreelistType;
 use crate::errors::{Error, Result};
 
+/// Merge page IDs without losing multiplicity. Only the reusable set
+/// deduplicates, after sorting both existing and incoming IDs.
+pub(crate) fn merge_page_ids(store: &mut Vec<PgId>, incoming: Vec<PgId>) {
+    store.extend(incoming);
+    store.sort_unstable();
+}
+
 /// Pages freed by a transaction, awaiting release once no reader needs them,
 /// mirroring bbolt v1.4.0 `freelist.txPending`
 /// (`internal/freelist/shared.go`).
@@ -70,6 +77,16 @@ pub(crate) struct Freelist {
     /// Open read-transaction ids pinning pending pages; removed when readers
     /// close so `release_pending_pages` can reclaim their snapshots.
     readonly_txids: Vec<TxId>,
+}
+
+/// Inclusive transaction IDs strictly between two reader pins, or after the last.
+pub(crate) fn reader_gap(after: TxId, before: Option<TxId>) -> Option<(TxId, TxId)> {
+    let begin = after.checked_add(1)?;
+    let end = match before {
+        Some(next) => next.checked_sub(1)?,
+        None => TxId::MAX,
+    };
+    (begin <= end).then_some((begin, end))
 }
 
 fn add_span(
@@ -212,26 +229,22 @@ impl Freelist {
                 freemaps.clear();
                 forward.clear();
                 backward.clear();
-                if ids.is_empty() {
-                    return;
-                }
                 let mut ids = ids.iter().copied();
-                let Some(mut start) = ids.next() else {
-                    return;
-                };
-                let mut size: u64 = 1;
-                let mut previous = start;
-                for id in ids {
-                    if id == previous + 1 {
-                        size += 1;
-                    } else {
-                        add_span(free_pages_count, freemaps, forward, backward, start, size);
-                        size = 1;
-                        start = id;
+                if let Some(mut start) = ids.next() {
+                    let mut size: u64 = 1;
+                    let mut previous = start;
+                    for id in ids {
+                        if id == previous + 1 {
+                            size += 1;
+                        } else {
+                            add_span(free_pages_count, freemaps, forward, backward, start, size);
+                            size = 1;
+                            start = id;
+                        }
+                        previous = id;
                     }
-                    previous = id;
+                    add_span(free_pages_count, freemaps, forward, backward, start, size);
                 }
-                add_span(free_pages_count, freemaps, forward, backward, start, size);
             }
         }
         self.reindex();
@@ -384,24 +397,34 @@ impl Freelist {
         }
     }
 
+    fn sorted_readers(&self) -> Vec<TxId> {
+        let mut ids = self.readonly_txids.clone();
+        ids.sort_unstable();
+        ids
+    }
+
     /// Release pending pages no open reader can still reference (bbolt
     /// `shared.ReleasePendingPages`): everything older than the earliest open
     /// reader, plus allocation extents between/after reader ids.
     pub fn release_pending_pages(&mut self) {
-        let mut ids = self.readonly_txids.clone();
-        ids.sort_unstable();
-        let mut minid = TxId::MAX;
-        if let Some(first) = ids.first() {
-            minid = *first;
+        let ids = self.sorted_readers();
+        let Some((&first, rest)) = ids.split_first() else {
+            self.release(TxId::MAX);
+            return;
+        };
+        if let Some(end) = first.checked_sub(1) {
+            self.release(end);
         }
-        if minid > 0 {
-            self.release(minid - 1);
+        let mut prev = first;
+        for &next in rest {
+            if let Some((begin, end)) = reader_gap(prev, Some(next)) {
+                self.release_range(begin, end);
+            }
+            prev = next;
         }
-        for tid in &ids {
-            self.release_range(minid, tid.saturating_sub(1));
-            minid = tid + 1;
+        if let Some((begin, end)) = reader_gap(prev, None) {
+            self.release_range(begin, end);
         }
-        self.release_range(minid, TxId::MAX);
     }
 
     /// Capture the full reusable state (free ids, pending frees, alloc
@@ -449,6 +472,10 @@ impl Freelist {
     pub fn free_page_ids(&self) -> Vec<PgId> {
         match &self.backend {
             Backend::Array { ids } => ids.clone(),
+            Backend::HashMap {
+                free_pages_count: 0,
+                ..
+            } => Vec::new(),
             Backend::HashMap { forward, .. } => {
                 let mut starts: Vec<PgId> = forward.keys().copied().collect();
                 starts.sort_unstable();
@@ -469,20 +496,18 @@ impl Freelist {
         }
     }
 
-    fn merge_spans(&mut self, mut ids: Vec<PgId>) {
+    fn merge_spans(&mut self, ids: Vec<PgId>) {
         if ids.is_empty() {
             return;
         }
         match &mut self.backend {
             Backend::Array { ids: store } => {
-                store.extend(ids);
-                store.sort_unstable();
+                merge_page_ids(store, ids);
                 store.dedup();
             }
             Backend::HashMap { .. } => {
                 let mut all = self.free_page_ids();
-                all.append(&mut ids);
-                all.sort_unstable();
+                merge_page_ids(&mut all, ids);
                 all.dedup();
                 self.init(all);
             }
@@ -512,9 +537,17 @@ impl Freelist {
     }
 
     /// Install free ids decoded by the checked page codec.
-    pub(crate) fn read_ids(&mut self, ids: Vec<PgId>) {
-        let mut ids = ids;
-        ids.sort_unstable();
+    pub(crate) fn read_ids(&mut self, mut ids: Vec<PgId>) {
+        // Like bbolt NoSyncReload, exclude pages that are still reader-pinned.
+        // A newly opened database has no pending entries.
+        if !self.pending.is_empty() {
+            let pending: HashSet<_> = self
+                .pending
+                .values()
+                .flat_map(|entry| entry.ids.iter().copied())
+                .collect();
+            ids.retain(|id| !pending.contains(id));
+        }
         self.init(ids);
     }
 
@@ -542,8 +575,99 @@ impl Freelist {
 }
 
 #[cfg(test)]
+#[path = "../tests/reference/freelist.rs"]
+mod observations;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hashmap_zero_count_skips_seeded_spans() {
+        let mut f = Freelist::new_hashmap();
+        // bbolt Benchmark_freelist_hashmapGetFreePageIDs seeds only forwardMap.
+        let Backend::HashMap { forward, .. } = &mut f.backend else {
+            unreachable!()
+        };
+        forward.insert(2, 3);
+        assert_eq!(f.free_count(), 0);
+        assert!(f.free_page_ids().is_empty());
+    }
+
+    #[test]
+    fn reload_excludes_pending_pages_until_the_last_reader_leaves() {
+        for mut f in [Freelist::new_array(), Freelist::new_hashmap()] {
+            f.add_readonly_txid(4);
+            f.free(5, 5, 4).unwrap();
+            f.read_ids(vec![5, 6, 8, 11]);
+            assert_eq!(f.free_page_ids(), [11]);
+            assert!(f.freed(5));
+            assert_eq!(f.allocate(6, 1), 11);
+            f.release_pending_pages();
+            assert_eq!(f.allocate(6, 1), 0);
+            f.remove_readonly_txid(4);
+            f.release_pending_pages();
+            assert_eq!(f.free_page_ids(), [5, 6, 7, 8, 9]);
+        }
+    }
+
+    #[test]
+    fn bounded_freelist_matches_reload_and_release_model() {
+        // BoltFreelist pages 1 and 2 correspond to data pages 5 and 6.
+        for new in [Freelist::new_array, Freelist::new_hashmap] {
+            for allocated in 0..=3 {
+                for retired in allocated..=3 {
+                    for readers in 0u8..16 {
+                        for disk in 0u8..4 {
+                            let mut f = new();
+                            f.init(vec![5, 6]);
+                            assert_eq!(f.allocate(allocated, 1), 5);
+                            f.free(retired, 5, 0).unwrap();
+                            for id in 0..=3 {
+                                if readers & (1 << id) != 0 {
+                                    f.add_readonly_txid(id);
+                                }
+                            }
+                            let mut ids = Vec::new();
+                            if disk & 1 != 0 {
+                                ids.push(5);
+                            }
+                            if disk & 2 != 0 {
+                                ids.push(6);
+                            }
+                            f.read_ids(ids);
+                            let mut expected = if disk & 2 != 0 { vec![6] } else { vec![] };
+                            assert_eq!(f.free_page_ids(), expected);
+                            assert!(f.freed(5));
+                            assert_eq!(f.freed(6), disk & 2 != 0);
+                            f.release_pending_pages();
+                            let pinned = (allocated..=retired).any(|id| readers & (1 << id) != 0);
+                            if !pinned {
+                                expected.insert(0, 5);
+                            }
+                            assert_eq!(f.pending_count(), usize::from(pinned));
+                            assert_eq!(f.free_page_ids(), expected);
+                            assert!(f.freed(5));
+                            assert_eq!(f.freed(6), disk & 2 != 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn maximum_reader_id_has_no_successor() {
+        for mut f in [Freelist::new_array(), Freelist::new_hashmap()] {
+            f.free(TxId::MAX, 7, 1).unwrap();
+            f.add_readonly_txid(TxId::MAX);
+            f.release_pending_pages();
+            assert_eq!(f.pending_count(), 2);
+            f.remove_readonly_txid(TxId::MAX);
+            f.release_pending_pages();
+            assert_eq!(f.free_page_ids(), [7, 8]);
+        }
+    }
 
     #[test]
     fn array_allocate_contiguous() {

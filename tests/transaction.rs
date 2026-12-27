@@ -825,7 +825,8 @@ fn writable_bucket_stats_include_staged_edits() {
     let db = DB::open_with(t.path(), opts()).unwrap();
     db.update(|tx| {
         let b = tx.create_bucket(b"stats")?;
-        b.put(b"one", b"1")?;
+        // Exercise physical leaf accounting even with top-level inlining.
+        b.put(b"one", &[1; 2048])?;
         b.put(b"two", b"22")?;
         Ok(())
     })
@@ -2890,7 +2891,8 @@ fn strict_mode_strict_commit_child() {
     let result = db.update(|tx| {
         let bucket = tx.bucket(b"b").unwrap();
         bucket.put(b"new", b"value")?;
-        bucket.put(b"second", b"value")?;
+        // The corruption hook operates on a physical leaf.
+        bucket.put(b"second", &[1; 2048])?;
         Ok(())
     });
     match &result {

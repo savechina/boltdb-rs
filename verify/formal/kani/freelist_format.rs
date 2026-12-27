@@ -50,3 +50,18 @@ fn freelist_overflow_marker_boundary() {
     assert_eq!(freelist_header_count(count), expected_header);
     assert_eq!(freelist_ids_start(count), expected_start);
 }
+
+/// The closed release range must contain exactly the u64 IDs strictly
+/// between successive reader pins, including the unbounded final gap.
+#[kani::proof]
+fn freelist_reader_gap_membership() {
+    let after: u64 = kani::any();
+    let before: Option<u64> = kani::any();
+    let id: u64 = kani::any();
+    let gap = crate::freelist::reader_gap(after, before);
+    if let Some((lo, hi)) = gap {
+        assert!(lo <= hi);
+    }
+    let member = gap.is_some_and(|(lo, hi)| lo <= id && id <= hi);
+    assert_eq!(member, after < id && before.is_none_or(|end| id < end));
+}

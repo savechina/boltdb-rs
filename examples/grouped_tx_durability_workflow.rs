@@ -31,10 +31,8 @@ fn main() -> Result<()> {
     let backup = DB::open_with(&backup_path, Options::default().page_size(4096))?;
     backup.view(|tx| {
         assert!(tx.bucket(b"rejected").is_none());
-        let committed = tx
-            .bucket(b"durable")
-            .expect("durable bucket")
-            .get(b"committed");
+        let bucket = tx.bucket(b"durable").expect("durable bucket");
+        let committed = bucket.get(b"committed");
         assert_eq!(committed, Some(b"true".as_slice()));
         println!("backup kept committed=true and omitted rejected bucket");
         Ok(())

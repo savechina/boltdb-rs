@@ -697,3 +697,19 @@ fn read_only_ignores_sync_flags() {
     })
     .unwrap();
 }
+
+#[test]
+fn growth_beyond_alloc_size_reserves_one_chunk() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.set_alloc_size(128 * 1024).unwrap();
+    db.update(|tx| tx.create_bucket(b"growth")?.put(b"k", &vec![7; 300 * 1024]))
+        .unwrap();
+    let logical = db.begin().unwrap().size();
+    let actual = std::fs::metadata(t.path()).unwrap().len();
+    assert_eq!(
+        actual,
+        logical + db.info().page_size as u64 + db.alloc_size()
+    );
+    db.close().unwrap();
+}

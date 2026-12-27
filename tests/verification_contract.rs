@@ -2197,10 +2197,10 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
     let inventory =
         fs::read_to_string(root().join("docs/un\u{73}afe.md")).expect("read memory-safety docs");
     for site in [
-        "src/tx.rs:244",
-        "src/db.rs:129",
-        "src/db.rs:876",
-        "src/db.rs:1437",
+        "src/tx.rs:253",
+        "src/db.rs:132",
+        "src/db.rs:839",
+        "src/db.rs:1402",
     ] {
         assert!(
             inventory.contains(site),
@@ -2208,10 +2208,10 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
         );
     }
     for (path, line) in [
-        ("src/tx.rs", 244usize),
-        ("src/db.rs", 129),
-        ("src/db.rs", 876),
-        ("src/db.rs", 1437),
+        ("src/tx.rs", 253usize),
+        ("src/db.rs", 132),
+        ("src/db.rs", 839),
+        ("src/db.rs", 1402),
     ] {
         let source = fs::read_to_string(root().join(path)).expect("read memory-safety source");
         let actual = source
@@ -2232,10 +2232,10 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
             })
             .unwrap_or_default();
         let expected_fn = match (path, line) {
-            ("src/tx.rs", 244) => "byte_alloc",
-            ("src/db.rs", 129) => "slice_tx",
-            ("src/db.rs", 876) => "new",
-            ("src/db.rs", 1437) => "build_mapping",
+            ("src/tx.rs", 253) => "byte_alloc",
+            ("src/db.rs", 132) => "slice_tx",
+            ("src/db.rs", 839) => "new",
+            ("src/db.rs", 1402) => "build_mapping",
             _ => "",
         };
         assert!(
@@ -2248,10 +2248,10 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
     for needle in [
         "-ne 4",
         "try_pod_read_unaligned",
-        "check_allowed_site src/tx.rs 244 byte_alloc",
-        "check_allowed_site src/db.rs 129 slice_tx",
-        "check_allowed_site src/db.rs 876 new",
-        "check_allowed_site src/db.rs 1437 build_mapping",
+        "check_allowed_site src/tx.rs 253 byte_alloc",
+        "check_allowed_site src/db.rs 132 slice_tx",
+        "check_allowed_site src/db.rs 839 new",
+        "check_allowed_site src/db.rs 1402 build_mapping",
     ] {
         assert!(
             script.contains(needle),
@@ -2407,4 +2407,117 @@ fn go_differential_and_btree_regressions_are_pinned() {
         .expect("read integrated verification");
     assert!(integrated.contains("differential_same_operation_sequence_matches_go_bbolt"));
     assert!(integrated.contains("DIFF_CASES:-16"));
+}
+
+#[test]
+fn recovery_mutations_have_reachable_counterexample_contracts() {
+    let matrix = read_json(root().join("verify/specs/outcomes.json"));
+    for defect in [
+        "CloneCommit",
+        "CloneRollback",
+        "EarlyPublish",
+        "DoubleFinish",
+        "LeavePending",
+        "StaleCache",
+        "RootOnlyPin",
+        "StaleChild",
+        "ZeroChild",
+        "DeleteMoved",
+        "PageTopLevel",
+        "ReplaceFullBatch",
+        "WrongRetryOwner",
+    ] {
+        assert!(
+            matrix["runs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|run| run["defects"] == serde_json::json!([defect])
+                    && run["expect"] == "violation"
+                    && run["invariant"].is_string()),
+            "{defect}"
+        );
+    }
+}
+
+#[test]
+fn discovery_and_cursor_models_have_clean_runs_and_named_counterexamples() {
+    let matrix = read_json(root().join("verify/specs/outcomes.json"));
+    let runs = matrix["runs"].as_array().unwrap();
+    for (model, defect, invariant) in [
+        ("BoltCommit", "PublishByParity", "AlternatePublication"),
+        ("BoltBtree", "PublishByParity", "AlternatePublication"),
+        ("BoltOpen", "LeakOpenLock", "RetryEnabled"),
+        ("BoltOpen", "DirtyRejectedWrite", "NoPartialInit"),
+        ("BoltOpen", "PublishFailedOpen", "NoFailedHandle"),
+        ("BoltGrowth", "NoSparePage", "Reserved"),
+        ("BoltGrowth", "RoundChunk", "ChunkBound"),
+        ("BoltRebalance", "SkipMovedSubtree", "InlineAfterDrain"),
+        ("BoltSplit", "RetainSuffix", "LinearSlots"),
+        ("BoltProbe", "SmallProbeLimit", "RecoverAvailable"),
+        ("BoltProbe", "HeaderOnly", "FullSlots"),
+        ("BoltProbe", "PreferLower", "NewestGeneration"),
+        ("BoltProbe", "ExportByParity", "SnapshotOrder"),
+        ("BoltCursor", "StopAtLeafEnd", "SeekLowerBound"),
+        ("BoltCursor", "StopAtEmpty", "OrderedTraversal"),
+        ("BoltFreelist", "ReloadPinned", "ReloadDisjoint"),
+        ("BoltFreelist", "KeepEmptyCache", "CacheMembership"),
+        ("BoltFreelist", "WrapReader", "ExactRelease"),
+        ("BoltFreelist", "ReleaseAcrossReader", "ExactRelease"),
+    ] {
+        assert!(
+            runs.iter().any(|r| r["model"] == model
+                && r["defects"] == serde_json::json!([])
+                && r["expect"] == "no_violation"),
+            "missing clean {model}"
+        );
+        assert!(
+            runs.iter().any(|r| r["model"] == model
+                && r["defects"] == serde_json::json!([defect])
+                && r["expect"] == "violation"
+                && r["invariant"] == invariant),
+            "{model} {defect}"
+        );
+        let cfg =
+            std::fs::read_to_string(root().join(format!("verify/specs/{model}.cfg"))).unwrap();
+        assert!(cfg.lines().any(|line| line.trim() == invariant));
+    }
+}
+
+#[test]
+fn formal_inventory_covers_every_tlc_configuration() {
+    let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
+    let matrix = read_json(root().join("verify/specs/outcomes.json"));
+    let mut names = BTreeSet::new();
+    for entry in fs::read_dir(root().join("verify/specs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "cfg") {
+            names.insert(path.file_stem().unwrap().to_str().unwrap().to_owned());
+        }
+    }
+    assert!(!names.is_empty());
+    for (field, suffix) in [("models", "tla"), ("configs", "cfg")] {
+        let paths = require_array(&ledger["tla_model"], field);
+        assert_eq!(paths.len(), names.len(), "incomplete TLA+ {field}");
+        for name in &names {
+            let path = format!("verify/specs/{name}.{suffix}");
+            assert!(
+                paths.iter().any(|v| v == &path) && root().join(&path).is_file(),
+                "{path}"
+            );
+        }
+    }
+    for name in names {
+        let clean = matrix["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| {
+                r["model"] == name
+                    && r["defects"] == serde_json::json!([])
+                    && r["expect"] == "no_violation"
+            })
+            .count();
+        assert_eq!(clean, 1, "expected one clean run for {name}");
+    }
 }

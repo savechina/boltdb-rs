@@ -20,6 +20,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from paired_outputs import comparator_mode
+
 import evidence_guard
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -174,8 +176,24 @@ def grouped_datasets() -> list[dict[str, Any]]:
     return result
 
 
+def initial_write_dataset():
+    # Keep represented-111 unchanged. The reference body has only a pending skip.
+    return dataset(
+        "open-meta-init-write-error",
+        [op(0, "observe-upstream-skip", source="represented-111", reason="pending"),
+         op(1, "create-empty-file"),
+         op(2, "open-writable", descriptor="read-only"),
+         op(3, "stat"), op(4, "retry-writable"), op(5, "close"), op(6, "stat")],
+        comparator_mode="error-kind",
+        errors=[{"kind": "Io", "errno": "EBADF", "operation": "initial write"}],
+        final_state=[{"failed_length": 0, "retry_length": 16384}],
+        invariants=["no partial initialization", "the first opener releases the file lock"],
+    )
+
+
 def core_datasets() -> list[dict[str, Any]]:
     return [
+        initial_write_dataset(),
         dataset(
             "ordered-model-10k",
             random_ops("ordered-model-v1", 10_000, ["put", "get", "delete", "cursor"]),
@@ -504,14 +522,7 @@ def parity_represented_datasets() -> list[dict[str, Any]]:
             continue
         dataset_id = f"represented-{number:03d}"
         ledger_row = f"bbolt-{kind}-{number:03d}"
-        text = entry.lower()
-        mode = (
-            "file-bytes"
-            if any(word in text for word in ("copy", "reopen", "file"))
-            else "error-kind"
-            if any(word in text for word in ("error", "readonly", "closed", "mismatch"))
-            else "semantic-event"
-        )
+        mode = comparator_mode(entry)
         mined = mine_reference_entry(source_path, entry)
         invariants = [
             f"named Rust executable evidence for {entry} must pass",

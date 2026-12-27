@@ -84,19 +84,21 @@ run_stage() {
   fi
 }
 
+run_stage "pinned bbolt go test" "$GO_LOG_FILE" bash -c 'cd "$1" && BBOLT_VERIFY=all TEST_FREELIST_TYPE=array go test -count=1 -short -timeout 10m . ./internal/...; status=$?; echo "$status" > "$2"; exit "$status"' _ "$BBOLT_DIR" "$GO_STATUS_FILE"
+
 run_stage "go/rust interop differential" "$INTEROP_LOG_FILE" bash -c 'cd tests/go && go build -o bin/interop ./interop && cd ../.. && cargo test --test interop'
 
 if [[ "$PROFILE" == "release" ]]; then
   # The release ledger is pending until this runner publishes the report, so
   # the verification-contract suite runs immediately after report publication.
-  run_stage "rust suite (release profile)" "$RUST_LOG_FILE" cargo nextest run -E 'not (test(all_direct_and_grouped_example_rows_pass_latest)) and not (test(conversion_ledger_has_unique_complete_pinned_rows)) and not (test(external_release_report_passes_without_pending_rows)) and not (test(ledger_artifacts_comparators_and_schemas_exist)) and not (test(llm_assisted_rows_have_complete_provenance)) and not (test(verification_manifest_pins_both_implementations_and_report_contract))'
+  producer_filter="$(python3 scripts/build-verification-report.py --print-producer-filter)" || exit 1
+  run_stage "rust suite (release profile)" "$RUST_LOG_FILE" cargo nextest run --no-fail-fast -E "$producer_filter"
 else
   run_stage "rust suite (smoke profile)" "$RUST_LOG_FILE" cargo test --test examples_contract
 fi
 
 run_stage "public usage examples" "$EXAMPLE_LOG_FILE" scripts/run-examples.sh
 
-run_stage "pinned bbolt go test" "$GO_LOG_FILE" bash -c 'cd "$1" && BBOLT_VERIFY=all TEST_FREELIST_TYPE=array go test -short -timeout 10m . ./internal/...; status=$?; echo "$status" > "$2"; exit "$status"' _ "$BBOLT_DIR" "$GO_STATUS_FILE"
 
 if [[ "$PROFILE" == "release" ]]; then
   run_stage "TLA+ model check" "$OUTPUT_DIR/tla.log" scripts/verify.sh tla
@@ -110,14 +112,16 @@ python3 scripts/build-verification-report.py \
   --go-status "$GO_STATUS_FILE" \
   --interop-log "$INTEROP_LOG_FILE" \
   --rust-log-file "$RUST_LOG_FILE" \
-  --examples-log "$EXAMPLE_LOG_FILE"
+  --examples-log "$EXAMPLE_LOG_FILE" || FAILED=1
 
 # The complete verification contract can pass only after the runner publishes
 # the report and updates the latest evidence in the ledger.
-run_stage "verification contract" "$OUTPUT_DIR/verification-contract.log" cargo nextest run --test verification_contract
 if [[ "$PROFILE" == "release" ]]; then
+  run_stage "full default suite" "$OUTPUT_DIR/default.log" cargo nextest run --no-fail-fast
+  run_stage "full surgery suite" "$OUTPUT_DIR/surgery.log" cargo nextest run --features surgery --no-fail-fast
   run_stage "strict evidence validation" "$OUTPUT_DIR/strict-validation.log" python3 scripts/validate-verification.py --strict --require-fuzz
 else
+  run_stage "verification contract" "$OUTPUT_DIR/verification-contract.log" cargo nextest run --test verification_contract
   run_stage "strict evidence validation" "$OUTPUT_DIR/strict-validation.log" python3 scripts/validate-verification.py --strict
 fi
 

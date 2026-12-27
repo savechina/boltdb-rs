@@ -492,3 +492,7 @@ pub mod xray {
         output
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/reference/pages.rs"]
+mod page_observations;

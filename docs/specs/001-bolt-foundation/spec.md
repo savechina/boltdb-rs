@@ -4,9 +4,23 @@
 
 **Created**: 2026-11-30
 
-**Status**: Implemented (Phase 51 closure, 2026-12-25)
+**Status**: Reopened for Phase 52 (2026-12-26). Release blocked pending independent revalidation.
 
 **Input**: User description: "bolt foundation port /Users/weirenyan/CodeRepo/acespace/boltdb/bbolt bblotdb to rust port ,current had implemented part ,support the boltdb to rust version covnert."
+
+## Phase 52 acceptance amendments (D3–D18)
+
+The following clauses refine existing requirements and supersede earlier closure claims.
+
+- D6 (FR-033/039/043/045): safe callers cannot retain a view beyond its owning handle. Closing any clone must preserve storage and page protection for outstanding borrows. Keep zero-copy mapped reads. Treat lifetime narrowing as a breaking safety correction with a major release and migration notes before publication.
+- D7–D9 (FR-008/019/039): only the manager finishes a managed transaction, including through clones, bucket handles and batch callbacks. Reject manual termination with an error. On drop, unwind or failed commit restore pre-transaction ownership before unlocking. Both freelist backends maintain cache = free union pending, including empty restores.
+- D14 (FR-019/066): moving a subtree and deleting any ancestor in one transaction preserves the moved subtree. Reopen, force page reuse and check with both implementations.
+- D17 (FR-019/059): apply the bbolt inline rule to every named bucket including top-level buckets. A leaf without child buckets and serialized size at most one quarter page is inline. The unnamed database root remains paged. Compare full CopyFile bytes for identical initial state and transaction boundaries.
+- D18 (FR-037): a queued batch retains its callers when capacity is reached or the configured cap changes. Detach under the queue mutex and run outside it. Notify every admitted caller.
+- D10–D13/D15 (FR-049/051): check managed authority, failed attempts, active readers' complete generation page sets, persisted child references and nested ownership. Require reachable negative controls and corresponding production regressions. Report actual bounds and assumptions.
+- D3 (FR-059/SC-029): require both outputs for the same input and comparator. Missing, mismatched or unbound observations fail. Suite success and input hashes alone cannot establish equivalence.
+- D4/D5 (T394): resume only with matching annotated tag objects. Skip publication only on a trusted matching package digest. Reject uncertain registry state and conflicting versions.
+- D16 (FR-044): separate wait, hold and operation durations. Retain the same-host 5% gate after correctness passes.
 
 ## Clarifications
 
@@ -1061,7 +1075,7 @@ Multiple readers can use a database at the same time, while write transactions a
   - **FR-068a CLI example**: `examples/bbolt.rs` MUST implement the reference `cmd/bbolt` subcommands (`info`, `stats`, `dump`, `page`, `page-item`, `buckets`, `keys`, `get`, `pages`, `bench`, `compact`, `check`, `inspect`, `version`, and the `surgery` group) on the public library with reference output text, exit codes, usage, and required-flag errors; `tests/cli_parity.rs` MUST port each `cmd/bbolt` test and compare output with the Go CLI built from the oracle on shared fixtures (paths normalized). The crate MUST NOT ship or install a binary.
   - **FR-068b Surgery feature**: the opt-in Cargo feature `surgery` (off by default) MUST provide `boltdb::surgery` with `revert_meta_page`, `copy_page`, `clear_page` (with and without overflow), `freelist_abandon`, `freelist_rebuild`, `meta_validate`, `meta_update`, and `xray::{find_paths_to_key, find_paths_to_key_bucket, dump_page}` following `internal/surgeon` and the `surgery` commands; raw page access MUST be confined to this module; `tests/surgery.rs` (feature-gated) MUST port every surgeon test and every resulting file MUST pass the Go `check`.
   - **FR-068c Failpoints**: `tests/failpoint.rs` MUST port the seven `TestFailpoint_*`/`TestIssue72` cases through the `cfg(any(test, debug_assertions))` fault hooks (extended where a reference failpoint has no hook) with the reference outcomes: the fault surfaces as `Error::Io` or is recovered exactly like the reference, never a panic.
-  - **FR-068d Power loss**: `tests/common/powerfailure.rs` MUST provide a faulty-file harness injected through `Options::open_file` with deterministic drop-write, short-write, and error-write schedules, and `tests/powerfailure.rs` MUST port the dmflakey and robustness cases: after every schedule the database reopens, is a committed generation, and passes `Tx::check` (ext4/xfs map to the drop-writes and error-writes schedule families; recorded adaptation).
+  - **FR-068d Power loss**: `tests/common/powerfailure.rs` MUST provide a faulty-file harness using `Options::open_file` for opening and explicit per-handle debug options for deterministic drop-write, short-write, and error-write schedules, and `tests/powerfailure.rs` MUST port the dmflakey and robustness cases: after every schedule the database reopens, is a committed generation, and passes `Tx::check` (ext4/xfs map to the drop-writes and error-writes schedule families; recorded adaptation).
   - **FR-068e Proof**: `tests/parity_contract.rs` MUST fail when `parity-matrix.md` has fewer or more than 282 rows, any `Excluded` decision, any mapping without an existing Rust artifact, or header counts that disagree; `scripts/build-conversion-ledger.py` MUST regenerate with 282 mapped rows.
 
 - **FR-069**: Verification evidence MUST be bound to the guarded source state it exercised. The evidence bundle (`verify/evidence/manifest.json`, `verification-report.json`, and the `fuzz`, `kani`, and `performance` markers) MUST record the implementation revision and the SHA-256 digest of the git tree entries for its artifact's guard paths, with those per-artifact guard sets owned by `scripts/evidence_guard.py`, and MUST be regenerated on a clean tree when that digest changes, landing as a separate evidence-only commit after the implementation commit (EVR-D1). `scripts/validate-verification.py` and `tests/verification_contract.rs` MUST accept evidence whose recorded digest equals the checked-out HEAD digest even when non-guarded commits (docs, CI, developer tooling, or rebases) occurred, and MUST reject a digest mismatch or a marker whose recorded revision equals HEAD while its guard tree is dirty (EVR-D2). The Kani gate marker writer MUST refuse to write a marker while any Kani guard path is dirty; a marker MUST never name a revision at which its harness set does not compile.
@@ -1167,6 +1181,157 @@ AF-013 originally identified process and quality requirements that were not dire
 - The database remains a local single-file store; network storage, distributed coordination, and multi-host writes are out of scope.
 - Existing partial implementation work may be retained and repaired only where it satisfies the specified behavior and compatibility gates; nonconforming internals must be replaced around the tested contract.
 
+## Phase 53 — release eligibility
+
+- The narrowed Rust borrows and managed-transaction error require a documented breaking migration. Per maintainer decision, reject targets below 0.0.2 before mutation, including explicit versions and resume. Preserve the on-disk format. Keep the current package version until the release command performs the bump.
+- Each ledger row requires two independently executed observations of the same dataset, including failure cases. An upstream suite result, test name, or copied expected value cannot stand in for an observation. Retain mismatches and missing IDs locally.
+- Build fresh evidence before running tests that consume that evidence. Both complete nextest profiles and the clean revision guard remain mandatory before release. Never rebind an older report to changed guarded inputs.
+
+- For a mapped read cursor, a valid adjacent slot in the current leaf requires only an index change. Do not copy the descent path or inspect writer deletion state for this transition. Retain the existing restoration behavior on page boundaries and exhaustion. Assert exact ordered traversal and the same-host budget against v0.0.1.
+
+## Phase 54 — callback observability
+
+A successful read-only consistency check and successful bucket enumeration
+require semantic events. A user callback error must survive unchanged.
+The two engines must deny manual completion of a managed transaction and
+leave completion authority with the manager. Report the observed outcome
+after completion or unwind, including whether staged data became visible.
+A changed comparison remains pending and omits the optional evidence path
+until the producer records a result.
+No restoration of obsolete evidence or substitution of suite status is allowed.
+
+A real release must validate the existing evidence before rolling the
+changelog or creating a bump commit. Failure must leave the original
+revision, files and tags intact. Retain the strict post-bump gate.
+
+## Phase 55 — open and recovery observations
+
+Both engines must open independent files and report path identity, absence
+of unwanted files, error classes, recovered page sizes, check results and
+freelist recovery. Exercise the pinned 1 KiB through 16 MiB page-size
+series. Reject truncated input and compare the complete surviving page.
+Measure growth against the reference five-page bound after reopen.
+Never substitute a successful test invocation for a storage observation.
+Compare bucket-only iteration before and after commit, callback early
+termination, cursor bytes after appending to an owned copy, nested data
+after a split, committed bucket statistics, inspection and rollback under
+both freelist sync policies. Use the original nesting and record counts.
+Cursor replay must cover both traversal directions after repeated end
+positions, lower-bound seeks, deleting records and trying to delete a
+subbucket, and first/last after emptying pages. Run five deterministic
+quick-check inputs (32-item cap, 1 KiB key/value limits) through both
+engines. Compare full records or all reads after each commit. For failed
+exports inject at byte zero or after three pages, check accepted bytes
+against a complete retry, and compare the complete retry across engines.
+No public API or on-disk changes are planned.
+
+## Phase 56 — bounded recovery and cursor checks
+
+FR-049 includes a bounded model of file probing before metadata selection.
+Check every supported power of two from 512 B through 16 MiB, truncation
+at both slots, corrupt or valid copies and relative transaction order.
+Require counterexamples for the former 64 KiB probe limit, a prefix-only
+length test, and selection by physical position. For ERF-005 and ERF-006,
+compare leaf traversal and lower-bound search to an independent ordered set
+with empty leaves. Require detected defects and named Rust regressions.
+Begin with either physical metadata slot active. Record the physical
+slot of each generation and require consecutive publications to alternate
+even if txid parity disagrees. Inject parity-based publication in both
+core models. Keep the previous sole valid slot intact on failure.
+Enumerate the actual run bounds and gaps in the feature map. Clean runs
+and inert defect controls must be counted separately.
+
+## Phase 57 — freelist recovery and differential evidence
+
+CLI comparison processes must hold a shared lock during execution of
+either oracle. Builders must hold an exclusive lock on the same file
+until both executables exist. Concurrent readers may proceed together.
+
+Reload must remove pending page IDs from the reusable set while preserving
+ownership and cache membership. Reader gaps must exclude both endpoints.
+The maximum transaction ID has no successor. It must never wrap to zero or
+panic. With no readers all pending pages, including those at the maximum
+transaction ID, are reclaimable. Neither backend may reuse a pinned page.
+
+After reset or reload, cache membership must equal free plus pending,
+including when the reusable set is empty. Keep the Go v1.4.0 stale cache
+observation visible as a compatibility difference. Never retain a live page
+in the cache to match a reference implementation defect.
+
+The hashmap enumerator must return an empty list for zero free count,
+including the pinned enumeration benchmark with only the span map seeded.
+
+Run the pinned internal freelist operations on both native backends. Record
+actual page sets, allocation results, rejection classes and codec outputs.
+For nondeterministic map choices compare the allocation guarantees that
+the reference asserts. Use full cardinalities for benchmark inputs and
+compare the resulting IDs independently of elapsed time.
+
+## Phase 58 — statistics observations
+
+Replay bbolt v1.4.0 database and transaction statistics operations. Compare
+all twelve transaction counters in native units (nanoseconds for durations).
+Database differences copy free-page gauges from the receiver. Compare Go
+increment/get operations to accumulation into an owned Rust snapshot. This
+checks counter values only. Thread safety requires separate concurrency tests.
+
+### Phase 59 — Node operations
+
+For rows 197–202 compare ordered keys, values and flags, decode an independently
+constructed leaf, check the complete serialized page and its decoded records,
+and compare split groups and parent presence at 100, 20 and 4096 bytes.
+Keep the upstream branch-node defaults for all three split cases. Missing,
+truncated or malformed outputs must fail closed.
+
+### Phase 60 — Batch retry ownership (FR-037)
+
+A callback error or panic aborts the grouped attempt. Return the same callback
+to its submitting thread for one solo update. Propagate the solo result or
+panic payload to that caller. Other submissions must survive the rollback.
+A commit failure outside a callback is a group result. Compare rows 136–139
+and 144–146 using actual concurrent operations and persisted observations.
+
+### Phase 61 — Database lifecycle observations
+
+Compare 30 rounds of 30 concurrent opens on one path, writer progress with
+a pinned reader and 1 GiB initial map, close blocked by pending read and
+write transactions, released mapping and size, and three preload modes with
+page-zero queries (100, 113, 122, 123, 140, 147, 148). Use the upstream
+100 ms early-close check and five-second completion bounds.
+
+### Phase 62 — Database isolation and namespace moves
+
+For rows 193–196 run 100 independent databases concurrently with 100
+committed writes each. Reopen and compare every 16-byte key and empty value.
+Cover all ten pinned bucket moves, both read/write handle orders and different
+databases. Compare the actual error category and both namespaces before the
+move, immediately afterwards and after reopen. A rejected move must preserve
+data. A successful move must transfer every record exactly once.
+
+### Phase 63 — Surgery and scoped integrity checks
+
+For rows 188–192 and 245–246 use separate copies of the same bbolt file
+per engine. Compare values before and after metadata reversion, complete
+paths and leaf bounds for record and bucket searches, and exact ordered
+diagnostics on misplaced and corrupted pages. Scoped checks must find the
+bad leaf without flagging its healthy siblings and accept a nested subtree.
+
+### Phase 64 — Snapshot export order (RF-021, FR-036)
+
+For either transaction parity, export the current generation in physical
+slot zero and the preceding transaction ID in slot one. Match the pinned
+Go WriteTo and CopyFile bytes on the same source files. Reopening the
+snapshot must select its current generation. Keep the live commit protocol
+independent of export ordering.
+
+### Phase 65 — Recovery and cross-process locking
+
+Corrupt the checksum of one metadata slot at a time. Both engines must
+reopen the same bytes read-only, choose the surviving transaction and
+return its data without rewriting either slot. While another process owns
+the write lock, both second opens must return Timeout at the configured
+50 ms limit. Release the owner and confirm access resumes.
+
 ## Out of Scope
 
 - Remote or distributed database access.
@@ -1175,3 +1340,237 @@ AF-013 originally identified process and quality requirements that were not dire
 - Application-level schemas, indexing, querying, or data transformations above the key/value and bucket contract.
 - A shipped command-line product, repair tooling, and device-mapper-based robustness rigs (the reference CLI is ported as `examples/bbolt.rs`, surgery as the opt-in `surgery` feature, and dmflakey/power-loss scenarios as deterministic `open_file` fault injection — CD-15, FR-068).
 - Raw page/FFI access and low-level durable-layout bindings outside the opt-in `surgery` feature (FR-068b).
+
+### Phase 66 — seeded module replay
+
+For ordered-model-10k and the key-order, nested-buckets, records-cursors,
+sequences, split-rebalance-spill, freelist-reopen and transaction-export
+datasets, derive one deterministic input stream from the declared seed, count,
+domains and checkpoint interval. Run both engines on separate 4096-byte page
+databases. Check every step against ordered Rust maps and inspect consistency,
+including pinned reads across writes and reopened snapshots. Compare actual
+ordered responses and state per checkpoint. Missing, truncated or malformed
+outputs cannot count. Keep physical layout out of semantic observations.
+No public API, storage format or version change.
+
+### Phase 67 — allocation, pinned readers and page statistics
+
+Exercise the pinned allocation delta for both freelists, DB gauges after
+creating widgets, page classification after ten updates and the two-reader
+releaseRange schedule. Compare all thirteen BucketStats fields after overflow,
+seeded random fill and large writes. Exercise Unix mlock at open and after
+small and large growth in disposable files. Preserve differences in layout.
+Never change host resource limits or run destructive filesystem tests here.
+
+### Phase 68 — size and growth limits
+
+Compare MaxValueSize+1 rejection via demand-zero memory without copying
+the payload. Compare the two 200000-entry commits with 500-byte values.
+Check the file-size threshold at every commit in both freelist sync modes
+and record whether the first crossing preallocated at least two allocation units.
+
+### Phase 69 — bounded split storage
+
+Splitting n ordered inodes into k nodes must retain O(n + k) inode slots.
+Every entry appears once in order with its value, original left handle,
+separator, parent ownership, callback count and bbolt fill boundary intact.
+The old split_off loop kept each suffix allocation and was killed on the
+first 200000-key commit. No page format or public API changes.
+
+### Phase 70 — isolated fault injection
+
+Enable gofail only in an archive of the pinned Go tree. Inject map,
+memory-lock, resize and space failures. Require a real failure before
+collecting retry observations from a new process without hooks. Retain raw
+file bytes for resize comparison. Never simulate failure by filling a disk.
+
+### Phase 71 — reserve one page past a rising high-water mark
+
+When spill raises pgid, cover (pgid + 1) pages as in bbolt allocate and
+grow, even if an interrupted spill left a file ending exactly at pgid.
+Keep the committed high-water mark and export length at pgid. Reject
+arithmetic overflow. Retain old mappings until their readers release them.
+
+### Phase 72 — malformed metadata
+
+Use the declared mutation seed and count to vary header, metadata body
+and checksum bytes on a shared two-generation fixture. Include both-slot
+magic damage and single-slot fallback. Open separate copies read-only and
+compare actual generations, data and invalid errors. Check every source
+byte after each open, including rejected opens.
+
+### Phase 73 — raw page diagnostics and page-ID multiplicity
+
+Match bbolt's raw type label including hexadecimal unknown flags while
+retaining strict validation and the existing generic type classification.
+Compare the first 16 dump bytes. Preserve duplicate IDs in sorted merges,
+then deduplicate only at the reusable-set boundary. Verify both pinned
+examples and 100 seeded pairs, with empty inputs and repeated IDs.
+
+### Phase 74 — concurrent snapshot observations
+
+Compare mixed readers/writers at 1, 10, 50, 100 and 200 workers with
+a deterministic operation budget instead of scheduler-dependent counts.
+Use disjoint writer keys, check monotonic transaction IDs and verify both
+repeat reads and the last write visible per key. Test ten staggered readers
+through 100 writes in all four freelist configurations. Compare five
+concurrent read snapshots per round for 50 writer rounds and reopen each
+copy. Use barriers to ensure acquisition before committing. A race or
+failed worker must fail the capture. Keep the remap scheduling difference
+observable when growth exceeds the mapping.
+
+### Phase 75 — rollback and key ownership
+
+Compare actual on-disk free IDs before and after a failed metadata write
+following reopen. Replay issue 72 by changing the original key at the Go
+beforeBucketPut seam and immediately after the safe Rust put borrow ends.
+Compare the entire resulting ordered inventory after further splits.
+Record unmap failure and successful lock reacquisition. Go attempts unmap
+during open, Rust first unmaps on close. Keep the phase difference explicit.
+
+### Phase 76 — full volume fixtures
+
+Use the upstream operation counts with 4096-byte pages in separate scratch
+files. Reopen after ten million inserts and measure whether the file exceeds
+one GiB and grows by at most five pages on a small update. Delete via a
+cursor after 8192 batches of 1000 records. Record exact free and pending
+counts before and after reopen. Create one million bucket names in the
+benchmark's numeric insertion order, run one measured lookup transaction
+and check the resulting namespace. Do not substitute smaller fixtures.
+
+### Phase 77 — large growth granularity
+
+After ten million inserts the file lengths were 1536778240 (Go) and
+2147483648 (Rust) despite both satisfying the upstream minimum-size test.
+Use the rounded mapping size only up to AllocSize. Beyond that threshold
+reserve the requested end plus one AllocSize, with checked arithmetic and
+without shrinking existing files. Compare physical lengths before and after
+the small update. Preserve logical file size, reader pins and export bytes.
+
+### Phase 78 — test harness settings and remap scheduling
+
+For quick_test.go only, exercise real TestMain flag parsing with an explicit
+seed. Use qconfig to generate input records. Run each corpus in both engines
+and compare the observed configuration and ordered database contents.
+The other TestMain rows require their own Linux environments.
+Measure whether the growth commit finishes while an old reader is held.
+Release the old reader after a bounded wait, join the writer and check both
+generations. Preserve the observed scheduling result in the comparator.
+
+### Phase 79 — inline empty bucket after deep deletion
+
+An emptied deep child bucket must serialize inline when it has no nested
+buckets. Preserve its sequence. Release all obsolete pages exactly once,
+leave old readers intact and preserve the freelist across reopen. Before
+deletion the trees matched. Afterwards Rust retained a physical page where
+Go produced a 16-byte inline leaf. Require exact counts at full scale.
+
+### Phase 80 — supplementary initialization failure
+
+Upstream TestOpen_MetaInitWriteError only calls t.Skip("pending"). Exercise
+the real write boundary with each public file hook returning a read-only
+descriptor for an empty file. Verify the write fails with EBADF, the empty
+file is untouched and a writable retry succeeds. Keep this supplementary
+test separate from the mined skip until its reference mapping is reviewed.
+
+### Phase 81 — separate functional coverage from native fault rigs
+
+Audit all 282 pinned entries and the 17 additional boundaries. Preserve
+the strict comparator and distinguish the original dataset from an
+adaptation. TestOpen_MetaInitWriteError has no executable upstream body.
+Compare EBADF, untouched length and successful retry through both engines'
+public hooks under a separate functional identity. Never treat t.Skip as
+a successful metadata write test.
+
+Run both real Linux TestMain entry points without opt-in, with opt-in as
+an unprivileged user, and with opt-in as uid 0 in isolated containers.
+Use test listing to exercise dispatch without touching devices. Compare
+exit codes, diagnostics and the exact dispatched test inventory against
+the Rust permission harness. Never infer dispatch from exit zero alone.
+
+For FR-068d compare actual Go DB.ops.writeAt and Rust OpenFile schedules.
+Cover ordinary reopen, dropped writes, failed writes followed by a durable
+retry, and multi-generation restarts under both fault families. Check
+every key and value and walk the page graph after each restart. Reject
+partial generations, missing injections and missing probes. Keep these
+results separate from ext4/XFS kernel-level evidence. Preserve the three
+known behavior differences and the release gate.
+
+### Phase 82 — native fault evidence
+
+Only run physical fault probes on disposable Linux guests without host
+disks. Retain upstream filesystem parameters, mount options, kill windows,
+batch size and check operations. Run the unmodified pinned Go tests as
+controls. For reproducible paired runs fix the random panic selector at
+a real sync boundary on both sides and record which boundary was armed.
+Instrument only scratch copies. Require real kernel drop/error targets,
+successful retries, observed file contents and failed reads, and successful
+post-restart graph checks. A missing subtest, premature child failure,
+ignored fault, timeout or unchecked database must fail closed.
+
+### Phase 83 — inventory completeness
+
+Compare the unique (source path, entry point) set from all pinned
+*_test.go files to the 282 numbered ledger rows before running any
+captures. Repeated TestMain names in different packages are distinct.
+Reject duplicated mappings, missing declarations and extra entries even
+when the totals agree. Report original and supplemental evidence separately.
+
+### Phase 84 — Caller-visible compatibility and evidence provenance
+
+Validate the pinned symbol ledger from an external Rust consumer. Classification alone
+does not establish reachability or behavioral equivalence. Keep paired results and
+upstream skips separate. Ordinary opens, including custom openers, must leave adjacent
+files untouched. Portable write faults require explicit per-open test options in memory,
+with no file format change or ambient sidecar protocol. Verify durable reopen and injected failures.
+Bind skip-free Kani and fuzz results to clean guarded inputs before and after execution.
+Refresh only after recording Kani. A release updates both lockfiles and ignores only
+the local package version in lockfile digests. Reject stale status and dependency changes.
+
+### Phase 85 — open-time fault parity
+
+For TestFailpoint_UnmapFail_DbClose, arm a private test-only failure on
+the initial mapping transition after locking and before publication. The
+reference invokes its unmap hook even with no previous mapping. Rust must
+not perform a fictitious OS unmap. Require the injected error at open,
+followed by bounded lock reacquisition and a valid database. Keep independent
+coverage of failure when closing a live mapping. No release API or format change.
+
+TestOpen_MetaInitWriteError is a pending upstream skip. Keep the original
+mined dataset and never certify it as an executed write. Add a separately
+identified derived workload using the pinned Go library and Rust open hooks.
+Require the original pending skip to be observed, then compare EBADF on the
+first write, zero residual length and a successful four-page retry. Bind
+both observations to the derived workload only. Keep the distinction visible
+in the inventory. Preserve strict comparison of cache and scheduling differences.
+
+Bound the opening model to one failed attempt and one fault-free retry.
+Model an initially empty or four-page file, descriptor rejection on first
+write, failure before first mapping and failure on close. Check that errors
+return ownership of the lock, a rejected first write leaves no bytes, and
+no handle is exposed on mapping failure. Require named witnesses for all three.
+
+### Phase 86 — maintainer-approved per-engine acceptance
+
+The maintainer approved two narrowly scoped per-engine acceptance rules.
+Keep all raw observations. Report exact matches and per-engine passes separately.
+Only the following pinned workload digests may use these rules. Other rows
+still require exact equality. A changed dataset must undergo review again.
+
+* TestFreeList_init must emit all twelve array/hash events with the exact
+  serialized IDs 5, 6 and 8 and empty allocations and pending sets. Both
+  backends must report zero free pages on reset. Only the final Go hashmap
+  cache retains those IDs. The Rust cache must be empty (Phase 57).
+* The remap boundary must retain the old value and publish the 1 MiB value.
+  Go waits for the old reader. Rust must finish within the two-second
+  observation window while that reader remains open (FR-043).
+
+Reject identical-but-wrong outputs, swapped roles, wrong types, missing or
+extra samples and all other deviations. Expose the rule in the release
+report and independently recompute acceptance in the strict validator.
+
+Historical weekly fuzz markers must verify against the exact recorded
+revision with the digest algorithm used at generation. Version 1 includes
+the raw fuzz lockfile Git object. Version 2 normalizes only the local
+package version there. Require version 2 for new fuzz runs and never
+rewrite a historical weekly result to match current sources.

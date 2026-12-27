@@ -4,6 +4,16 @@
 
 **Input**: Feature specification from `docs/specs/001-bolt-foundation/spec.md`
 
+## Phase 52 recovery plan (2026-12-26)
+
+Use pinned bbolt v1.4.0 transaction semantics. Keep the wire format, synchronized single writer and mapping snapshots. Bind views to handles, keep pins for borrowed data, and separate public termination from manager authority. Restore the existing spill snapshot before undoing staged frees. Avoid an extra full freelist copy on begin. Resolve nested deletion through cached child trees before falling back to disk. No second ownership ledger.
+
+D18 snapshots the cap for a new group and takes ownership of a full group before unlocking. Avoid a second lock acquisition that can race with replacement. Exercise cap changes and concurrent senders.
+
+D17 uses the existing inline codec at all named levels. Preserving a dedicated page for a small top-level leaf changes CopyFile bytes. Check the exact threshold, transitions back to pages and both readers before accepting this correction.
+
+Red regressions precede code. Then extend BoltCommit and BoltBtree and check focused BoltRecovery, BoltNamespace and BoltBatch models sharing BoltCommon. Verify deliberately broken variants. Compare same-input observations via the Go oracle and Rust replay. Test release recovery offline. Profile only after correctness and safety checks. Refresh evidence separately on a clean committed tree per FR-069. Do not publish during verification.
+
 ## Summary
 
 Complete the Bolt-compatible embedded key/value foundation by stabilizing a Rust-idiomatic public workflow contract, preserving the pinned etcd-io/bbolt file format and transaction behavior, proving ordered-tree correctness before implementation acceptance, and retaining the simplest architecture that satisfies persistence, recovery, concurrency, bucket, cursor, statistics, and copy workflows.
@@ -3020,3 +3030,201 @@ Mapped to Phase 46 T391–T396 in `tasks.md`.
 **VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review closed — the six 2026-12-11 friction findings (scorecard average 7.25/10) were mapped to T285 and T286, both completed; no untracked DX findings remain open. The 2026-12-20 native pre-landing review found 0 critical defects; its six follow-up findings (CF-50–CF-55) were remediated in Phase 49 (T438–T443), and the codex/deepseek outside review's four findings (2×P1, 1×P2, 1×P3) were fixed and re-verified — see spec.md "Review Findings (2026-12-20)". The 2026-12-22 pre-landing evidence review closed in Phase 50 (T444–T447): implementation and evidence-only commits are separated, evidence is bound to implementation revision `1990eb1`, and the writer/validator dirty-tree guards pass their negative probes. The 2026-12-25 post-closure verification closed two residual gaps in Phase 51 (T448–T450): `inspect` names now encode like the reference `encoding/json`, and the release skip-push contract names its failing stage. Its code review's follow-ups (PCV-003–PCV-005) land as T451/T452 before the evidence-only commit.
 
 NO UNRESOLVED DECISIONS
+
+### Phase 53
+Enforce the 0.0.2 floor at release entry, preserving the normal bump and retry protocol. Document owned copies for callers retaining data across handle mutation. Reject extending lifetimes through unsafe code. Collect observations at the Rust and Go execution boundaries and compare normalized outputs independently of suite status. Keep report generation separate from release consumption to avoid a circular dependency.
+
+The file migration smoke test builds the same client against the released tag
+and candidate sources. Alternate writes on a single file, verify nested
+sequence and overflow values on every reopen, then run the Go structural
+checker and write through bbolt before both Rust clients read again.
+
+The v0.0.1 and candidate scan probes each returned 1,000 ordered keys.
+Quick measurements flagged the mapped scan. Keep the positioning mutex and
+borrow bounds, advance within the current immutable leaf under one guard,
+and use the scratch path only for potentially destructive branch traversal.
+Keep the writable deletion protocol unchanged. Test initial positioning,
+direction changes, exhaustion and zero allocation before repeating Criterion.
+
+The leaf-step change alone left scan time above budget. A local sample found
+repeated PageHeader decoding per record. MappedPage already validates and
+owns an immutable header, so reuse its count when decoding a leaf slot.
+Keep the raw-byte entry point for checks, surgery and Kani. Both entry
+points must share index, span and flag validation. Test malformed spans
+and out-of-range slots using the existing mapped page regressions.
+
+### Phase 54 — compare callbacks and transaction outcomes
+
+The generators inferred error cases from names. This incorrectly demands
+errors for successful read-only checks and iteration. Select represented
+comparators in one shared function. Exercise callbacks on each engine
+independently. Compare observed callback order, rollback visibility,
+managed completion rejection, transaction state and check results. Only
+the exact bbolt managed panic and Rust TxManaged represent the same denied
+operation. Unrelated panics, swallowed sentinels and missing observations
+must fail. No public API or page format changes. Test classification and
+negative controls first, then run both engines and both unfiltered profiles.
+
+### Phase 55
+
+Use separate paths and independent metadata edits. Check typed errors before normalizing them. Preserve the complete rejected file for byte comparison.
+
+The 128 KiB reopen failed at the old 64 KiB probe ceiling. Match bbolt
+getPageSizeFromSecondMeta through 16 MiB and retain the 512 B extension
+and explicit size. Read only the two fixed metadata prefixes after checking
+that two complete pages fit. A full maximum-size prefix would allocate
+32 MiB even for ordinary opens. Use the validated copies for both selection
+and the cached slots to avoid a second read. Preserve error precedence,
+the highest valid txid and the high-water check. Cover a damaged primary
+with live data and verify the probe bounds with Kani.
+
+### Phase 56
+
+Keep input discovery separate from generation publication. Check cursor answers by ordered set membership independently of the leaf scan. Pin every executable configuration to its clean run and each defect to its named invariant.
+
+### Phase 57
+
+Use a Go test overlay in the pinned package and a private Rust test module. Share only operation inputs, never expected outputs. Keep production types private. Check pending IDs during reload and use checked arithmetic for reader gaps. Model both boundaries and retain regression tests. No file format or public API change.
+
+Reuse the parity build lock for readers. A shared lock guards CLI execution
+without serializing independent readers or hiding missing binaries with retries.
+
+### Phase 58
+
+Use the package overlay and private Rust tests to call the existing statistics
+methods. Bind the input vectors to the pinned cases, verify field counts and
+reject incomplete traces. No new public methods or file changes are needed.
+
+### Phase 59
+
+Use private test adapters and the pinned Go overlay for node operations.
+A round trip alone can hide a shared encoder/decoder bug, so compare the
+serialized page bytes too. No public API, storage or model change.
+
+### Phase 60
+
+Follow bbolt's safelyCall and trySolo. Move the failed closure via the existing
+per-caller channel so captured state survives. Cloning it could reset state.
+Catch unwinding only around grouped callbacks and roll back before notifying
+the submitter. Check caller identity in BoltBatch. No API or format change.
+
+### Phase 61
+
+Use independent databases per scenario and private mapping inspection.
+Observe the Rust owned mapping as one resource corresponding to bbolt's
+data pointer and backing slice. Commit the pending writer after close starts,
+since rolling it back alone would miss commit failures. No API change.
+
+### Phase 62
+
+Share deterministic inputs across private Go and Rust tests. The shorter
+durability test cannot establish the full 10,000-commit workload. Run that
+workload in the paired gate. Compare independent enumerations with the
+generated keys and with each other. Use distinct source and destination data
+to detect accidental replacement. Keep the public API and format unchanged.
+
+### Phase 63
+
+Generate temporary bbolt files and copy before observing or repairing them.
+Sharing input bytes keeps page IDs meaningful across engines. Never pass Go
+diagnostics to Rust. Select the middle leaf deterministically for row 245.
+Exercise the existing opt-in surgery feature with no public API change.
+
+### Phase 64
+
+Select physical slots explicitly when encoding exports. Reuse one page
+buffer. The live database still publishes to the inactive slot. Merely
+accepting both orders on read cannot establish byte compatibility. Compare
+full exports from identical Go inputs at two successive transactions and
+check the slot rule for both parities in the bounded model.
+
+### Phase 65
+
+Use the same two-generation database for both read-only recovery probes.
+Hold one Rust write lock and issue independent second opens in Go and Rust
+child processes. Require an explicit timeout response from each process.
+Check the released path to rule out a generally inaccessible file.
+
+### Phase 66
+Use a shared input file and separate Go and Rust processes. Keep the model
+solely in the Rust test. Hash complete framed observations by checkpoint to
+bound report size. Reject synthetic success counts and replay with one side
+missing or changed. Run smoke inputs in normal tests and full counts in pairs.
+
+### Phase 67
+Use Go overlay tests and a test-only transaction adapter. Share only the seed-42 key permutation. Inspect actual committed pages and pinned values. No API or format changes.
+
+### Phase 68
+Use disposable files, bound growth loops, and compare errors and observable thresholds. Preserve any differing results.
+
+### Phase 69
+Move consecutive prefixes out of a single owning iterator. Copying then
+shrinking each suffix still moves quadratically many entries. Keep the
+single-node fast path, existing threshold rules and parent updates. Test
+capacity and all payloads on a small split, compare full storage fixtures,
+model the partition transition, and rerun both test profiles.
+
+### Phase 70
+Use pinned gofail in a temporary module copy and existing debug-only hooks in separate Rust processes. Keep errors and recovery independent.
+
+### Phase 71
+Reproduce the short retry file with a real resize error. Change only mapping capacity on growth. Compare complete files and rerun mapping, recovery, export and storage tests.
+
+### Phase 72
+Generate shared offsets and masks. Compare each engine independently with the fixture before hashing framed recovery events.
+
+### Phase 73
+Separate the sorted multiset operation from freelist set normalization. Run an internal/common Go overlay and Rust surgery adapter. Keep corrupt headers rejected.
+
+### Phase 74
+Run independent goroutines and scoped Rust threads. Use deterministic inputs, explicit acquisition and completion, and compare actual data in worker order.
+
+### Phase 75
+Use the pinned gofail copy, a synchronous key mutation at its existing hook, and per-database Rust fault hooks. Preserve ordered IDs and error phases.
+
+### Phase 76
+Run volume cases sequentially with optimized test code, remove disposable databases after close, and report thresholds alongside local sizes. Disable data sync only for throughput workloads, never for crash tests.
+
+### Phase 77
+Test an allocation crossing a small custom threshold before changing build_mapping. Compare actual file lengths, capacity and maximum-size errors.
+
+### Phase 78
+Qualify TestMain by source path. Use a one-shot writer barrier and separate engine files for remap. A timeout alone is never successful completion.
+
+### Phase 79
+Exercise deletion across several levels, locate the surviving root and normalize it before the existing inline decision. Check the empty tree and old reader after commit.
+
+### Phase 80
+Add a Unix-only comparison on isolated files. Do not modify the reference source or infer a passing result from an upstream skip.
+
+### Phase 81
+Use a temporary pinned Go test overlay and existing Rust debug hooks.
+Use independent, path-qualified Linux TestMain runs to avoid name
+collisions. Record functional adaptations separately from native
+observations. No change to on-disk format, public API or release policy.
+
+### Phase 82
+Use a diskless guest to isolate device mapper. Drive the Rust filesystem
+operations and CLI using the pinned Go workload controller. Collect
+per-subtest observations, including errors and actual integrity checks.
+Avoid changes to production hooks or privileged operations on the host.
+
+### Phase 83
+Check the pinned Git object directly. Preserve numbered and supplemental
+identities in the CSV so a supplemental probe cannot silently fill a gap.
+
+### Phase 84
+Check the external Rust form of every provided ledger row. Reference public
+snapshot fields directly, instantiate generic methods with caller types and
+exercise both halves of paired accessors. Keep signature and behavior tests
+separate. Export the engine's existing default fill constant. Replace ambient
+drop-write controls with an explicit, in-memory test schedule on one handle.
+Check evidence provenance independently using temporary Git repositories.
+
+### Phases 85–86
+Exercise both the initial unmap fault and live-handle close, keep the
+upstream skip separate from descriptor rejection and model clean retry.
+Validate all events against fixed per-engine requirements for the two
+approved differences, with digest and type checks. Recheck the validation
+bundle with a clean implementation snapshot. Preserve historical weekly
+records under the digest format used when they ran.

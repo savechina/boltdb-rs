@@ -13,9 +13,9 @@ use crate::node::{NodeArena, NodeId};
 use crate::tx::RawTx;
 
 /// A cursor result pairing a key with an optional value; nested-bucket entries
-/// carry `None` as their value. Borrowed bytes remain valid only for the
-/// transaction lifetime `'tx`, matching bbolt cursor result semantics
-/// (`cursor.go`).
+/// carry `None` as their value. The lifetime `'tx` here is bounded by
+/// the cursor borrow. Keep the cursor alive while using the bytes, or
+/// copy them to retain them independently.
 pub struct Entry<'tx> {
     /// Key bytes borrowed from the transaction arena/mapping for `'tx`.
     key: &'tx [u8],
@@ -24,7 +24,7 @@ pub struct Entry<'tx> {
 }
 
 impl<'tx> Entry<'tx> {
-    /// The entry key, bounded by the transaction lifetime (api-contract §6).
+    /// The entry key, bounded by the cursor borrow (api-contract §6).
     pub fn key(&self) -> &'tx [u8] {
         self.key
     }
@@ -37,7 +37,7 @@ impl<'tx> Entry<'tx> {
 /// An iterator that traverses all key/value pairs in a bucket in
 /// lexicographical order. Cursors see nested buckets with value `None`, can be
 /// obtained from a transaction or bucket, and are valid while the transaction
-/// is open; returned keys and values live only for that transaction lifetime.
+/// is open. Returned keys and values borrow the cursor.
 /// Changing data while traversing may invalidate a cursor or yield unexpected
 /// entries, so reposition after mutating data. This contract corresponds to
 /// bbolt v1.4.0 `Cursor` (`cursor.go`).
@@ -114,27 +114,27 @@ impl<'tx> Cursor<'tx> {
     }
 
     /// Move to the first entry in byte order.
-    pub fn first(&self) -> Option<Entry<'tx>> {
+    pub fn first(&self) -> Option<Entry<'_>> {
         self.state.first()
     }
 
     /// Move to the last entry in byte order.
-    pub fn last(&self) -> Option<Entry<'tx>> {
+    pub fn last(&self) -> Option<Entry<'_>> {
         self.state.last()
     }
 
     /// Move to the next entry, or return `None` at the end.
-    pub fn next(&self) -> Option<Entry<'tx>> {
+    pub fn next(&self) -> Option<Entry<'_>> {
         self.state.next()
     }
 
     /// Move to the previous entry, or return `None` before the start.
-    pub fn prev(&self) -> Option<Entry<'tx>> {
+    pub fn prev(&self) -> Option<Entry<'_>> {
         self.state.prev()
     }
 
     /// Seek to the nearest key greater than or equal to `key`.
-    pub fn seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+    pub fn seek(&self, key: &[u8]) -> Option<Entry<'_>> {
         self.state.seek(key)
     }
 
@@ -283,10 +283,10 @@ impl<'tx> RawCursor<'tx> {
 
     pub(crate) fn next(&self) -> Option<Entry<'tx>> {
         self.state.check_open().ok()?;
-        let deleted = self.deleted.swap(false, Ordering::AcqRel);
         if !self.state.is_writable() {
-            return self.mapped_next(deleted);
+            return self.mapped_advance(false);
         }
+        let deleted = self.deleted.swap(false, Ordering::AcqRel);
         if self.stack.lock().is_none() {
             return self.first();
         }
@@ -334,10 +334,10 @@ impl<'tx> RawCursor<'tx> {
 
     pub(crate) fn prev(&self) -> Option<Entry<'tx>> {
         self.state.check_open().ok()?;
-        self.deleted.store(false, Ordering::Release);
         if !self.state.is_writable() {
-            return self.mapped_prev();
+            return self.mapped_advance(true);
         }
+        self.deleted.store(false, Ordering::Release);
         if self.stack.lock().is_none() {
             return self.last();
         }
@@ -536,8 +536,37 @@ impl<'tx> RawCursor<'tx> {
     }
 
     fn mapped_advance(&self, last: bool) -> Option<Entry<'tx>> {
+        #[cfg(test)]
+        let waiting = std::time::Instant::now();
         let mut guard = self.stack.lock();
-        let stack = guard.as_mut()?;
+        #[cfg(test)]
+        let _held = crate::testing::timing::Held::acquired(waiting);
+        let Some(stack) = guard.as_mut() else {
+            drop(guard);
+            #[cfg(test)]
+            drop(_held);
+            return if last {
+                self.mapped_last()
+            } else {
+                self.mapped_first()
+            };
+        };
+        // A leaf-local step cannot exhaust the tree. Only crossing a page
+        // boundary can pop frames that need restoring at the end of a scan.
+        if let Some(ElemRef::Mapped { page, index }) = stack.last_mut() {
+            let header = page.header();
+            if header.is_leaf_page() {
+                let adjacent = if last {
+                    index.checked_sub(1)
+                } else {
+                    (*index + 1 < usize::from(header.count())).then_some(*index + 1)
+                };
+                if let Some(next) = adjacent {
+                    *index = next;
+                    return self.mapped_inode_at(stack);
+                }
+            }
+        }
         let mut scratch = self.scratch.lock();
         scratch.clear();
         scratch.extend_from_slice(stack);
@@ -586,27 +615,6 @@ impl<'tx> RawCursor<'tx> {
         let entry = self.mapped_inode_at(stack);
         drop(guard);
         entry
-    }
-
-    fn mapped_next(&self, deleted: bool) -> Option<Entry<'tx>> {
-        if self.stack.lock().is_none() {
-            return self.mapped_first();
-        }
-        if deleted {
-            let stack = self.stack.lock().clone()?;
-            if let Some(entry) = self.mapped_inode_at(&stack) {
-                *self.stack.lock() = Some(stack);
-                return Some(entry);
-            }
-        }
-        self.mapped_advance(false)
-    }
-
-    fn mapped_prev(&self) -> Option<Entry<'tx>> {
-        if self.stack.lock().is_none() {
-            return self.mapped_last();
-        }
-        self.mapped_advance(true)
     }
 
     fn mapped_seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
@@ -660,5 +668,38 @@ impl<'tx> RawCursor<'tx> {
             Some(element.value().ok()?)
         };
         Some(Entry { key, value })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn mapped_leaf_steps_preserve_path_without_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::DB::open(dir.path().join("steps.db")).unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"b")?;
+            for key in [b"a", b"b", b"c"] {
+                b.put(key, key)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.view(|tx| {
+            let bucket = tx.bucket(b"b").unwrap();
+            let c = bucket.cursor();
+            assert_eq!(c.next().unwrap().key(), b"a");
+            assert_eq!(c.next().unwrap().key(), b"b");
+            assert_eq!(c.prev().unwrap().key(), b"a");
+            assert!(c.state.scratch.lock().is_empty());
+            assert!(c.prev().is_none());
+            assert_eq!(c.next().unwrap().key(), b"b");
+            let reverse = bucket.cursor();
+            assert_eq!(reverse.prev().unwrap().key(), b"c");
+            assert!(reverse.next().is_none());
+            assert_eq!(reverse.prev().unwrap().key(), b"b");
+            Ok(())
+        })
+        .unwrap();
     }
 }

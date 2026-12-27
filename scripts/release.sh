@@ -10,7 +10,7 @@ Create a crates.io + GitHub release for boltdb-rs.
 steps:
   1. validate clean tree, version, tag availability, and tool auth
   2. roll CHANGELOG.md [Unreleased] into a dated version section
-  3. bump Cargo.toml, Cargo.lock, README, and docs version references
+  3. bump Cargo.toml, Cargo.lock, fuzz/Cargo.lock, README, and docs version references
   4. commit the bump and refresh the verification evidence revision
   5. run release gates, tag vX.Y.Z, push, publish to crates.io,
      and create the GitHub release with notes from the new CHANGELOG section
@@ -149,6 +149,13 @@ if [[ ! "$CURRENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
+require_supported_version() {
+  if [[ "$1" =~ ^0+\.0+\.0*[01]$ ]]; then
+    echo "error: minimum release is 0.0.2 (borrowed read migration)" >&2
+    exit 1
+  fi
+}
+
 REMOTE_TAG=""
 
 if [[ -n "$FINISH_VERSION" ]]; then
@@ -170,6 +177,7 @@ if [[ -n "$FINISH_VERSION" ]]; then
       echo "error: --finish expects HEAD to be the 'chore(release): v$VERSION' or evidence refresh commit (got: $HEAD_SUBJECT)" >&2
       exit 1 ;;
   esac
+  require_supported_version "$VERSION"
   if [[ "$(git cat-file -t "refs/tags/v$VERSION" 2>/dev/null || true)" != "tag" ]]; then
     echo "error: annotated tag v$VERSION is missing; run a full release instead of --finish" >&2
     exit 1
@@ -180,6 +188,10 @@ if [[ -n "$FINISH_VERSION" ]]; then
   fi
   if ! REMOTE_TAG="$(git ls-remote --tags origin "refs/tags/v$VERSION")"; then
     echo "error: could not query origin for tag v$VERSION; check the remote and network" >&2
+    exit 1
+  fi
+  if [[ -n "$REMOTE_TAG" && "$REMOTE_TAG" != "$(git rev-parse "refs/tags/v$VERSION")"$'\t'"refs/tags/v$VERSION" ]]; then
+    echo "error: remote tag differs from local annotated tag v$VERSION" >&2
     exit 1
   fi
   if ! gh auth status >/dev/null 2>&1; then
@@ -243,6 +255,7 @@ PY
     exit 1
   fi
 
+  require_supported_version "$VERSION"
   if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null 2>&1; then
     echo "error: local tag v$VERSION already exists" >&2
     exit 1
@@ -287,8 +300,9 @@ PY
     TODAY="$(date +%Y-%m-%d)"
     cat <<EOF
 [dry-run] release v$VERSION (current $CURRENT_VERSION) from branch $BRANCH
+  0. validate existing evidence before mutation
   1. CHANGELOG.md: roll ## [Unreleased] into "## [$VERSION] - $TODAY"
-  2. bump version references in Cargo.toml, Cargo.lock, README.md, SECURITY.md, docs
+  2. bump version references in Cargo.toml, Cargo.lock, fuzz/Cargo.lock, README.md, SECURITY.md, docs
   3. commit "chore(release): v$VERSION"
   4. refresh verify/evidence manifest + verification-report revision and commit
   5. run gates: fmt --check, clippy, allowlist audits, nextest, doctest, rustdoc, validate-verification
@@ -302,6 +316,10 @@ EOF
 fi
 
 if [[ -z "$FINISH_VERSION" ]]; then
+  # Reject an unverified implementation while the original release tree
+  # is still intact. The post-bump check validates the refreshed bundle.
+  echo "== validating evidence before the version bump"
+  python3 scripts/validate-verification.py --strict --require-fuzz
   echo "== bumping boltdb-rs $CURRENT_VERSION -> $VERSION"
   python3 - "$CURRENT_VERSION" "$VERSION" <<'PY'
 import re
@@ -319,13 +337,13 @@ if count != 1:
     sys.exit("error: could not find the package version line in Cargo.toml")
 cargo_path.write_text(cargo, encoding="utf-8")
 
-lock_path = Path("Cargo.lock")
-lock = lock_path.read_text(encoding="utf-8")
-pattern = re.compile(r'(name = "boltdb-rs"\nversion = ")' + re.escape(old) + r'(")')
-lock, count = pattern.subn(lambda match: match.group(1) + new + match.group(2), lock, count=1)
-if count != 1:
-    sys.exit("error: could not find the boltdb-rs package entry in Cargo.lock")
-lock_path.write_text(lock, encoding="utf-8")
+for lock_path in (Path("Cargo.lock"), Path("fuzz/Cargo.lock")):
+    lock = lock_path.read_text(encoding="utf-8")
+    pattern = re.compile(r'(name = "boltdb-rs"\nversion = ")' + re.escape(old) + r'(")')
+    lock, count = pattern.subn(lambda match: match.group(1) + new + match.group(2), lock, count=1)
+    if count != 1:
+        sys.exit(f"error: could not find the boltdb-rs package entry in {lock_path}")
+    lock_path.write_text(lock, encoding="utf-8")
 
 for rel in [
     "README.md",
@@ -356,7 +374,7 @@ changelog = changelog[:index] + heading + f"\n\n## [{new}] - {stamp}" + rest
 changelog_path.write_text(changelog, encoding="utf-8")
 PY
 
-  git add Cargo.toml Cargo.lock CHANGELOG.md README.md SECURITY.md \
+  git add Cargo.toml Cargo.lock fuzz/Cargo.lock CHANGELOG.md README.md SECURITY.md \
     docs/getting-started.md docs/src/introduction.md docs/src/getting-started.md docs/src/diagnostics.md
   git commit -m "chore(release): v$VERSION"
 
@@ -387,6 +405,7 @@ PY
   scripts/check-panic-allowlist.sh
   scripts/check-doc-comments.sh
   cargo nextest run
+  cargo nextest run --features surgery
   cargo test --doc
   cargo test --doc --features surgery
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --quiet
@@ -397,6 +416,43 @@ PY
   git tag -a "v$VERSION" -m "v$VERSION"
 else
   echo "== resuming boltdb-rs v$VERSION from tag"
+  python3 scripts/validate-verification.py --strict --require-fuzz
+fi
+
+published=0
+if [[ -n "$FINISH_VERSION" ]]; then
+  registry_tmp="$(mktemp -d)"
+  trap 'rm -rf "$registry_tmp"' EXIT
+  status="$(curl -o "$registry_tmp/index" -sS --max-time 30 -w '%{http_code}' https://index.crates.io/bo/lt/boltdb-rs)"
+  case "$status" in
+    404) ;; # No crate yet.
+    200)
+      checksum="$(python3 - "$registry_tmp/index" "$VERSION" <<'INDEX'
+import json, re, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    rows = [json.loads(line) for line in stream]
+if not rows or any(row["name"] != "boltdb-rs" for row in rows):
+    sys.exit("error: unexpected registry response")
+matches = [row for row in rows if row["vers"] == sys.argv[2]]
+if matches:
+    if len(matches) != 1 or matches[0].get("yanked") or not re.fullmatch("[a-f0-9]{64}", matches[0]["cksum"]):
+        sys.exit("error: conflicting or invalid registry entry")
+    print(matches[0]["cksum"])
+INDEX
+)"
+      if [[ -n "$checksum" ]]; then
+        CARGO_TARGET_DIR="$registry_tmp" cargo package --locked --no-verify
+        digest="$(shasum -a 256 "$registry_tmp/package/boltdb-rs-$VERSION.crate")"
+        if [[ "${digest%% *}" != "$checksum" ]]; then
+          echo "error: registry checksum differs from tagged package" >&2
+          exit 1
+        fi
+        published=1
+      fi ;;
+    *) echo "error: unexpected registry HTTP status $status" >&2; exit 1 ;;
+  esac
+  rm -rf "$registry_tmp"
+  trap - EXIT
 fi
 
 echo "== pushing v$VERSION to origin"
@@ -407,8 +463,12 @@ else
   git push origin "refs/tags/v$VERSION"
 fi
 
-echo "== publishing boltdb-rs v$VERSION to crates.io"
-cargo publish --locked
+if [[ "$published" == 1 ]]; then
+  echo "== matching package already published, skipping"
+else
+  echo "== publishing boltdb-rs v$VERSION to crates.io"
+  cargo publish --locked
+fi
 
 echo "== creating GitHub release v$VERSION"
 if [[ -n "$FINISH_VERSION" ]] && gh release view "v$VERSION" >/dev/null 2>&1; then

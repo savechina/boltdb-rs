@@ -13,10 +13,8 @@ fn main() -> Result<()> {
         Ok(())
     })?;
     db.view(|tx| {
-        let mode = tx
-            .bucket(b"settings")
-            .expect("settings bucket")
-            .get(b"mode");
+        let owner = tx.bucket(b"settings").expect("settings bucket");
+        let mode = owner.get(b"mode");
         assert_eq!(mode, Some(b"managed".as_slice()));
         println!("managed read: mode = managed");
         Ok(())

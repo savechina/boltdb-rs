@@ -506,52 +506,53 @@ pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-/// Select the highest-txid valid meta from a file image (bbolt `DB.meta`),
-/// checking page identity, magic, version, and checksum. Returns `Err(Invalid)`
-/// when both copies are invalid (no panic).
-pub(crate) fn select_meta(buf: &[u8], page_size: usize) -> Result<Meta> {
-    let total = page_size
-        .checked_mul(META_SLOT_COUNT)
-        .ok_or(Error::Invalid)?;
-    if buf.len() < total {
-        return Err(Error::Invalid);
-    }
-    // Decode each fixed slot independently. A malformed slot must not
-    // short-circuit recovery from the other (FR-003).
-    let mut invalid_reason = Error::Invalid;
-    let lower = match decode_meta_slot(buf.get(..page_size).ok_or(Error::Invalid)?, page_size) {
-        Ok(meta) => Some(meta),
-        Err(error) => {
-            invalid_reason = retain_specific_meta_error(invalid_reason, error);
-            None
-        }
-    };
-    let upper = match decode_meta_slot(buf.get(page_size..total).ok_or(Error::Invalid)?, page_size)
-    {
-        Ok(meta) => Some(meta),
-        Err(error) => {
-            invalid_reason = retain_specific_meta_error(invalid_reason, error);
-            None
-        }
-    };
-    select_highest_valid_slot(lower, upper, invalid_reason)
+/// Prefix sufficient for validating one page without reading its padding.
+pub(crate) const META_PREFIX: usize = PAGE_HEADER_SIZE + META_PAGE_SIZE;
+
+/// Require two complete physical pages even when only their prefixes are read.
+pub(crate) fn slots_fit(len: usize, page_size: usize) -> bool {
+    page_size >= META_PREFIX && page_size <= len / META_SLOT_COUNT
 }
 
-/// Decode both fixed meta slots independently so recovery can cache every
-/// valid on-disk copy even when a transaction id does not match its physical
-/// slot (ERF-020).
-pub(crate) fn decode_meta_slots(buf: &[u8], page_size: usize) -> (Option<Meta>, Option<Meta>) {
-    let total = match page_size.checked_mul(META_SLOT_COUNT) {
-        Some(total) => total,
-        None => return (None, None),
+/// Keep the exact validated copies used for recovery and subsequent commits.
+pub(crate) struct RecoveredMeta {
+    /// Highest valid transaction, preferring the lower slot on a tie.
+    pub active: Meta,
+    /// Valid metadata from physical page zero.
+    pub lower: Option<Meta>,
+    /// Valid metadata from physical page one.
+    pub upper: Option<Meta>,
+}
+
+/// Decode each slot independently so a corrupt generation cannot hide its peer.
+pub(crate) fn recover_meta(lower: &[u8], upper: &[u8], page_size: usize) -> Result<RecoveredMeta> {
+    let mut invalid_reason = Error::Invalid;
+    let mut decode = |slot: &[u8]| match decode_meta_slot(slot, page_size) {
+        Ok(meta) => Some(meta),
+        Err(error) => {
+            if meta_error_rank(&error) > meta_error_rank(&invalid_reason) {
+                invalid_reason = error;
+            }
+            None
+        }
     };
-    let lower = buf
-        .get(..page_size)
-        .and_then(|slot| decode_meta_slot(slot, page_size).ok());
-    let upper = buf
-        .get(page_size..total)
-        .and_then(|slot| decode_meta_slot(slot, page_size).ok());
-    (lower, upper)
+    let lower = decode(lower);
+    let upper = decode(upper);
+    Ok(RecoveredMeta {
+        active: select_highest_valid_slot(lower, upper, invalid_reason)?,
+        lower,
+        upper,
+    })
+}
+
+/// Exercise the same length guard and recovery on an in-memory file image.
+#[cfg(any(test, kani))]
+pub(crate) fn select_meta(buf: &[u8], page_size: usize) -> Result<Meta> {
+    if !slots_fit(buf.len(), page_size) {
+        return Err(Error::Invalid);
+    }
+    let (lower, upper) = buf.split_at(page_size);
+    Ok(recover_meta(lower, upper, page_size)?.active)
 }
 
 pub(crate) fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
@@ -561,25 +562,6 @@ pub(crate) fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> 
     }
     meta.validate()?;
     Ok(meta)
-}
-
-/// Format the per-slot validation errors for the dual-invalid diagnostic
-/// (`db.go:524`); both slots are invalid when `select_meta` failed.
-pub(crate) fn meta_slot_validation_errors(buf: &[u8], page_size: usize) -> (String, String) {
-    let total = page_size.checked_mul(META_SLOT_COUNT).unwrap_or(0);
-    let lower = buf
-        .get(..page_size)
-        .map(|slot| decode_meta_slot(slot, page_size))
-        .unwrap_or(Err(Error::Invalid));
-    let upper = buf
-        .get(page_size..total)
-        .map(|slot| decode_meta_slot(slot, page_size))
-        .unwrap_or(Err(Error::Invalid));
-    let describe = |result: Result<Meta>| match result {
-        Ok(_) => String::new(),
-        Err(error) => error.to_string(),
-    };
-    (describe(lower), describe(upper))
 }
 
 /// Pure dual-slot selection step. Keeping this separate from decoding makes the
@@ -600,16 +582,6 @@ pub(crate) fn select_highest_valid_slot(
         (Some(lower), None) => Ok(lower),
         (None, Some(upper)) => Ok(upper),
         (None, None) => Err(invalid_reason),
-    }
-}
-
-/// Keep the most reference-specific validation failure when both metadata
-/// generations are rejected. Identity/decode failures remain `Invalid`.
-fn retain_specific_meta_error(current: Error, next: Error) -> Error {
-    if meta_error_rank(&next) > meta_error_rank(&current) {
-        next
-    } else {
-        current
     }
 }
 

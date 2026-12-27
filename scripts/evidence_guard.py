@@ -36,6 +36,9 @@ MANIFEST_GUARD_PATHS = [
     "scripts/make-verification-datasets.py",
     "scripts/build-conversion-ledger.py",
     "scripts/build-verification-report.py",
+    "scripts/paired_outputs.py",
+    "scripts/freelist_cases.py",
+    "scripts/power_cases.py",
     "scripts/validate-verification.py",
     "scripts/_schema_validate.py",
     "scripts/verify.sh",
@@ -96,7 +99,7 @@ def _normalize_package_version(path: str, data: bytes) -> bytes:
     text = data.decode("utf-8")
     if path == "Cargo.toml":
         text = re.sub(r'(?m)^version = "[^"]*"$', 'version = "<package-version>"', text)
-    elif path == "Cargo.lock":
+    elif path in ("Cargo.lock", "fuzz/Cargo.lock"):
         text = re.sub(
             r'(?m)^(name = "boltdb-rs"\nversion = ")[^"]*(")',
             r"\1<package-version>\2",
@@ -106,7 +109,8 @@ def _normalize_package_version(path: str, data: bytes) -> bytes:
     return text.encode("utf-8")
 
 
-def tree_digest(root: Path, revision: str, paths: list[str]) -> str:
+def tree_digest(root: Path, revision: str, paths: list[str], *,
+                normalize_fuzz_lock: bool = True) -> str:
     """SHA-256 over guarded git tree entries at revision, ignoring package-version metadata."""
     try:
         output = subprocess.check_output(
@@ -120,7 +124,7 @@ def tree_digest(root: Path, revision: str, paths: list[str]) -> str:
         if not entry:
             continue
         meta, path = entry.split(b"\t", 1)
-        if path in (b"Cargo.toml", b"Cargo.lock"):
+        if path in (b"Cargo.toml", b"Cargo.lock") or (normalize_fuzz_lock and path == b"fuzz/Cargo.lock"):
             try:
                 content = subprocess.check_output(
                     ["git", "show", f"{revision}:{path.decode()}"], cwd=root

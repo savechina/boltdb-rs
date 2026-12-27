@@ -59,35 +59,42 @@ fn meta_checksum_mismatch_rejected() {
 
 #[kani::proof]
 fn meta_select_rejects_short_buffer() {
+    // Sparse reads need a full second page, even if its header would fit.
+    let file_len: usize = kani::any();
+    let page_size: usize = kani::any();
+    let fits = crate::common::meta::slots_fit(file_len, page_size);
+    assert_eq!(
+        fits,
+        page_size >= BODY_SIZE && page_size.checked_mul(2).is_some_and(|end| end <= file_len)
+    );
+    if fits {
+        assert!(page_size + BODY_SIZE <= file_len);
+    }
     let len: u8 = kani::any();
     let buffer = [0_u8; 1024];
     assert!(select_meta(&buffer[..len as usize], 512).is_err());
 }
 
+/// Selection receives already validated slots. Vary both transaction IDs
+/// independently, including ties, zero, and u64::MAX. Checksum validation
+/// belongs to the separate metadata encoding and corruption harnesses.
 #[kani::proof]
-#[kani::unwind(64)]
+#[kani::unwind(4)]
 fn meta_select_highest_valid_slot() {
-    let lower = Meta::new_init(512, 0);
-    let upper = Meta::new_init(512, 1);
-    assert_eq!(
-        select_highest_valid_slot(Some(lower), Some(upper), crate::errors::Error::Invalid)
-            .expect("upper wins")
-            .txid(),
-        1
-    );
-    assert_eq!(
-        select_highest_valid_slot(Some(lower), None, crate::errors::Error::Invalid)
-            .expect("lower survives")
-            .txid(),
-        0
-    );
-    assert_eq!(
-        select_highest_valid_slot(None, Some(upper), crate::errors::Error::Invalid)
-            .expect("upper survives")
-            .txid(),
-        1
-    );
-    assert!(select_highest_valid_slot(None, None, crate::errors::Error::Invalid).is_err());
+    let a: u64 = kani::any();
+    let b: u64 = kani::any();
+    let mut lower = Meta::default();
+    let mut upper = Meta::default();
+    lower.set_txid(a);
+    upper.set_txid(b);
+    let select = |lo, hi| select_highest_valid_slot(lo, hi, crate::errors::Error::Invalid);
+    assert!(select(Some(lower), Some(upper)).is_ok_and(|meta| meta.txid() == a.max(b)));
+    assert!(select(Some(lower), None).is_ok_and(|meta| meta.txid() == a));
+    assert!(select(None, Some(upper)).is_ok_and(|meta| meta.txid() == b));
+    assert!(matches!(
+        select(None, None),
+        Err(crate::errors::Error::Invalid)
+    ));
 }
 
 /// Concrete encode/decode/validate round-trip for one metadata slot. The

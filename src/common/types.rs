@@ -28,7 +28,7 @@ pub const MAX_VALUE_SIZE: usize = (1 << 31) - 2;
 pub(crate) const MIN_KEYS_PER_PAGE: usize = 2;
 
 /// Default split fill percentage (bbolt `DefaultFillPercent`).
-pub(crate) const DEFAULT_FILL_PERCENT: f64 = 0.5;
+pub const DEFAULT_FILL_PERCENT: f64 = 0.5;
 
 /// Lower clamp for an explicit fill percentage.
 pub(crate) const MIN_FILL_PERCENT: f64 = 0.1;
@@ -69,10 +69,9 @@ pub(crate) const FREELIST_PAGE_FLAG: u16 = 0x10;
 /// Lower rung of the mmap size ladder (bbolt `mmapSize` grows from 32 KiB).
 pub(crate) const MMAP_SIZE_FLOOR: usize = 1 << 15;
 
-/// Page-size candidates probed when an existing file's layout is unknown
-/// (bbolt `pageSizeCandidates`); `requested` and the OS default join first.
-pub(crate) const PAGE_SIZE_CANDIDATES: [usize; 8] =
-    [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+/// bbolt getPageSizeFromSecondMeta probes 1 KiB through 16 MiB.
+/// The Rust implementation also supports 512-byte pages.
+pub(crate) const PAGE_SIZE_SHIFTS: std::ops::RangeInclusive<u32> = 9..=24;
 
 /// PgId width in bytes.
 pub(crate) const PGID_SIZE: usize = std::mem::size_of::<PgId>();

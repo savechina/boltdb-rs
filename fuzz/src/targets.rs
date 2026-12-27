@@ -171,6 +171,7 @@ pub fn run_nested_bucket(ops: Vec<NestedOp>) {
                         tx.bucket(b"root")
                             .expect("root")
                             .bucket(&name)
+                            .as_ref()
                             .and_then(|bucket| bucket.get(&key)),
                         expected
                     );

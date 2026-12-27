@@ -294,7 +294,7 @@ fn split_index_mirror_matches_production() {
                     };
                     assert_eq!(
                         split_index_mirror(&node, threshold),
-                        split_node_index(&node, threshold),
+                        split_node_index(&node.inodes, node.page_element_size(), threshold),
                         "leaf={is_leaf} count={count} threshold={threshold} value_len={value_len}"
                     );
                 }

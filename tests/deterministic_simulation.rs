@@ -182,11 +182,8 @@ fn seed(db: &DB, payload: &[u8]) {
 
 fn read_tagged(db: &DB, generation: u64, key: &[u8], payload: &[u8]) {
     db.view(|tx| {
-        let value = tx
-            .bucket(BUCKET)
-            .expect("view bucket")
-            .get(key)
-            .expect("committed value");
+        let owner = tx.bucket(BUCKET).expect("view bucket");
+        let value = owner.get(key).expect("committed value");
         assert_tagged(value, generation, key, payload);
         Ok(())
     })
@@ -289,23 +286,17 @@ fn scenario_pinned_reader_survives_remap(coverage: Arc<Coverage>) {
     let reader_seed = seed_value.clone();
     let reader = thread::spawn(move || {
         let tx = reader_db.begin().expect("begin pinned reader");
-        // `Bucket::get` returns a slice tied to the transaction, so it stays
+        // `Bucket::get` returns a slice tied to the bucket, so it stays
         // valid only while the pinned mapping outlives the writer's commit.
-        let held = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &reader_seed);
         ready_tx.send(()).expect("signal pinned reader");
         done_rx.recv().expect("wait for publication");
         assert_tagged(held, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.held_slice_across_remap);
-        let again = tx
-            .bucket(BUCKET)
-            .expect("pinned bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("pinned bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.pinned_snapshot_after_remap);
         tx.rollback().expect("rollback pinned reader");
@@ -405,20 +396,14 @@ fn scenario_churn_preserves_pinned_snapshot(coverage: Arc<Coverage>) {
     let reader_seed = seed_value.clone();
     let reader = thread::spawn(move || {
         let tx = reader_db.begin().expect("begin pinned reader");
-        let held = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &reader_seed);
         ready_tx.send(()).expect("signal pinned reader");
         done_rx.recv().expect("wait for churn");
         assert_tagged(held, 0, KEY, &reader_seed);
-        let again = tx
-            .bucket(BUCKET)
-            .expect("pinned bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("pinned bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.churn_preserved_snapshot);
         tx.rollback().expect("rollback pinned reader");
@@ -483,11 +468,8 @@ fn scenario_distinct_live_snapshots(coverage: Arc<Coverage>) {
     let first_seed = seed_value.clone();
     let first = thread::spawn(move || {
         let tx = first_db.begin().expect("first reader begin");
-        let held = tx
-            .bucket(BUCKET)
-            .expect("first bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("first bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &first_seed);
         first_ready_tx.send(()).expect("first reader ready");
         first_done_rx.recv().expect("wait for second commit");
@@ -652,20 +634,14 @@ fn scenario_removal_preserves_pinned_snapshot(coverage: Arc<Coverage>) {
     let reader_seed = seed_value.clone();
     let reader = thread::spawn(move || {
         let tx = reader_db.begin().expect("begin pinned reader");
-        let held = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &reader_seed);
         ready_tx.send(()).expect("signal pinned reader");
         done_rx.recv().expect("wait for removal");
         assert_tagged(held, 0, KEY, &reader_seed);
-        let again = tx
-            .bucket(BUCKET)
-            .expect("pinned bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("pinned bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.removal_preserved_snapshot);
         tx.rollback().expect("rollback pinned reader");
@@ -957,11 +933,8 @@ fn scenario_teardown_races_publication_and_new_reader(coverage: Arc<Coverage>) {
             .expect("send reader B generation");
         b_ready_tx.send(()).expect("signal reader B pinned");
         release_b_rx.recv().expect("wait for release");
-        let again = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let again = owner.get(KEY).expect("pinned value");
         let (second_generation, second_key, second_payload) =
             decode(again).expect("reader B pinned value is tagged");
         assert_eq!(
@@ -1049,11 +1022,8 @@ fn scenario_reader_pin_is_atomic_with_snapshot_under_writer_release() {
         assert_tagged(&value, 0, KEY, &reader_value);
         reader_ready_tx.send(()).expect("signal reader pin");
         second_writer_rx.recv().expect("wait for second writer");
-        let again = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_value);
         tx.rollback().expect("rollback reader");
     });
@@ -1130,11 +1100,8 @@ fn scenario_pending_release_cannot_pass_an_unpinned_snapshot() {
     let reader = thread::spawn(move || {
         start_reader_rx.recv().expect("start reader");
         let tx = reader_db.begin().expect("reader begin");
-        let value = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("reader value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let value = owner.get(KEY).expect("reader value");
         let (generation, key, payload) = decode(value).expect("reader value is tagged");
         assert_eq!(key, KEY, "reader observed another key");
         assert_eq!(payload.len(), SEED_LEN, "reader observed a torn payload");

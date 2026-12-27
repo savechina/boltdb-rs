@@ -49,7 +49,7 @@ vars == <<held, meta, sel, gens, free, pending, dataOnDisk,
 
 MaxStep == 12
 
-BtreeGen == [txid : 0..MaxTxid, root : Pages \cup {Nil},
+BtreeGen == [slot : Slots, txid : 0..MaxTxid, root : Pages \cup {Nil},
              pages : SUBSET (Pages \cup {Nil}), keys : SUBSET Keys]
 
 LastGen == Len(gens)
@@ -78,10 +78,10 @@ LeftmostNonEmptyChild(b) ==
 \* ----------------------------------------------------------------------------
 Init ==
   /\ held = {}
+  /\ sel \in Slots
   /\ meta = [s \in Slots |->
-        [txid |-> 0, gen |-> 1, status |-> IF s = 0 THEN "valid" ELSE "invalid"]]
-  /\ sel = 0
-  /\ gens = << [txid |-> 0, root |-> 1, pages |-> {1}, keys |-> {}] >>
+        [txid |-> 0, gen |-> 1, status |-> IF s = sel THEN "valid" ELSE "invalid"]]
+  /\ gens = << [slot |-> sel, txid |-> 0, root |-> 1, pages |-> {1}, keys |-> {}] >>
   /\ free = Pages \ {1}
   /\ pending = {}
   /\ dataOnDisk = {1}
@@ -144,7 +144,7 @@ ReleaseLocks ==
   /\ ~txActive
   /\ held # {}
   /\ held' = {}
-  /\ UNCHANGED <<held, gens, free, pending, dataOnDisk, sel, meta,
+  /\ UNCHANGED <<gens, free, pending, dataOnDisk, sel, meta,
                  rpins, rroots, rmaps, dbMap, dbOpen,
                  handleGen, handleOpen, handleView, txActive,
                  rootId, live, nodePage, nodeLevel, nodeKeys, nodeParent,
@@ -521,9 +521,9 @@ PublishBody(sync) ==
   \E target \in Slots :
     LET T == meta[sel].txid + 1
     IN
-      /\ target = T % 2
+      /\ target = (IF DefectOn("PublishByParity") THEN T % 2 ELSE 1 - sel)
       /\ gens' = Append(gens,
-             [txid |-> T, root |-> nodePage[rootId],
+             [slot |-> target, txid |-> T, root |-> nodePage[rootId],
               pages |-> {nodePage[n] : n \in TreeNodes},
               keys |-> KeysOnDisk])
       /\ meta' = [meta EXCEPT ![target] =
@@ -598,9 +598,11 @@ DataSyncLost ==
 \* ----------------------------------------------------------------------------
 \* Pending release (clean and stale), commit failure, rollback, handles.
 \* ----------------------------------------------------------------------------
+PinnedPages == UNION {gens[rpins[r]].pages : r \in {x \in Readers : rpins[x] > 0}}
+
 ReleasePending ==
   /\ ~txActive
-  /\ \E p \in Releasable(pending, rpins, rroots) :
+  /\ \E p \in (pending \ PinnedPages) :
        /\ free' = free \cup {p}
        /\ pending' = pending \ {p}
   /\ UNCHANGED <<held, meta, sel, gens, dataOnDisk,
@@ -834,13 +836,15 @@ SelectionIsLatest ==
   /\ meta[sel].txid = gens[LastGen].txid
 
 NoReuseOfPinned ==
-  \A r \in Readers : rpins[r] > 0 => rroots[r] \notin free
+  PinnedPages \cap free = {}
 
 PinWithSnapshot ==
   \A r \in Readers :
     rpins[r] > 0 => rroots[r] = gens[rpins[r]].root /\ rroots[r] \notin free
 
-MetaSlotFollowsParity == meta[sel].txid % 2 = sel
+AlternatePublication ==
+  /\ gens[LastGen].slot = sel
+  /\ \A i \in 2..LastGen : gens[i].slot # gens[i-1].slot
 
 HistoryMonotone ==
   \A i, j \in 1..Len(gens) : i < j => gens[i].txid < gens[j].txid
@@ -875,7 +879,7 @@ Safety ==
   /\ SelectionIsLatest
   /\ NoReuseOfPinned
   /\ PinWithSnapshot
-  /\ MetaSlotFollowsParity
+  /\ AlternatePublication
   /\ HistoryMonotone
   /\ FreelistDisjoint
   /\ FixedLockOrder

@@ -1,7 +1,7 @@
 //! Kani-only bounded proofs for the durable format boundary.
 
 use crate::common::page::{
-    MappedBranchElement, MappedLeafElement, PAGE_HEADER_SIZE, PageFlags, PageHeader,
+    MappedBranchElement, MappedLeafElement, MappedPage, PAGE_HEADER_SIZE, PageFlags, PageHeader,
 };
 
 #[kani::proof]
@@ -58,6 +58,14 @@ fn leaf_element_spans_are_bounded() {
     buffer[PAGE_HEADER_SIZE + 12..PAGE_HEADER_SIZE + 16].copy_from_slice(&value_size.to_le_bytes());
 
     let element = MappedLeafElement::from_page_bytes(&buffer, 0).expect("element header decodes");
+    let page = MappedPage::from_node_bytes(&buffer, 9).expect("validated leaf");
+    let cached = page.leaf_element(0).expect("slot zero exists");
+    assert!(page.leaf_element(1).is_err());
+    // Both paths must reject the same invalid spans and return views into
+    // exactly the same bytes for all bounded offsets, including zero length.
+    let span = |v: &[u8]| (v.as_ptr() as usize, v.len());
+    assert!(element.key().ok().map(span) == cached.key().ok().map(span));
+    assert!(element.value().ok().map(span) == cached.value().ok().map(span));
     if let Ok(key) = element.key() {
         assert!(key.len() == key_size as usize);
         assert!(key.as_ptr() as usize >= buffer.as_ptr() as usize);

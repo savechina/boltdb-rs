@@ -104,3 +104,49 @@ impl TestDb {
         })
     }
 }
+
+/// Thread-local measurements for the single-threaded performance probe.
+pub(crate) mod timing {
+    use std::cell::Cell;
+    use std::time::Instant;
+
+    thread_local! {
+        static SAMPLE: Cell<(u64,u64)> = const { Cell::new((0,0)) };
+        static WRITER: Cell<Option<Held>> = const { Cell::new(None) };
+    }
+
+    /// Start an independent operation sample.
+    pub(crate) fn reset() {
+        SAMPLE.set((0, 0));
+    }
+
+    /// Return total acquisition and hold durations in nanoseconds.
+    pub(crate) fn sample() -> (u64, u64) {
+        SAMPLE.get()
+    }
+
+    /// Ends immediately before its corresponding lock guard drops.
+    pub(crate) struct Held(Instant);
+
+    impl Held {
+        /// Record acquisition latency and start the critical section.
+        pub(crate) fn acquired(start: Instant) -> Self {
+            let now = Instant::now();
+            let (wait, hold) = sample();
+            SAMPLE.set((wait + (now - start).as_nanos() as u64, hold));
+            Self(now)
+        }
+    }
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            let (wait, hold) = sample();
+            SAMPLE.set((wait, hold + self.0.elapsed().as_nanos() as u64));
+        }
+    }
+
+    /// Track the writer across begin and close in a synchronous update.
+    pub(crate) fn writer(timer: Option<Held>) {
+        WRITER.set(timer);
+    }
+}

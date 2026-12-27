@@ -36,7 +36,7 @@ cd "$root"
 # FR-045: safe little-endian codecs own all persistent data interpretation.
 # Only writable-file mmap construction and the two lifetime-branding boundaries
 # may contain `unsafe`; tests, examples, and benches contain none.
-allow_pattern='^src/tx\.rs:244:.*std::mem::transmute|^src/db\.rs:129:.*std::mem::transmute|^src/db\.rs:876:.*map_opts\.map|^src/db\.rs:1437:.*memmap2::Mmap::map'
+allow_pattern='^src/tx\.rs:253:.*std::mem::transmute|^src/db\.rs:132:.*std::mem::transmute|^src/db\.rs:839:.*map_opts\.map|^src/db\.rs:1402:.*memmap2::Mmap::map'
 
 # Literal `unsafe` is not the only source-level way to introduce unsafe code:
 # derive/proc-macro attributes can expand to `unsafe impl` or unchecked casts,
@@ -87,10 +87,10 @@ check_allowed_site() {
   fi
 }
 
-check_allowed_site src/tx.rs 244 byte_alloc "writable-transaction arena lifetime branding"
-check_allowed_site src/db.rs 129 slice_tx "committed-snapshot lifetime branding"
-check_allowed_site src/db.rs 876 new "initial writable-file mapping construction"
-check_allowed_site src/db.rs 1437 build_mapping "commit replacement mapping construction"
+check_allowed_site src/tx.rs 253 byte_alloc "writable-transaction arena lifetime branding"
+check_allowed_site src/db.rs 132 slice_tx "committed-snapshot lifetime branding"
+check_allowed_site src/db.rs 839 new "initial writable-file mapping construction"
+check_allowed_site src/db.rs 1402 build_mapping "commit replacement mapping construction"
 
 allowlisted_count="$(printf '%s\n' "$allowlisted" | grep -c . || true)"
 if [[ "$allowlisted_count" -ne 4 ]]; then

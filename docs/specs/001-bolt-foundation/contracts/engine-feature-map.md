@@ -223,18 +223,39 @@ outcome matrix (ERF-001–ERF-009) enforced by `scripts/verify.sh tla`.
 | `BeginRead`, `EndRead`, `PinWithSnapshot` | Reader snapshot and atomic pin | ✅ |
 | `CommitSuccess`, `CommitFailure`, `CommitResizeFailure`, `Rollback` | Atomic commit, torn meta, resize failure, rollback | ✅ |
 | `MetaNeverAheadOfData`, `DataSyncLost`, `NoDataSync` | Pre-meta data sync ordering | ✅ |
-| `SelectionHighestValid`, `MetaSlotFollowsParity`, `NoReuseOfPinned` | Highest valid meta, non-active slot, freelist pinning | ✅ |
+| `SelectionHighestValid`, `AlternatePublication`, `NoReuseOfPinned` | Highest valid meta, non-active slot, freelist pinning | ✅ |
 | `Remap`, `ReleasePending`, `BatchQueue`, `BatchCommit`, `BatchRetry` | Remap, pending release, batch retry | ✅ |
 | `FixedLockOrder`, `HandlePinned`, `ClosedHandlesDisabled`, `CloseRequiresIdle` | Lock order, handles, close/reopen | ✅ |
-| `PutKey`, `DeleteKey`, `SplitNode`, `MergeNodes`, `RemoveEmptyNode`, `CollapseRoot`, `SpillNode`, `PublishTree` | Coupled B+tree mutation and publication | ✅ bounded (≤6 keys, ≤12 pages, 2 levels) |
+| `PutKey`, `DeleteKey`, `SplitNode`, `MergeNodes`, `RemoveEmptyNode`, `CollapseRoot`, `SpillNode`, `PublishTree` | Coupled B+tree mutation and publication | bounded (2 keys, 4 pages, 3 nodes, 2 levels) |
 | `OrderedLeaves`, `SeparatorIsFirstChild`, `ReachableEqualsStaged`, `NoPageZeroReference`, `LiveFreeDisjoint`, `FreedExactlyOnce`, `MergedPairAdjacent` | Tree ordering, reachability, page freeing | ✅ |
-| Defect matrix (`SiblingByAccessOrder`, `SurvivorNotRewritten`, `PlaceholderSeparator`, `PagesDroppedOnRemove`, `FreeFromStaleSnapshot`, `NoDataSync`, `PinAfterSnapshot`) | Non-vacuity for ERF-001–ERF-009 | ✅ `outcomes.json` |
+| Defect matrix (`SiblingByAccessOrder`, `SurvivorNotRewritten`, `PlaceholderSeparator`, `PagesDroppedOnRemove`, `FreeFromStaleSnapshot`, `NoDataSync`, `PinAfterSnapshot`) | Negative controls for ERF-001–004 and ERF-007–009 | ✅ `outcomes.json` |
+| `BoltRecovery` | One managed write, abort, persisted child and pinned generation | bounded |
+| `BoltNamespace` | Move a grandchild to root before ancestor deletion | bounded |
+| `BoltBatch` | Admission, queue detachment, solo retry ownership and notification across capacity changes | 4 callers, capacities 1 and 2 |
+| `BoltGrowth` | Commit capacity, spare page and chunk bound | 18 pages, 8-page chunk |
+| `BoltRebalance` | Moved descendants must finish before inline decision | Four leaves, two siblings |
+| `BoltSplit` | Bulk partition order and retained slots | 12 entries, all prefix sizes with two entries per side |
+| `BoltProbe` | Page discovery, truncation, generation choice and exported metadata order | 16 power-of-two sizes, 7 length classes, 3 ranks per slot |
+| `BoltCursor` | ERF-005 and ERF-006, seek and bidirectional traversal across empty leaves | 3 leaves, all subsets of 6 keys, 14 targets |
+| `BoltFreelist` | Reload excludes pending pages and release excludes reader pins | All subsets of txids 0–3, two page IDs |
+| `AlternatePublication` in both core models | A publication must preserve the previous valid slot regardless of the initial physical slot | `PublishByParity` exposes the two-slot counterexample |
 
-**Not modeled** (owned by other layers): cross-process lock timeout, sequence
-wrap, nested-bucket hierarchy and `move_bucket`, inline↔page bucket
-transitions, cursor traversal, txid wrap, `no_sync`/`no_grow_sync` durability
-boundaries, and statistics accounting. These are covered by
-integration/fuzz/DST/Kani/Verus and the named Phase 38 regressions.
+### Coverage limits
+
+The core bounds are 10 steps for commits and 12 for the tree, with two
+readers, one handle and a maximum txid of 3. The models store key sets.
+They cannot represent duplicate byte records inside one leaf, torn values,
+arbitrary tree depth or all bucket moves. The namespace check covers one
+path and three inline sizes. The cursor check models one move on a fixed
+layout. The probe check assumes decoded validity and one true page size.
+Rust tests and the Go replay independently exercise the codecs and real files.
+
+`FixedLockOrder` checks a prefix of three abstract locks. It cannot establish
+deadlock freedom of Rust threads or fairness. `Remap` leaves reader state
+unchanged by construction. Real mmap lifetimes, cross-process lock timeout,
+sequence and txid wrap, no-sync durability, filesystem faults and statistics
+need separate checks. There is no refinement proof from Rust to these models.
+See [the model guide](../../../../verify/specs/README.md) for controls and bounds.
 
 ## 13. Performance approach for the compatibility API
 

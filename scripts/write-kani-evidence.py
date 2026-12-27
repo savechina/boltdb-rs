@@ -57,12 +57,6 @@ def main() -> int:
 
     status_path = root / "target/verification/kani.status"
     kani_status = status_path.read_text(encoding="utf-8").strip() if status_path.is_file() else ""
-    if kani_status != "0":
-        fail(
-            "Kani gate did not record a passing status; "
-            "refusing to write skip-free PASS evidence"
-        )
-
     revision_result = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=root,
@@ -74,7 +68,9 @@ def main() -> int:
     revision = revision_result.stdout.strip()
     if len(revision) != 40 or any(character not in "0123456789abcdef" for character in revision):
         fail(f"invalid Kani gate evidence revision: {revision!r}")
-    tree_digest = evidence_guard.tree_digest(root, "HEAD", KANI_GUARD_PATHS)
+    tree_digest = evidence_guard.tree_digest(root, revision, KANI_GUARD_PATHS)
+    if kani_status != f"0 {revision} {tree_digest}":
+        fail("no matching Kani success for this revision and guarded tree; rerun scripts/verify.sh kani")
 
     pin_path = root / "verify/formal/kani/kani.json"
     manifest_path = root / "verify/formal/kani/harnesses.json"

@@ -150,7 +150,7 @@ therefore map to the Rust concurrency suites (`tests/concurrency.rs`,
 | 108 | `TestOpen_Size` | `db_test.go` | Test | Existing | platform_parity.rs:open_existing_large_file_reuses_space_without_growth |
 | 109 | `TestOpen_Size_Large` | `db_test.go` | Test | Existing | platform_parity.rs:open_existing_large_file_reuses_space_without_growth |
 | 110 | `TestOpen_Check` | `db_test.go` | Test | Existing | transaction.rs:check_reports_no_errors_on_every_rust_produced_file |
-| 111 | `TestOpen_MetaInitWriteError` | `db_test.go` | Test | Existing | platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error |
+| 111 | `TestOpen_MetaInitWriteError` | `db_test.go` | Test | Existing | platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error; tests/reference/boundaries.rs:readonly_descriptor_rejects_initial_metadata_write_and_allows_retry |
 | 112 | `TestOpen_FileTooSmall` | `db_test.go` | Test | Existing | platform_parity.rs:file_too_small_is_rejected_without_panic |
 | 113 | `TestDB_Open_InitialMmapSize` | `db_test.go` | Test | Existing | transaction.rs:initial_mmap_size_pregrows_file; options.rs:alloc_size_drives_remap_growth |
 | 114 | `TestDB_Open_ReadOnly` | `db_test.go` | Test | Existing | transaction.rs:read_only_db_rejects_writers |
@@ -274,7 +274,7 @@ therefore map to the Rust concurrency suites (`tests/concurrency.rs`,
 | 232 | `TestDropWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:drop_writes_schedule_preserves_committed_state |
 | 233 | `TestErrorWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:error_writes_schedule_preserves_committed_state |
 | 234 | `TestFailpoint_MapFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:map_fail |
-| 235 | `TestFailpoint_UnmapFail_DbClose` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:unmap_fail_db_close |
+| 235 | `TestFailpoint_UnmapFail_DbClose` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:unmap_fail_db_close; tests/reference/storage.rs:ownership |
 | 236 | `TestFailpoint_mLockFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:mlock_fail |
 | 237 | `TestFailpoint_mLockFail_When_remap` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:mlock_fail_when_remap |
 | 238 | `TestFailpoint_ResizeFileFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:resize_file_fail |

@@ -1197,10 +1197,10 @@ fn command_compact(args: &[String]) {
 /// JSON encoder renders non-UTF-8 names exactly like Go's `encoding/json`
 /// (a `String` would already have lost the distinction between an invalid byte
 /// and a genuine U+FFFD character).
-struct RawStructure<'a> {
-    name: &'a [u8],
+struct RawStructure {
+    name: Vec<u8>,
     key_n: i64,
-    children: Vec<RawStructure<'a>>,
+    children: Vec<RawStructure>,
 }
 
 /// Build the structure the reference CLI prints: the inspected bucket is named
@@ -1208,11 +1208,11 @@ struct RawStructure<'a> {
 /// order under their raw key.
 fn inspect_walk<'a>(
     cursor: &Cursor<'a>,
-    child: &dyn Fn(&'a [u8]) -> Option<Bucket<'a>>,
-    name: &'a [u8],
-) -> RawStructure<'a> {
+    child: &dyn Fn(&[u8]) -> Option<Bucket<'a>>,
+    name: &[u8],
+) -> RawStructure {
     let mut structure = RawStructure {
-        name,
+        name: name.to_vec(),
         key_n: 0,
         children: Vec::new(),
     };
@@ -1221,7 +1221,7 @@ fn inspect_walk<'a>(
         let key = item.key();
         if let Some(bucket) = child(key) {
             let child_cursor = bucket.cursor();
-            let lookup = |k: &'a [u8]| bucket.bucket(k);
+            let lookup = |k: &[u8]| bucket.bucket(k);
             structure
                 .children
                 .push(inspect_walk(&child_cursor, &lookup, key));
@@ -1293,14 +1293,14 @@ fn escape_json_text(text: &str, output: &mut String) {
     }
 }
 
-fn inspect_json(structure: &RawStructure<'_>, indent: usize) -> String {
+fn inspect_json(structure: &RawStructure, indent: usize) -> String {
     let pad = " ".repeat(indent);
     let child_pad = " ".repeat(indent + 4);
     let mut output = String::new();
     output.push_str("{\n");
     output.push_str(&format!(
         "{child_pad}\"name\": {},\n",
-        json_escape(structure.name)
+        json_escape(&structure.name)
     ));
     if structure.children.is_empty() {
         output.push_str(&format!("{child_pad}\"keyN\": {}\n", structure.key_n));

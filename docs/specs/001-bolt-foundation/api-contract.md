@@ -12,6 +12,10 @@ This contract is the public source of truth for exports, signatures, ownership, 
 
 ## 1. Public exports
 
+Debug/test builds additionally expose the hidden test-only `PowerFailSchedule`
+and `Options::test_write_fault` for integration harnesses. Neither is a supported
+release API. Normal opens never consult neighboring schedule files.
+
 ```rust
 pub use crate::bucket::{Bucket, BucketStats, BucketStructure};
 pub use crate::cursor::{Cursor, Entry};
@@ -27,6 +31,7 @@ pub mod open_flags {
     pub const O_CREAT: i32 = 0o100; // Linux; 0o400 on macOS (cfg per host)
 }
 
+pub const DEFAULT_FILL_PERCENT: f64 = 0.5;
 pub const MAX_KEY_SIZE: usize = 32 * 1024;
 pub const MAX_VALUE_SIZE: usize = (1usize << 31) - 2;
 
@@ -43,14 +48,14 @@ The current `DbApi`, `TxApi`, `BucketApi`, `CursorApi`, `RawDB`, `RawTx`, `RawBu
 
 - `DB` is `Clone + Send + Sync`. Clones share database state; after successful close, use through any clone returns `Error::DatabaseNotOpen`.
 - `Tx`, `Bucket`, and `Cursor` are `Send + Sync`. Clones share transaction state through sound internal synchronization. The implementation documents lock ordering; public operations serialize safely rather than racing.
-- Keys and values returned from a transaction are `&'tx [u8]` views and must not outlive that transaction.
+- A value returned by `Bucket::get` borrows its bucket. An `Entry` and its key and value borrow the cursor. Bind the handle to a local or copy the bytes to retain them independently. See [migration notes](../../unsafe.md#migrating-borrowed-reads-002).
 - `Entry` value is `None` for a nested bucket and `Some(value)` for a record.
-- Manual transactions roll back when dropped unless `commit` succeeded. Managed transactions always commit on closure success and roll back on closure error.
+- Dropping the last handle rolls back an unfinished transaction. Managed updates commit on callback success and roll back on error or unwind. Only the manager may finish a view, update or batch. Public `commit` and `rollback` on any open managed handle return `Error::TxManaged`.
 - Expected public failures return `Result::Err`; absent lookup returns `Option::None`. No expected operational public path panics; the sole direct-call parity exception is `DefaultLogger::panic`/`panicf` (and `fatal`/`fatalf` process exit) under FR-067a and Constitution VI v1.3.0.
 
 ### Default zero-copy snapshot contract
 
-- Every committed read transaction captures an immutable mapping snapshot when it begins. `Bucket::get`, `Tx::Cursor`, `Bucket::Cursor`, and `Entry::key/value` borrow `&'tx [u8]` directly from that snapshot; no committed read path clones the mapped bytes for each record.
+- Every committed read transaction captures an immutable mapping snapshot when it begins. `Bucket::get`, `Tx::Cursor`, `Bucket::Cursor`, and `Entry::key/value` borrow bytes directly from that snapshot. The last handle retains the mapping, file lock and reader pin even after another clone closes the transaction. No committed read path clones the mapped bytes for each record.
 - The snapshot remains fixed for the transaction lifetime. A writer may create and publish a new mapping while the read transaction remains open. Existing transaction views continue to observe the metadata generation and bytes captured at begin.
 - Dropping the last transaction reference to a snapshot releases that mapping generation. A read transaction never holds the database mapping lock for its lifetime, and writer remapping never waits for old readers merely because those readers retain views.
 - Mapping creation is mandatory on supported platforms. Opening returns `Error::Io` (preserving the OS source) if mapping cannot be created, without exposing a partially usable database. If commit-time remapping fails, the transaction returns `Error::Io`, does not publish its metadata/freelist generation, leaves the prior committed mapping current, and rolls back transactional state. Already-open readers keep their old snapshots. There is no silent file-read fallback.
@@ -232,7 +237,7 @@ pub struct PageInfo {
 
 `write_to` writes exactly the transaction-visible database size on success. The deprecated `copy` method is a compatibility alias with identical output (FR-066h); new code uses `write_to`. `copy_file` first rejects a destination that resolves to the database file itself. It writes a complete temporary file in the destination directory, flushes it, then atomically replaces an existing destination. Partial-write failure removes the temporary file and preserves the previous destination. Unix retains source mode; Windows uses default destination permissions. The symlink policy is: follow a symlinked parent directory, but reject a symlink at the final destination component.
 
-`batch` coalesces concurrent callers up to `max_batch_size`; `max_batch_delay` triggers a pending batch. The callback may run more than once and must be idempotent. If one callback fails, it is removed and retried alone through a normal update while the remaining group commits atomically. Each caller receives its own success or error result. Permanent side effects are safe only after `batch` returns success.
+`batch` coalesces concurrent callers up to `max_batch_size`; `max_batch_delay` triggers a pending batch. The callback may run more than once and must be idempotent. A callback error or unwind rolls back the grouped attempt. The same callback retries alone on the submitting thread while the remaining group commits atomically. Its caller receives the solo result or unwind. A group commit error goes to every remaining caller. Permanent side effects are safe only after `batch` returns success.
 
 ## 5. Bucket contract
 
@@ -251,7 +256,7 @@ impl<'tx> Bucket<'tx> {
     pub fn create_bucket(&self, name: &[u8]) -> Result<Bucket<'tx>>;
     pub fn create_bucket_if_not_exists(&self, name: &[u8]) -> Result<Bucket<'tx>>;
     pub fn delete_bucket(&self, name: &[u8]) -> Result<()>;
-    pub fn get(&self, key: &[u8]) -> Option<&'tx [u8]>;
+    pub fn get(&self, key: &[u8]) -> Option<&[u8]>;
     pub fn put(&self, key: &[u8], value: &[u8]) -> Result<()>;
     pub fn delete(&self, key: &[u8]) -> Result<()>;
 
@@ -297,11 +302,11 @@ pub struct Entry<'tx> { /* private key/value */ }
 
 impl<'tx> Cursor<'tx> {
     pub fn bucket(&self) -> Bucket<'tx>;
-    pub fn first(&self) -> Option<Entry<'tx>>;
-    pub fn last(&self) -> Option<Entry<'tx>>;
-    pub fn next(&self) -> Option<Entry<'tx>>;
-    pub fn prev(&self) -> Option<Entry<'tx>>;
-    pub fn seek(&self, key: &[u8]) -> Option<Entry<'tx>>;
+    pub fn first(&self) -> Option<Entry<'_>>;
+    pub fn last(&self) -> Option<Entry<'_>>;
+    pub fn next(&self) -> Option<Entry<'_>>;
+    pub fn prev(&self) -> Option<Entry<'_>>;
+    pub fn seek(&self, key: &[u8]) -> Option<Entry<'_>>;
     pub fn delete(&self) -> Result<()>;
 }
 
@@ -398,6 +403,7 @@ pub enum Error {
     TxNotWritable,
     #[error("tx closed")]
     TxClosed,
+    TxManaged,
     #[error("database is in read-only mode")]
     DatabaseReadOnly,
     #[error("bucket not found")]
@@ -429,7 +435,7 @@ pub enum Error {
 }
 ```
 
-I/O errors preserve their source through `std::io::Error`; they are not flattened to strings. Resize failures are reported as `Io` with the OS source. `FreePagesNotLoaded` is returned by `Tx::page` when the database has no loaded freelist (reference `ErrFreePagesNotLoaded`); `CheckFailed` carries the newline-joined `Tx::check` messages of a strict-mode commit (CD-11: the reference panics with the same text). The old `Io(String)`, `TxManaged`, `StackEmpty`, `Unexpected`, and `ResizeFail` variants are not public API.
+I/O errors preserve their source through `std::io::Error`; they are not flattened to strings. Resize failures are reported as `Io` with the OS source. `FreePagesNotLoaded` is returned by `Tx::page` when the database has no loaded freelist (reference `ErrFreePagesNotLoaded`); `CheckFailed` carries the newline-joined `Tx::check` messages of a strict-mode commit (CD-11: the reference panics with the same text). The old `Io(String)`, `StackEmpty`, `Unexpected`, and `ResizeFail` variants are not public API.
 
 ## 9. Reference mapping policy
 
@@ -469,7 +475,7 @@ Every exported symbol of the pinned reference is classified in the generated led
 | `Options.OpenFile func(string, int, os.FileMode) (*os.File, error)` | `pub type OpenFileHook = Arc<dyn Fn(&Path, i32, u32) -> io::Result<File> + Send + Sync>` with `Options::open_file` and `boltdb::open_flags::{O_RDONLY, O_RDWR, O_CREAT}` (CD-13 FR-034 exception; FR-067e, Phase 43 T374) |
 | `Tx.WriteTo` returning `(int64, error)` | `Tx::write_to` returning `Result<()>` (AF-017) |
 | `Tx.CopyFile(path, mode)` | `Tx::copy_file(path)` preserving the source mode (AF-017) |
-| `Cursor` methods returning `(key, value)` nil pairs | `Option<Entry<'tx>>` with `Entry::value() -> Option<&'tx [u8]>` |
+| `Cursor` methods returning `(key, value)` nil pairs | `Option<Entry<'_>>` with `Entry::value() -> Option<&'tx [u8]>` |
 | `Bucket.Get` returning nil | `Option::None` |
 | Expected I/O, mapping, lock, validation, transaction, bucket, or cursor failure | `Result::Err(Error)` |
 | Intentional reference panic for unsupported `mlock` | `Result::Err(Error::UnsupportedPlatform)` |
@@ -668,7 +674,7 @@ closed the remaining behavioral deviations (tasks T069–T075):
   from the immutable mapping under the dataref lock with file fallback. The
   current plan/spec require default transaction-owned `Arc<Mmap>` snapshots,
   zero-copy views, no file fallback, and non-blocking remap; see §2.
-- **Snapshots**: `write_to` writes the tx's own meta (both slots) + data pages
+- **Snapshots**: `write_to` writes the current transaction metadata to page 0 and the same snapshot with transaction ID decremented by one to page 1, followed by its data pages
   (bbolt `Tx.WriteTo`), byte-stable under pinning; `copy_file` rejects
   final-component symlinks, fsyncs the temp, preserves Unix source mode, and
   cleans up on failure (FR-036).
@@ -704,6 +710,8 @@ FR-010/Occam. See docs/arch.md §7b for the statistics mapping.
 
 ### Phase 11 closure (wiring audit 2026-12-02c)
 
+Historical signatures below predate the Phase 52 borrow correction in §§2, 5 and 6.
+
 - **Cursor/Entry/Tx/Bucket contract wired**: `Tx::cursor()` (root cursor over
   top-level buckets), `Tx::db()`, `Tx`/`Bucket`/`Cursor` `Clone`,
   `Cursor::bucket()`, `Entry::key()/value()` return `'tx`-bounded views,
@@ -724,3 +732,19 @@ FR-010/Occam. See docs/arch.md §7b for the statistics mapping.
   by the live chain instead of duplicated literals. Test-verified codec
   primitives carry targeted `#[allow(dead_code)]` justifications; the blanket
   crate-level allow was removed so future dead code stays visible.
+
+### Observable differences from the v1.4.0 implementation
+
+* After loading free pages 5, 6 and 8 and resetting the freelist to empty,
+  both engines enumerate no free pages. Only the reference hashmap retains
+  stale internal Freed entries. Rust rebuilds membership from free and
+  pending pages so live pages are not marked free. This cache is private.
+* When a write grows past the mapping held by an older reader, Go waits
+  for that reader. Rust can publish the replacement mapping before the
+  reader exits. Old views remain valid for their transaction and new readers
+  see the committed data. Applications requiring ordering must synchronize
+  explicitly. Holding a read transaction is not a writer barrier in Rust.
+
+These two cases use explicit per-engine expectations in Phase 86. They do
+not change the on-disk format. The pending upstream initialization-error
+test is recorded separately from the executable OpenFile fault workload.

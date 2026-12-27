@@ -249,9 +249,9 @@ Symbols: **241** — 241 provided, 0 excluded.
 | 232 | `DefaultLogger.Panicf` | method | `logger.go:107` | Provided | `DefaultLogger::panicf` | FR-067a, §9 |
 | 233 | `pkg:Compact` | func | `compact.go:8` | Provided | `boltdb::compact(dst, src, tx_max_size)` | FR-066i, §3 |
 | 234 | `Tx.Check` | method | `tx_check.go:21` | Provided | `Tx::check(CheckOptions) -> Vec<CheckError>` (CD-11: vector instead of a channel) | FR-066f, §4 |
-| 235 | `pkg:CheckOption` | type | `tx_check.go:256` | Provided | `CheckOptions` builder (`page_id`, renderers) | FR-066f, §4 |
+| 235 | `pkg:CheckOption` | type | `tx_check.go:256` | Provided | `CheckOptions` struct (`page_id`, renderers) | FR-066f, §4 |
 | 236 | `pkg:WithKVStringer` | func | `tx_check.go:258` | Provided | `CheckOptions::key_to_string` / `value_to_string` function pointers (CD-11: no public trait) | FR-066f, §4 |
-| 237 | `pkg:WithPageId` | func | `tx_check.go:265` | Provided | `CheckOptions::page_id(Option<u64>)` | FR-066f, §4 |
+| 237 | `pkg:WithPageId` | func | `tx_check.go:265` | Provided | `CheckOptions::page_id` field (`Option<u64>`) | FR-066f, §4 |
 | 238 | `pkg:KVStringer` | type | `tx_check.go:272` | Provided | `fn(&[u8]) -> String` function pointers (CD-11: no public trait) | FR-066f, §4 |
 | 239 | `KVStringer.KeyToString` | method | `tx_check.go:273` | Provided | `CheckOptions::key_to_string` | FR-066f, §4 |
 | 240 | `KVStringer.ValueToString` | method | `tx_check.go:274` | Provided | `CheckOptions::value_to_string` | FR-066f, §4 |

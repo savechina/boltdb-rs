@@ -27,6 +27,12 @@ impl Header {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplayOp {
+    ManagedPut {
+        path: Vec<Vec<u8>>,
+        key: Vec<u8>,
+        value: Vec<u8>,
+    },
+    CopySnapshot,
     BeginWrite,
     Commit,
     Rollback,
@@ -67,6 +73,8 @@ pub enum ReplayOp {
 impl ReplayOp {
     pub fn kind(&self) -> &'static str {
         match self {
+            ReplayOp::ManagedPut { .. } => "managed_put",
+            ReplayOp::CopySnapshot => "copy_snapshot",
             ReplayOp::BeginWrite => "begin_write",
             ReplayOp::Commit => "commit",
             ReplayOp::Rollback => "rollback",
@@ -109,12 +117,18 @@ impl ReplayOp {
                 "source": path(source),
                 "dest": path(dest),
             }),
-            ReplayOp::Put {
+            ReplayOp::CopySnapshot => json!({"kind":self.kind()}),
+            ReplayOp::ManagedPut {
+                path: p,
+                key,
+                value,
+            }
+            | ReplayOp::Put {
                 path: p,
                 key,
                 value,
             } => json!({
-                "kind": "put",
+                "kind": self.kind(),
                 "path": path(p),
                 "key": hex(key),
                 "value": hex(value),
@@ -150,6 +164,12 @@ impl ReplayOp {
         };
         let bytes = |field: &str| -> Option<Vec<u8>> { unhex(value.get(field)?.as_str()?) };
         Some(match kind {
+            "managed_put" => ReplayOp::ManagedPut {
+                path: path("path")?,
+                key: bytes("key")?,
+                value: bytes("value")?,
+            },
+            "copy_snapshot" => ReplayOp::CopySnapshot,
             "begin_write" => ReplayOp::BeginWrite,
             "commit" => ReplayOp::Commit,
             "rollback" => ReplayOp::Rollback,
@@ -386,6 +406,7 @@ fn error_class(error: &Error) -> &'static str {
         Error::Timeout => "Timeout",
         Error::TxNotWritable => "TxNotWritable",
         Error::TxClosed => "TxClosed",
+        Error::TxManaged => "TxManaged",
         Error::FreePagesNotLoaded => "FreePagesNotLoaded",
         Error::DatabaseReadOnly => "DatabaseReadOnly",
         Error::BucketNotFound => "BucketNotFound",
@@ -451,7 +472,8 @@ fn read_seek(
     cursors: &mut HashMap<Vec<Vec<u8>>, Vec<u8>>,
 ) -> Value {
     ok_value(resolve_bucket(tx, path).map(|bucket| {
-        let entry = bucket.cursor().seek(key);
+        let cursor = bucket.cursor();
+        let entry = cursor.seek(key);
         if let Some(entry) = &entry {
             cursors.insert(path.to_vec(), entry.key().to_vec());
         }
@@ -465,7 +487,8 @@ fn read_first(
     cursors: &mut HashMap<Vec<Vec<u8>>, Vec<u8>>,
 ) -> Value {
     ok_value(resolve_bucket(tx, path).map(|bucket| {
-        let entry = bucket.cursor().first();
+        let cursor = bucket.cursor();
+        let entry = cursor.first();
         if let Some(entry) = &entry {
             cursors.insert(path.to_vec(), entry.key().to_vec());
         }
@@ -475,7 +498,8 @@ fn read_first(
 
 fn read_last(tx: &Tx<'_>, path: &[Vec<u8>], cursors: &mut HashMap<Vec<Vec<u8>>, Vec<u8>>) -> Value {
     ok_value(resolve_bucket(tx, path).map(|bucket| {
-        let entry = bucket.cursor().last();
+        let cursor = bucket.cursor();
+        let entry = cursor.last();
         if let Some(entry) = &entry {
             cursors.insert(path.to_vec(), entry.key().to_vec());
         }
@@ -581,6 +605,21 @@ pub fn run_rust(path: &std::path::Path, header: Header, ops: &[ReplayOp]) -> Vec
     for (step, op) in ops.iter().enumerate() {
         let mut committed = false;
         let outcome = match op {
+            ReplayOp::ManagedPut { path, key, value } => {
+                assert!(tx.is_none());
+                let result = db.update(|write| {
+                    create_bucket(write, path, true)?;
+                    resolve_bucket(write, path)?.put(key, value)
+                });
+                committed = result.is_ok();
+                ok_value(result.map(|_| json!({"status":"ok"})))
+            }
+            ReplayOp::CopySnapshot => {
+                let copy = path.with_extension("db.copy");
+                db.view(|read| read.copy_file(&copy)).unwrap();
+                let reopened = DB::open(copy).unwrap();
+                json!({"snapshot":snapshot(&reopened).unwrap()})
+            }
             ReplayOp::BeginWrite => {
                 if tx.is_some() {
                     json!({"status": "error", "class": "TxClosed"})

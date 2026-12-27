@@ -33,6 +33,20 @@ fn target_dir() -> PathBuf {
         .unwrap_or_else(|| manifest_dir().join("target"))
 }
 
+fn cli_lock() -> std::fs::File {
+    let lock_path = target_dir().join(".cli_parity_build.lock");
+    if let Some(parent) = lock_path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+    }
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .expect("open cli parity build lock")
+}
+
 fn bins() -> Option<&'static Bins> {
     BINS.get_or_init(|| {
         let oracle = match std::env::var("BBOLT_ROOT") {
@@ -51,17 +65,7 @@ fn bins() -> Option<&'static Bins> {
         // Nextest runs each test in its own process, so several test processes
         // can initialize `BINS` at once. Serialize the shared example output
         // paths so one process never replaces a binary another is executing.
-        let lock_path = target_dir().join(".cli_parity_build.lock");
-        if let Some(parent) = lock_path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        let lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&lock_path)
-            .expect("open cli parity build lock");
+        let lock = cli_lock();
         <std::fs::File as FileExt>::lock_exclusive(&lock).expect("lock cli parity build");
         let status = Command::new("cargo")
             .args([
@@ -134,15 +138,65 @@ fn fixture() -> &'static Fixture {
     })
 }
 
+#[test]
+fn cli_execution_excludes_rebuilds_but_allows_other_readers() {
+    with_cli_reader(|| {
+        let other = cli_lock();
+        assert!(!FileExt::try_lock_exclusive(&other).unwrap());
+        assert!(FileExt::try_lock_shared(&other).unwrap());
+    });
+}
+
+fn with_cli_reader<T>(execute: impl FnOnce() -> T) -> T {
+    let lock = cli_lock();
+    FileExt::lock_shared(&lock).expect("protect CLI executables from concurrent builds");
+    execute()
+}
+
 fn run(bin: &Path, args: &[&str]) -> Output {
-    Command::new(bin)
-        .args(args)
-        .output()
-        .unwrap_or_else(|error| panic!("run {}: {error}", bin.display()))
+    with_cli_reader(|| {
+        Command::new(bin)
+            .args(args)
+            .output()
+            .unwrap_or_else(|error| panic!("run {}: {error}", bin.display()))
+    })
 }
 
 fn path_arg(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+// During evidence collection libtest names each thread after its test.
+// Keep each target's ordered invocations separate, including failed commands.
+fn capture(engine: &str, output: &Output, bytes: Option<&[u8]>, bench: bool) {
+    let Some(dir) = std::env::var_os("BOLTDB_CLI_OBSERVATIONS") else {
+        return;
+    };
+    use std::io::Write;
+    let thread = std::thread::current();
+    let target = thread.name().expect("named libtest thread");
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(PathBuf::from(dir).join(format!("{target}.{engine}.jsonl")))
+        .unwrap();
+    let mut record = serde_json::json!({"exit":output.status.code().unwrap()});
+    if bench {
+        // Elapsed times differ. Keep the observed phases in execution order.
+        record["phases"] = serde_json::json!(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter_map(|line| line.strip_prefix("# ")?.split_whitespace().next())
+                .collect::<Vec<_>>()
+        );
+    } else {
+        record["stdout"] = common::replay::hex(&output.stdout).into();
+        record["stderr"] = common::replay::hex(&output.stderr).into();
+    }
+    if let Some(db) = bytes {
+        record["bytes"] = common::replay::hex(db).into();
+    }
+    writeln!(file, "{record}").unwrap();
 }
 
 fn compare(args: &[&str]) {
@@ -152,6 +206,8 @@ fn compare(args: &[&str]) {
     };
     let rust = run(&bins.rust, args);
     let go = run(&bins.go, args);
+    capture("go", &go, None, false);
+    capture("rust", &rust, None, false);
     assert_eq!(
         rust.status.code(),
         go.status.code(),
@@ -259,6 +315,7 @@ fn bench_command_run() {
             bin,
             &["bench", "-count", "10", "-batch-size", "10", "-path", &path],
         );
+        capture(name, &output, None, true);
         assert_eq!(output.status.code(), Some(0), "{name} bench failed");
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -299,6 +356,8 @@ fn compact_command_run() {
         String::from_utf8_lossy(&rust.stdout),
         String::from_utf8_lossy(&go.stdout)
     );
+    capture("rust", &rust, None, false);
+    capture("go", &go, None, false);
     common::go_check(&rust_dst);
     common::go_check(&go_dst);
 }
@@ -539,6 +598,18 @@ fn compare_surgery(
 
     let (rust, rust_bytes) = run_one(&bins.rust);
     let (go, go_bytes) = run_one(&bins.go);
+    capture(
+        "rust",
+        &rust,
+        rust_bytes.as_deref().filter(|_| compare_output_bytes),
+        false,
+    );
+    capture(
+        "go",
+        &go,
+        go_bytes.as_deref().filter(|_| compare_output_bytes),
+        false,
+    );
     assert_eq!(
         rust.status.code(),
         go.status.code(),

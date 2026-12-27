@@ -5,6 +5,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Starting with 0.0.2, values borrow the bucket and entries borrow the cursor.
+  Bind the handle before reading, or copy bytes before dropping it or moving
+  the cursor. Account for `Error::TxManaged` in exhaustive matches and return
+  from managed callbacks instead of closing their transactions manually.
+  Existing database files need no conversion. See the [migration guide](docs/unsafe.md#migrating-borrowed-reads-002).
+
 ### Added
 
 - Pre-beta embedded key-value foundation compatible with the pinned etcd-io/bbolt
@@ -48,6 +56,18 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   weekly extended fuzz evidence records and validates its tree digest.
 
 ### Fixed
+
+- Bulk inserts now partition entries without retaining a copy of every
+  remaining suffix on each completed page.
+- Growth reserves one page beyond a rising high-water mark and follows
+  bbolt's allocation chunks for large files, including after a resize retry.
+- Deleting all records from a deep bucket now processes moved descendants
+  before choosing inline storage. The bucket retains its sequence.
+
+- `Tx::write_to` and `Tx::copy_file` now place the current transaction on
+  metadata page zero for either transaction parity, matching bbolt v1.4.0.
+- A failed batch callback now retries on the submitting thread. Its caller
+  receives the solo result or panic, and other submissions can still commit.
 
 - GitHub Actions workflows start again: a job-level env value referenced the
   runner context, which GitHub rejects, so every run died at startup before

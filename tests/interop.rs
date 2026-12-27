@@ -1177,3 +1177,9 @@ fn seed_13_delete_recreate_parent_then_child_reopens() {
     })
     .unwrap();
 }
+
+#[path = "reference/boundaries.rs"]
+mod boundaries;
+
+#[path = "reference/seeded.rs"]
+mod seeded;

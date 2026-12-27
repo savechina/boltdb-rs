@@ -93,6 +93,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 jar, specs_dir, outcomes_path = sys.argv[1], sys.argv[2], sys.argv[3]
 outcomes = json.load(open(outcomes_path, encoding="utf-8"))
@@ -113,8 +114,27 @@ def run_tlc(model, cfg_path, workdir):
     return proc.stdout + proc.stderr, []
 
 
+# Every runnable configuration needs a clean check. Each enabled mutation
+# needs its own witness in the model that implements it.
+runs = outcomes["runs"]
+configs = {p.stem for p in Path(specs_dir).glob("*.cfg")}
+clean = [r["model"] for r in runs if not r["defects"] and r["expect"] == "no_violation"]
+if not configs or sorted(clean) != sorted(configs):
+    sys.exit(f"TLA+ clean runs {clean} do not match configurations {sorted(configs)}")
+mutations = set()
+for model in configs:
+    text = (Path(specs_dir) / f"{model}.tla").read_text()
+    names = re.findall(r'DefectOn\("(\w+)"\)', text)
+    names += re.findall(r'"(\w+)"\s+\\in\s+Defects', text)
+    mutations.update((model, name) for name in names)
+witnesses = [(r["model"], r["defects"][0]) for r in runs
+             if r["expect"] == "violation" and len(r["defects"]) == 1 and r.get("invariant")]
+if sorted(witnesses) != sorted(mutations):
+    sys.exit(f"TLA+ mutation witness mismatch: {mutations.symmetric_difference(witnesses)}")
+if set(outcomes["defects"]) != {name for _, name in mutations}:
+    sys.exit("TLA+ defect inventory differs from model sources")
 failures = []
-for run in outcomes.get("runs", []):
+for run in runs:
     model = run["model"]
     defects = run.get("defects", [])
     expect = run.get("expect", "no_violation")
@@ -143,12 +163,14 @@ for run in outcomes.get("runs", []):
                 f"completed={completed}"
             )
         else:
-            print(f"PASS {label}: no violation")
+            states = re.search(r"([\d,]+) distinct states found, 0 states left on queue\.", out)
+            if not states or int(states[1].replace(",", "")) > budget["states_per_run"]:
+                failures.append(f"{label}: state count unavailable or over budget")
+            else:
+                print(f"PASS {label}: no violation ({states[1]} distinct states)")
     else:
-        if want and want in violated:
+        if want and violated == [want]:
             print(f"PASS {label}: {want} violated as declared")
-        elif violated and not want:
-            print(f"PASS {label}: violated {sorted(set(violated))}")
         else:
             failures.append(
                 f"{label}: expected a violation of {want}, found={sorted(set(violated))}, "
@@ -167,7 +189,17 @@ run_kani() {
   local pin="verify/formal/kani/kani.json"
   local manifest="verify/formal/kani/harnesses.json"
   local allow_skip="${BOLTDB_KANI_ALLOW_SKIP:-0}"
-  local kani_version
+  local kani_version revision digest
+  mkdir -p target/verification
+  # Invalidate old success before discovery, including local skip paths.
+  printf 'pending\n' > target/verification/kani.status
+  revision="$(git rev-parse HEAD)"
+  digest=""
+  if python3 scripts/evidence_guard.py check-clean kani; then
+    digest="$(python3 scripts/evidence_guard.py digest kani --revision "$revision")"
+  else
+    echo "Dirty Kani inputs: running locally without recording evidence" >&2
+  fi
 
   if ! command -v cargo-kani >/dev/null 2>&1 && ! cargo kani --version >/dev/null 2>&1; then
     if [ "$allow_skip" = "1" ]; then
@@ -282,6 +314,11 @@ PY
     cargo kani --harness "$harness" --exact --output-format terse
   done <"$harnesses"
   rm -f "$harnesses"
+  if [[ -n "$digest" ]]; then
+    python3 scripts/evidence_guard.py check-clean kani
+    [[ "$(git rev-parse HEAD)" == "$revision" ]] || { echo "Kani revision changed" >&2; exit 1; }
+    printf '0 %s %s\n' "$revision" "$digest" > target/verification/kani.status
+  fi
 }
 
 if [[ $# -gt 1 ]]; then

@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from paired_outputs import comparator_mode
+
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "docs/specs/001-bolt-foundation/parity-matrix.md"
 OUTPUT = ROOT / "verify/evidence/conversion-ledger.json"
@@ -178,10 +180,9 @@ def make_row(number: int, entry: str, reference_path: str, kind: str, decision: 
     else:
         ledger_id = f"bbolt-{kind.lower()}-{number:03d}"
         artifacts = artifact_from_mapping(mapping)
-        dataset = f"represented-{number:03d}"
-    mode = "file-bytes" if any(word in entry.lower() for word in ("copy", "reopen", "file")) else (
-        "error-kind" if any(word in entry.lower() for word in ("error", "readonly", "closed", "mismatch")) else "semantic-event"
-    )
+        dataset = ("open-meta-init-write-error" if entry == "TestOpen_MetaInitWriteError"
+                   else f"represented-{number:03d}")
+    mode = comparator_mode(entry)
     if excluded:
         mode = "semantic-event"
     status = "excluded" if excluded else "pending"
@@ -222,8 +223,7 @@ def make_row(number: int, entry: str, reference_path: str, kind: str, decision: 
             ),
             "property": "tests/btree_model.rs" if "tree" in entry.lower() or "cursor" in entry.lower() else None,
             "latest": status,
-            "command": "cargo nextest run" if not excluded else None,
-            "evidence": None,
+            **({} if excluded else {"command": "cargo nextest run"}),
         },
         "provenance": {
             "origin": "llm-assisted",
@@ -280,7 +280,6 @@ def grouped_rows() -> list[dict[str, Any]]:
                 "property": None,
                 "latest": "pending",
                 "command": f"cargo run --example {Path(artifact).stem}",
-                "evidence": None,
             },
             "provenance": {
                 "origin": "llm-assisted",
@@ -294,23 +293,27 @@ def grouped_rows() -> list[dict[str, Any]]:
     return result
 
 
-def preserve_verification_status(rows: list[dict[str, Any]]) -> None:
-    """Keep prior latest-run evidence so a matrix rebuild never resets a real run to pending."""
-    if not OUTPUT.is_file():
+def preserve_verification_status(rows: list[dict[str, Any]], output: Path = OUTPUT) -> None:
+    """Only retain evidence when the comparison contract is unchanged."""
+    if not output.is_file():
         return
     try:
-        prior = json.loads(OUTPUT.read_text())
+        prior = json.loads(output.read_text())
     except (OSError, json.JSONDecodeError):
         return
-    prior_verification = {
-        row["id"]: row.get("verification", {})
+    prior_rows = {
+        row["id"]: row
         for row in prior.get("rows", [])
         if isinstance(row.get("id"), str)
     }
     for row in rows:
         if row.get("coverage") == "excluded":
             continue
-        previous = prior_verification.get(row["id"])
+        old = prior_rows.get(row["id"])
+        if not old or any(old.get(k) != row.get(k) for k in
+                          ("inputs", "comparator", "rust_targets", "reference")):
+            continue
+        previous = old.get("verification")
         if not previous:
             continue
         if previous.get("latest") in {"pass", "failed", "pending"}:
@@ -367,8 +370,6 @@ def module_boundary_rows() -> list[dict[str, Any]]:
                 "dst": None,
                 "property": None,
                 "latest": "pending",
-                "command": None,
-                "evidence": None,
             },
             "provenance": {
                 "origin": "llm-assisted",

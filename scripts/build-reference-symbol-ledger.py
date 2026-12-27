@@ -315,9 +315,9 @@ CLASSIFICATION: dict[str, tuple[str, str, str]] = {
     "errors:ErrSameBuckets": ("Provided", "`Error::SameBuckets` (returned by `Tx::move_bucket`)", "FR-035, §8"),
     "errors:ErrDifferentDB": ("Provided", "`Error::DifferentDB` (returned by `Tx::move_bucket`)", "FR-035, §8"),    # --- Tx.Check surface (tx_check.go) ------------------------------------
     "Tx.Check": ("Provided", "`Tx::check(CheckOptions) -> Vec<CheckError>` (CD-11: vector instead of a channel)", "FR-066f, §4"),
-    "pkg:CheckOption": ("Provided", "`CheckOptions` builder (`page_id`, renderers)", "FR-066f, §4"),
+    "pkg:CheckOption": ("Provided", "`CheckOptions` struct (`page_id`, renderers)", "FR-066f, §4"),
     "pkg:WithKVStringer": ("Provided", "`CheckOptions::key_to_string` / `value_to_string` function pointers (CD-11: no public trait)", "FR-066f, §4"),
-    "pkg:WithPageId": ("Provided", "`CheckOptions::page_id(Option<u64>)`", "FR-066f, §4"),
+    "pkg:WithPageId": ("Provided", "`CheckOptions::page_id` field (`Option<u64>`)", "FR-066f, §4"),
     "pkg:KVStringer": ("Provided", "`fn(&[u8]) -> String` function pointers (CD-11: no public trait)", "FR-066f, §4"),
     "pkg:HexKVStringer": ("Provided", "`hex_kv_stringer()` (default renderer)", "FR-066f, §4"),
     "KVStringer.KeyToString": ("Provided", "`CheckOptions::key_to_string`", "FR-066f, §4"),

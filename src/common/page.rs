@@ -77,13 +77,18 @@ pub(crate) fn read_u16(buffer: &[u8], offset: usize) -> Result<u16> {
         .ok_or(Error::Invalid)
 }
 
+// Keep construction and drop of the error enum off successful slot reads.
+fn invalid_page() -> Error {
+    Error::Invalid
+}
+
 pub(crate) fn read_u32(buffer: &[u8], offset: usize) -> Result<u32> {
-    let end = offset.checked_add(U32_SIZE).ok_or(Error::Invalid)?;
-    let bytes = buffer.get(offset..end).ok_or(Error::Invalid)?;
+    let end = offset.checked_add(U32_SIZE).ok_or_else(invalid_page)?;
+    let bytes = buffer.get(offset..end).ok_or_else(invalid_page)?;
     bytes
         .first_chunk::<4>()
         .map(|b| u32::from_le_bytes(*b))
-        .ok_or(Error::Invalid)
+        .ok_or_else(invalid_page)
 }
 
 pub(crate) fn read_u64(buffer: &[u8], offset: usize) -> Result<u64> {
@@ -223,6 +228,14 @@ impl PageHeader {
         self.flags == PageFlags::FREELIST_PAGE
     }
 
+    /// Match bbolt's diagnostic spelling without admitting invalid pages.
+    pub(crate) fn type_label(&self) -> String {
+        match self.typ() {
+            "unknown" => format!("unknown<{:02x}>", self.flags.bits()),
+            name => name.to_owned(),
+        }
+    }
+
     pub(crate) fn typ(&self) -> &'static str {
         match self.flags {
             PageFlags::BRANCH_PAGE => "branch",
@@ -287,7 +300,7 @@ impl<'page> MappedPage<'page> {
         if !self.header.is_leaf_page() {
             return Err(Error::Invalid);
         }
-        MappedLeafElement::from_page_bytes(self.bytes, index)
+        MappedLeafElement::decode_slot(self.bytes, self.header.count(), index)
     }
 
     /// Decode one branch element and validate its relative key offset.
@@ -357,20 +370,26 @@ pub(crate) struct MappedLeafElement<'page> {
 
 impl<'page> MappedLeafElement<'page> {
     pub(crate) fn from_page_bytes(bytes: &'page [u8], index: usize) -> Result<Self> {
-        let count = PageHeader::from_bytes(bytes)?.count() as usize;
-        if index >= count {
+        Self::decode_slot(bytes, PageHeader::from_bytes(bytes)?.count(), index)
+    }
+
+    // Raw callers decode the header above. MappedPage already validated it
+    // against these immutable bytes when the page was acquired.
+    #[inline]
+    fn decode_slot(bytes: &'page [u8], count: u16, index: usize) -> Result<Self> {
+        if index >= usize::from(count) {
             return Err(Error::Invalid);
         }
         let base = PAGE_HEADER_SIZE
             .checked_add(
                 index
                     .checked_mul(LEAF_PAGE_ELEMENT_SIZE)
-                    .ok_or(Error::Invalid)?,
+                    .ok_or_else(invalid_page)?,
             )
-            .ok_or(Error::Invalid)?;
+            .ok_or_else(invalid_page)?;
         let element_end = base
             .checked_add(LEAF_PAGE_ELEMENT_SIZE)
-            .ok_or(Error::Invalid)?;
+            .ok_or_else(invalid_page)?;
         if element_end > bytes.len() {
             return Err(Error::Invalid);
         }
@@ -399,9 +418,9 @@ impl<'page> MappedLeafElement<'page> {
         let start = self
             .base
             .checked_add(start as usize)
-            .ok_or(Error::Invalid)?;
-        let end = start.checked_add(len as usize).ok_or(Error::Invalid)?;
-        self.bytes.get(start..end).ok_or(Error::Invalid)
+            .ok_or_else(invalid_page)?;
+        let end = start.checked_add(len as usize).ok_or_else(invalid_page)?;
+        self.bytes.get(start..end).ok_or_else(invalid_page)
     }
 
     pub(crate) fn key(&self) -> Result<&'page [u8]> {
@@ -409,7 +428,10 @@ impl<'page> MappedLeafElement<'page> {
     }
 
     pub(crate) fn value(&self) -> Result<&'page [u8]> {
-        let start = self.pos.checked_add(self.key_size).ok_or(Error::Invalid)?;
+        let start = self
+            .pos
+            .checked_add(self.key_size)
+            .ok_or_else(invalid_page)?;
         self.span(start, self.value_size)
     }
 }
@@ -915,3 +937,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "surgery"))]
+#[path = "../../tests/reference/common_pages.rs"]
+mod common_observations;

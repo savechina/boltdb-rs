@@ -1209,3 +1209,172 @@ Then:    T396
 - **T451 and T452** have disjoint write sets (`src/common/types.rs` versus `tests/cli_parity.rs`) and land as separate commits after the in-flight Kani run at `aa9123e` completes; that run's marker is never written because its revision is superseded (PCV-D1). **T450 is last**, at the T452 revision.
  (`src/bucket.rs`, `src/common/types.rs`, `examples/bbolt.rs`, `tests/cli_parity.rs` versus `tests/release_contract.rs`) and may land in either order as separate commits; **T450 is last** and must run on the clean tree at the final implementation commit.
 - Neither implementation commit may carry `verify/evidence/*`; the evidence commit may not carry guarded sources (EVR-D1).
+
+## Phase 52: Release blockers (2026-12-26)
+
+See the [local review and remaining blockers](phase52-review.md).
+
+- [x] T453 Reproduce D6–D9 and D14 in compile-fail, transaction, recovery and namespace tests before fixing them (FR-008/019/033/039/045).
+- [x] T454 Bind zero-copy views and pins to live storage and document migration (D6).
+- [x] T455 Unify abort cleanup, cache rebuild and managed completion authority (D7–D9).
+- [x] T456 Traverse current nested namespace on release and check reopened files with Go (D14).
+- [ ] T457 Add missing comparator and release recovery regressions, then enforce D3–D5.
+- [x] T458 Check D10–D13 and D15 with TLC and defect controls (FR-049).
+- [x] T459 Measure lock wait, hold and elapsed time separately after safety gates (D16).
+- [ ] T460 Run default, surgery, docs, lint, formal, differential, fuzz and performance gates. Verify clean-tree evidence separately before closure (FR-069).
+- [x] T461 Resolve CopyFile byte mismatch by applying the named-bucket inline rule at depth one, with boundary and differential tests (D17).
+- [x] T462 Cover full-batch replacement and capacity changes without losing queued sends (D18).
+
+## Phase 53
+
+See the [v0.0.2 release decision](phase53-release.md).
+
+- [x] Verify the 0.0.2 floor and dry-run bump before and after rolling the changelog.
+- [x] Capture dual-engine replay, lifecycle, simulation and CLI observations and report missing IDs locally.
+- [x] Verify the old and candidate Rust clients and Go can reopen and modify a shared file.
+- [x] Regress leaf-local movement, check cached slot bounds with Kani and measure ordered scans.
+- [x] Resolve the full-sample commit, remap and concurrent reader/writer budget failures.
+- [ ] Complete interrupted release and resume checks with fresh candidate evidence.
+- [ ] Execute both engines on represented inputs and inventory missing and divergent outputs.
+- [ ] Regenerate clean evidence and verify both unfiltered profiles, formal checks and release recovery.
+
+### Phase 54
+- [x] Correct successful read-only check and iteration comparator selection.
+- [x] Compare managed callbacks, rollback and namespace observations against bbolt.
+- [ ] Rebuild isolated evidence and repeat release gates.
+
+### Phase 55
+
+- [x] Verify open and recovery rows on both engines.
+- [ ] Recheck the full ledger and release gates.
+
+### Phase 56
+
+- [x] Check metadata probing and leaf traversal against positive and negative controls.
+- [x] Audit model coverage and document exclusions.
+
+### Phase 57
+
+- [x] Reproduce and fix pending overlap and maximum reader ID handling.
+- [x] Execute pinned freelist comparisons, including serialization and large inputs.
+- [ ] Resolve the release disposition of the bbolt-test-164 cache difference without compromising rollback safety.
+- [x] Check bounds and rerun local gates. Record the outstanding release failures in phase53-release.md.
+- [ ] Regenerate release evidence on a clean revision after resolving the remaining comparator gaps.
+
+### Phase 58
+
+- [x] Compare database gauges, transaction addition, increments and subtraction.
+
+### Phase 59
+
+- [x] Reject incomplete node observations and compare all six pinned cases.
+
+### Phase 60
+
+- [x] Reproduce wrong solo results and panic propagation, then fix both.
+- [x] Exercise retry ownership and an intentional misdelivery in TLC.
+- [x] Compare grouped updates and the three benchmark workloads.
+
+### Phase 61
+
+- [x] Compare concurrent opening, pinned reader, close and preload cases.
+
+### Phase 62
+
+- [x] Exercise 100 databases with the full reference commit count.
+- [x] Check all ten moves and the cross-database and cross-transaction errors.
+- [x] Check the complete comparison and repeat both test profiles.
+
+### Phase 63
+
+- [x] Compare metadata reversion and both XRay searches.
+- [x] Compare recursive errors, sibling scope and nested-root checks.
+
+### Phase 64
+
+- [x] Reproduce the odd snapshot byte difference and correct export order.
+- [x] Check both slot orders in the model and repeat the release checks.
+
+### Phase 65
+
+- [x] Compare both surviving slots and real child process timeout results.
+
+### Phase 66
+
+- [x] Exercise seeded module datasets with independent Go and Rust state observations.
+
+### Phase 67
+
+- [x] Collect allocation, page, reader, bucket and Unix memory-lock observations.
+
+### Phase 68
+
+- [x] Check large inserts, value limits and preallocation.
+
+### Phase 69
+
+- [x] Bound retained split slots and verify order, ownership and large commits.
+
+### Phase 70
+
+- [x] Inject faults on both engines and compare retry data.
+
+### Phase 71
+
+- [x] Verify byte-exact resize recovery and logical snapshot length.
+
+### Phase 72
+
+- [x] Verify mutation recovery and source immutability.
+
+### Phase 73
+
+- [x] Compare raw type names, dump and merge results.
+
+### Phase 74
+
+- [x] Compare concurrent visibility, repeatability and snapshot copies.
+
+### Phase 75
+
+- [x] Compare writeMeta rollback, key ownership and unmap retries.
+
+### Phase 76
+
+- [x] Verify large reopen, freelist overflow and million-bucket lookup.
+
+### Phase 77
+
+- [x] Match chunked large file growth and rerun original volume.
+
+### Phase 78
+
+- [x] Capture quick settings and reader/writer remap scheduling.
+
+### Phase 79
+
+- [x] Verify deep deletion inline conversion, sequence and freelist.
+
+### Phase 80
+
+- [x] Compare actual metadata initialization errors and recovery.
+
+### Phase 81
+
+- [x] Reject incomplete recovery, missing fault injection and false dispatch.
+- [x] Compare both Linux TestMain gates and deterministic recovery schedules.
+- [x] Report strict and adapted coverage separately for the pinned inventory.
+
+### Phase 82
+- [x] Run pinned controls and paired native filesystem probes on a disposable guest.
+- [x] Reject missing native subcases and fault-free traces.
+
+### Phase 83
+- [x] Check completeness against the pinned tree, including duplicate names across packages.
+
+### Phase 84
+- [x] Compile all 241 provided forms, including the public default fill constant.
+- [x] Preserve ordinary writes and neighboring files while testing opt-in faults.
+- [x] Reject stale Kani results and dirty fuzz runs. Refresh after both gates.
+- [x] Exercise both workspace lockfiles in an isolated release bump.
+- [ ] Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.

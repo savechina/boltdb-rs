@@ -64,10 +64,10 @@ impl<'tx> Bucket<'tx> {
     pub fn put(&self, key: &[u8], value: &[u8]) -> crate::Result<()> {
         self.state.put(&self.path, key, value)
     }
-    /// Look up `key` and return a transaction-lifetime value view. Returns
+    /// Look up `key` and return a value view borrowed from this bucket. Returns
     /// `None` for a missing key or a nested-bucket entry. Committed reads
     /// return a zero-copy view into the transaction's mapping snapshot.
-    pub fn get(&self, key: &[u8]) -> Option<&'tx [u8]> {
+    pub fn get(&self, key: &[u8]) -> Option<&[u8]> {
         self.state.get(&self.path, key)
     }
     /// Delete `key`. Deleting an absent record is a no-op; deleting a nested

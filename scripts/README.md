@@ -86,3 +86,94 @@ tree digest.
 | `TLA2TOOLS_JAR` | `verify.sh` | Reuse an existing pinned tla2tools jar instead of downloading |
 | `BOLTDB_KANI_ALLOW_SKIP` | `verify.sh` | `1` allows a *local-only* Kani skip; release/integrated gates still fail closed |
 | `CARGO_TARGET_DIR` | `check-performance-budget.sh` (and cargo itself) | Shared cargo target directory |
+
+## Local release diagnostics
+
+Load the local bbolt checkout with `source .env.local` when configured. Check
+the reference revision with `git -C "$BBOLT_ROOT" rev-parse HEAD`. The v1.4.0
+pin is `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`.
+
+```bash
+mkdir -p target/verification
+python3 scripts/build-verification-report.py --pairs-only \
+  --bbolt-dir "$BBOLT_ROOT" --output-dir target/verification
+python3 scripts/test_paired_outputs.py
+scripts/check-file-upgrade.sh
+cargo test --test transaction_safety
+scripts/verify.sh tla
+```
+
+The upgrade check needs the local `v0.0.1` tag. It builds two isolated
+clients and runs Go checks on a disposable file after each write.
+
+The local `--pairs-only` command writes `paired-outputs.json` and
+`coverage.json` to the output directory. It exits nonzero on any missing
+or divergent pair or failed capture. It leaves the committed ledger and
+release report untouched. Use the release profile for the full gates.
+
+The capture checks the 282 numbered entries against the pinned Git tree
+by source path and function name. See `compatibility.csv` for per-row status.
+`functional-adaptations.json` records the supplementary metadata initialization
+and portable write-fault probes separately. It never fills a missing original
+dataset. Set `BOLTDB_LINUX_GATES=1` for the two Linux TestMain probes or
+`BOLTDB_NATIVE_VM=1` for those probes and the [diskless native Linux tests](../tests/reference/native/README.md).
+
+The full local capture runs large fixtures sequentially. The ten-million-key
+database alone can exceed 1.5 GB. Allow space for temporary files, build
+artifacts and the report. Full volume uses an optimized test build of the
+crate. The regular suite keeps a smaller split and deletion regression.
+The seeded replay reads the eight dataset operation budgets, runs 118,000
+steps per engine and compares SHA-256 digests of ordered checkpoint traces.
+Metadata recovery runs 20,000 mutations separately. The concurrency replay
+uses fixed operation counts at each worker count to compare observed values.
+
+The fault adapter instruments a temporary git archive with pinned gofail.
+The issue 72 hook changes the caller's key synchronously at beforeBucketPut.
+Rust mutates the buffer after the put borrow ends. The remap probe measures
+whether the writer commits within two seconds while the reader stays pinned.
+Both implementations must finish after release. A difference remains visible.
+No privileged device or power-failure work is performed by these captures.
+
+The report builder recreates paired outputs for concrete examples, bucket,
+cursor, transaction and handle lifecycle cases, CLI invocations, the simulation
+matrix, freelists and statistics. Go overlays load the tests in
+`tests/reference` into the pinned packages without modifying the checkout.
+Test-only Rust adapters inspect private state. The runner compares free
+pages, pending owners, allocation results, cache membership, serialized
+page images and statistics. Large samples use SHA-256 over the entire
+little-endian output stream, including the ID count. The zero-count
+hashmap benchmark first verifies the Go consistency assertion, then checks
+the default enumeration behavior for that deliberately inconsistent input.
+The statistics cases compare counter values and do not establish atomicity.
+It retains both replay traces, error kinds or complete hexadecimal CopyFile
+bytes. Simulation uses the pinned operation and worker counts, deterministic
+slots, and the same NoSync setting as replay on both engines. It checks
+concurrent reads, commits, consistency and clean reopen for each round.
+Power loss and sync failures need separate fault tests. Other rows remain blocked until they have executable inputs and both
+outputs. A row containing Go source locations alone cannot be replayed.
+
+A live release checks the guarded bundle before creating a version commit,
+then rechecks the refreshed bundle after the bump. Stale input leaves the
+original HEAD intact. Check stderr before assuming the injected push ran. A live `--finish` compares annotated tag object IDs and queries
+the crates.io sparse index with curl. For an existing version it runs
+`cargo package --locked --no-verify` and checks the archive with `shasum`.
+Registry errors, yanked versions and conflicting digests stop the resume.
+
+### Local verification records
+
+The Kani runner invalidates old status before discovery. Only a full run
+with clean inputs records success, the Git revision and the guarded digest
+in `target/verification/kani.status`. The writer checks all three. Local
+dirty runs and skipped runs cannot supply a marker. Normal fuzz runs check
+the fuzz guard before starting and again before writing their report.
+The integrated runner refreshes metadata after writing both markers.
+Run `python3 scripts/test_guarded_runs.py` for isolated provenance tests.
+
+### Paired acceptance
+
+In coverage.json, matched means equal outputs and per_engine identifies
+only the two Phase 86 workloads with explicit engine-specific behavior.
+Each rule is pinned to the workload digest. Every other difference and
+every missing output fails. The report includes both observations and its
+acceptance rule. For row 111 the OpenFile workload has its own dataset.
+functional-adaptations.json retains the upstream pending skip.

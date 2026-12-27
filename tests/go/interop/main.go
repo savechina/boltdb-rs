@@ -252,6 +252,20 @@ func main() {
 			return nil
 		}))
 		must(db.Close())
+	case "quick-inputs":
+		must(json.NewEncoder(os.Stdout).Encode(quickInputs()))
+	case "open-case":
+		openCase(path, os.Args[3])
+	case "lifecycle", "callback":
+		size, err := strconv.Atoi(os.Args[4])
+		must(err)
+		if mode == "callback" {
+			callbackCase(path, os.Args[3], size)
+		} else {
+			lifecycle(path, os.Args[3], size)
+		}
+	case "simulate":
+		simulate(path, os.Args[3:])
 	case "replay":
 		runReplay(path, os.Args[3])
 	case "log":
@@ -477,6 +491,30 @@ func main() {
 		must(db.Close())
 		enc, _ := json.Marshal(map[string]interface{}{"len": n, "ok": ok})
 		fmt.Println(string(enc))
+	case "try_lock":
+		db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: 50 * time.Millisecond})
+		if err == bolt.ErrTimeout {
+			fmt.Println("Timeout")
+			return
+		}
+		must(err)
+		must(db.Close())
+		fmt.Println("OK")
+	case "surviving_meta":
+		db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true})
+		must(err)
+		must(db.View(func(tx *bolt.Tx) error {
+			return json.NewEncoder(os.Stdout).Encode([]any{tx.ID(), string(tx.Bucket([]byte("users")).Get([]byte("alice")))})
+		}))
+		must(db.Close())
+	case "init_write_error":
+		initWriteError(path)
+	case "metadata_mutations":
+		metadataMutations(path)
+	case "seeded":
+		seededReplay(path)
+	case "snapshot_inventory":
+		snapshotInventory(path)
 	case "snapshots_write_to":
 		writeSnapshots(path, os.Args[3], os.Args[4], false)
 	case "snapshots_copy_file":
@@ -609,4 +647,27 @@ func writeSnapshot(db *bolt.DB, path string, copyFile bool) {
 		return err
 	}))
 	must(f.Close())
+}
+
+// Snapshot the quiescent source too so both engines export the same page IDs.
+func snapshotInventory(dir string) {
+	path := filepath.Join(dir, "source.db")
+	db, err := bolt.Open(path, 0600, &bolt.Options{PageSize: 4096})
+	must(err)
+	for i := 0; i < 2; i++ {
+		must(db.Update(func(tx *bolt.Tx) error {
+			b, err := tx.CreateBucketIfNotExists([]byte("users"))
+			if err != nil {
+				return err
+			}
+			return b.Put([]byte("alice"), []byte(strconv.Itoa(i)))
+		}))
+		prefix := filepath.Join(dir, strconv.Itoa(i))
+		data, err := os.ReadFile(path)
+		must(err)
+		must(os.WriteFile(prefix+".db", data, 0600))
+		writeSnapshot(db, prefix+".go.write", false)
+		writeSnapshot(db, prefix+".go.copy", true)
+	}
+	must(db.Close())
 }

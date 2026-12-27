@@ -100,13 +100,21 @@ pub mod surgery;
 mod tx;
 
 #[cfg(test)]
+#[path = "../tests/reference/stats.rs"]
+mod stats_observations;
+
+#[cfg(test)]
 mod testing;
 
 #[cfg(test)]
 mod formal_pin;
 
 pub use bucket::{Bucket, BucketStats, BucketStructure, MAX_KEY_SIZE, MAX_VALUE_SIZE};
+pub use common::types::DEFAULT_FILL_PERCENT;
 pub use cursor::{Cursor, Entry};
+#[cfg(any(test, debug_assertions))]
+#[doc(hidden)]
+pub use db::PowerFailSchedule;
 pub use db::{DB, FreelistType, Info, OpenFileHook, Options, Stats, compact, open_flags};
 pub use errors::{Error, Result};
 pub use logger::{DefaultLogger, Logger};
@@ -124,3 +132,23 @@ mod tests {
         println!("{}", db_file.path().display());
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/reference/batch.rs"]
+mod batch_observations;
+
+#[cfg(test)]
+#[path = "../tests/reference/namespace.rs"]
+mod namespace_observations;
+
+#[cfg(test)]
+#[path = "../tests/reference/concurrency.rs"]
+mod concurrency_observations;
+
+#[cfg(test)]
+#[path = "../tests/reference/volume.rs"]
+mod volume_observations;
+
+#[cfg(test)]
+#[path = "../tests/reference/harness.rs"]
+mod harness_observations;

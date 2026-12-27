@@ -1,0 +1,39 @@
+#!/bin/busybox sh
+[ "$$" = 1 ] || exit 2
+export PATH=/bin
+busybox mount -t devtmpfs devtmpfs /dev
+busybox mount -t sysfs sysfs /sys
+busybox mount -t proc proc /proc
+modprobe virtio_pci
+modprobe virtio_console
+busybox sleep 1
+exec >/dev/hvc0 2>&1
+echo CONSOLE
+busybox --install -s /bin
+busybox mount -t tmpfs -o size=14G tmpfs /tmp
+mkdir -p /dev/mapper /run/lock /var/lock
+ln -s /proc/self/mounts /etc/mtab
+ip link set lo up
+modprobe crc32c_generic
+mkdir -p /tools
+cat > /tools/dmsetup <<'DM'
+#!/bin/busybox sh
+/bin/dmsetup --noudevsync "$@" || exit $?
+if [ "$1" = create ]; then
+ /bin/dmsetup mknodes "$2"
+fi
+DM
+chmod +x /tools/dmsetup
+export PATH=/tools:/bin
+modprobe loop
+modprobe dm_flakey
+modprobe ext4
+modprobe xfs
+dmsetup targets
+export ENGINE=@ENGINE@
+echo START "$ENGINE"
+if [ "$ENGINE" = rust ]; then export PATH=/rs:$PATH; fi
+dmflakey -test.root -test.v -test.timeout=65s && robustness -test.root -test.v -test.timeout=480s
+echo END $?
+sync
+poweroff -f

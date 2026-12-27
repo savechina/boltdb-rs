@@ -74,27 +74,24 @@ cargo test --test differential_corpus -- --exact
 echo "== integrated verification: structured fuzz targets =="
 FUZZ_RUNS="${FUZZ_RUNS:-256}" scripts/run-fuzz.sh
 
-echo "== integrated verification: refresh verification evidence metadata =="
-# run-fuzz.sh and write-kani-evidence.py regenerated their markers; align the
-# revision/hash metadata and fail closed if any other artifact is still stale.
-python3 scripts/refresh-verification-evidence.py
-
 echo "== integrated verification: TLA+ model check =="
 scripts/verify.sh tla
 
 echo "== integrated verification: Kani bounded harness gate =="
 mkdir -p target/verification
-if scripts/verify.sh kani > target/verification/kani.log 2>&1; then
-  echo 0 > target/verification/kani.status
-else
+scripts/verify.sh kani > target/verification/kani.log 2>&1 || {
   kani_status=$?
-  echo "$kani_status" > target/verification/kani.status
   cat target/verification/kani.log >&2
   exit "$kani_status"
-fi
+}
 
 echo "== integrated verification: record skip-free Kani gate evidence -> verify/evidence/kani/last-run.json =="
 python3 scripts/write-kani-evidence.py
+
+echo "== integrated verification: refresh verification evidence metadata =="
+# run-fuzz.sh and write-kani-evidence.py regenerated their markers; align the
+# revision/hash metadata and fail closed if any other artifact is still stale.
+python3 scripts/refresh-verification-evidence.py
 
 echo "== integrated verification: evidence bundle schema + hashes =="
 python3 scripts/validate-verification.py --strict --require-fuzz

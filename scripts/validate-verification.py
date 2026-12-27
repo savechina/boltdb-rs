@@ -14,6 +14,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import paired_outputs  # noqa: E402
 import _schema_validate  # noqa: E402
 import evidence_guard  # noqa: E402
 from evidence_guard import (  # noqa: E402
@@ -180,7 +181,7 @@ def check_requirements_traceability() -> None:
     require(not missing, f"traceability appendix omits requirements: {sorted(missing)}")
 
 
-def check_manifest() -> dict[str, Any]:
+def check_manifest() -> None:
     manifest = load(ROOT / "verify/evidence/manifest.json")
     require(manifest.get("schema_version") == "1", "manifest schema_version must be 1")
     require(manifest.get("reference", {}).get("revision") == REVISION, "manifest bbolt revision mismatch")
@@ -188,6 +189,8 @@ def check_manifest() -> dict[str, Any]:
     require(package.get("name") == "boltdb-rs", "manifest package name mismatch")
     require(package.get("library") == "boltdb", "manifest library identity mismatch")
     require(isinstance(manifest.get("datasets"), list) and manifest["datasets"], "manifest dataset list is empty")
+    # Bind the bundle to its producer before checking individual datasets.
+    check_evidence_revision(manifest)
     for row in manifest["datasets"]:
         path = ROOT / row["path"]
         require(path.is_file(), f"manifest dataset missing: {row['path']}")
@@ -240,7 +243,6 @@ def check_manifest() -> dict[str, Any]:
                 isinstance(document.get("invariants"), list) and bool(document.get("invariants")),
                 f"represented dataset {document.get('id')} lacks invariants",
             )
-    return manifest
 
 
 def _require_clean_guard_tree(label: str, head: str, paths: list[str]) -> None:
@@ -450,12 +452,25 @@ def check_report(ledger: dict[str, Any], strict: bool) -> None:
         inputs.get("dataset_sha256") == aggregate_dataset_sha256(),
         "report dataset aggregate hash is stale",
     )
-    ids = {row["id"] for row in ledger["rows"]}
+    indexed = {row["id"]: row for row in ledger["rows"]}
+    ids = set(indexed)
     seen: set[str] = set()
     for row in report.get("rows", []):
         row_id = row.get("id")
         require(row_id in ids, f"report has unknown row {row_id}")
+        require(row_id not in seen, f"duplicate report row {row_id}")
         seen.add(row_id)
+        source = indexed[row_id]
+        if source["coverage"] != "excluded":
+            require(row.get("scope") == "release" and row.get("status") == "PASS", f"missing release result {row_id}")
+            digest = load(ROOT / source["inputs"]["dataset"])["sha256"]
+            mode = source["comparator"]["mode"]
+            comparison = row.get("comparator", {})
+            rule = "per_engine" if row_id in paired_outputs.PER_ENGINE else "equal"
+            require(comparison.get("acceptance") == rule, f"incorrect acceptance rule {row_id}")
+            require(comparison.get("mode") == mode and paired_outputs.matches(
+                comparison.get("observations"), row_id, digest, mode
+            ), f"missing or nonconforming paired outputs {row_id}")
         if row.get("scope") == "release":
             require(row.get("status") in {"PASS", "EXCLUDED"}, f"failed release row {row_id}: {row.get('status')}")
             require(row.get("reproduction"), f"release row lacks reproduction {row_id}")
@@ -692,7 +707,11 @@ def _check_fuzz_document(path: Path, label: str, required: bool, weekly: bool) -
             capture_output=True,
         )
         if usable_revision.returncode == 0:
-            recorded_tree = evidence_guard.tree_digest(ROOT, revision, FUZZ_GUARD_PATHS)
+            # Pre-v2 weekly runs included the unmodified fuzz/Cargo.lock blob.
+            recorded_tree = evidence_guard.tree_digest(
+                ROOT, revision, FUZZ_GUARD_PATHS,
+                normalize_fuzz_lock=document.get("digest_version", 1) == 2,
+            )
             require(
                 recorded_tree == digest,
                 f"{label} implementation_tree_digest does not match recorded revision {revision} "
@@ -776,6 +795,13 @@ def check_performance_evidence(required: bool) -> None:
             and not isinstance(lock_hold.get(field), bool)
             and lock_hold[field] > 0,
             f"performance evidence lacks positive lock-hold timing: {field}",
+        )
+        wait = document.get("lock_wait_timings_ns", {}).get(field)
+        elapsed = document.get("operation_timings_ns", {}).get(field)
+        require(
+            type(wait) is int and type(elapsed) is int and wait >= 0
+            and elapsed >= wait + lock_hold[field],
+            f"performance evidence lacks consistent wait/hold/elapsed times: {field}",
         )
     cases = document.get("criterion_cases")
     require(
@@ -1016,8 +1042,7 @@ def main() -> int:
     require_fuzz = args.require_fuzz
     check_schemas()
     check_requirements_traceability()
-    manifest = check_manifest()
-    check_evidence_revision(manifest)
+    check_manifest()
     ledger = check_ledger()
     check_report(ledger, strict)
     check_fuzz_evidence(require_fuzz)
