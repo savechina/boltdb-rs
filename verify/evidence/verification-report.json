@@ -9,7 +9,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "b84244f06c4e48e4bc4157d6164038599623e4b3",
+    "revision": "313bb61a15d96fdc379c640ef4aa589bd8c31487",
     "implementation_tree_digest": "sha256:04101d9b05ed17af2d88f538242e922463e10eb19ae0daeae207d02cf54aa08c"
   },
   "tools": {
@@ -19,7 +19,7 @@
     "python": "3.14.5"
   },
   "inputs": {
-    "manifest_sha256": "sha256:5fcd5d5ef2dca01f4ac6de250d3bfe51891429a1a73128b3ccca37aaa444bee4",
+    "manifest_sha256": "sha256:c7c713c0b4b552bc2c6445a3b895ce56a070a1e8060f88b7de2a2c300d4e4586",
     "ledger_sha256": "sha256:18e1286f289288efb7b93774cdb44be7572aa7528c658ac1c8fa8f6aedfff5ac",
     "dataset_sha256": "sha256:dc697630d69e6c315638c1e92053f9efe04de81a06512fd574c7f6ead3fcabd6"
   },
@@ -40,12 +40,12 @@
     },
     "pinned_revisions": {
       "bbolt": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
-      "boltdb_rs": "b84244f06c4e48e4bc4157d6164038599623e4b3"
+      "boltdb_rs": "313bb61a15d96fdc379c640ef4aa589bd8c31487"
     }
   },
   "fuzz_evidence": {
     "path": "verify/evidence/fuzz/last-run.json",
-    "sha256": "sha256:199d84b2534c311e66e9aaec6ed62c820249d432ae9111f51b3cbc095d36f373",
+    "sha256": "sha256:86bf594bf20564032587e548a99e17b5a0b8ca095a56516d20165b43fae13f5c",
     "run_limit": 256,
     "targets_pass": 10,
     "targets_total": 10,
