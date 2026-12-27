@@ -710,4 +710,49 @@ mod tests {
         })
         .unwrap();
     }
+
+    #[test]
+    fn mutation_guard_cursor_adjacent_keys_make_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::DB::open_with(
+            dir.path().join("steps"),
+            crate::Options::default().page_size(4096),
+        )
+        .unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"data")?;
+            for key in 0..64u8 {
+                b.put(&[key], &[key; 256])?;
+            }
+            let cursor = b.cursor();
+            assert_eq!(cursor.first().unwrap().key(), &[0]);
+            assert_eq!(cursor.next().unwrap().key(), &[1]);
+            Ok(())
+        })
+        .unwrap();
+        db.view(|tx| {
+            let b = tx.bucket(b"data").unwrap();
+            let cursor = b.cursor();
+            // Exact separators descend directly, without backing up a previous leaf.
+            assert!(
+                cursor
+                    .state
+                    .mapped_root()
+                    .unwrap()
+                    .header()
+                    .is_branch_page()
+            );
+            for key in 0..64u8 {
+                assert_eq!(cursor.seek(&[key]).unwrap().key(), &[key]);
+                assert!(cursor.state.scratch.lock().is_empty());
+            }
+            assert_eq!(cursor.last().unwrap().key(), &[63]);
+            for key in (0..63u8).rev() {
+                assert_eq!(cursor.prev().unwrap().key(), &[key]);
+            }
+            assert!(cursor.seek(&[64]).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
 }

@@ -360,7 +360,9 @@ impl Freelist {
                 continue;
             }
             let mut i = 0;
-            while i < txp.ids.len() {
+            // Each step visits one original page. A swap brings the unvisited
+            // tail to i, while a pinned page advances i past it.
+            for _ in 0..txp.ids.len() {
                 // INVARIANT(indexing): `ids` and `alloctx` are parallel arrays
                 // with equal length; both `swap_remove` calls below keep them
                 // aligned.

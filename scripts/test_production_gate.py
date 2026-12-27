@@ -5,7 +5,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from production_gate import CHECKS, DAY, METRICS, validate
+from unittest.mock import patch
+
+from production_gate import CHECKS, DAY, METRICS, main, validate
 
 
 class ProductionGate(unittest.TestCase):
@@ -34,6 +36,18 @@ class ProductionGate(unittest.TestCase):
 
     def check(self):
         return validate(self.policy, self.report, self.path, "candidate", self.now)
+
+    def test_candidate_exit_status_survives_site_validation(self):
+        policy = self.path / "policy.json"
+        policy.write_text(json.dumps(self.policy))
+        (self.path / "report.json").write_text(json.dumps(self.report))
+        for code in (1, 2):
+            with patch("sys.argv", ["production_gate", str(policy), str(self.path)]), \
+                    patch("production_gate.time.time", return_value=self.now), \
+                    patch("production_gate.subprocess.check_output", side_effect=["candidate", b""]), \
+                    patch("production_gate.candidate", side_effect=SystemExit(code)) as dispatch:
+                self.assertEqual(main(), code)
+                dispatch.assert_called_once_with("candidate")
 
     def test_incomplete_or_untrusted(self):
         self.assertEqual(self.check(), [])

@@ -8,22 +8,30 @@ set -euo pipefail
 
 BASELINE="zero-copy-v1"
 RECORD=0
+CHECK_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --baseline)
       [[ $# -ge 2 ]] || { echo "error: --baseline requires a value" >&2; echo "run with --help for usage" >&2; exit 2; }
       BASELINE="$2"; shift 2 ;;
     --record) RECORD=1; shift ;;
+    --check-baseline) CHECK_ONLY=1; shift ;;
     -h|--help)
       cat <<USAGE
 Usage:
   scripts/check-performance-budget.sh --record
+  scripts/check-performance-budget.sh --check-baseline
   scripts/check-performance-budget.sh --baseline zero-copy-v1
 USAGE
       exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; echo "run with --help for usage" >&2; exit 2 ;;
   esac
 done
+
+if [[ "$RECORD" == 1 && "$CHECK_ONLY" == 1 ]]; then
+  echo "choose either --record or --check-baseline" >&2
+  exit 2
+fi
 
 ROOT="${CARGO_TARGET_DIR:-target}/criterion"
 HOST_FILE="$ROOT/host-$BASELINE.txt"
@@ -64,7 +72,7 @@ fi
   exit 1
 }
 
-ROOT="$ROOT" BASELINE="$BASELINE" REQUIRED_CASES="$(printf '%s\n' "${required_cases[@]}")" \
+CHECK_ONLY="$CHECK_ONLY" ROOT="$ROOT" BASELINE="$BASELINE" REQUIRED_CASES="$(printf '%s\n' "${required_cases[@]}")" \
 python3 - <<'PY'
 import json, os, pathlib, sys
 from math import isfinite
@@ -96,6 +104,8 @@ for label in required:
     base = benchmark_json(case, baseline)
     if base is None:
         failures.append(f"{label}: missing/invalid {baseline} baseline")
+        continue
+    if os.environ["CHECK_ONLY"] == "1":
         continue
     current_candidates = []
     for path in root.rglob("estimates.json"):

@@ -348,6 +348,24 @@ exit "$RUN_STATUS"
             self.assertNotEqual(subprocess.run([*cmd, "--status"], capture_output=True).returncode, 0)
         self.assertEqual(marker.read_text(), "unchanged")
 
+    def test_timeout_is_not_a_detection_even_above_budget(self):
+        script = guard.ROOT / "scripts/mutation-budget.py"
+        assigned = [{"name": str(i), "file": "src/node.rs",
+                     "function": {"function_name": "split"}} for i in range(20)]
+        rows = [{"scenario": "Baseline", "summary": "Success"}]
+        rows.extend({"scenario": {"Mutant": m}, "summary": "CaughtMutant"} for m in assigned)
+        rows[-1]["summary"] = "Timeout"
+        (self.root / "mutants.json").write_text(json.dumps(assigned))
+        (self.root / "outcomes.json").write_text(json.dumps({"outcomes": rows}))
+        marker = self.root / "score.json"
+        result = subprocess.run(["python3", str(script), str(self.root), "--evidence", str(marker)],
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        score = json.loads(marker.read_text())
+        for section in ("named", "overall"):
+            self.assertEqual(score[section]["caught"], 19)
+            self.assertEqual(score[section]["ratio"], 0.95)
+
     def test_budget_requires_one_result_per_assigned_mutant(self):
         script = guard.ROOT / "scripts/mutation-budget.py"
         a, b = ({"name": name, "file": "src/node.rs", "function": {"function_name": "split"}}
@@ -385,6 +403,27 @@ exit "$RUN_STATUS"
         run = subprocess.run(check, cwd=guard.ROOT, capture_output=True, text=True)
         self.assertIn("disagrees", run.stderr)
         self.assertNotEqual(run.returncode, 0)
+
+    def test_perf_record_requires_complete_same_host_baseline(self):
+        command = [str(guard.ROOT / "scripts/check-performance-budget.sh"), "--check-baseline"]
+        root = self.root / "criterion"
+        root.mkdir()
+        def run():
+            return subprocess.run(command, env={**os.environ, "CARGO_TARGET_DIR": str(self.root)},
+                                  capture_output=True, text=True).returncode
+
+        self.assertEqual(run(), 1)
+        host = root / "host-zero-copy-v1.txt"
+        host.write_text(subprocess.check_output(["uname", "-a"], text=True))
+        self.assertEqual(run(), 1)
+        for case in ("point_get", "ordered_range_scan", "update_commit",
+                     "remap_churn", "reader_writer_churn"):
+            folder = root / case / "zero-copy-v1"
+            folder.mkdir(parents=True)
+            (folder / "estimates.json").write_text('{"mean":{"point_estimate":10}}')
+        self.assertEqual(run(), 0)
+        host.write_text("different host")
+        self.assertEqual(run(), 1)
 
     def test_refresh_order(self):
         runner = (guard.ROOT / "scripts/run-integrated-verification.sh").read_text()

@@ -231,3 +231,20 @@ fn paired() {
     }
     fs::write(output, serde_json::to_vec(&results).unwrap()).unwrap();
 }
+
+#[test]
+fn mutation_guard_freelist_skips_pinned_extent_then_releases_next() {
+    for mut list in [Freelist::new_array(), Freelist::new_hashmap()] {
+        list.init(vec![10, 11]);
+        assert_eq!(list.allocate(1, 1), 10);
+        assert_eq!(list.allocate(3, 1), 11);
+        list.free(5, 10, 0).unwrap();
+        list.free(5, 11, 0).unwrap();
+        list.release_range(2, 5);
+        assert_eq!(list.free_page_ids(), vec![11]);
+        assert_eq!(list.pending_count(), 1);
+        list.release_range(1, 5);
+        assert_eq!(list.free_page_ids(), vec![10, 11]);
+        assert_eq!(list.pending_count(), 0);
+    }
+}

@@ -1983,3 +1983,25 @@ known damaged fixtures. Do not infer automatic repair from an ordinary commit.
 Constrain each structured edit to a complete declared table and page span,
 including extended freelist counts. No production format or API change.
 Track local checks in tasks.md separately from clean candidate evidence.
+
+## Phase 124 — Mutation outcome integrity
+
+Only a test detection counts as caught. Timeouts stay in the viable
+denominator and block acceptance. Keep compiler failures and reviewed
+equivalent changes visible. Never merge a focused retry into a full
+campaign. Preserve original logs for investigating hung traversal and
+re-run affected operators against deterministic boundary cases. For
+storage tests cover exact capacity, element offsets, page ownership,
+branch separators and progress of bounded iteration.
+
+A freshly constructed branch inherits its first child's separator so the
+next level can reference the branch. Verify at least two branch levels.
+For decoding and encoding, limit each field read or write to its own
+element slice. Validate the complete table before allocating decoded
+entries. Keep the existing header-only inline bucket and page layout.
+
+Each range-release step either keeps one pinned page and advances its
+index or moves one eligible page out by swapping in the unvisited tail.
+The number of unvisited pages decreases by one in both cases. Bound the
+iteration by the initial pending count and preserve bbolt's swap order,
+allocation transaction pairing, and reader pin semantics on both backends.

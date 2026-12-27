@@ -25,7 +25,7 @@ TRUE = "cond.always_true"
 OK = "result.err_to_ok"
 SITES = {
     "cursor": {127: FALSE, 128: OK},
-    "freelist": {305: DELETE, 307: DELETE, 318: DELETE, 332: DELETE, 396: DELETE, 421: DELETE},
+    "freelist": {305: DELETE, 307: DELETE, 318: DELETE, 332: DELETE, 398: DELETE, 423: DELETE},
     "node": {444: TRUE, 582: TRUE, 595: TRUE, 600: FALSE},
     "page": {283: FALSE, 287: FALSE, 420: "expr.increment", 422: "expr.increment"},
     "meta": {100: FALSE, 552: OK, 576: FALSE, 584: OK},
@@ -34,9 +34,9 @@ SITES = {
 }
 TESTS = {
     "cursor": ["mutation_guard_cursor"],
-    "freelist": ["free_release_roundtrip", "free_double_free_errors", "rollback_restores",
+    "freelist": ["mutation_guard_freelist", "free_release_roundtrip", "free_double_free_errors", "rollback_restores",
                  "reader_pin_blocks_release", "release_pending_pages_extent_between_readers"],
-    "node": ["leaf_split_creates_parent", "branch_split_moves_children",
+    "node": ["mutation_guard_node", "leaf_split_creates_parent", "branch_split_moves_children",
              "rebalance_merges_sibling", "empty_non_root_rebalance", "root_collapse_returns"],
     "page": ["mapped_page_rejects_wrong", "mapped_leaf_decodes", "mapped_element_rejects"],
     "meta": ["init_buffer_selects", "select_meta_recovers", "select_meta_rejects_truncated",
@@ -61,13 +61,22 @@ def gamma_args(names):
 
 # cargo-mutants has different operators. Pin a small, independent selection.
 MUTANTS = {
-    "freelist": ("314:9", "395:69", "410:9"),
-    "node": ("444:26", "600:51"),
+    "freelist": ("314:9", "397:69", "412:9", "372:23: replace += with *= "),
+    "node": (
+        "444:26", "600:51", "293:68: replace * with + ", "501:41: replace >= with < ",
+        "594:50: replace / with * ", "595:24: replace > with >= ", "595:57: replace > with >= ",
+        "715:30: replace || with && ", "985:27: replace > with == ", "985:27: replace > with < ",
+        "985:27: replace > with >= ", "1030:60: replace > with >= ",
+        "1060:47: replace + with * ", "1060:67: replace + with * ", "1061:51: replace > with >= ",
+        "1180:27: replace < with > ", "1184:39: replace || with && ",
+        "1240:31: replace != with == ", "1245:24: replace == with != ",
+    ),
     "page": ("283:25", "287:26"),
     "meta": ("100:33", "576:29: replace > with < "),
     "tx": ("2267:12", "2564:9"),
     "check": ("117:54", "124:46"),
-    "cursor": ("123:9", "127:47"),
+    "cursor": ("123:9", "127:47", "331:28: replace += with *= ",
+               "599:24: replace -= with /= ", "631:35: replace < with > "),
 }
 
 
@@ -112,8 +121,7 @@ def run_mutants(names, tests, targets, out):
         path = source(name)
         text = Path(path).read_text().splitlines()
         lines.extend([f"--- a/{path}", f"+++ b/{path}"])
-        for site in MUTANTS[name]:
-            line = int(site.split(":")[0])
+        for line in sorted({int(site.split(":")[0]) for site in MUTANTS[name]}):
             lines.extend([f"@@ -{line},1 +{line},1 @@", "- ", "+" + text[line-1]])
         pattern = "|".join(re.escape(site) for site in MUTANTS[name])
         args.extend(["--file", source(name), "--re", f"^{re.escape(source(name))}:({pattern})"])
@@ -128,7 +136,10 @@ def run_mutants(names, tests, targets, out):
                    for name in names for site in MUTANTS[name])):
         raise ValueError(f"cargo-mutants module selection drifted: {planned}")
     expression = " or ".join(f"test({test})" for test in tests)
-    subprocess.run([*args, "--output", out, "--", "-E", expression], check=True)
+    jobs = os.environ.get("CARGO_MUTANTS_JOBS", "3")
+    if jobs not in ("1", "2", "3", "4"):
+        raise ValueError("CARGO_MUTANTS_JOBS must be 1 through 4")
+    subprocess.run([*args, "--jobs", jobs, "--output", out, "--", "-E", expression], check=True)
     outcomes = json.loads((out / "mutants.out/outcomes.json").read_text())["outcomes"]
     check_mutants(planned, outcomes)
 
@@ -191,9 +202,12 @@ fn constructor_backend() {{
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", choices=["gamma", "mutants"])
-    parser.add_argument("module", choices=["all", "constructors", *SITES], default="all", nargs="?")
+    parser.add_argument("module", choices=["all", "storage", "constructors", *SITES], default="all", nargs="?")
     options = parser.parse_args()
     names = list(SITES) if options.module == "all" else [options.module]
+
+    if options.module == "storage":
+        names = ["freelist", "node", "cursor"]
 
     targets = []
     if names != ["check"]:

@@ -180,6 +180,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: scripts/run-examples.sh
 
+  weekly-workload:
+    if: github.event.schedule == '17 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Repeat nested reopen and concurrent snapshot workloads for 30 minutes
+        shell: bash
+        run: |
+          set -eo pipefail
+          echo "CI workload $GITHUB_SHA $GITHUB_RUN_ID" > weekly-workload.log
+          cargo test --locked --release --test foundation_workload --test concurrency --no-run 2>&1 | tee -a weekly-workload.log
+          deadline=$((SECONDS + 1800))
+          while (( SECONDS < deadline )); do
+            cargo test --locked --release --test foundation_workload --test concurrency 2>&1 | tee -a weekly-workload.log
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-workload-${{ github.run_id }}-${{ github.run_attempt }}
+          path: weekly-workload.log
+          if-no-files-found: error
+          retention-days: 30
+
   nightly-recovery:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
@@ -348,7 +376,7 @@ jobs:
           {
             echo "## Mutation shard ${{ matrix.shard }}"
             echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs"
-            echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
+            echo "- Budget: >=90% caught in rebalance/merge/split/spill/seek/next/prev; >=85% overall; timeouts block acceptance."
             echo "- Results directory: target/mutants"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -406,7 +434,7 @@ jobs:
         run: |
           {
             echo "## Mutation budget"
-            echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught."
+            echo "- Budget: >=90% caught in rebalance/merge/split/spill/seek/next/prev; >=85% overall; timeouts block acceptance."
             echo "- Evidence: verify/evidence/mutation/last-run.json"
             cat target/mutation-budget.txt 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
@@ -549,6 +577,11 @@ jobs:
           import json, os
           results = json.loads(os.environ["RESULTS"])
           required = {"release-gate", "native-release", "mutation-budget", "fuzz", "miri", "sanitizers"}
-          if set(results) != required or any(r["result"] != "success" for r in results.values()):
-              raise SystemExit(f"Candidate blocked {results}")
+          states = {job: results.get(job, {}).get("result") for job in required}
+          if "failure" in states.values():
+              print("FAIL", states)
+              raise SystemExit(1)
+          if set(results) != required or set(states.values()) != {"success"}:
+              print("BLOCKED", states)
+              raise SystemExit(2)
           PY

@@ -126,7 +126,7 @@
         "FR-048",
         "FR-062"
       ],
-      "bounds": "page size 1..4096; arbitrary pgid/overflow; i16 stat inputs",
+      "bounds": "nonzero u32 page size; arbitrary pgid/overflow; i16 stat inputs",
       "owner": "tx"
     }
   ]

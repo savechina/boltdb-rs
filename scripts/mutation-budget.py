@@ -5,7 +5,7 @@ Reads `target/mutants/mutants.out/{outcomes.json,mutants.json,caught.txt,
 missed.txt,timeout.txt,unviable.txt}`, writes
 `verify/evidence/mutation/last-run.json`, and fails below the declared budget
 when an earlier evidence file exists (enforced mode). The first run records a
-baseline and exits zero.
+baseline. Timeouts are unresolved and always fail the budget.
 """
 
 from __future__ import annotations
@@ -202,11 +202,11 @@ def main() -> int:
         and record["kind"] != "unviable"
     ]
     named_caught = sum(
-        1 for record in named_records if record["kind"] in ("caught", "timeout")
+        1 for record in named_records if record["kind"] == "caught"
     )
     named_total = len(named_records)
     named_ratio = named_caught / named_total if named_total else 1.0
-    overall_caught = summary["caught"] + summary["timeout"]
+    overall_caught = summary["caught"]
     overall_total = total - summary["unviable"]
     overall_ratio = overall_caught / overall_total if overall_total else 1.0
     mode = "enforced" if existing else "baseline"
@@ -272,6 +272,9 @@ def main() -> int:
         f"mode={mode} named={named_caught}/{named_total} ({named_ratio:.1%}) "
         f"overall={overall_caught}/{overall_total} ({overall_ratio:.1%})"
     )
+    if summary["timeout"]:
+        print(f"mutation budget: {summary['timeout']} unresolved timeouts", file=sys.stderr)
+        return 1
     if mode == "enforced" and (
         named_ratio < NAMED_BUDGET or overall_ratio < OVERALL_BUDGET
     ):

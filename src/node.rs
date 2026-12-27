@@ -995,6 +995,9 @@ impl NodeArena {
                     }
                 }
                 if let Some(parent_node) = self.node_mut(parent) {
+                    if let Some(first) = first_keys.first() {
+                        parent_node.key.clone_from(first);
+                    }
                     parent_node.children = children.to_vec();
                     for key in first_keys {
                         parent_node.put(&key, &key, &[], 0, 0);
@@ -1151,31 +1154,30 @@ impl NodeData {
         let mut cursor = PAGE_HEADER_SIZE
             .checked_add(count.checked_mul(element_size).ok_or(Error::Invalid)?)
             .ok_or(Error::Invalid)?;
+        // Check the entire element table before reserving decoded entries.
+        let table = buffer.get(PAGE_HEADER_SIZE..cursor).ok_or(Error::Invalid)?;
         let mut inodes = Vec::with_capacity(count);
 
-        for index in 0..count {
+        for (index, fields) in table.chunks_exact(element_size).enumerate() {
             let base = PAGE_HEADER_SIZE
                 .checked_add(index.checked_mul(element_size).ok_or(Error::Invalid)?)
                 .ok_or(Error::Invalid)?;
-            let element_end = base.checked_add(element_size).ok_or(Error::Invalid)?;
-            if element_end > buffer.len() {
-                return Err(Error::Invalid);
-            }
             // Leaf layout is {flags,pos,ksize,vsize}; branch layout is
             // {pos,ksize,pgid}, so the first two field offsets differ.
             let (pos, ksize) = if is_leaf {
                 (
-                    read_u32(buffer, base + LEAF_ELEM_POS_OFFSET)? as usize,
-                    read_u32(buffer, base + LEAF_ELEM_KSIZE_OFFSET)? as usize,
+                    read_u32(fields, LEAF_ELEM_POS_OFFSET)? as usize,
+                    read_u32(fields, LEAF_ELEM_KSIZE_OFFSET)? as usize,
                 )
             } else {
                 (
-                    read_u32(buffer, base + BRANCH_ELEM_POS_OFFSET)? as usize,
-                    read_u32(buffer, base + BRANCH_ELEM_KSIZE_OFFSET)? as usize,
+                    read_u32(fields, BRANCH_ELEM_POS_OFFSET)? as usize,
+                    read_u32(fields, BRANCH_ELEM_KSIZE_OFFSET)? as usize,
                 )
             };
             let data_start = base.checked_add(pos).ok_or(Error::Invalid)?;
-            if data_start < cursor || data_start < element_end {
+            // The cursor starts after all elements and advances past each record.
+            if data_start < cursor {
                 return Err(Error::Invalid);
             }
             let key_end = data_start.checked_add(ksize).ok_or(Error::Invalid)?;
@@ -1184,8 +1186,8 @@ impl NodeData {
             }
 
             if is_leaf {
-                let flags = read_u32(buffer, base)?;
-                let vsize = read_u32(buffer, base + LEAF_ELEM_VSIZE_OFFSET)? as usize;
+                let flags = read_u32(fields, LEAF_ELEM_FLAGS_OFFSET)?;
+                let vsize = read_u32(fields, LEAF_ELEM_VSIZE_OFFSET)? as usize;
                 if flags & !BUCKET_LEAF_FLAG != 0 {
                     return Err(Error::Invalid);
                 }
@@ -1207,7 +1209,7 @@ impl NodeData {
                 ));
                 cursor = value_end;
             } else {
-                let pgid = read_u64(buffer, base + BRANCH_ELEM_PGID_OFFSET)?;
+                let pgid = read_u64(fields, BRANCH_ELEM_PGID_OFFSET)?;
                 if pgid == 0 {
                     return Err(Error::Invalid);
                 }
@@ -1235,7 +1237,7 @@ impl NodeData {
     /// page with page id zero).
     pub(crate) fn from_inline_page(value: &[u8]) -> Result<NodeData> {
         let header = crate::common::bucket::InBucket::from_value(value)?;
-        if value.len() < BUCKET_HEADER_SIZE || header.root_page() != 0 {
+        if header.root_page() != 0 {
             return Err(Error::Invalid);
         }
         // bbolt writes an empty inline bucket as the bucket header only; there
@@ -1273,12 +1275,8 @@ impl NodeData {
 
     /// Number of physical pages needed (1 + overflow).
     pub(crate) fn page_count(&self, page_size: usize) -> usize {
-        let size = self.serialized_size();
-        if size > page_size {
-            size.div_ceil(page_size)
-        } else {
-            1
-        }
+        // Even an empty node includes a page header.
+        self.serialized_size().div_ceil(page_size)
     }
 
     /// Encode a complete page image with checked bounds (bbolt `node.write`).
@@ -1321,30 +1319,29 @@ impl NodeData {
                 .ok_or(Error::Invalid)?;
             let pos = u32::try_from(off.checked_sub(base).ok_or(Error::Invalid)?)
                 .map_err(|_| Error::Invalid)?;
-            if base.checked_add(elemsize).ok_or(Error::Invalid)? > buffer.len() {
-                return Err(Error::Invalid);
-            }
+            let end = base.checked_add(elemsize).ok_or(Error::Invalid)?;
+            let fields = buffer.get_mut(base..end).ok_or(Error::Invalid)?;
             if self.is_leaf {
-                put_u32(buffer, base + LEAF_ELEM_FLAGS_OFFSET, item.flags())?;
-                put_u32(buffer, base + LEAF_ELEM_POS_OFFSET, pos)?;
+                put_u32(fields, LEAF_ELEM_FLAGS_OFFSET, item.flags())?;
+                put_u32(fields, LEAF_ELEM_POS_OFFSET, pos)?;
                 put_u32(
-                    buffer,
-                    base + LEAF_ELEM_KSIZE_OFFSET,
+                    fields,
+                    LEAF_ELEM_KSIZE_OFFSET,
                     u32::try_from(item.key().len()).map_err(|_| Error::Invalid)?,
                 )?;
                 put_u32(
-                    buffer,
-                    base + LEAF_ELEM_VSIZE_OFFSET,
+                    fields,
+                    LEAF_ELEM_VSIZE_OFFSET,
                     u32::try_from(item.value().len()).map_err(|_| Error::Invalid)?,
                 )?;
             } else {
-                put_u32(buffer, base + BRANCH_ELEM_POS_OFFSET, pos)?;
+                put_u32(fields, BRANCH_ELEM_POS_OFFSET, pos)?;
                 put_u32(
-                    buffer,
-                    base + BRANCH_ELEM_KSIZE_OFFSET,
+                    fields,
+                    BRANCH_ELEM_KSIZE_OFFSET,
                     u32::try_from(item.key().len()).map_err(|_| Error::Invalid)?,
                 )?;
-                put_u64(buffer, base + BRANCH_ELEM_PGID_OFFSET, item.pgid())?;
+                put_u64(fields, BRANCH_ELEM_PGID_OFFSET, item.pgid())?;
             }
             let data_off = off;
             let key_end = data_off

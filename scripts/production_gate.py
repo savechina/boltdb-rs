@@ -104,8 +104,10 @@ def main():
             print("FAIL", failures, file=sys.stderr)
             return 1
         candidate(revision)
+    except SystemExit as error:
+        return 1 if error.code == 1 else 2
     except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError,
-            subprocess.CalledProcessError, SystemExit) as error:
+            subprocess.CalledProcessError) as error:
         print("BLOCKED", error, file=sys.stderr)
         return 2
     print("PASS", revision, policy["site"])

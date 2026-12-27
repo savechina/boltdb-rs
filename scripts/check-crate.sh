@@ -2,6 +2,11 @@
 # Verify the packaged library from a consumer outside the repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Isolate archive and consumer builds from local build caches.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tmp=$(cd "$tmp" && pwd -P)
+export CARGO_TARGET_DIR="$tmp/target"
 cargo check --locked --lib
 cargo check --locked --lib --all-features
 cargo package --locked
@@ -11,8 +16,6 @@ data = json.load(sys.stdin)
 pkg, = [p for p in data["packages"] if p["name"] == "boltdb-rs"]
 print(pathlib.Path(data["target_directory"]) / "package" / ("boltdb-rs-" + pkg["version"] + ".crate"))
 ')
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 tar -xf "$archive" -C "$tmp"
 cd "$tmp"
 mv boltdb-rs-* packaged

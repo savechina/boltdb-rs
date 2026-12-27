@@ -88,3 +88,239 @@ fn paired() {
         std::fs::write(path, serde_json::to_vec(&output).unwrap()).unwrap();
     }
 }
+
+fn item(k: u8, value_len: usize) -> Inode {
+    Inode::new(0, 0, vec![k], vec![1; value_len])
+}
+
+#[test]
+fn mutation_guard_node_sizes_and_exact_split_boundary() {
+    let entries: Vec<_> = (0..7).map(|key| item(key, 3)).collect();
+    let leaf = NodeData {
+        is_leaf: true,
+        pgid: 0,
+        inodes: entries.clone(),
+    };
+    // Each record has 16 bytes of metadata and four bytes of payload.
+    let size = PAGE_HEADER_SIZE + 7 * 20;
+    assert_eq!(
+        Node {
+            is_leaf: true,
+            inodes: entries.clone(),
+            ..Default::default()
+        }
+        .size(),
+        size
+    );
+    assert_eq!(leaf.page_count(size), 1);
+    assert_eq!(leaf.page_count(size - 1), 2);
+    for (capacity, index, counts) in [(75, 2, vec![2, 2, 2, 1]), (76, 3, vec![3, 3, 1])] {
+        assert_eq!(
+            split_node_index(&entries, LEAF_PAGE_ELEMENT_SIZE, capacity),
+            index
+        );
+        let groups = NodeData::leaf_groups(&entries, capacity);
+        assert_eq!(groups.iter().map(Vec::len).collect::<Vec<_>>(), counts);
+    }
+}
+
+#[test]
+fn mutation_guard_node_split_preserves_every_separator_and_child() {
+    let mut arena = NodeArena::new();
+    let root = arena.alloc(false, 4, vec![], None);
+    let mut expected = Vec::new();
+    for key in 1u8..=8 {
+        let pgid = 10 + u64::from(key);
+        let child = arena.alloc(true, pgid, vec![key], Some(root));
+        expected.push(child);
+        let branch = arena.node_mut(root).unwrap();
+        branch.children.push(child);
+        branch.inodes.push(Inode::new(0, pgid, vec![key], vec![]));
+    }
+    let parts = arena.split(root, 96, DEFAULT_FILL_PERCENT);
+    assert!(parts.len() > 1);
+    let mut actual = Vec::new();
+    for part in parts {
+        let branch = arena.node(part).unwrap();
+        assert_eq!(branch.children.len(), branch.inodes.len());
+        for (&id, separator) in branch.children.iter().zip(&branch.inodes) {
+            let child = arena.node(id).unwrap();
+            assert_eq!(child.parent, Some(part));
+            assert_eq!(child.pgid, separator.pgid());
+            assert_eq!(&child.key, separator.key());
+            actual.push(id);
+        }
+    }
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn mutation_guard_node_rebalance_at_size_and_key_thresholds() {
+    for (count, padding, merge) in [(2, 7, true), (2, 8, false), (1, 40, true)] {
+        let mut arena = NodeArena::new();
+        let parent = arena.alloc(false, 0, vec![], None);
+        let left = arena.alloc(true, 4, vec![1], Some(parent));
+        let right = arena.alloc(true, 5, vec![9], Some(parent));
+        let node = arena.node_mut(left).unwrap();
+        node.inodes = (1..=count).map(|k| item(k, padding)).collect();
+        node.unbalanced = true;
+        arena.node_mut(right).unwrap().inodes = vec![item(9, 1)];
+        let root = arena.node_mut(parent).unwrap();
+        root.children = vec![left, right];
+        root.inodes = vec![
+            Inode::new(0, 4, vec![1], vec![]),
+            Inode::new(0, 5, vec![9], vec![]),
+        ];
+        let mut source = TestNodeSource::default();
+        let mut sink = RecordingSink::default();
+        arena.collapse_root(parent, &mut source, &mut sink).unwrap();
+        assert_eq!(arena.node(parent).unwrap().children, vec![left, right]);
+        // 256 * 0.5 / 2 = 64 bytes. A single key also forces a merge.
+        arena
+            .rebalance(left, 256, 0.5, &mut source, &mut sink)
+            .unwrap();
+        assert_eq!(
+            arena.node(parent).unwrap().is_leaf,
+            merge,
+            "{count} keys, {padding} bytes"
+        );
+        assert_eq!(arena.contains(right), !merge);
+    }
+    let mut arena = NodeArena::new();
+    let root = arena.alloc(true, 4, vec![], None);
+    let leaf = arena.node_mut(root).unwrap();
+    leaf.unbalanced = true;
+    leaf.inodes = vec![item(1, 1)];
+    arena
+        .rebalance(
+            root,
+            256,
+            0.5,
+            &mut TestNodeSource::default(),
+            &mut RecordingSink::default(),
+        )
+        .unwrap();
+    assert_eq!(arena.node(root).unwrap().inodes.len(), 1);
+}
+
+#[test]
+fn mutation_guard_node_inline_header_and_record_bounds() {
+    let mut empty = [0; BUCKET_HEADER_SIZE];
+    assert!(
+        NodeData::from_inline_page(&empty)
+            .unwrap()
+            .inodes
+            .is_empty()
+    );
+    empty[0] = 4;
+    assert!(matches!(
+        NodeData::from_inline_page(&empty),
+        Err(Error::Invalid)
+    ));
+    let leaf = NodeData {
+        is_leaf: true,
+        pgid: 0,
+        inodes: vec![item(1, 1), item(2, 1)],
+    };
+    let mut bytes = vec![0; leaf.serialized_size()];
+    leaf.write_to_buffer(&mut bytes, 0, 0).unwrap();
+    let mut gap = bytes.clone();
+    gap.insert(50, 0);
+    // Second payload begins at 51, relative to its own slot at 32.
+    put_u32(&mut gap, 36, 19).unwrap();
+    assert_eq!(
+        NodeData::from_page_bytes(&gap, Some(0)).unwrap().inodes[1].key(),
+        &[2]
+    );
+    for (at, word) in [(36, 17), (40, 0), (40, u32::MAX)] {
+        let mut invalid = bytes.clone();
+        put_u32(&mut invalid, at, word).unwrap();
+        assert!(matches!(
+            NodeData::from_page_bytes(&invalid, Some(0)),
+            Err(Error::Invalid)
+        ));
+    }
+    for len in [16, 31, 32, 47, 48, bytes.len() - 1] {
+        assert!(matches!(
+            NodeData::from_page_bytes(&bytes[..len], Some(0)),
+            Err(Error::Invalid)
+        ));
+        assert!(matches!(
+            leaf.write_to_buffer(&mut vec![0; len], 0, 0),
+            Err(Error::Invalid)
+        ));
+    }
+}
+
+#[test]
+fn mutation_guard_node_build_tree_makes_progress() {
+    // A broken termination condition can keep allocating one-child roots.
+    // Start the deadline only after the worker is scheduled.
+    let (ready, start) = std::sync::mpsc::sync_channel(0);
+    let (send, done) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let leaves = (1..=4)
+            .map(|key| NodeData {
+                is_leaf: true,
+                pgid: 0,
+                inodes: vec![item(key, 1)],
+            })
+            .collect();
+        let mut arena = NodeArena::new();
+        ready.send(()).unwrap();
+        let id = arena.build_tree(leaves, 96, DEFAULT_FILL_PERCENT);
+        send.send((arena, id)).unwrap();
+    });
+    start.recv().unwrap();
+    let (arena, id) = done
+        .recv_timeout(std::time::Duration::from_millis(500))
+        .expect("four leaves must converge to one root");
+    worker.join().unwrap();
+    let root = arena.node(id).unwrap();
+    assert!(root.parent.is_none());
+    assert_eq!(root.children.len(), 2);
+    for (separator, &child) in root.inodes.iter().zip(&root.children) {
+        let branch = arena.node(child).unwrap();
+        assert_eq!(separator.key(), branch.inodes[0].key());
+        assert_eq!(&branch.key, separator.key());
+        assert_eq!(branch.parent, Some(id));
+        assert_eq!(branch.children.len(), 2);
+    }
+}
+
+#[test]
+fn mutation_guard_node_branch_offsets_and_child_ids() {
+    let branch = NodeData {
+        is_leaf: false,
+        pgid: 4,
+        inodes: vec![
+            Inode::new(0, 5, b"a".to_vec(), vec![]),
+            Inode::new(0, 6, b"bc".to_vec(), vec![]),
+        ],
+    };
+    let second = PAGE_HEADER_SIZE + BRANCH_PAGE_ELEMENT_SIZE;
+    let mut bytes = vec![0; second + BRANCH_PAGE_ELEMENT_SIZE + 3];
+    branch.write_to_buffer(&mut bytes, 4, 0).unwrap();
+    assert_eq!(
+        read_u32(&bytes, second + BRANCH_ELEM_POS_OFFSET).unwrap() as usize,
+        BRANCH_PAGE_ELEMENT_SIZE + 1
+    );
+    assert_eq!(
+        read_u32(&bytes, second + BRANCH_ELEM_KSIZE_OFFSET).unwrap(),
+        2
+    );
+    assert_eq!(
+        read_u64(&bytes, second + BRANCH_ELEM_PGID_OFFSET).unwrap(),
+        6
+    );
+    let page = NodeData::from_page_bytes(&bytes, Some(4)).unwrap();
+    assert_eq!(page.inodes.len(), 2);
+    assert_eq!(page.inodes[0].pgid(), 5);
+    assert_eq!(page.inodes[1].key(), b"bc");
+    assert_eq!(page.inodes[1].pgid(), 6);
+    put_u64(&mut bytes, second + BRANCH_ELEM_PGID_OFFSET, 0).unwrap();
+    assert!(matches!(
+        NodeData::from_page_bytes(&bytes, Some(4)),
+        Err(Error::Invalid)
+    ));
+}

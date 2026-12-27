@@ -51,6 +51,33 @@ class PublicationChecks(unittest.TestCase):
         self.assertLess(consumer.index("cargo generate-lockfile"), audit)
         self.assertLess(audit, consumer.index("cargo run --quiet --locked"))
 
+    def test_packaged_consumer_build_is_isolated(self):
+        script = (Path(__file__).resolve().parent / "check-crate.sh").read_text()
+        target = script.index('export CARGO_TARGET_DIR="$tmp/target"')
+        self.assertLess(script.index("tmp=$(mktemp -d)"), target)
+        self.assertLess(target, script.index("cargo package --locked"))
+        self.assertEqual(script.count("tmp=$(mktemp -d)"), 1)
+
+    def test_integrated_dst_runs_both_scenarios_and_library_pin(self):
+        script = (Path(__file__).resolve().parent / "run-integrated-verification.sh").read_text()
+        self.assertIn("cargo test --locked --test deterministic_simulation\n", script)
+        self.assertIn("cargo test --locked --lib pending_release_waits_for_an_in_flight_reader_begin", script)
+
+    def test_weekly_workload_route_and_failure_retention(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        weekly = workflow.split("\n  weekly-workload:\n", 1)[1].split("\n  nightly-recovery:", 1)[0]
+        self.assertIn("if: github.event.schedule == '17 4 * * 1'\n", weekly)
+        self.assertIn("if: always()", weekly)
+        self.assertIn("if-no-files-found: error", weekly)
+        command = "cargo test --locked --release --test foundation_workload --test concurrency"
+        self.assertIn(command, weekly)
+        script = textwrap.dedent(weekly.split("run: |\n", 1)[1].split("      - uses:", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = "cargo() { echo failed-run; return 9; }\n" + script
+            result = subprocess.run(["bash", "-e", "-c", probe], cwd=tmp, capture_output=True)
+            self.assertEqual(result.returncode, 9)
+            self.assertIn("failed-run", (Path(tmp) / "weekly-workload.log").read_text())
+
     def test_dispatch_dependencies(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
         native = workflow.split("\n  native-release:\n")[1].split("\n  candidate-qualification:")[0]
@@ -74,9 +101,13 @@ class PublicationChecks(unittest.TestCase):
         for job in required:
             route = workflow.split(f"\n  {job}:\n")[1].split("runs-on:", 1)[0]
             self.assertIn("github.event_name == 'workflow_dispatch'", route)
-            self.assertNotEqual(evaluate({k: v for k, v in good.items() if k != job}), 0)
+            missing = {k: v for k, v in good.items() if k != job}
+            self.assertEqual(evaluate(missing), 2)
+            missing[next(iter(missing))] = {"result": "failure"}
+            self.assertEqual(evaluate(missing), 1)
             for result in ("skipped", "failure", "cancelled"):
-                self.assertNotEqual(evaluate({**good, job: {"result": result}}), 0)
+                self.assertEqual(evaluate({**good, job: {"result": result}}),
+                                 1 if result == "failure" else 2)
 
     def test_api_review_rejects_other_breaks(self):
         validate = runpy.run_path(str(Path(__file__).with_name("check-api.py")))["validate"]
@@ -124,6 +155,23 @@ class PublicationChecks(unittest.TestCase):
                 side_effect=[json.dumps(result), json.dumps(jobs)]
             ):
                 candidate("current")
+
+    def test_candidate_failure_precedes_missing_decision(self):
+        run = {"databaseId": 42, "headSha": "current", "conclusion": "failure"}
+        failed = {"name": "miri", "conclusion": "failure"}
+        for sha, jobs, code in [
+            ("current", [failed], 1),
+            ("stale", [failed], 2),
+            ("current", [], 2),
+            ("current", [{"name": "candidate-qualification", "conclusion": "failure"}], 2),
+            ("current", [{"name": "miri", "conclusion": "cancelled"}], 2),
+        ]:
+            with self.subTest(sha=sha, jobs=jobs), patch(
+                "qualification.subprocess.check_output",
+                side_effect=[json.dumps([run]), json.dumps({"headSha": sha, "jobs": jobs})],
+            ), self.assertRaises(SystemExit) as exit_status:
+                candidate("current")
+            self.assertEqual(exit_status.exception.code, code)
 
     def test_missing_links(self):
         reference = {"entry": "TestCase", "path": "case_test.go"}

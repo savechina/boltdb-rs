@@ -59,8 +59,9 @@ PROPERTY_CASES="${PROPERTY_CASES:-1024}" cargo test --test property_verification
   put_delete_operations_match_btree_map_across_reopen -- --exact
 
 echo "== integrated verification: deterministic schedule (Shuttle DST, ${DST_ITERATIONS:-4096}) =="
-DST_ITERATIONS="${DST_ITERATIONS:-4096}" cargo test --test deterministic_simulation \
-  dst_reader_snapshot_survives_random_writer_schedules -- --exact
+DST_ITERATIONS="${DST_ITERATIONS:-4096}" cargo test --locked --test deterministic_simulation
+cargo test --locked --lib pending_release_waits_for_an_in_flight_reader_begin
+cargo test --locked --release --lib pending_release_waits_for_an_in_flight_reader_begin
 
 echo "== integrated verification: Go differential (${DIFF_CASES:-16} seeds) =="
 DIFF_CASES="${DIFF_CASES:-16}" cargo test --test interop \

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The crate is pre-beta. Security fixes target the current development line
+The current release is 0.0.1 (pre-beta). Security fixes target the current development line
 and are tracked under Unreleased in CHANGELOG.md until publication.
 
 CI runs `cargo audit --deny unsound --file Cargo.lock` and repeats the

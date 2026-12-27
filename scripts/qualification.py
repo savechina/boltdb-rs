@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import sys
 
 import verification_report
 
@@ -120,7 +121,7 @@ def campaign(folder):
         if name not in CONSTRUCTOR_FAILURES:
             raise ValueError(f"unreviewed compiler failure: {name}")
         if hashlib.sha256((ROOT / "src/freelist.rs").read_bytes()).hexdigest() != (
-            "6274659efd144b6f1850487d7a362353f367d90af72a2bd8ccccc0c632fe5a78"
+            "4e9a7e553ccc8351431dd91410d25586d2a5b6c8d80e4d2b18b5383b7361e15f"
         ):
             raise ValueError("constructor review requires unchanged freelist source")
         log = logs[name].read_text()
@@ -213,15 +214,38 @@ def candidate(sha):
     def gh(*args):
         return json.loads(subprocess.check_output(["gh", "run", *args], cwd=ROOT))
 
-    runs = gh("list", "--workflow", "ci.yml", "--event", "workflow_dispatch",
-              "--commit", sha, "--limit", "1", "--json", "databaseId,headSha,conclusion")
-    if (len(runs) != 1 or runs[0]["headSha"] != sha
-            or runs[0]["conclusion"] != "success"):
-        raise SystemExit("Blocked candidate qualification: require successful CI dispatch for " + sha)
-    run = gh("view", str(runs[0]["databaseId"]), "--json", "headSha,jobs")
-    decisions = [job["conclusion"] for job in run["jobs"] if job["name"] == "candidate-qualification"]
-    if run["headSha"] != sha or decisions != ["success"]:
-        raise SystemExit("Blocked candidate qualification: missing or skipped decision")
+    def blocked(reason):
+        print("BLOCKED candidate qualification", reason, file=sys.stderr)
+        raise SystemExit(2)
+
+    try:
+        runs = gh("list", "--workflow", "ci.yml", "--event", "workflow_dispatch",
+                  "--commit", sha, "--limit", "1", "--json", "databaseId,headSha,conclusion")
+        if not isinstance(runs, list) or len(runs) != 1 or runs[0]["headSha"] != sha:
+            blocked(f"require CI dispatch for {sha}")
+        run_id = runs[0]["databaseId"]
+        if type(run_id) is not int or run_id <= 0:
+            blocked("invalid dispatch ID")
+        run = gh("view", str(run_id), "--json", "headSha,jobs")
+        if run["headSha"] != sha or not isinstance(run["jobs"], list):
+            blocked("stale or incomplete dispatch")
+    except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as error:
+        blocked(str(error))
+
+    # The aggregate job also exits nonzero for a missing prerequisite.
+    # Only a failed underlying job demonstrates a verification failure.
+    jobs = run["jobs"]
+    failed = [job["name"] for job in jobs if isinstance(job, dict)
+              and job.get("name") and job["name"] != "candidate-qualification"
+              and job.get("conclusion") == "failure"]
+    if failed:
+        print("FAIL candidate qualification", failed, file=sys.stderr)
+        raise SystemExit(1)
+    if any(not isinstance(job, dict) or not job.get("name") for job in jobs):
+        blocked("invalid job data")
+    decisions = [job.get("conclusion") for job in jobs if job["name"] == "candidate-qualification"]
+    if runs[0].get("conclusion") != "success" or decisions != ["success"]:
+        blocked("require successful dispatch and one successful decision")
 
 
 if __name__ == "__main__":

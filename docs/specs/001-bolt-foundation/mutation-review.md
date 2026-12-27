@@ -145,3 +145,46 @@ The production budget checks a fresh assignment and does not count
 timeouts. The three storage files are conservatively classified as P0.
 The two constructor exclusions require the pinned source, tool version,
 replacement site and matching E0277 diagnostic.
+
+### Phase 123 reassessment
+
+The reader-pin test hook in db.rs changes code after page-size validation.
+The preceding power-of-two check excludes both equality cases, 80 and
+4,294,967,295. The dirty-path traversal in tx.rs changes how ancestors are
+collected during commit. It leaves the maximum-depth update, minimum
+bucket-header length check and leaf/branch decoder unchanged. The four
+named transaction controls still kill the corresponding live mutants.
+
+The new focused run retained the same 11 IDs, operators and positions.
+46 of 57 were killed, with no timeouts or uncovered sites. Both affected
+source fingerprints were renewed after automated review. This focused
+report does not count toward the eight-shard production budget.
+
+### Phase 124 storage replay
+
+The 516-operator run had 446 detections, 24 misses, 37 compiler
+rejections and 9 timeouts. Counting actual test failures gives 86/95
+named and 446/479 overall. The 9 unresolved timeouts block acceptance.
+
+Of 33 original misses or timeouts, 12 expressions disappeared in the
+element-slice, header-decoding and page-count changes. They have no
+new detection result. Of the 21 retained operators, 19 were detected
+in the focused replay. Two more inline-header controls were detected.
+The following two remained observable as misses in the raw report.
+
+* At node.rs:444 the minimum per page is exactly 2 in common/types.rs.
+  Multiplying by 2 and adding 2 each yield a split bound of 4.
+  Revisit if the minimum changes.
+* At node.rs:600 replacing AND with OR adds calls for a branch with
+  count other than one or a leaf with count one. In both cases
+  collapse_root returns before touching the page source, sink or arena.
+  Revisit if its early return or either predicate changes.
+
+Neither case is counted as a kill or whitelisted in production. The
+expanded module campaign includes the 21 detected operators alongside
+the prior 15. The range-release loop now has a finite iteration count
+even if a replacement stops advancing the retained prefix. Its source
+fingerprint changed only for that loop and its invariant comment.
+The constructor exclusions still require the same two exact sites and
+compiler diagnostics. The remaining 35 compiler rejections from the
+historical report have no automatic production exemption.

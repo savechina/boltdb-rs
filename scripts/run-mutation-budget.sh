@@ -25,7 +25,7 @@ prerequisites:
 notes:
   CARGO_MUTANTS_JOBS=1..4 overrides the local default of 3 (1 for CI/shards)
   CARGO_PROFILE_TEST_DEBUG defaults to 0 for mutation builds
-  the first run with no prior evidence records a baseline and exits 0
+  the first run records a baseline. Timeouts always fail.
   (see scripts/mutation-budget.py)
 USAGE
 }
@@ -114,7 +114,7 @@ CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}" cargo mutants \
   ${shard_args[@]+"${shard_args[@]}"} \
   -- -E "not test(=$weekly_test) and not test(verification_evidence_is_not_stale_for_the_checked_out_revision) and not binary_id(=boltdb-rs::release_contract) and not binary_id(=boltdb-rs::cli_parity) and not binary_id(=boltdb-rs::commit_cost)" || mutant_status=$?
 
-# Only missed mutants and timeouts are scoreable nonzero outcomes.
+# Misses and timeouts still produce a complete report. Neither counts as caught.
 # Baseline and infrastructure failures also create outcomes.json.
 case "$mutant_status" in
   0|2|3) ;;

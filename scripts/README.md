@@ -46,6 +46,18 @@ record the latest run's evidence. Review the diff before committing.
 
 ## Evidence landing sequence
 
+Use `make perf-record` with the prior same-host Criterion baseline.
+A new worktree needs the original `target/criterion/host-zero-copy-v1.txt`
+and the corresponding `zero-copy-v1` measurement directories from that
+host. The preflight rejects missing or ambiguous estimates before writing
+evidence. Preserve the prior baseline when measuring a candidate.
+
+The weekly workload job repeats nested reopen and concurrency tests for
+30 minutes and retains its output even on failure. Site soak and canary
+evidence remain separate. Candidate checks exit 1 for a failed job and 2
+for missing, stale, skipped or cancelled required results.
+
+
 Evidence-bearing landings MUST use the two-commit sequence (FR-069/SC-039):
 commit guarded implementation sources first without `verify/evidence/*`, then
 regenerate the manifest, report, and fuzz/Kani/performance markers on the clean
@@ -216,7 +228,11 @@ Run `just mutation-module gamma freelist` or
 `make mutation-module TOOL=mutants MODULE=freelist`. Tool defaults to
 `gamma`, module to `all`. Modules are `cursor`, `freelist`, `node`, `page`,
 `meta`, `tx` and `check`. The combined campaigns select 30 Gamma sites or
-15 cargo-mutants sites. Use one combined command to amortize cold builds.
+36 cargo-mutants operators. For the three core storage files, use
+`just mutation-module mutants storage` to run 28 operators against one
+library binary. The corresponding Gamma command runs 12 operators.
+Module runs use three workers by default. Set `CARGO_MUTANTS_JOBS` to
+1 through 4 for cargo-mutants or `GAMMA_JOBS` to 3 or 4 for Gamma.
 The tools have different operators and cannot share a numerical score.
 
 The runner limits compilation to the library and/or transaction and commit

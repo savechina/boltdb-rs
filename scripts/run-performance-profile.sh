@@ -31,6 +31,7 @@ if ! dirty="$(python3 scripts/evidence_guard.py check-clean performance 2>&1)"; 
   printf '%s\n' "$dirty" >&2
   exit 1
 fi
+scripts/check-performance-budget.sh --check-baseline
 revision="$(git rev-parse HEAD)"
 tree_digest="$(python3 scripts/evidence_guard.py digest performance)"
 
@@ -98,8 +99,7 @@ for case in required_cases:
         raise SystemExit(f"missing current Criterion measurement for {case}")
     baseline = estimate(source_case, baseline_label)
     if baseline is None:
-        ratio = None
-        status = "UNBASELINED"
+        raise SystemExit(f"missing baseline for {case}")
     else:
         ratio = mean / baseline
         status = "PASS" if ratio <= 1.05 else "FAIL"
