@@ -87,7 +87,7 @@ mutation: ## Mutation budget (needs cargo-mutants 27.1.0; hours; writes tracked 
 
 MODULE ?= all
 TOOL ?= gamma
-mutation-module: ## Focused storage mutants (TOOL=gamma|mutants MODULE=all|storage|tx|check|freelist|node|page|meta|cursor)
+mutation-module: ## Focused storage mutants (TOOL=gamma|mutants MODULE=all|storage|compiler|constructors|tx|check|freelist|node|page|meta|cursor)
 	python3 scripts/mutation-modules.py "$(TOOL)" "$(MODULE)"
 
 mutation-fast: ## Run focused Gamma regression sites (MODULE=cursor|db|logger|tx|all)

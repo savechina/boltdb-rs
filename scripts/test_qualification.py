@@ -12,11 +12,54 @@ from unittest.mock import patch
 
 from release_notes import render
 from qualification import (
-    candidate, strict_mutations, check_links, campaign, shard_digest, check_shard, release_candidate,
+    check_compiler_failure, candidate, strict_mutations, check_links, campaign, shard_digest, check_shard, release_candidate,
 )
 
 
 class PublicationChecks(unittest.TestCase):
+    def test_independent_decision(self):
+        from qualification import independent_review
+        sha = "a" * 40
+        pr = dict(number=3, state="open", head=dict(sha=sha), user=dict(id=1))
+        review = dict(user=dict(id=2, type="User"), author_association="COLLABORATOR",
+                      state="APPROVED", commit_id=sha, html_url="review-url",
+                      body=f"SC-032 approve NodeArena split and rebalance equivalence at {sha}")
+
+        def check(pull, reviews):
+            with patch("qualification.github", side_effect=[[pull], reviews]):
+                return independent_review(sha)
+
+        self.assertEqual(check(pr, [review]), "review-url")
+        for pull in [dict(pr, state="closed"), dict(pr, head=dict(sha="old"))]:
+            self.assertIsNone(check(pull, [review]))
+        for change in [dict(body="LGTM"), dict(commit_id="old"), dict(state="DISMISSED"),
+                       dict(user=dict(id=1, type="User")), dict(user=dict(id=2, type="Bot")),
+                       dict(author_association="NONE")]:
+            self.assertIsNone(check(pr, [dict(review, **change)]))
+        self.assertIsNone(check(pr, [review, dict(review, state="CHANGES_REQUESTED")]))
+        self.assertIsNone(check(pr, []))
+
+    def test_equivalence_only_removes_approved_misses(self):
+        from qualification import NODE_EDITS, approved_misses
+        rows = [dict(name=n, kind="missed") for n in NODE_EDITS]
+        rows.append(dict(name="control", kind="caught"))
+        names = set(NODE_EDITS) | {"control"}
+        with patch("qualification.independent_review", return_value=None):
+            self.assertEqual(approved_misses(rows, "sha"), set())
+        with patch("qualification.independent_review", return_value="review-url"):
+            approved = approved_misses(rows, "sha")
+            self.assertEqual(approved, NODE_EDITS)
+            self.assertEqual(strict_mutations(rows, names, names, set(), approved), (1, 1))
+            with self.assertRaises(ValueError):
+                strict_mutations(rows[:-1], NODE_EDITS, NODE_EDITS, set(), approved)
+            for kind in ("timeout", "caught", "unviable"):
+                changed = [dict(rows[0], kind=kind), *rows[1:]]
+                with self.assertRaises(ValueError):
+                    strict_mutations(changed, names, names, set(), approved)
+            with tempfile.TemporaryDirectory() as temp:
+                with patch("qualification.ROOT", Path(temp)), self.assertRaises(ValueError):
+                    approved_misses(rows, "sha")
+
     def test_github_notes_match_preview_without_changelog_dates(self):
         pending = "## [Unreleased]\n\n### Fixed\n\n- Preserve snapshots.\n"
         history = "\n## [0.0.1] - 2026-12-19\n\n- Initial release.\n"
@@ -241,6 +284,50 @@ class PublicationChecks(unittest.TestCase):
     def test_incomplete_shards(self):
         with tempfile.TemporaryDirectory() as root, self.assertRaises(ValueError):
             campaign(Path(root))
+
+    def test_compiler_exclusion_requires_exact_replacement_and_error(self):
+        review = json.loads(Path(__file__).with_name("mutation-compiler-review.json").read_text())
+        name = "src/freelist.rs:193:9: replace Freelist::new_array -> Self with Default::default()"
+        phases = [("Build", {"Failure": 101})]
+        log = """error[E0277]: the trait bound `freelist::Freelist: Default` is not satisfied
+   --> src/freelist.rs:193:9
+    |
+193 |         Default::default() /* ~ changed by cargo-mutants ~ */
+"""
+        check_compiler_failure(name, phases, log, review)
+        for bad in (log.replace("193:9", "194:9"), log.replace("E0277", "E0308"),
+                    log.replace("freelist::", "unrelated::"), log.replace("default()", "new()"),
+                    log + "error[E0010]: unrelated failure", log + "error: broken build", ""):
+            with self.assertRaises(ValueError):
+                check_compiler_failure(name, phases, bad, review)
+        for bad in ([], [("Test", {"Failure": 101})], [("Build", "Success")]):
+            with self.assertRaises(ValueError):
+                check_compiler_failure(name, bad, log, review)
+        with self.assertRaises(ValueError):
+            check_compiler_failure(name.replace("new_array", "new_hashmap"), phases, log, review)
+        review["src/freelist.rs"]["sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            check_compiler_failure(name, phases, log, review)
+
+    def test_compiler_replay_rejects_wrong_version_and_duplicate_outcomes(self):
+        check = runpy.run_path(str(Path(__file__).with_name("mutation-modules.py")))["check_compiler_replay"]
+        reviews = {"src/node.rs": {"replacements": {"a": "NodeId", "b": "NodeSlot"}}}
+        first = {"scenario": "Baseline", "summary": "Success"}
+        row = {"scenario": {"Mutant": {"name": "a"}}, "log_path": "log", "phase_results": [],
+               "summary": "Unviable"}
+        other = dict(row, scenario={"Mutant": {"name": "b"}})
+        data = {"cargo_mutants_version": "27.1.0", "outcomes": [first, row, other]}
+        with tempfile.TemporaryDirectory() as temp, patch("qualification.check_compiler_failure"):
+            folder = Path(temp)
+            (folder / "log").write_text("diagnostic")
+            check(folder, data, ["a", "b"], reviews)
+            for invalid in (dict(data, outcomes=[first, row, row]),
+                            dict(data, cargo_mutants_version="old"),
+                            dict(data, outcomes=[first, row]),
+                            dict(data, outcomes=[first, dict(row, summary="CaughtMutant"), other]),
+                            dict(data, outcomes=[first, dict(row, log_path="../outside"), other])):
+                with self.assertRaises(ValueError):
+                    check(folder, invalid, ["a", "b"], reviews)
 
     def test_raw_mutations(self):
         names = {"a", "b"}

@@ -351,3 +351,9 @@ phase, with canary limited to 72 hours. Exit 1 signals an observed failure
 and 2 a blocked decision. Keep the original logs and policy under separate
 site controls. Checksums detect altered files but do not authenticate the
 operator. Synthetic test measurements never qualify a site.
+
+Run `just mutation-module mutants compiler` to reproduce the storage
+compiler review with cargo-mutants 27.1.0. Each reviewed replacement
+must fail in the build phase at the recorded source line with the expected
+missing Default diagnostic. The command checks the baseline, exact
+assignment and raw logs. It does not publish a mutation score.

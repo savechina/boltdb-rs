@@ -188,3 +188,80 @@ fingerprint changed only for that loop and its invariant comment.
 The constructor exclusions still require the same two exact sites and
 compiler diagnostics. The remaining 35 compiler rejections from the
 historical report have no automatic production exemption.
+
+### Phase 125 compiler diagnostics
+
+The [review inventory](../../../scripts/mutation-compiler-review.json)
+pins the full replacement text, site, expected type and source digest.
+A cargo-mutants 27.1.0 replay on the current sources produced 37
+build failures. Each generated expression requires a missing Default
+implementation. This is a compile-time property, not behavioral coverage.
+
+| File | Count | Why the generated value does not exist |
+| --- | ---: | --- |
+| freelist.rs | 3 | The backend constructors choose a concrete representation. A snapshot is built from actual allocator state. |
+| node.rs | 12 | An arena creates slot and generation identities. Composite returns still require a NodeId or NodeSlot. |
+| cursor.rs | 22 | The proposed return requires a cursor, bucket, mapped entry, mapped page or arena identity. The generic with_root function also has no Default bound on its result. |
+
+Qualification checks the exact compiler diagnostic on the changed line
+and requires a build-only Cargo exit 101. Revisit the inventory if an
+implementation, source position, generated expression or tool changes.
+The replay cannot authorize an equivalent survivor or cover a timeout.
+
+### Full storage assignment on 753b4dd
+
+The initial eight shards ran 470 operators, with 430 detections, 37
+confirmed build failures, one miss and two timeouts. Both timeouts
+occurred during concurrent test activity. A single-worker diagnostic
+run caught the line 452 arithmetic change with the fill-percent and
+bucket-statistics assertions. Line 444 still survived.
+
+The final assignment replaced all 59 outcomes of shard 3/8 with its
+complete retry at the original 120-second minimum. The other seven
+shard receipts were unchanged. All eight operator sets were identical
+to the first assignment. No diagnostic result was added to the score.
+
+| Metric | Result |
+| --- | ---: |
+| Detected by tests | 431 |
+| Compiler failure with verified E0277 | 37 |
+| Missed | 2 |
+| Timeout | 0 |
+| Named budget | 93/95 |
+| Overall budget | 431/433 |
+
+The ordinary budget passed. SC-032 still rejects the two NodeArena
+operators at 444:47 and 600:30. See Phase 124 above for their arguments.
+Independent review is outstanding. Neither operator is excluded from
+the denominator or converted into a passing test.
+
+Review inputs for cargo-mutants 27.1.0 on Rust 1.95.0
+
+- Revision `753b4ddd78e83f7bcf8b33c1445d09b1cbc5b5fd`
+- Final shard 3/8 digest `07e82badb08492c2bc3e3bf90290f68ff20007ccba3db4164409a79ed616e606`
+- src/node.rs SHA-256 `70cdfd6a0d27bb87f098a73dd54fa76307f0b20554626c67c550c9edb9070c27`
+- src/common/types.rs SHA-256 `ba77e493107004d74d1da6234f596f47a1d68e7c7a7f4e26f0de0acc602407e8`
+
+Local raw output is retained under `target/qualification-753b4dd/`.
+The prior attempt is under `shards-initial/` and the retry set is under
+`shards/`. The local checker was updated separately from the storage
+snapshot. These receipts cannot qualify a different commit.
+
+## Phase 126 independent decision procedure
+
+Before dispatch, inspect the exact PR head and the two Phase 124 arguments.
+Check the minimum-key constant and evaluate both expressions for every
+entry count. For the root case check leaf and branch roots with zero, one
+and multiple entries. Verify that the additional calls cannot mutate
+the arena, read the source, notify the sink or change the result before
+the second guard returns. Reject the pair if either argument fails.
+
+An independent project collaborator who accepts both arguments can submit
+an **Approve** review on that commit with this single line as the body
+(substitute the full 40-character commit SHA).
+
+    SC-032 approve NodeArena split and rebalance equivalence at <SHA>
+
+This covers only the two named replacements. The production workflow
+reads the approval directly from GitHub. It never treats this procedure
+or local test fixtures as approval. Keep the PR open during qualification.

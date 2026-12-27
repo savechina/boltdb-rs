@@ -15,7 +15,68 @@ EVIDENCE = ROOT / "verify/evidence"
 SPEC = ROOT / "docs/specs/001-bolt-foundation/spec.md"
 
 
-def strict_mutations(rows, expected, critical, exclusions):
+NODE_EDITS = frozenset({
+    "src/node.rs:444:47: replace * with + in NodeArena::split_node_id",
+    "src/node.rs:600:30: replace && with || in NodeArena::rebalance",
+})
+NODE_INPUTS = {
+    "src/node.rs": "70cdfd6a0d27bb87f098a73dd54fa76307f0b20554626c67c550c9edb9070c27",
+    "src/common/types.rs": "ba77e493107004d74d1da6234f596f47a1d68e7c7a7f4e26f0de0acc602407e8",
+}
+
+
+def github(endpoint):
+    pages = json.loads(subprocess.check_output([
+        "gh", "api", "--hostname", "github.com", "--paginate", "--slurp",
+        f"repos/savechina/boltdb-rs/{endpoint}",
+    ], cwd=ROOT))
+    return [item for page in pages for item in page]
+
+
+def independent_review(revision):
+    """Only accept a project review explicitly approving both arguments."""
+    decision = f"SC-032 approve NodeArena split and rebalance equivalence at {revision}"
+    for pr in github(f"commits/{revision}/pulls"):
+        if pr["state"] != "open" or pr["head"]["sha"] != revision:
+            continue
+        approvals = {}
+        # GitHub lists reviews in submission order. Comments are not votes.
+        for review in github(f"pulls/{pr['number']}/reviews"):
+            user = review.get("user") or {}
+            if user.get("type") != "User" or user["id"] == pr["user"]["id"]:
+                continue
+            if review["state"] == "COMMENTED":
+                continue
+            approvals.pop(user["id"], None)
+            if (review["state"] == "APPROVED" and review["commit_id"] == revision
+                    and review["author_association"] in {"OWNER", "MEMBER", "COLLABORATOR"}
+                    and (review["body"] or "").strip() == decision):
+                approvals[user["id"]] = review["html_url"]
+        if approvals:
+            return next(iter(approvals.values()))
+    return None
+
+
+def approved_misses(rows, revision):
+    pending = NODE_EDITS.intersection(r["name"] for r in rows if r["kind"] == "missed")
+    if not pending:
+        return set()
+    for path, digest in NODE_INPUTS.items():
+        source = ROOT / path
+        if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"stale NodeArena equivalence argument for {path}")
+    try:
+        url = independent_review(revision)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print("Independent review unavailable", exc, file=sys.stderr)
+        return set()
+    if not url:
+        return set()
+    print("SC-032 independently reviewed exclusions", url, sorted(pending))
+    return pending
+
+
+def strict_mutations(rows, expected, critical, exclusions, equivalents=frozenset()):
     names = {r["name"] for r in rows}
     if not names or names != expected or len(rows) != len(names):
         raise ValueError("incomplete or duplicate mutation assignment")
@@ -24,12 +85,15 @@ def strict_mutations(rows, expected, critical, exclusions):
     invalid = {r["name"] for r in rows if r["kind"] == "unviable"}
     if invalid != exclusions:
         raise ValueError("compiler exclusions do not match documented failures")
+    missed = {r["name"] for r in rows if r["kind"] == "missed"}
+    if not equivalents <= missed & NODE_EDITS:
+        raise ValueError("equivalence requires a matching NodeArena miss")
     unresolved = [r["name"] for r in rows
                   if r["kind"] not in {"caught", "unviable", "missed"}
-                  or (r["kind"] == "missed" and r["name"] in critical)]
+                  or (r["kind"] == "missed" and r["name"] in critical - equivalents)]
     killed = sum(r["kind"] == "caught" for r in rows)
-    total = len(rows) - len(invalid)
-    if unresolved or not critical - invalid or 10 * killed < 9 * total:
+    total = len(rows) - len(invalid) - len(equivalents)
+    if unresolved or not critical - invalid - equivalents or 10 * killed < 9 * total:
         raise ValueError(f"production mutations {killed}/{total}, unresolved {unresolved}")
     return killed, total
 
@@ -77,6 +141,37 @@ def capture_shard(stage, shard, revision):
         raise ValueError("unmatched mutation run")
 
 
+def check_compiler_failure(name, phases, log, reviews, root=ROOT):
+    """Require the reviewed generated expression itself to fail to type-check."""
+    path, line, _, _ = name.split(":", 3)
+    review = reviews.get(path, {})
+    expected = review.get("replacements", {}).get(name)
+    if not expected or phases != [("Build", {"Failure": 101})]:
+        raise ValueError(f"unreviewed compiler failure: {name}")
+    if hashlib.sha256((root / path).read_bytes()).hexdigest() != review["sha256"]:
+        raise ValueError(f"compiler review requires unchanged source: {path}")
+
+    expression = name.rsplit(" with ", 1)[1]
+    errors = re.findall(r"^error\[.*$", log, re.MULTILINE)
+    diagnostics = re.findall(
+        r"^error\[E0277\]: the trait bound `([^\n`]+): Default` is not satisfied\n"
+        r" +--> " + re.escape(f"{path}:{line}:") + r"\d+\n +\|\n"
+        + re.escape(line) + r" \| +" + re.escape(expression)
+        + r" /\* ~ changed by cargo-mutants ~ \*/$", log, re.MULTILINE,
+    )
+    qualified = {
+        "NodeId": "node::NodeId",
+        "MappedPage<'_>": "page::MappedPage<'_>",
+        "Freelist": "freelist::Freelist",
+        "Cursor<'tx>": "cursor::Cursor<'tx>",
+        "Entry<'_>": "cursor::Entry<'_>",
+    }
+    if (not diagnostics or len(diagnostics) != len(errors)
+            or any(t not in (expected, qualified.get(expected)) for t in diagnostics)
+            or re.search(r"^error: (?!could not compile `boltdb-rs` |command `[^\n]*cargo test --no-run )", log, re.MULTILINE)):
+        raise ValueError(f"unexpected compiler diagnostic: {name}")
+
+
 def campaign(folder):
     budget = runpy.run_path(str(ROOT / "scripts/mutation-budget.py"))
     shards = sorted(folder.glob("mutation-shard-*"))
@@ -94,16 +189,17 @@ def campaign(folder):
             if not re.fullmatch(r"log/[^/]+\.log", o["log_path"]) or not (shard / o["log_path"]).is_file():
                 raise ValueError("missing raw mutation log")
             kind = budget["classify"](o["summary"])
-            if kind == "caught" or o["scenario"] == "Baseline":
+            if kind in {"caught", "missed"} or o["scenario"] == "Baseline":
                 phases = [(p["phase"], p["process_status"]) for p in o["phase_results"]]
-                expected = "Success" if o["scenario"] == "Baseline" else {"Failure": 100}
+                expected = {"Failure": 100} if kind == "caught" else "Success"
                 if phases != [("Build", "Success"), ("Test", expected)]:
                     raise ValueError("unverified baseline or nextest failure")
             if isinstance(o["scenario"], dict) and kind == "unviable":
                 path = (shard / o["log_path"]).resolve()
                 if not path.is_relative_to(shard.resolve()):
                     raise ValueError("untrusted compiler log path")
-                logs[o["scenario"]["Mutant"]["name"]] = path
+                phases = [(p["phase"], p["process_status"]) for p in o["phase_results"]]
+                logs[o["scenario"]["Mutant"]["name"]] = (path, phases)
     inventory = json.loads(subprocess.check_output([
         "cargo", "mutants", "--list", "--json", "--gitignore", "true",
         "--file", "src/node.rs", "--file", "src/cursor.rs", "--file", "src/freelist.rs"
@@ -113,28 +209,12 @@ def campaign(folder):
         raise ValueError("duplicate mutant in independent inventory")
     # The entire three-file storage campaign is P0. No generic exemption
     # for compile errors. Require a reviewed, source-bound diagnostic.
+    reviews = json.loads((ROOT / "scripts/mutation-compiler-review.json").read_text())
     reviewed = set()
-    for record in records:
-        if record["kind"] != "unviable":
-            continue
-        name = record["name"]
-        if name not in CONSTRUCTOR_FAILURES:
-            raise ValueError(f"unreviewed compiler failure: {name}")
-        if hashlib.sha256((ROOT / "src/freelist.rs").read_bytes()).hexdigest() != (
-            "4e9a7e553ccc8351431dd91410d25586d2a5b6c8d80e4d2b18b5383b7361e15f"
-        ):
-            raise ValueError("constructor review requires unchanged freelist source")
-        log = logs[name].read_text()
-        if "E0277" not in log or "Freelist" not in log or "Default" not in log:
-            raise ValueError(f"unexpected compiler diagnostic: {name}")
+    for name, (path, phases) in logs.items():
+        check_compiler_failure(name, phases, path.read_text(), reviews)
         reviewed.add(name)
-    return strict_mutations(records, names, names, reviewed)
-
-
-CONSTRUCTOR_FAILURES = {
-    f"src/freelist.rs:{line}:9: replace Freelist::new_{backend} -> Self with Default::default()"
-    for line, backend in [(193, "array"), (203, "hashmap")]
-}
+    return strict_mutations(records, names, names, reviewed, approved_misses(records, revision))
 
 
 def check_links(rows, results, upstream):

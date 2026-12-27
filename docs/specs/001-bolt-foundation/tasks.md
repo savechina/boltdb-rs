@@ -1556,7 +1556,7 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [ ] T585 HIGH F7 Extend scripts/check-recovery-traces.py beyond CloneCommit and CloneRollback. Map each applicable TLC transition and counterexample to a Rust replay, verify the corrected and defective outcomes and trace Rust failures back to models or reviewed limitations per Phase 113 and T562 (partial)
 - [ ] T586 HIGH F8 Complete the tests/commit_order.rs, tests/powerfailure.rs and tests/recovery.rs fault matrix for both freelists across allocation, data, freelist, meta, publication and reclamation. Include overflow pages, nested buckets and pinned readers. Verify two reopens, transaction IDs, contents and page ownership against allowed outcomes per Phase 114 and T563 (partial)
 - [X] T587 HIGH F10 Distinguish verified FAIL from BLOCKED in scripts/qualification.py and the candidate workflow. Preserve FAIL when another result is missing, reject stale or incomplete receipts and test both exit codes and skipped dependencies per Phases 117–118 and T567 (partial)
-- [ ] T588 HIGH F11 Regenerate the guarded verification bundle from the final implementation inputs. Run both suites, all ten fuzz targets, Kani, Verus, TLC, DST, performance budgets and paired reference checks. Validate the gzip report, provenance and weekly evidence with strict validation and retain original run identities per FR-069, SC-024, SC-039 and Phase 121 (partial)
+- [X] T588 HIGH F11 Regenerate the guarded verification bundle from the final implementation inputs. Run both suites, all ten fuzz targets, Kani, Verus, TLC, DST, performance budgets and paired reference checks. Validate the gzip report, provenance and weekly evidence with strict validation and retain original run identities per FR-069, SC-024, SC-039 and Phase 121 (local snapshot 753b4dd, Phase 125)
 - [ ] T589 HIGH F12 Obtain a successful candidate dispatch on the exact pre-bump revision. Verify Windows x64 copy, backup and process locking, Linux proofs, native guest recovery, complete Miri and ASan jobs, extended fuzz and eight disjoint mutation shards with the strict P0 score. Reject unresolved timeouts and unjustified exclusions per Phases 110/117, T568 and T575 (partial)
 - [ ] T590 HIGH F13 Build the verified Cargo archive in a fresh target directory in scripts/check-crate.sh. Exercise independent consumers in both configurations, confirm the reviewed v0.0.1 migration and MSRV and require the exact clean versioned publish dry-run before tagging per plan Phase 119 and T569 (partial)
 - [ ] T591 HIGH F14 Collect site-bound workload evidence over at least 24 hours against declared budgets. Verify Go to Rust to Go, backup, restore, recovery time and rollback on approved disposable representative copies. Keep these deployment checks separate from crate publication per Phases 115–116 and T564/T565 (partial)
@@ -1650,3 +1650,108 @@ validation with required fuzz evidence remains blocked. The prior clean
 snapshot predates these storage edits. Its results cannot qualify this tree.
 Formatting, all-target/all-feature Clippy, the panic allowlist and
 workflow lint passed. No version bump or publication was performed.
+
+## Phase 125 — Local candidate verification
+
+- [X] T598 Reproduce all 37 reviewed compiler failures at their current locations with cargo-mutants 27.1.0. Verify the baseline and require an exact source, replacement, build status and missing Default diagnostic. Reject duplicate, unrelated and incomplete outcomes.
+- [X] T599 Run the default integrated schedule budget on the isolated storage candidate. Seed 20261208, 4096 random and 4096 PCT schedules per scenario. Keep nightly and hosted status distinct.
+- [ ] T600 Complete candidate qualification including a clean performance window, the strict report and all eight mutation shards. Do not treat the historical 516-operator score as the new assignment.
+
+The storage snapshot is `753b4dd`. The compiler replay and its new
+diagnostic checker are separate local verification tooling. The snapshot
+contains the storage sources tested by both campaigns. A later change to
+the candidate revision requires fresh release qualification.
+
+All 30 Kani harnesses passed without skips, 75 TLC configurations matched
+their expected outcomes (20 clean and 55 declared violations), and the
+Verus command and 24 congruence tests passed. All ten address-sanitized
+fuzz targets completed the 256-run CI budget. The 1024-case property test,
+16-seed Go and replay comparisons, stored differential corpus, and 30
+interop tests passed. The report producer ran 695 passing tests with
+11 report consumers deferred. One documentation test showed a Nextest
+leak indicator and passed separately without it. All five doctests passed.
+
+The 12 Shuttle scenarios completed 98,304 schedules in total. The
+snapshot-to-pin barrier also passed debug and release runs. The pinned
+bbolt comparison found 297 matches and two per-engine outcomes, zero
+missing and zero different. Control, Go and Rust each passed 19 native
+recovery checks. These observations do not establish unrestricted
+behavioral equivalence.
+
+The first same-host performance run overlapped volume tests. It exceeded
+the 5% limit on commit (1.3442, also used for the discard logger label),
+remap churn (1.2239) and reader/writer churn (1.2496). The failed
+measurement was retained. No baseline change is permitted for a retry.
+
+### Candidate evidence update for T588
+
+The rerun on 753b4dd passed the same-host budget with the original
+zero-copy-v1 baseline. Relative means were 0.8854 for point get, 0.6697
+for scan, 0.9541 for update commit and its logger alias, 0.7961 for
+remap churn and 0.8602 for reader/writer churn. The previously failing
+performance contract passed before the complete report was regenerated.
+
+Strict validation with required fuzz evidence passed on the isolated
+candidate. The gzip report is PASS with zero failed rows. The default
+suite passed 706/706 and surgery passed 722/722. All 15 invariant mappings
+were checked against both suites and TLC. Nextest flagged surviving_meta
+and error_writes_schedule_preserves_committed_state as leaky in the
+respective suites. Neither flag recurred during isolated reruns. The
+current CI fuzz marker is distinct from the separately validated historical
+weekly campaign. All 340 guarded files were compared byte for byte before
+copying the report, manifest, fuzz, Kani and performance records back.
+
+This supersedes the local failure recorded for T588 on the earlier tree.
+The dirty development checkout itself still cannot pass the clean-tree
+check. The full storage mutation and hosted qualification gates remain
+separate from the local evidence result.
+
+### T583 nightly budget on the local candidate
+
+The nightly commands completed locally with 8,192 random and 8,192 PCT
+schedules per scenario (196,608 total, 2,872.02 seconds). This run used
+the default scenario seed derivation. The separate 4,096 run used the
+explicit seed above. All 12 coverage assertions passed. No failing
+schedule was observed. Hosted nightly status remains unverified.
+
+| Scenario | Random | PCT |
+| --- | --- | --- |
+| Pinned reader across remap | PASS | PASS |
+| Reader after publication | PASS | PASS |
+| Snapshot during churn | PASS | PASS |
+| Distinct live snapshots | PASS | PASS |
+| Snapshot export during remap | PASS | PASS |
+| Removal while snapshot is pinned | PASS | PASS |
+| Cursor across publication | PASS | PASS |
+| Bucket creation and deletion with reader | PASS | PASS |
+| Teardown, publication and reader begin | PASS | PASS |
+| Nested rollback, remap, sibling isolation and reopen | PASS | PASS |
+| Atomic reader pin and writer release | PASS | PASS |
+| Pending release cannot pass an unpinned snapshot | PASS | PASS |
+
+The same run passed 3 commit-order tests, 10 power-failure tests and
+the 64-seed differential replay. Both profiles of the library barrier
+test passed separately on the same revision.
+
+### T597 and T600 decision after the complete run
+
+All eight shards completed on the isolated candidate. The final 470
+operators comprise 431 caught, 37 compiler failures, two misses and zero
+timeouts. Named and overall budgets passed. Both production misses
+remain open pending independent review. The initial shard, single-worker
+diagnostic and full retry are retained separately. See the
+[assignment and review inputs](mutation-review.md#full-storage-assignment-on-753b4dd).
+The production decision remains blocked. No hosted dispatch, tag, package
+publication or version change was made.
+
+After the evidence refresh, the main checkout passed all eight release
+tests. Of 44 combined release and verification contracts, only the
+dirty-tree guard failed. The clean storage candidate passed that check.
+The default mutation status now reads the 470-operator merged output.
+The original 516-operator run remains under
+`target/qualification-753b4dd/previous-516/`.
+
+## Phase 126 — independent review handoff
+
+- [x] T601 Add a source-bound, exact-commit GitHub approval check for the two NodeArena misses. Preserve historical scores and reject unapproved P0 misses.
+- [ ] T602 Obtain an independent decision using the Phase 126 procedure in mutation-review.md on the final pre-bump PR head. Keep T597, T600 and T589 open until that revision passes the eight-shard dispatch. This decision does not satisfy T580 conversion review.

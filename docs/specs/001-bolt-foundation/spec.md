@@ -2005,3 +2005,28 @@ index or moves one eligible page out by swapping in the unvisited tail.
 The number of unvisited pages decreases by one in both cases. Bound the
 iteration by the initial pending count and preserve bbolt's swap order,
 allocation transaction pairing, and reader pin semantics on both backends.
+
+## Phase 125 — Compiler diagnostics for storage mutations
+
+A compiler exclusion requires cargo-mutants 27.1.0, an exact reviewed
+replacement identity in the independent inventory, a matching source
+digest, a single failing Cargo build (exit 101), and the expected E0277
+for the missing Default implementation on the changed expression.
+Any additional compiler error blocks qualification. Test failures,
+timeouts, unexplained misses and equivalence decisions remain separate.
+Do not add Default to a storage type to satisfy a generated replacement.
+
+#### Phase 126 — independent mutation decisions
+
+SC-032. The production checker currently cannot consume a reviewed
+equivalence. Keep both raw misses and the historical budget unchanged.
+Limit possible exclusions to the exact two documented NodeArena edits
+under cargo-mutants 27.1.0. Pin the source and minimum-key definition.
+Require an explicit GitHub approval of the recorded argument on an open
+upstream PR whose head is the tested commit. Require a different human
+account from the PR author with owner, member or collaborator association.
+A generic approval, stale head, dismissal, later change request or missing
+review cannot qualify the pair. Record the review URL in the job log.
+Exclude only matching misses from the production denominator. Keep P0
+coverage nonempty and reject any other miss or timeout. Test both approval
+and rejection with fixtures. No storage, API or on-disk changes.

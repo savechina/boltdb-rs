@@ -111,7 +111,12 @@ def run_gamma(names, tests, targets, out):
     subprocess.run(["cargo", "gamma", "hints"], check=True)
 
 
-def run_mutants(names, tests, targets, out):
+def run_mutants(names, tests, targets, out, compiler=False):
+    sites = MUTANTS
+    if compiler:
+        reviews = json.loads((ROOT / "scripts/mutation-compiler-review.json").read_text())
+        sites = {name: [key.removeprefix(source(name) + ":")
+                        for key in reviews[source(name)]["replacements"]] for name in names}
     args = ["cargo", "mutants", "--gitignore", "true", "--test-tool", "nextest"]
     # In 27.1.0 --re alone also selects unrelated struct-field deletions.
     # Use a line selection diff as a second filter. No source is changed.
@@ -121,9 +126,9 @@ def run_mutants(names, tests, targets, out):
         path = source(name)
         text = Path(path).read_text().splitlines()
         lines.extend([f"--- a/{path}", f"+++ b/{path}"])
-        for line in sorted({int(site.split(":")[0]) for site in MUTANTS[name]}):
+        for line in sorted({int(site.split(":")[0]) for site in sites[name]}):
             lines.extend([f"@@ -{line},1 +{line},1 @@", "- ", "+" + text[line-1]])
-        pattern = "|".join(re.escape(site) for site in MUTANTS[name])
+        pattern = "|".join(re.escape(site) for site in sites[name])
         args.extend(["--file", source(name), "--re", f"^{re.escape(source(name))}:({pattern})"])
     selection.write_text("\n".join(lines) + "\n")
     args.extend(["--in-diff", selection])
@@ -131,17 +136,43 @@ def run_mutants(names, tests, targets, out):
         flag = "--lib" if target == "boltdb" else f"--test={target}"
         args.append(f"--cargo-arg={flag}")
     planned = list_mutants(args)
-    if (len(planned) != sum(len(MUTANTS[name]) for name in names)
+    if (len(planned) != sum(len(sites[name]) for name in names)
             or any(sum(row.startswith(f"{source(name)}:{site}") for row in planned) != 1
-                   for name in names for site in MUTANTS[name])):
+                   for name in names for site in sites[name])):
         raise ValueError(f"cargo-mutants module selection drifted: {planned}")
     expression = " or ".join(f"test({test})" for test in tests)
     jobs = os.environ.get("CARGO_MUTANTS_JOBS", "3")
     if jobs not in ("1", "2", "3", "4"):
         raise ValueError("CARGO_MUTANTS_JOBS must be 1 through 4")
     subprocess.run([*args, "--jobs", jobs, "--output", out, "--", "-E", expression], check=True)
-    outcomes = json.loads((out / "mutants.out/outcomes.json").read_text())["outcomes"]
-    check_mutants(planned, outcomes)
+    folder = out / "mutants.out"
+    data = json.loads((folder / "outcomes.json").read_text())
+    if compiler:
+        check_compiler_replay(folder, data, planned, reviews)
+    else:
+        check_mutants(planned, data["outcomes"])
+
+
+def check_compiler_replay(folder, data, planned, reviews):
+    from qualification import check_compiler_failure
+
+    rows = data["outcomes"]
+    expected = {name for review in reviews.values() for name in review["replacements"]}
+    if (not expected or sorted(planned) != sorted(expected)
+            or data["cargo_mutants_version"] != "27.1.0"
+            or len(rows) != len(expected) + 1 or rows[0]["scenario"] != "Baseline"
+            or rows[0]["summary"] != "Success"):
+        raise ValueError("incomplete compiler replay or failed baseline")
+    for row in rows[1:]:
+        name = row["scenario"]["Mutant"]["name"]
+        path = (folder / row["log_path"]).resolve()
+        if (name not in expected or row["summary"] != "Unviable"
+                or not path.is_relative_to(folder.resolve())):
+            raise ValueError(f"unexpected compiler replay outcome: {name}")
+        phases = [(p["phase"], p["process_status"]) for p in row["phase_results"]]
+        check_compiler_failure(name, phases, path.read_text(), reviews)
+        expected.remove(name)
+    print(f"Validated {len(planned)} compiler failures (zero test detections)")
 
 
 def check_mutants(planned, outcomes):
@@ -202,11 +233,13 @@ fn constructor_backend() {{
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", choices=["gamma", "mutants"])
-    parser.add_argument("module", choices=["all", "storage", "constructors", *SITES], default="all", nargs="?")
+    parser.add_argument("module", choices=["all", "storage", "compiler", "constructors", *SITES], default="all", nargs="?")
     options = parser.parse_args()
     names = list(SITES) if options.module == "all" else [options.module]
 
-    if options.module == "storage":
+    if options.module == "compiler" and options.tool != "mutants":
+        parser.error("compiler replay requires mutants")
+    if options.module in ("storage", "compiler"):
         names = ["freelist", "node", "cursor"]
 
     targets = []
@@ -231,7 +264,7 @@ def main():
     if options.tool == "gamma":
         run_gamma(names, tests, targets, out)
     else:
-        run_mutants(names, tests, targets, out)
+        run_mutants(names, tests, targets, out, compiler=options.module == "compiler")
 
 
 if __name__ == "__main__":
