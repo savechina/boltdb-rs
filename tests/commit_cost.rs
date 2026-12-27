@@ -176,3 +176,96 @@ fn commit_touch_baseline_is_recorded_and_edit_is_correct() {
         );
     }
 }
+
+#[test]
+fn nested_commit_allocations_grow_at_most_quadratically() {
+    fn allocations(depth: usize) -> u64 {
+        let dir = tempfile::tempdir().unwrap();
+        let db =
+            DB::open_with(dir.path().join("nested"), Options::default().no_sync(true)).unwrap();
+        let tx = db.begin_writable().unwrap();
+        let mut bucket = tx.create_bucket(b"root").unwrap();
+        for _ in 1..depth {
+            bucket = bucket.create_bucket(b"next").unwrap();
+        }
+        bucket.put(b"key", b"value").unwrap();
+        allocation_counter::measure(|| tx.commit().unwrap()).count_total
+    }
+    let small = allocations(64);
+    let large = allocations(128);
+    // Doubling the number of full paths and their lengths costs at most
+    // four times as much, with headroom for page and map growth.
+    assert!(
+        small > 0 && large <= small * 5,
+        "64 levels: {small}, 128: {large}"
+    );
+}
+
+#[test]
+fn deep_bucket_reopen_and_sparse_mapping_are_bounded() {
+    const CHILD: &str = "BOLTDB_NESTED_PROBE_PATH";
+    if let Some(path) = std::env::var_os(CHILD) {
+        let path = std::path::PathBuf::from(path);
+        std::fs::File::create_new(&path).unwrap();
+        let db = DB::open(&path).unwrap();
+        const DEPTH: usize = 512;
+        db.update(|tx| {
+            let mut bucket = tx.create_bucket(b"root")?;
+            for _ in 1..DEPTH {
+                bucket = bucket.create_bucket(b"child")?;
+            }
+            bucket.put(b"key", b"value")
+        })
+        .unwrap();
+        db.close().unwrap();
+        // Extend only on platforms where the test filesystem supports holes.
+        #[cfg(all(
+            target_pointer_width = "64",
+            any(target_os = "linux", target_os = "macos")
+        ))]
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len((1_u64 << 32) + 65536)
+            .unwrap();
+        let size = std::fs::metadata(&path).unwrap().len();
+        let db = DB::open_with(&path, Options::default().read_only(true)).unwrap();
+        db.view(|tx| {
+            let mut bucket = tx.bucket(b"root").unwrap();
+            for _ in 1..DEPTH {
+                bucket = bucket.bucket(b"child").unwrap();
+            }
+            assert_eq!(bucket.get(b"key"), Some(b"value".as_slice()));
+            assert!(tx.check(Default::default()).is_empty());
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), size);
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "deep_bucket_reopen_and_sparse_mapping_are_bounded",
+        ])
+        .env(CHILD, dir.path().join("nested.db"))
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(status.success(), "nested probe failed: {status}");
+            assert!(dir.path().join("nested.db").exists());
+            break;
+        }
+        if start.elapsed().as_secs() >= 30 {
+            let _ = child.kill();
+            child.wait().unwrap();
+            panic!("nested probe exceeded 30 seconds");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}

@@ -172,7 +172,7 @@ authoritative machine-readable evidence.
 |---|---|---|---|---|
 | Single writer / many readers | `src/db.rs`, `src/tx.rs` | FR-006 | `tests/concurrency.rs` | ✅ |
 | Reader mapping snapshots, non-blocking remap | `src/db.rs` | FR-007, FR-043 | `tests/zero_copy_read.rs`, TLA+ `Remap` | ✅ |
-| `RawDB.meta_lock` (bbolt `metalock`) | `src/db.rs` | FR-007, FR-043, FR-055 | `tests/deterministic_simulation.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, TLA+ `PinWithSnapshot` | ✅ |
+| `RawDB.meta_lock` (bbolt `metalock`) | `src/db.rs` | FR-007, FR-043, FR-055 | `src/testing.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, TLA+ `PinWithSnapshot` | ✅ |
 | Fixed lock order | `src/db.rs`, `src/tx.rs` | FR-032 | `tests/concurrency.rs`, TLA+ `FixedLockOrder` | ✅ |
 | Batch coalescing/retry | `src/db.rs` | FR-037 | `tests/batch.rs` | ✅ |
 | Cross-process file lock + timeout | `src/db.rs`, `src/os.rs` | FR-014 | `tests/concurrency.rs:cross_process_lock_is_real` | ✅ child-process flock test (T261) |

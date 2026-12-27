@@ -9,6 +9,15 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def list_mutants(args, **kwargs):
+    # CI forces ANSI colors. Compare plain identities with outcomes.json.
+    return subprocess.check_output(
+        [*args, "--list", "--colors", "never"], text=True, **kwargs
+    ).splitlines()
+
+
 # Pin the tested operators at each Gamma source location.
 DELETE = "stmt.delete_call"
 FALSE = "cond.always_false"
@@ -113,7 +122,7 @@ def run_mutants(names, tests, targets, out):
     for target in targets:
         flag = "--lib" if target == "boltdb" else f"--test={target}"
         args.append(f"--cargo-arg={flag}")
-    planned = subprocess.check_output([*args, "--list"], text=True).splitlines()
+    planned = list_mutants(args)
     if (len(planned) != sum(len(MUTANTS[name]) for name in names)
             or any(sum(row.startswith(f"{source(name)}:{site}") for row in planned) != 1
                    for name in names for site in MUTANTS[name])):
@@ -167,7 +176,7 @@ fn constructor_backend() {{
             expected = f"replace Freelist::new_{kind} -> Self with Default::default()"
             args = ["cargo", "mutants", "--in-place", "--cargo-arg=--lib",
                     "--file", "src/freelist.rs", "--re", re.escape(expected)]
-            planned = subprocess.check_output([*args, "--list"], cwd=tree, text=True).splitlines()
+            planned = list_mutants(args, cwd=tree)
             if len(planned) != 1 or not planned[0].endswith(expected):
                 raise ValueError(f"constructor selection drifted: {planned}")
             subprocess.run([*args, "--output", run, "--", "--", "freelist::constructor_backend",

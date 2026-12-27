@@ -1925,17 +1925,17 @@ impl<'tx> RawTx<'tx> {
     fn dirty_bucket_paths(&self) -> Vec<Vec<Vec<u8>>> {
         let trees = self.trees.lock();
         let mut paths = HashSet::new();
-        for (path, tree) in trees.iter() {
-            if !tree.dirty {
-                continue;
-            }
-            // INVARIANT(indexing): `len` iterates 0..=path.len(), so every
-            // `path[..len]` span is inside the slice.
-            for len in 0..=path.len() {
-                paths.insert(path.get(..len).unwrap_or_default().to_vec());
+        for (path, _) in trees.iter().filter(|(_, tree)| tree.dirty) {
+            // A visited prefix already has all its ancestors in the set.
+            let mut prefix = path.as_slice();
+            while let Some((_, parent)) = prefix.split_last() {
+                if !paths.insert(prefix) {
+                    break;
+                }
+                prefix = parent;
             }
         }
-        let mut paths: Vec<_> = paths.into_iter().filter(|path| !path.is_empty()).collect();
+        let mut paths: Vec<_> = paths.into_iter().map(<[_]>::to_vec).collect();
         paths.sort_by_key(|path| std::cmp::Reverse(path.len()));
         paths
     }

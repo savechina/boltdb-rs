@@ -13,7 +13,7 @@ steps:
   3. bump Cargo.toml, Cargo.lock, fuzz/Cargo.lock, README, and docs version references
   4. commit the bump and refresh the verification evidence revision
   5. run release gates, tag vX.Y.Z, push, publish to crates.io,
-     and create the GitHub release with notes from the new CHANGELOG section
+     and create the GitHub release with installation, changes, and links
 
 usage:
   scripts/release.sh (--version <x.y.z> | --bump <level>) [--dry-run] [-h|--help]
@@ -269,19 +269,7 @@ PY
     exit 1
   fi
 
-  if ! python3 - <<'PY'
-import re
-import sys
-from pathlib import Path
-
-text = Path("CHANGELOG.md").read_text(encoding="utf-8")
-match = re.search(r'(?ms)^## \[Unreleased\][ \t]*\n(.*?)(?=^## \[|\Z)', text)
-sys.exit(0 if match and match.group(1).strip() else 1)
-PY
-  then
-    echo "error: CHANGELOG.md has no release notes under ## [Unreleased]; add entries before releasing" >&2
-    exit 1
-  fi
+  python3 scripts/release_notes.py "$VERSION" --unreleased >/dev/null
 
   if ! gh auth status >/dev/null 2>&1; then
     echo "error: gh is not authenticated; run: gh auth login" >&2
@@ -480,24 +468,7 @@ if [[ -n "$FINISH_VERSION" ]] && gh release view "v$VERSION" >/dev/null 2>&1; th
 else
   NOTES_FILE="$(mktemp "${TMPDIR:-/tmp}/boltdb-rs-release-notes.XXXXXX")"
   trap 'rm -f "$NOTES_FILE"' EXIT
-  python3 - "$VERSION" >"$NOTES_FILE" <<'PY'
-import sys
-from pathlib import Path
-
-version = sys.argv[1]
-text = Path("CHANGELOG.md").read_text(encoding="utf-8")
-marker = f"## [{version}]"
-start = text.find(marker)
-if start == -1:
-    raise SystemExit(f"error: CHANGELOG.md lacks a {marker} section")
-start = text.find("\n", start)
-if start == -1:
-    raise SystemExit(f"error: CHANGELOG.md {marker} section has no body")
-start += 1
-next_heading = text.find("\n## [", start)
-section = text[start:] if next_heading == -1 else text[start:next_heading]
-print(section.strip())
-PY
+  python3 scripts/release_notes.py "$VERSION" >"$NOTES_FILE"
   gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$NOTES_FILE"
 fi
 

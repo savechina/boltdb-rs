@@ -1504,38 +1504,13 @@ impl RawDB {
         let guard = self.current_mapping.read();
         let snapshot = guard.as_ref().ok_or_else(|| self.begin_snapshot_error())?;
         let meta = self.meta()?;
-        #[cfg(any(test, debug_assertions))]
-        self.park_begin_read_before_pin()?;
+        #[cfg(test)]
+        crate::testing::before_reader_pin();
         let tid = meta.txid();
         if let Some(fl) = self.freelist.get() {
             fl.lock().add_readonly_txid(tid);
         }
         Ok((snapshot.clone(), meta, Some(tid)))
-    }
-
-    /// Deterministic test seam for the snapshot-to-pin window. When
-    /// `BOLTDB_TEST_PARK_BEGIN_READ=before_pin` is set, this parks after the
-    /// snapshot and metadata read until the file named by
-    /// `BOLTDB_TEST_PARK_BEGIN_READ_RELEASE` exists (1 ms poll, 30 s bound).
-    #[cfg(any(test, debug_assertions))]
-    fn park_begin_read_before_pin(&self) -> crate::Result<()> {
-        if std::env::var("BOLTDB_TEST_PARK_BEGIN_READ").as_deref() != Ok("before_pin") {
-            return Ok(());
-        }
-        let release = std::env::var("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE")
-            .map_err(|_| crate::Error::Invalid)?;
-        let release = PathBuf::from(release);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while !release.exists() {
-            if std::time::Instant::now() >= deadline {
-                return Err(crate::Error::Io(std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    "begin_read park timed out waiting for release file",
-                )));
-            }
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        Ok(())
     }
 
     pub(crate) fn end_read(&self, tid: crate::common::TxId) {

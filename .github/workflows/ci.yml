@@ -58,6 +58,14 @@ jobs:
       - run: scripts/check-allowlist.sh
       - run: scripts/check-panic-allowlist.sh
       - run: scripts/check-doc-comments.sh
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
+      - name: Audit crate and fuzz dependencies against RustSec
+        run: |
+          cargo audit --deny unsound --file Cargo.lock
+          cargo audit --deny unsound --file fuzz/Cargo.lock
+      - run: cargo test --locked --manifest-path fuzz/Cargo.toml --test storage_mutations
       - name: Verify packaged crate and downstream consumer
         run: scripts/check-crate.sh
       - name: Check verification and mutation runner contracts
@@ -188,6 +196,8 @@ jobs:
           go-version: '1.25.5'
       - uses: Swatinem/rust-cache@v2
       - run: |
+          cargo test --locked --lib pending_release_waits_for_an_in_flight_reader_begin
+          cargo test --locked --release --lib pending_release_waits_for_an_in_flight_reader_begin
           cargo test --locked --test deterministic_simulation --test commit_order --test powerfailure
           cargo test --locked --test differential_replay differential_replay_matches_go_and_writes_corpus_on_mismatch -- --exact
 

@@ -1908,3 +1908,78 @@ must decode on demand without a working-tree cache. A missing, corrupt or
 truncated archive must block validation even if old raw JSON exists.
 Exclude timestamps and source filenames from gzip headers and replace the
 archive atomically. No database, crate API, version or history change.
+
+### Phase 121 — correctness and compatibility for the 0.0.2 candidate
+
+Keep the crate pre-beta and defer the version bump to release. Prioritize
+durability, snapshot isolation, malformed input handling and bbolt v1.4.0
+interoperability. Retain the existing performance budget. Defer tuning until
+correctness gates pass. No API, engine or file format changes in this slice.
+
+Require all 299 reference cases with their existing acceptance rules. Keep
+paired results separate from per-engine checks for freelist cache reset and
+remap with a live reader. Identify derived fault coverage for the skipped
+TestOpen_MetaInitWriteError separately. A new difference blocks release.
+
+Compare exact mutation identities independently of terminal colors. Reject
+missing, extra or surviving focused mutations. Audit both the crate and fuzz
+lockfiles against RustSec during CI qualification. A failed audit or missing
+advisory database must block qualification. Retain the full candidate gates
+and require a successful dispatch on the final pre-bump commit.
+
+Deny RustSec unsoundness notices even when the audit tool classifies them
+as warnings. Disable the development logger's unused
+timestamp dependency. Requalify guarded inputs
+after dependency changes, including file locking, remap and recovery tests.
+
+For the candidate, raise the memmap2 floor to 0.9.12 and resolve rustix
+1.x to 1.1.7 in both lockfiles. Keep tempfile's unaffected rustix 0.38
+line. Audit the independently resolved packaged consumer in CI as well,
+because library consumers do not inherit this repository's lockfile.
+
+### Phase 122 — nested publication and bounded corruption tests
+
+Preserve bbolt's child-before-parent spill order and all clean ancestors
+needed to publish a dirty descendant. Walk each dirty path toward the root
+until the first previously collected prefix. That prefix already owns its
+ancestor chain. Clone only unique paths. Avoid an arbitrary nesting limit
+or a wire format change. Check commit allocation growth when depth doubles.
+
+Exercise a deep reader across rollback and a committed remap with both
+Shuttle schedulers. Check old and new generations, sibling contents and
+reopened state. Keep sparse-file and extreme depth checks in time-limited
+subprocesses rather than allocating gigabytes per fuzz input. Exercise
+multi-page cycles during scans, checking and compaction. In the existing
+fuzz targets, vary nested depth and mutate the actual bbolt flags, relative
+position and bucket header. Reject invalid mutation spans without writing
+outside the target record. Retain existing target identities and replay.
+
+The reader pin witness must run in both debug and optimized builds.
+Replace the debug-only environment and file parking protocol with a
+thread-local, one-shot test channel in the library test target. Confirm
+the exact snapshot-to-pin transition before testing writer exclusion and
+resume. Production readers must not consult process environment or files
+to execute this test.
+
+For metadata fuzzing, preserve magic, format version, flags and root
+sequence. Rewrite only the five requested fields and the FNV-1a checksum
+in both slots. A known-good image must survive an identity mutation.
+
+Cover every nonzero u32 page size in the mapped-span Kani harness,
+including pages above 4 KiB. Compare the exclusive end and start with a
+wider arithmetic oracle and require rejection on overflow.
+
+## Phase 123 — Local recovery and release checks
+
+For v0.0.2, opening an existing image does not certify its page graph.
+Start each observation from the same bytes. Record open and view errors,
+transaction ID, check findings and bounded visible state. Exercise strict
+publication so an inconsistent graph cannot be published. A rejected write
+must preserve the prior snapshot on reopen. A successful write must sync,
+advance exactly one transaction, retain existing records, expose the new
+bucket and pass the structural sweep. Test default mode separately on the
+known damaged fixtures. Do not infer automatic repair from an ordinary commit.
+
+Constrain each structured edit to a complete declared table and page span,
+including extended freelist counts. No production format or API change.
+Track local checks in tasks.md separately from clean candidate evidence.

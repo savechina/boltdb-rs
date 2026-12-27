@@ -2348,17 +2348,12 @@ publish/close: current_mapping.write / meta0|meta1 locks only — never meta_loc
   `publish_meta_with_mapping` (same thread later) and `close` (which never
   takes `meta_lock`); the writer holding `meta_lock.write` waits only for the
   freelist lock, which readers take after `meta_lock`.
-- Test seam (CD-1a, `cfg(any(test, debug_assertions))`, the
-  `BOLTDB_TEST_IO_FAILURE` class): `BOLTDB_TEST_PARK_BEGIN_READ=before_pin`
-  parks `begin_read` after the snapshot and metadata read until the file
-  named by `BOLTDB_TEST_PARK_BEGIN_READ_RELEASE` exists (1 ms poll, 30 s
-  bound). `tests/deterministic_simulation.rs::pending_release_waits_for_an_in_flight_reader_begin`
-  re-executes itself through the `tests/commit_order.rs` `spawn_child`
-  pattern: the child parks a reader, calls `begin_writable()` under a 2 s
-  watchdog (must not complete), creates the release file, lets the reader
-  finish, and exits 0; before the fix the writer completes inside the
-  watchdog and the child exits with the "release passed an unpinned
-  snapshot" code. `scenario_pending_release_cannot_pass_an_unpinned_snapshot`
+- Test seam (CD-1a, revised in Phase 122). The library test
+  `src/testing.rs::pending_release_waits_for_an_in_flight_reader_begin`
+  arms a thread-local gate under `cfg(test)`. The reader signals after
+  capturing the snapshot and before pinning it. The test checks the meta
+  lock directly and requires the writer to block until the reader resumes.
+  `scenario_pending_release_cannot_pass_an_unpinned_snapshot`
   (Shuttle, registered under `reader_pin_is_atomic_with_snapshot_under_writer_release`)
   seeds two generations so that `pending[txid-1]` holds pages reachable from
   the reader's snapshot, frees and reallocates them from a writer begin, and

@@ -1532,3 +1532,76 @@ See the [v0.0.2 release decision](phase53-release.md).
 
 - [X] T571 Publish only a deterministic gzip archive and decode report data on demand.
 - [X] T572 Verify round-trip bytes, corruption rejection, clean checkout, refresh and release contracts.
+
+## Phase 121
+
+- [X] T573 Verify exact focused mutation selection with forced CI colors.
+- [X] T574 Audit both lockfiles in required CI and verify local results.
+- [ ] T575 Qualify the final pre-bump commit including native recovery and mutation shards.
+
+## Phase 122
+
+- [X] T576 Bound repeated dirty path cloning and verify deep commits and sparse reads.
+- [X] T577 Exercise nested rollback and remap with pinned readers under Shuttle.
+- [X] T578 Correct leaf mutation offsets and replay deep and cyclic input cases.
+
+## Phase 123: Convergence
+
+- [X] T579 CRITICAL F1 Reproduce the exact malformed_file_recovery/seed-02 failure in fuzz/src/targets.rs and fuzz/src/harness.rs. Locate the first invalid transition before assigning the failure to the engine or oracle. Preserve the original, minimize a copy, add a failing Rust regression and replay it under ASan. Require seedgen and the full existing corpus to pass without suppressing valid findings per Constitution V, FR-053 and SC-024 (contradicts)
+- [ ] T580 HIGH F2 Replace the fixed reviewer and review date in scripts/build-conversion-ledger.py with verifiable human review records bound to the reviewed inputs. Reject placeholders and missing or stale attestations in scripts/validate-verification.py with negative tests per FR-060 and SC-030 (contradicts)
+- [ ] T581 HIGH F3 Make the malformed and metadata recovery oracles record open, view, check, update and sync outcomes in fuzz/src/targets.rs. Start both probes from identical bytes, distinguish rejection from successful publication and check reopened data and ownership against independent expected outcomes. Exercise both damaged and healthy controls per FR-052 and INV-01/06/12/14 (partial)
+- [X] T582 HIGH F4 Bound leaf, branch and freelist mutations to the declared page span and valid slot or payload in fuzz/src/harness.rs. In fuzz/tests/storage_mutations.rs cover malformed counts, position and size overflow, adjacent guard pages, overflow continuations and truncated tables. Assert unchanged bytes outside each intended field per Phase 122 and INV-15 (partial)
+- [ ] T583 HIGH F5 Run the relocated library reader-pin test in the nightly workflow and both build profiles. Finish the seeded full Shuttle random and PCT runs on the corrected implementation. Record per-scenario completion including nested rollback, remap, sibling isolation and reopen. Retain a replay schedule for any failure per FR-055, SC-025 and T577 (partial)
+- [ ] T584 HIGH F6 Extend scripts/qualification.py and surface checks from grouped links to individual positive and adverse witnesses, invariant IDs and executed observations. Reject deleted and orphaned links, preserve the two per-engine cases and report the derived initialization fault separately per Phase 109 and T558 (partial)
+- [ ] T585 HIGH F7 Extend scripts/check-recovery-traces.py beyond CloneCommit and CloneRollback. Map each applicable TLC transition and counterexample to a Rust replay, verify the corrected and defective outcomes and trace Rust failures back to models or reviewed limitations per Phase 113 and T562 (partial)
+- [ ] T586 HIGH F8 Complete the tests/commit_order.rs, tests/powerfailure.rs and tests/recovery.rs fault matrix for both freelists across allocation, data, freelist, meta, publication and reclamation. Include overflow pages, nested buckets and pinned readers. Verify two reopens, transaction IDs, contents and page ownership against allowed outcomes per Phase 114 and T563 (partial)
+- [ ] T587 HIGH F10 Distinguish verified FAIL from BLOCKED in scripts/qualification.py and the candidate workflow. Preserve FAIL when another result is missing, reject stale or incomplete receipts and test both exit codes and skipped dependencies per Phases 117–118 and T567 (partial)
+- [ ] T588 HIGH F11 Regenerate the guarded verification bundle from the final implementation inputs. Run both suites, all ten fuzz targets, Kani, Verus, TLC, DST, performance budgets and paired reference checks. Validate the gzip report, provenance and weekly evidence with strict validation and retain original run identities per FR-069, SC-024, SC-039 and Phase 121 (partial)
+- [ ] T589 HIGH F12 Obtain a successful candidate dispatch on the exact pre-bump revision. Verify Windows x64 copy, backup and process locking, Linux proofs, native guest recovery, complete Miri and ASan jobs, extended fuzz and eight disjoint mutation shards with the strict P0 score. Reject unresolved timeouts and unjustified exclusions per Phases 110/117, T568 and T575 (partial)
+- [ ] T590 HIGH F13 Build the verified Cargo archive in a fresh target directory in scripts/check-crate.sh. Exercise independent consumers in both configurations, confirm the reviewed v0.0.1 migration and MSRV and require the exact clean versioned publish dry-run before tagging per plan Phase 119 and T569 (partial)
+- [ ] T591 HIGH F14 Collect site-bound workload evidence over at least 24 hours against declared budgets. Verify Go to Rust to Go, backup, restore, recovery time and rollback on approved disposable representative copies. Keep these deployment checks separate from crate publication per Phases 115–116 and T564/T565 (partial)
+- [ ] T592 HIGH F15 Run a reversible 24–72 hour monitored canary after site qualification. Bind integrity, resource, latency and rollback results to the approved candidate and retain the independent scripts/production_gate.py decision per Phase 118 and T567 (partial)
+- [ ] T593 MEDIUM F9 Add weekly sustained workload coverage to .github/workflows/ci.yml with a routing contract test and retained results. Distinguish CI workload evidence from deployment-specific soak evidence per plan Phases 109–118 weekly event matrix (missing)
+
+### v0.0.2 release review — 2026-12-27
+
+**BLOCKED** on the local working tree based on `092d13a`. Package version
+remains 0.0.1. These results describe local checks only.
+
+| Gate | Observed result |
+| --- | --- |
+| Formatting, Clippy, allowlists, documentation | PASS. Both Clippy configurations, both rustdoc builds and 5 doctests per configuration passed. |
+| Default nextest | FAIL. Run `9df96c0c-e9d8-4d90-804d-5030977fc736` passed 693 of 698 with 5 failures and no skips. Nextest flagged one leaky platform parity test. |
+| Surgery nextest | FAIL. Run `8af64c1d-46b5-4869-9309-16d5baaa4ffd` passed 709 of 714 with the same 5 failures and no skips. |
+| Commit and recovery | PASS. Commit cost 3/3, commit order 3/3, power failure 10/10 and recovery 19/19. The broader T586 matrix is open. |
+| T577 / T583 | Local PASS. Release Shuttle with seed 20261208 completed 1,024 random and 1,024 PCT iterations per scenario in 331.90 s. Both reader-pin scenarios and all ten snapshot scenarios completed. The library reader-pin test passed in debug and release. Nightly commands added. Hosted nightly execution remains unverified. |
+| T578 / T579 / T582 | Local PASS. Storage harness 9/9. Seed generation produced 75 inputs outside the checkout. Deterministic replay passed all 1,877 existing inputs across 10 targets. ASan replay passed 12 fixed recovery seeds and the reduced six-page copy. Extended fuzz qualification remains open. |
+| T581 | Partial. Seed-02 opens but rejects view and update. The old oracle assumed successful publication. Seed-05 retains existing child damage after a default commit. Strict mode rejects that commit. Controls check both modes and healthy publication. Full independent nested ownership and content comparison remains open. |
+| T588 | FAIL. Strict validation with required fuzz evidence rejected uncommitted guarded inputs. The report for `910e086` contains 297 equal rows and 2 per-engine acceptances. It cannot qualify this working tree. |
+| T575 / T589 | BLOCKED. The candidate check found no successful qualifying dispatch for `092d13a`. Qualify the final clean pre-bump SHA. |
+| T590 | Pending. The versioned archive and locked publish dry-run have not been qualified. |
+
+Shuttle completion covers pinned remap, post-publication reads, churn, distinct
+snapshots, export, removal, cursor traversal, bucket create/delete, teardown,
+nested rollback and remap, reader pinning and pending release. Nested reopen
+verified the committed value, unchanged sibling and empty check findings.
+
+Resolve evidence provenance and refresh on committed inputs before rerunning
+both suites. Verify the final candidate dispatch and package before publishing.
+T591 and T592 are separate deployment checks.
+
+The historical per-engine rows cover freelist cache reset
+(`bbolt-test-164`) and reader/writer remapping
+(`module-boundary-reader-writer-remap`). The upstream skipped
+`TestOpen_MetaInitWriteError` has a derived fault test, not a direct
+upstream execution. Do not claim complete behavioral equivalence.
+
+The default suite flagged
+`meta_initialization_io_failure_preserves_parent_and_reports_error`
+as leaky. Isolated nextest run `ee9d8250-37bd-451c-8444-054d23f7da64`
+passed without that flag. The cause remains unconfirmed.
+
+Both suites failed the current-evidence contract and four release contracts.
+Three release fixtures reported a stale tree digest. The bump contract
+expected the candidate qualification message after the strict evidence
+gate. Recheck that assertion once the earlier evidence gate passes.

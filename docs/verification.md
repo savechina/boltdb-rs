@@ -54,7 +54,7 @@ Run gates in order. Correctness and compatibility precede performance.
 | API and internal type documentation | `scripts/check-doc-comments.sh`, `tests/documentation_contract.rs`, `tests/verification_contract.rs` |
 | Reference public-surface completeness | `scripts/build-reference-symbol-ledger.py --check`, `tests/reference_surface.rs`, `tests/api_surface.rs`, lint CI oracle checkout |
 | Freelist reload and reader gaps | TLA+ `BoltFreelist`, Kani `freelist_reader_gap_membership`, Rust freelist tests and pinned Go overlay |
-| Reader snapshot/pin exclusion and locked order | `tests/deterministic_simulation.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, `tests/hidden_state_inventory.rs` |
+| Reader snapshot/pin exclusion and locked order | `src/testing.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, `tests/hidden_state_inventory.rs` |
 | Reference-equivalent statistics and counters | `tests/interop.rs:bucket_stats_match_go_on_both_implementations_files`, `tests/transaction.rs:bucket_stats_match_reference_table`, `tests/transaction.rs:tx_stats_count_rebalance_and_split_like_the_reference` |
 | Performance budget | `benches/foundation.rs`, `scripts/check-performance-budget.sh` |
 | Unsafe FFI/memory boundary | `scripts/check-allowlist.sh`, `tests/api_contract.rs:unsafe_audit_matches_fr045_allowlist`, `docs/unsafe.md` |

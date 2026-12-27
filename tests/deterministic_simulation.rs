@@ -194,6 +194,7 @@ fn read_tagged(db: &DB, generation: u64, key: &[u8], payload: &[u8]) {
 /// scenario runs; `assert_all_reached` fails the gate if one never did.
 #[derive(Default)]
 struct Coverage {
+    nested_rollback_and_remap: AtomicUsize,
     file_grew_under_pinned_reader: AtomicUsize,
     held_slice_across_remap: AtomicUsize,
     pinned_snapshot_after_remap: AtomicUsize,
@@ -213,7 +214,11 @@ impl Coverage {
     }
 
     fn assert_all_reached(&self) {
-        let targets: [(&str, &AtomicUsize); 11] = [
+        let targets: [(&str, &AtomicUsize); 12] = [
+            (
+                "nested rollback followed by remap and reopen",
+                &self.nested_rollback_and_remap,
+            ),
             (
                 "a writer grew and remapped the file while a reader was pinned",
                 &self.file_grew_under_pinned_reader,
@@ -1172,75 +1177,74 @@ fn reader_pin_is_atomic_with_snapshot_under_writer_release() {
     );
 }
 
-#[test]
-fn pending_release_waits_for_an_in_flight_reader_begin() {
-    let dir = tempfile::tempdir().expect("create park directory");
-    let db_path = dir.path().join("park.db");
-    {
-        let db = DB::open_with(&db_path, Options::default().page_size(1024)).expect("seed open");
-        seed(&db, &[SEED_BYTE; SEED_LEN]);
-    }
-    let release = dir.path().join("release");
-    let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
-        .args(["--exact", "pending_release_waits_child", "--nocapture"])
-        .env("BOLTDB_PARK_DB", &db_path)
-        .env("BOLTDB_TEST_PARK_BEGIN_READ", "before_pin")
-        .env("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE", &release)
-        .status()
-        .expect("spawn park child");
-    assert!(
-        status.success(),
-        "pending release child failed with status {status}"
-    );
-}
-
-#[test]
-fn pending_release_waits_child() {
-    let Ok(db_path) = std::env::var("BOLTDB_PARK_DB") else {
-        return;
-    };
-    let release = std::env::var("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE")
-        .expect("child requires release file path");
-    let db = Arc::new(
-        DB::open_with(&db_path, Options::default().page_size(1024)).expect("child open db"),
-    );
-    let reader_db = Arc::clone(&db);
-    let reader = std::thread::spawn(move || {
-        let tx = reader_db.begin().expect("reader begin while parked");
-        let value = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("reader value")
-            .to_vec();
-        assert_eq!(value.len(), 16 + KEY.len() + SEED_LEN);
-        tx.rollback().expect("reader rollback");
-    });
-    // Let the reader reach the deterministic park point before starting the
-    // writer begin that would otherwise release its snapshot pages.
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    let writer_db = Arc::clone(&db);
-    let (done_tx, done_rx) = std::sync::mpsc::channel();
-    let writer = std::thread::spawn(move || {
-        let result = writer_db.begin_writable();
-        let ok = result.is_ok();
-        if let Ok(tx) = result {
-            tx.rollback().expect("writer rollback");
+fn scenario_nested_rollback_and_remap(coverage: Arc<Coverage>) {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, db) = open(&dir, "nested.db");
+    const DEPTH: usize = 12;
+    fn leaf<'a>(tx: &boltdb::Tx<'a>) -> boltdb::Bucket<'a> {
+        let mut bucket = tx.bucket(BUCKET).unwrap();
+        for _ in 1..DEPTH {
+            bucket = bucket.bucket(b"child").unwrap();
         }
-        done_tx.send(ok).expect("send writer begin result");
-    });
-    match done_rx.recv_timeout(std::time::Duration::from_secs(2)) {
-        Ok(_) => panic!("writer begin completed while the reader was unpinned"),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-        Err(error) => panic!("writer watchdog channel failed: {error}"),
+        bucket
     }
-    std::fs::write(&release, b"release").expect("create release file");
-    reader.join().expect("reader thread");
-    let ok = done_rx
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("writer begin completes after release");
-    assert!(ok, "writer begin must succeed after the reader pins");
-    writer.join().expect("writer thread");
+    db.update(|tx| {
+        let mut bucket = tx.create_bucket(BUCKET)?;
+        bucket.create_bucket(b"sibling")?.put(KEY, b"unchanged")?;
+        for _ in 1..DEPTH {
+            bucket = bucket.create_bucket(b"child")?;
+        }
+        bucket.put(KEY, b"old")
+    })
+    .unwrap();
+    let before = file_len(&path);
+    let payload = growing_payload(&path, NEW_BYTE);
+    let old = db.begin().unwrap();
+    let old_leaf = leaf(&old);
+    let pinned = old_leaf.get(KEY).unwrap();
+    let writer = Arc::clone(&db);
+    let (sent, ready) = channel();
+    let write = thread::spawn(move || {
+        let tx = writer.begin_writable().unwrap();
+        leaf(&tx).put(KEY, b"aborted").unwrap();
+        sent.send(()).unwrap();
+        thread::yield_now();
+        tx.rollback().unwrap();
+        writer
+            .view(|tx| {
+                assert_eq!(leaf(tx).get(KEY), Some(b"old".as_slice()));
+                Ok(())
+            })
+            .unwrap();
+        thread::yield_now();
+        writer.update(|tx| leaf(tx).put(KEY, &payload)).unwrap();
+        payload
+    });
+    ready.recv().unwrap();
+    let concurrent = db.begin().unwrap();
+    let current = leaf(&concurrent);
+    let observed = current.get(KEY).unwrap();
+    let payload = write.join().unwrap();
+    assert!(file_len(&path) > before);
+    assert!(observed == b"old" || observed == payload);
+    assert_eq!(current.get(KEY), Some(observed));
+    assert_eq!(pinned, b"old");
+    assert_eq!(leaf(&old).get(KEY), Some(b"old".as_slice()));
+    drop((current, old_leaf));
+    drop(concurrent);
+    drop(old);
+    Arc::into_inner(db).unwrap().close().unwrap();
+    let reopened = DB::open_with(&path, options()).unwrap();
+    reopened
+        .view(|tx| {
+            assert_eq!(leaf(tx).get(KEY), Some(payload.as_slice()));
+            let sibling = tx.bucket(BUCKET).unwrap().bucket(b"sibling").unwrap();
+            assert_eq!(sibling.get(KEY), Some(b"unchanged".as_slice()));
+            assert!(tx.check(Default::default()).is_empty());
+            Ok(())
+        })
+        .unwrap();
+    Coverage::hit(&coverage.nested_rollback_and_remap);
 }
 
 #[test]
@@ -1252,7 +1256,7 @@ fn dst_reader_snapshot_survives_random_writer_schedules() {
     let per_scenario = per_scenario_iterations();
 
     type Scenario = (u64, fn(Arc<Coverage>));
-    let scenarios: [Scenario; 9] = [
+    let scenarios: [Scenario; 10] = [
         (0, scenario_pinned_reader_survives_remap),
         (1, scenario_reader_after_publication),
         (2, scenario_churn_preserves_pinned_snapshot),
@@ -1262,6 +1266,7 @@ fn dst_reader_snapshot_survives_random_writer_schedules() {
         (6, scenario_cursor_traversal_spans_writer_publication),
         (7, scenario_bucket_create_delete_interleaves_with_reader),
         (8, scenario_teardown_races_publication_and_new_reader),
+        (9, scenario_nested_rollback_and_remap),
     ];
 
     let coverage = Arc::new(Coverage::default());

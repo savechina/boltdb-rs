@@ -22,6 +22,8 @@ done
 mkdir src
 cat > Cargo.toml <<'TOML'
 [workspace]
+# Keep the library's development dependencies out of the consumer lock.
+exclude = ["packaged"]
 [package]
 name = "boltdb-consumer"
 version = "0.0.0"
@@ -51,5 +53,8 @@ fn main() -> boltdb::Result<()> {
     db.close()
 }
 RS
-cargo run --quiet
+# Consumers resolve transitive dependencies independently of the library.
+cargo generate-lockfile
+cargo audit --deny unsound --file Cargo.lock
+cargo run --quiet --locked
 cargo run --quiet --locked --features surgery

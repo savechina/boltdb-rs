@@ -281,6 +281,22 @@ exit "$RUN_STATUS"
             with self.assertRaises(ValueError):
                 check([name], files)
 
+    def test_mutant_list_disables_forced_ci_colors(self):
+        import runpy
+        from unittest.mock import patch
+
+        module = runpy.run_path(str(guard.ROOT / "scripts/mutation-modules.py"))
+        def list_sites(args, **kwargs):
+            self.assertIn("--list", args)
+            self.assertIn("--colors", args)
+            self.assertEqual(args[args.index("--colors") + 1], "never")
+            return ""  # Empty selections must still fail closed.
+
+        with patch.dict(os.environ, CARGO_TERM_COLOR="always"), \
+                patch.object(subprocess, "check_output", list_sites):
+            with self.assertRaisesRegex(ValueError, "selection drifted"):
+                module["run_mutants"](["cursor"], [], [], self.root)
+
     def test_module_mutants_require_baseline_and_complete_detections(self):
         import runpy
         check = runpy.run_path(str(guard.ROOT / "scripts/mutation-modules.py"))["check_mutants"]

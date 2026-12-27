@@ -3466,9 +3466,20 @@ fn damaged_scan_never_commits_a_successful_prefix() {
     let leaf = branch_children(&image, root, 4096)[1] as usize * 4096;
     assert_eq!(read_u16_at(&image, leaf + 8), 2);
     let mut failures = Vec::new();
-    for case in ["valid", "value", "id", "key", "cycle"] {
+    for case in ["valid", "value", "id", "key", "cycle", "two_page_cycle"] {
         let mut bytes = image.clone();
         match case {
+            "two_page_cycle" => {
+                // Redirect the second leaf through a branch back to its parent.
+                bytes[leaf + 8..leaf + 10].copy_from_slice(&1u16.to_le_bytes());
+                bytes[leaf + 10..leaf + 12].copy_from_slice(&1u16.to_le_bytes());
+                bytes[leaf + 16..leaf + 20].copy_from_slice(&16u32.to_le_bytes());
+                bytes[leaf + 20..leaf + 24].copy_from_slice(&4u32.to_le_bytes());
+                bytes[leaf + 24..leaf + 32].copy_from_slice(&root.to_le_bytes());
+                let key = image[leaf + 16..leaf + 20].try_into().unwrap();
+                let pos = leaf + 16 + u32::from_le_bytes(key) as usize;
+                bytes[leaf + 32..leaf + 36].copy_from_slice(&image[pos..pos + 4]);
+            }
             "cycle" => {
                 let child = root as usize * 4096 + 16 + 16 + 8;
                 bytes[child..child + 8].copy_from_slice(&root.to_le_bytes());

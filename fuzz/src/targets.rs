@@ -22,10 +22,26 @@ fn decode<T: for<'a> Arbitrary<'a>>(data: &[u8]) -> Option<T> {
     T::arbitrary_take_rest(Unstructured::new(data)).ok()
 }
 
+// A bbolt page-zero header also decodes as an empty Arbitrary mutation
+// list. Prefer the supplied file whenever its metadata signature survives.
+fn is_database_image(data: &[u8]) -> bool {
+    const MAGIC: [u8; 4] = 0xED0C_DAED_u32.to_le_bytes();
+    data.get(16..20) == Some(MAGIC.as_slice())
+}
+
 /// Decodes `data` as the target's structured input and returns its `Debug`
 /// rendering, or `None` when the bytes do not decode. The seed generator uses
 /// this to verify seed bytes actually decode to intended operation mixes.
 pub fn input_debug(target: &str, data: &[u8]) -> Option<String> {
+    if let ("nested_bucket_model", [b'D', depth, selector]) = (target, data) {
+        return Some(format!("NestedPath({depth}, {selector}, cycle=false)"));
+    }
+    if let ("malformed_file_recovery", [b'C', depth, selector]) = (target, data) {
+        return Some(format!("NestedPath({depth}, {selector}, cycle=true)"));
+    }
+    if target == "malformed_file_recovery" && is_database_image(data) {
+        return Some("RawDatabase".into());
+    }
     let debug = match target {
         "kv_model" | "transaction_export" => {
             decode::<KvModelInput>(data).map(|input| format!("{input:?}"))
@@ -67,7 +83,75 @@ pub fn run_kv_model(data: &[u8]) {
 #[derive(Debug, Arbitrary)]
 pub struct KvModelInput(pub Vec<KvOp>);
 
+// Short inputs exercise whole paths instead of decoding an empty operation
+// list. Bound depth per fuzz iteration. The separate process test goes deeper.
+fn nested_path(depth_byte: u8, selector: u8, cycle: bool) {
+    let depth = 2 + usize::from(depth_byte % 63);
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("chain.db");
+    let options = || crate::regime_options(crate::harness::MUTATOR_PAGE_SIZE);
+    let db = DB::open_with(&path, options()).unwrap();
+    db.update(|tx| {
+        let mut bucket = tx.create_bucket(b"root")?;
+        for _ in 1..depth {
+            bucket = bucket.create_bucket(b"child")?;
+        }
+        bucket.put(b"k", b"old")
+    }).unwrap();
+    assert_structural_invariants(&db);
+    let mut roots = Vec::new();
+    let reader = db.begin().unwrap();
+    let mut bucket = reader.bucket(b"root").unwrap();
+    for _ in 1..depth {
+        roots.push(bucket.root());
+        bucket = bucket.bucket(b"child").unwrap();
+    }
+    assert_eq!(bucket.get(b"k"), Some(b"old".as_slice()));
+    if cycle {
+        drop((bucket, reader));
+        db.close().unwrap();
+        let mut image = std::fs::read(&path).unwrap();
+        let page = u16::try_from(*roots.last().unwrap()).unwrap();
+        let ancestor = roots[usize::from(selector) % roots.len()];
+        assert!(ancestor > 1 && page > 1);
+        apply_structured_mutations(&mut image, &[StructuredMutation::BucketHeader {
+            page, element: 0, field: crate::BucketField::RootPgid, value: ancestor,
+        }]);
+        std::fs::write(&path, image).unwrap();
+        let first = probe_database(&path);
+        let second = probe_database(&path);
+        assert_probe_deterministic(&first, &second);
+        assert!(!first.opened || first.findings.is_none_or(|errors| !errors.is_empty()));
+        return;
+    }
+    let payload = vec![selector; 1 << (selector % 15)];
+    db.update(|tx| {
+        let mut leaf = tx.bucket(b"root").unwrap();
+        for _ in 1..depth {
+            leaf = leaf.bucket(b"child").unwrap();
+        }
+        leaf.put(b"k", &payload)
+    }).unwrap();
+    assert_eq!(bucket.get(b"k"), Some(b"old".as_slice()));
+    drop((bucket, reader));
+    assert_structural_invariants(&db);
+    db.close().unwrap();
+    let reopened = DB::open_with(path, options()).unwrap();
+    reopened.view(|tx| {
+        let mut leaf = tx.bucket(b"root").unwrap();
+        for _ in 1..depth {
+            leaf = leaf.bucket(b"child").unwrap();
+        }
+        assert_eq!(leaf.get(b"k"), Some(payload.as_slice()));
+        Ok(())
+    }).unwrap();
+    assert_structural_invariants(&reopened);
+}
+
 pub fn run_nested_bucket_model(data: &[u8]) {
+    if let [b'D', depth, selector] = data {
+        return nested_path(*depth, *selector, false);
+    }
     let Some(input) = decode::<NestedBucketInput>(data) else {
         return;
     };
@@ -469,6 +553,12 @@ pub fn run_writer_serialization_bytes(data: &[u8]) {
 }
 
 pub fn run_malformed_file_recovery_raw(data: &[u8]) {
+    if let [b'C', depth, selector] = data {
+        return nested_path(*depth, *selector, true);
+    }
+    if is_database_image(data) {
+        return run_raw_recovery_candidate(data);
+    }
     match decode::<MalformedCase>(data) {
         Some(case) => run_malformed_file_recovery(case),
         None => run_raw_recovery_candidate(data),
@@ -483,16 +573,41 @@ fn run_raw_recovery_candidate(bytes: &[u8]) {
     let path = dir.path().join("candidate.db");
     std::fs::write(&path, bytes).expect("write candidate");
     let first = probe_database(&path);
+    std::fs::write(&path, bytes).expect("restore original candidate");
     let second = probe_database(&path);
     assert_probe_deterministic(&first, &second);
-    if first.opened {
-        if let Ok(db) = DB::open_with(&path, fuzz_options()) {
-            let _ = db.update(|tx| {
-                tx.create_bucket(b"recovery-probe")?;
-                Ok(())
-            });
+    if !first.opened {
+        return;
+    }
+    if let Some(findings) = &first.findings {
+        assert!(findings.len() < 4096, "unbounded recovery findings");
+    }
+
+    std::fs::write(&path, bytes).expect("restore original before write");
+    let db = DB::open_with(&path, fuzz_options()).expect("repeat accepted open");
+    db.set_strict_mode(true);
+    let result = db.update(|tx| {
+        tx.create_bucket(b"recovery-probe")?;
+        Ok(())
+    });
+    if result.is_ok() {
+        db.sync().expect("sync recovery commit");
+    }
+    db.close().expect("close write probe");
+    let reopened = probe_database(&path);
+    match result {
+        Err(error) => assert_eq!(reopened, first, "rejected update changed state: {error}"),
+        Ok(()) => {
+            let id = first.txid.expect("read original snapshot");
+            assert_eq!(reopened.txid, Some(id.checked_add(1).expect("txid overflow")));
+            assert_eq!(reopened.visible, first.visible, "existing records changed");
+            let db = DB::open_with(&path, fuzz_options()).expect("reopen recovery commit");
             assert_structural_invariants(&db);
-            db.close().ok();
+            db.view(|tx| {
+                assert!(tx.bucket(b"recovery-probe").is_some());
+                Ok(())
+            }).expect("read recovery commit");
+            db.close().expect("close recovery commit");
         }
     }
 }
@@ -522,24 +637,7 @@ pub fn run_malformed_file_recovery(case: MalformedCase) {
     let bounded = image.len() - image.len() % ps;
     image.truncate(bounded);
 
-    let dir = tempfile::tempdir().expect("malformed directory");
-    let path = dir.path().join("candidate.db");
-    std::fs::write(&path, &image).expect("write candidate");
-
-    let first = probe_database(&path);
-    let second = probe_database(&path);
-    assert_probe_deterministic(&first, &second);
-
-    if first.opened {
-        if let Ok(db) = DB::open_with(&path, fuzz_options()) {
-            let _ = db.update(|tx| {
-                tx.create_bucket(b"recovery-probe")?;
-                Ok(())
-            });
-            assert_structural_invariants(&db);
-            db.close().ok();
-        }
-    }
+    run_raw_recovery_candidate(&image);
 }
 
 #[derive(Debug, Arbitrary)]
@@ -560,6 +658,17 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     hash
 }
 
+/// Mutate one 64-byte bbolt metadata body (excluding the page header).
+pub fn mutate_meta(buf: &mut [u8], mutation: &MetaMutation) {
+    buf[8..12].copy_from_slice(&mutation.page_size.to_le_bytes());
+    buf[16..24].copy_from_slice(&mutation.root.to_le_bytes());
+    buf[32..40].copy_from_slice(&mutation.freelist.to_le_bytes());
+    buf[40..48].copy_from_slice(&mutation.pgid.to_le_bytes());
+    buf[48..56].copy_from_slice(&mutation.txid.to_le_bytes());
+    let checksum = fnv1a64(&buf[..56]);
+    buf[56..64].copy_from_slice(&checksum.to_le_bytes());
+}
+
 /// Meta semantic constraints: rewrite both metas with checksum-valid fields,
 /// then require deterministic, bounded recovery. The mutation is
 /// structure-aware (named meta fields at their pinned offsets), and the
@@ -568,9 +677,6 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 pub fn run_meta_semantic_constraints(mutation: MetaMutation) {
     const PAGE_SIZE: usize = 4096;
     const META_BODY_OFFSET: usize = 16;
-    const META_CHECKSUM_OFFSET: usize = 56;
-    const META_HASH_LEN: usize = 56;
-
     let dir = tempfile::tempdir().expect("meta fuzz directory");
     let path = dir.path().join("meta.db");
     {
@@ -586,43 +692,9 @@ pub fn run_meta_semantic_constraints(mutation: MetaMutation) {
     let mut buf = std::fs::read(&path).expect("read meta fuzz database");
     for slot in 0..2 {
         let base = slot * PAGE_SIZE + META_BODY_OFFSET;
-        buf[base..base + 8].copy_from_slice(&mutation.root.to_le_bytes());
-        buf[base + 16..base + 24].copy_from_slice(&mutation.freelist.to_le_bytes());
-        buf[base + 24..base + 32].copy_from_slice(&mutation.pgid.to_le_bytes());
-        buf[base + 32..base + 40].copy_from_slice(&mutation.txid.to_le_bytes());
-        buf[base + 8..base + 12].copy_from_slice(&mutation.page_size.to_le_bytes());
+        mutate_meta(&mut buf[base..base + 64], &mutation);
     }
-    for slot in 0..2 {
-        let base = slot * PAGE_SIZE + META_BODY_OFFSET;
-        let checksum = fnv1a64(&buf[base..base + META_HASH_LEN]);
-        buf[base + META_CHECKSUM_OFFSET..base + META_CHECKSUM_OFFSET + 8]
-            .copy_from_slice(&checksum.to_le_bytes());
-    }
-    std::fs::write(&path, &buf).expect("write mutated meta fuzz database");
-
-    let first = probe_database(&path);
-    let second = probe_database(&path);
-    assert_probe_deterministic(&first, &second);
-    if let Some(findings) = &first.findings {
-        assert!(
-            findings.len() < 4096,
-            "unbounded check findings on mutated metas: {}",
-            findings.len()
-        );
-    }
-
-    if first.opened {
-        if let Ok(db) = DB::open_with(&path, Options::default().page_size(PAGE_SIZE)) {
-            let _ = db.update(|tx| {
-                let _ = tx.stats();
-                tx.create_bucket(b"post-open")?;
-                Ok(())
-            });
-            let _ = db.stats();
-            let _ = db.sync();
-            db.close().ok();
-        }
-    }
+    run_raw_recovery_candidate(&buf);
 }
 
 pub fn run_durable_reopen(data: &[u8]) {

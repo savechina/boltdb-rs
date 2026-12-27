@@ -150,6 +150,13 @@ pub fn generate(corpus_root: &Path) {
         &["Create", "DeleteBucket", "Put", "Get", "NextSequence", "SetSequence", "Reopen"],
         8,
     );
+    for (target, tag) in [("nested_bucket_model", b'D'), ("malformed_file_recovery", b'C')] {
+        for (index, (depth, selector)) in [(0, 0), (2, 0), (62, 14)].into_iter().enumerate() {
+            let bytes = [tag, depth, selector];
+            assert!(replay(target, &bytes));
+            write_seed(corpus_root, target, 20 + index, &bytes);
+        }
+    }
     seed_structured_target(corpus_root, "cursor_order", &["Put", "Reopen"], 6);
     seed_structured_target(corpus_root, "transaction_export", &["Put", "Delete", "Reopen"], 6);
     seed_structured_target(corpus_root, "freelist_churn", &["Put", "Delete", "Reopen"], 6);

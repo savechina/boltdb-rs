@@ -250,12 +250,27 @@ do not change the full campaign's unviable count.
 
 ### Library crate check
 
-Run `scripts/check-crate.sh` from the checkout. It checks the locked library,
-verifies the Cargo archive and runs a separate consumer against the extracted
-package with default and surgery features. The consumer creates, commits,
+Install `cargo-audit` 0.23.0 and run `scripts/check-crate.sh` from the checkout.
+The script checks the locked library and verifies the Cargo archive.
+A separate consumer resolves and audits its own lockfile before running
+against the extracted package with default and surgery features. The consumer creates, commits,
 closes, reopens and reads a temporary database. It does not publish.
 Run `cargo +1.85 check --locked --lib` with and without `--all-features`
 to reproduce the MSRV job. API migration checks remain separate.
+
+### GitHub release notes
+
+Preview the proposed GitHub body locally before the version bump.
+
+```sh
+python3 scripts/release_notes.py 0.0.2 --unreleased
+```
+
+After the bump, omit `--unreleased` to read the matching version section.
+The release script uses the tag as the title and includes installation,
+changes and version-specific links. The dated heading stays in CHANGELOG.md.
+Both first publication and `--finish` use the same renderer. Resuming skips
+an existing GitHub release.
 
 ### Candidate qualification
 

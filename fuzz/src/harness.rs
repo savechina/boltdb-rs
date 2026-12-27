@@ -596,6 +596,65 @@ fn page_count(buf: &[u8], page_base: usize) -> usize {
     u16::from_le_bytes([buf[page_base + 10], buf[page_base + 11]]) as usize
 }
 
+fn page_end(buf: &[u8], base: usize) -> Option<usize> {
+    let overflow = u32::from_le_bytes(buf.get(base + 12..base + 16)?.try_into().ok()?);
+    let pages = (overflow as usize).checked_add(1)?;
+    let end = base.checked_add(pages.checked_mul(MUTATOR_PAGE_SIZE)?)?;
+    (end <= buf.len()).then_some(end)
+}
+
+fn table_slot(buf: &[u8], base: usize, flag: u16, index: u8) -> Option<usize> {
+    let end = page_end(buf, base)?;
+    if page_flags(buf, base) != flag {
+        return None;
+    }
+    let mut table = base + MUTATOR_PAGE_HEADER_SIZE;
+    let mut count = page_count(buf, base);
+    let width = if flag == MUTATOR_PAGE_FLAG_FREELIST {
+        if count == usize::from(u16::MAX) {
+            let extended = u64::from_le_bytes(buf[table..table + 8].try_into().ok()?);
+            count = usize::try_from(extended).ok()?;
+            if count < usize::from(u16::MAX) {
+                return None;
+            }
+            table += 8;
+        }
+        8
+    } else {
+        MUTATOR_ELEMENT_SIZE
+    };
+    let slot = usize::from(index);
+    (slot < count && count <= (end - table) / width).then_some(table + slot * width)
+}
+
+// Bucket indices count bucket records only. The position is relative to
+// the current leaf element, even when several records share one page.
+fn bucket_value_start(buf: &[u8], base: usize, mut bucket: usize) -> Option<usize> {
+    let word = |at: usize| u32::from_le_bytes(buf[at..at + 4].try_into().unwrap()) as usize;
+    let end = page_end(buf, base)?;
+    let count = page_count(buf, base);
+    let table = base + MUTATOR_PAGE_HEADER_SIZE;
+    let data = table + count * MUTATOR_ELEMENT_SIZE;
+    if data > end {
+        return None;
+    }
+    for slot in (table..data).step_by(MUTATOR_ELEMENT_SIZE) {
+        if word(slot) != MUTATOR_BUCKET_LEAF_FLAG as usize {
+            continue;
+        }
+        if bucket != 0 {
+            bucket -= 1;
+            continue;
+        }
+        let key = slot.checked_add(word(slot + 4))?;
+        let value = key.checked_add(word(slot + 8))?;
+        let size = word(slot + 12);
+        return (key >= data && size >= MUTATOR_BUCKET_HEADER_SIZE && value.checked_add(size)? <= end)
+            .then_some(value);
+    }
+    None
+}
+
 /// Apply every in-bounds mutation to a database image. Each mutation decides
 /// applicability from the actual page flags and element counts, so edits only
 /// ever land inside the structure they name.
@@ -631,20 +690,14 @@ pub fn apply_structured_mutations(buf: &mut Vec<u8>, mutations: &[StructuredMuta
                 value,
             } => {
                 let base = usize::from(*page) * ps;
-                let offset = base
-                    + MUTATOR_PAGE_HEADER_SIZE
-                    + usize::from(*element) * MUTATOR_ELEMENT_SIZE
-                    + match field {
-                        InodeField::Pos => 0,
-                        InodeField::Flags => 4,
+                if let Some(start) = table_slot(buf, base, MUTATOR_PAGE_FLAG_LEAF, *element) {
+                    let offset = match field {
+                        InodeField::Flags => 0,
+                        InodeField::Pos => 4,
                         InodeField::KeySize => 8,
                         InodeField::ValueSize => 12,
                     };
-                if offset + 4 <= buf.len()
-                    && page_flags(buf, base) == MUTATOR_PAGE_FLAG_LEAF
-                    && usize::from(*element) < page_count(buf, base)
-                {
-                    put_u32(buf, offset, *value);
+                    put_u32(buf, start + offset, *value);
                 }
             }
             StructuredMutation::BranchChild {
@@ -653,15 +706,8 @@ pub fn apply_structured_mutations(buf: &mut Vec<u8>, mutations: &[StructuredMuta
                 value,
             } => {
                 let base = usize::from(*page) * ps;
-                let offset = base
-                    + MUTATOR_PAGE_HEADER_SIZE
-                    + usize::from(*element) * MUTATOR_ELEMENT_SIZE
-                    + 8;
-                if offset + 8 <= buf.len()
-                    && page_flags(buf, base) == MUTATOR_PAGE_FLAG_BRANCH
-                    && usize::from(*element) < page_count(buf, base)
-                {
-                    put_u64(buf, offset, *value);
+                if let Some(start) = table_slot(buf, base, MUTATOR_PAGE_FLAG_BRANCH, *element) {
+                    put_u64(buf, start + 8, *value);
                 }
             }
             StructuredMutation::BucketHeader {
@@ -676,55 +722,26 @@ pub fn apply_structured_mutations(buf: &mut Vec<u8>, mutations: &[StructuredMuta
                 if base + ps > buf.len() || page_flags(buf, base) != MUTATOR_PAGE_FLAG_LEAF {
                     continue;
                 }
-                let count = page_count(buf, base);
-                let mut bucket_seen = 0_usize;
-                for index in 0..count {
-                    let element_base = base + MUTATOR_PAGE_HEADER_SIZE + index * MUTATOR_ELEMENT_SIZE;
-                    if element_base + MUTATOR_ELEMENT_SIZE > buf.len() {
-                        break;
-                    }
-                    let flags =
-                        u32::from_le_bytes(buf[element_base + 4..element_base + 8].try_into().expect("fixed 4"));
-                    let ksize =
-                        u32::from_le_bytes(buf[element_base + 8..element_base + 12].try_into().expect("fixed 4"));
-                    let vsize =
-                        u32::from_le_bytes(buf[element_base + 12..element_base + 16].try_into().expect("fixed 4"));
-                    if flags & MUTATOR_BUCKET_LEAF_FLAG == 0 {
-                        continue;
-                    }
-                    if bucket_seen != usize::from(*element) {
-                        bucket_seen += 1;
-                        continue;
-                    }
-                    let value_start = element_base
-                        + MUTATOR_ELEMENT_SIZE
-                        + ksize as usize;
-                    if flags & MUTATOR_BUCKET_LEAF_FLAG != 0
-                        && vsize as usize >= MUTATOR_BUCKET_HEADER_SIZE
-                        && value_start + MUTATOR_BUCKET_HEADER_SIZE <= buf.len()
-                    {
-                        let offset = value_start
-                            + match field {
-                                BucketField::RootPgid => 0,
-                                BucketField::Sequence => 8,
-                            };
-                        put_u64(buf, offset, *value);
-                    }
-                    break;
+                if let Some(start) = bucket_value_start(buf, base, usize::from(*element)) {
+                    let offset = match field {
+                        BucketField::RootPgid => 0,
+                        BucketField::Sequence => 8,
+                    };
+                    put_u64(buf, start + offset, *value);
                 }
             }
             StructuredMutation::FreelistSlot { page, slot, value } => {
                 let base = usize::from(*page) * ps;
-                let offset = base + MUTATOR_PAGE_HEADER_SIZE + usize::from(*slot) * 8;
-                if offset + 8 <= buf.len() && page_flags(buf, base) == MUTATOR_PAGE_FLAG_FREELIST {
-                    put_u64(buf, offset, *value);
+                if let Some(start) = table_slot(buf, base, MUTATOR_PAGE_FLAG_FREELIST, *slot) {
+                    put_u64(buf, start, *value);
                 }
             }
             StructuredMutation::TruncatePages { pages } => {
                 let page_count = buf.len() / ps;
                 let keep = page_count.saturating_sub(usize::from(*pages)).max(2);
                 buf.truncate(keep * ps);
-            }            StructuredMutation::ZeroPage { page } => {
+            }
+            StructuredMutation::ZeroPage { page } => {
                 let base = usize::from(*page) * ps;
                 if base + ps <= buf.len() {
                     buf[base..base + ps].fill(0);
@@ -741,7 +758,8 @@ pub fn build_reference_image(workload: u8) -> Vec<u8> {
     let dir = tempfile::tempdir().expect("mutation reference directory");
     let path = dir.path().join("reference.db");
     {
-        let db = DB::open_with(&path, fuzz_options()).expect("open mutation reference database");
+        let db = DB::open_with(&path, fuzz_options().page_size(MUTATOR_PAGE_SIZE))
+            .expect("open mutation reference database");
         match workload % 3 {
             0 => {
                 db.update(|tx| {
@@ -799,8 +817,10 @@ pub fn build_reference_image(workload: u8) -> Vec<u8> {
 pub struct RecoveryProbe {
     /// Whether `DB::open_with` accepted the file.
     pub opened: bool,
-    /// `Tx::check` findings from the first view, or `None` when the view
-    /// itself errored.
+    pub open_error: Option<std::mem::Discriminant<boltdb::Error>>,
+    pub view_error: Option<std::mem::Discriminant<boltdb::Error>>,
+    pub txid: Option<u64>,
+    /// `Tx::check` findings from the first view, or `None` if the check never ran.
     pub findings: Option<Vec<boltdb::CheckError>>,
     /// Root-level `(key, value)` records, capped at 16 entries.
     pub visible: Option<Vec<(Vec<u8>, Vec<u8>)>>,
@@ -811,14 +831,19 @@ pub struct RecoveryProbe {
 /// Probe one candidate file once: open, observe a bounded view, close.
 pub fn probe_database(path: &Path) -> RecoveryProbe {
     let mut probe = RecoveryProbe::default();
-    let Ok(db) = DB::open_with(path, fuzz_options()) else {
-        return probe;
+    let db = match DB::open_with(path, fuzz_options()) {
+        Ok(db) => db,
+        Err(error) => {
+            probe.open_error = Some(std::mem::discriminant(&error));
+            return probe;
+        }
     };
     probe.opened = true;
     let mut findings_out = None;
     let mut visible_out = None;
     let mut classes_out = Vec::new();
     let view_result = db.view(|tx| {
+        probe.txid = Some(tx.id());
         findings_out = Some(tx.check(CheckOptions::default()));
         tx.for_each(|_, bucket| {
             bucket.for_each(|key, value| {
@@ -842,12 +867,14 @@ pub fn probe_database(path: &Path) -> RecoveryProbe {
         }
         Ok(())
     });
-    if view_result.is_ok() {
-        probe.findings = findings_out;
+    probe.findings = findings_out;
+    if let Err(error) = view_result {
+        probe.view_error = Some(std::mem::discriminant(&error));
+    } else {
         probe.visible = visible_out;
         probe.page_classes = classes_out;
     }
-    db.clone().close().ok();
+    db.close().expect("close recovery probe");
     probe
 }
 

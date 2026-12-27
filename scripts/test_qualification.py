@@ -10,12 +10,47 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
+from release_notes import render
 from qualification import (
     candidate, strict_mutations, check_links, campaign, shard_digest, check_shard, release_candidate,
 )
 
 
 class PublicationChecks(unittest.TestCase):
+    def test_github_notes_match_preview_without_changelog_dates(self):
+        pending = "## [Unreleased]\n\n### Fixed\n\n- Preserve snapshots.\n"
+        history = "\n## [0.0.1] - 2026-12-19\n\n- Initial release.\n"
+        rolled = pending.replace("[Unreleased]", "[Unreleased]\n\n## [0.0.2] - 2026-12-27")
+        notes = render(rolled + history, "0.0.2")
+        self.assertEqual(notes, render(pending + history, "0.0.2", unreleased=True))
+        self.assertIn('boltdb-rs = "0.0.2"', notes)
+        self.assertIn("## Changes\n\n### Fixed\n\n- Preserve snapshots.", notes)
+        self.assertIn("## Links", notes)
+        self.assertIn("https://docs.rs/boltdb-rs/0.0.2", notes)
+        for unwanted in ("2026-12-", "Initial release", "## [", "Unreleased"):
+            self.assertNotIn(unwanted, notes)
+        for invalid in (history, rolled + rolled, "## [0.0.2] - 2026-12-27\n" + history):
+            with self.assertRaises(ValueError):
+                render(invalid, "0.0.2")
+
+    def test_required_lint_audits_both_lockfiles(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        lint = workflow.split("\n  lint:\n")[1].split("\n  msrv:\n")[0]
+        for lockfile in ("Cargo.lock", "fuzz/Cargo.lock"):
+            self.assertIn(f"cargo audit --deny unsound --file {lockfile}\n", lint)
+        self.assertIn("needs: [format, lint, msrv, test, doc, examples]", workflow)
+
+    def test_packaged_consumer_audits_its_own_lock(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        lint = workflow.split("\n  lint:\n")[1].split("\n  msrv:\n")[0]
+        self.assertLess(lint.index("tool: cargo-audit@"), lint.index("scripts/check-crate.sh"))
+        consumer = (root / "scripts/check-crate.sh").read_text()
+        self.assertIn('exclude = ["packaged"]', consumer)
+        audit = consumer.index("cargo audit --deny unsound --file Cargo.lock")
+        self.assertLess(consumer.index("cargo generate-lockfile"), audit)
+        self.assertLess(audit, consumer.index("cargo run --quiet --locked"))
+
     def test_dispatch_dependencies(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
         native = workflow.split("\n  native-release:\n")[1].split("\n  candidate-qualification:")[0]

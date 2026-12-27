@@ -2,8 +2,12 @@
 
 ## Supported versions
 
-The crate is pre-beta. Security fixes target the current unreleased 0.0.1 line
-until a stable release is published.
+The crate is pre-beta. Security fixes target the current development line
+and are tracked under Unreleased in CHANGELOG.md until publication.
+
+CI runs `cargo audit --deny unsound --file Cargo.lock` and repeats the
+check for `fuzz/Cargo.lock` and a fresh packaged consumer lockfile.
+Downstream applications should audit their own lockfiles because they resolve dependencies independently.
 
 ## Reporting a vulnerability
 

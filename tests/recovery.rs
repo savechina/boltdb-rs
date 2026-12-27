@@ -256,39 +256,31 @@ fn one_valid_meta_recovers() {
 
 #[test]
 fn corrupt_higher_meta_recovers_from_valid_lower_meta() {
-    let t = common::TempDb::new();
-    {
+    for bad_slot in [0, 1] {
+        let t = common::TempDb::new();
+        write_two_commit_database(&t);
+        let mut image = std::fs::read(t.path()).unwrap();
+        let base = bad_slot * PAGE_SIZE + META_BODY_OFFSET;
+        let txid = base + META_TXID_OFFSET;
+        assert_eq!(
+            u64::from_le_bytes(image[txid..txid + 8].try_into().unwrap()),
+            2 + bad_slot as u64
+        );
+        let high_water = base + META_PGID_OFFSET;
+        image[high_water..high_water + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+        image[base + META_CHECKSUM_OFFSET] ^= 1;
+        std::fs::write(t.path(), image).unwrap();
+
         let db = DB::open_with(t.path(), opts()).unwrap();
-        db.update(|tx| {
-            tx.create_bucket(b"b")?.put(b"k", b"v")?;
-            Ok(())
-        })
-        .unwrap();
-        db.update(|tx| {
-            tx.bucket(b"b").unwrap().put(b"k2", b"v2")?;
+        db.view(|tx| {
+            let b = tx.bucket(b"b").unwrap();
+            assert_eq!(b.get(b"k"), Some(b"v".as_slice()));
+            // Only txid 3 (slot 1) contains the second write.
+            assert_eq!(b.get(b"k2"), (bad_slot == 0).then_some(b"v2".as_slice()));
             Ok(())
         })
         .unwrap();
     }
-
-    let mut buf = std::fs::read(t.path()).unwrap();
-    // Two commits leave txid 2 on page 0; make both its stored high-water mark
-    // and checksum invalid. Selection must fall back to page 1 before using
-    // any high-water state.
-    let high_water = 16 + 44;
-    buf[high_water..high_water + 8].copy_from_slice(&u64::MAX.to_le_bytes());
-    let checksum = 16 + 56;
-    buf[checksum..checksum + 8].copy_from_slice(&0u64.to_le_bytes());
-    std::fs::write(t.path(), &buf).unwrap();
-
-    let db = DB::open_with(t.path(), opts()).unwrap();
-    db.view(|tx| {
-        let b = tx.bucket(b"b").unwrap();
-        assert_eq!(b.get(b"k"), Some(b"v".as_slice()));
-        assert_eq!(b.get(b"k2"), Some(b"v2".as_slice()));
-        Ok(())
-    })
-    .unwrap();
 }
 
 #[test]
