@@ -1872,3 +1872,29 @@ The selected safe range API uses usize offsets, so 32-bit Windows
 cross-engine locking remains unqualified. Compare exact backup bytes
 before any writable reopen can grow the Windows file. Reopen both copies
 read-only for content validation. Preserve transaction and format contracts.
+
+### Candidate API delta and release policy
+
+For the first candidate after v0.0.1, treat the 0.0.x version boundary as
+source breaking. Keep the managed transaction error, generic writer and
+receiver-bound views. Check both Cargo feature sets against the published
+tag. Record patch-level diagnostics separately from the release decision.
+Allow only the documented TxManaged addition and the generic writer change
+in the machine-readable diagnostic inventory. Fail on unknown diagnostics,
+missing baseline, tool errors or unreviewed API changes. Compile migrated
+consumer examples. Do not change the version during verification.
+
+The candidate qualification job runs on explicit dispatch. Require a
+successful dispatch on the implementation revision before bumping, and
+verify the same revision again on resume. Revalidate the version-only
+change and run Cargo publication dry-run before tagging. Deployment
+requires site-specific budgets and approved snapshot and canary evidence.
+
+#### Phase 117 runner boundary
+
+The Linux x86_64 proof installer and the Apple Silicon VM launcher require
+different hosts. Keep the Linux proof job and require a second job on the
+same commit with fresh, diskless control, Go and Rust guests. A release
+dispatch or tag must fail on missing virtualization prerequisites. A cached
+native transcript cannot replace a run. Only use isolated release runners
+for trusted dispatches and protected tags. No storage or API change.

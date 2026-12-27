@@ -1486,15 +1486,44 @@ See the [v0.0.2 release decision](phase53-release.md).
 ## Phases 109–118 — production qualification backlog
 
 - [ ] T558 Phase 109. Reject missing and orphaned reference, API, test and evidence links with deletion controls.
-- [ ] T559 Phase 110. Add strict raw mutation scoring and exercise timeout, duplicate, exclusion and incomplete-shard controls.
-- [ ] T560 Phase 111. Bind INV-01 through INV-15 to owners, independent checks, proof limits and failing controls.
-- [ ] T561 Phase 112. Replay and minimize identical traces across Go, Rust and the independent snapshot model.
+- [X] T559 Phase 110. Add strict raw mutation scoring and exercise timeout, duplicate, exclusion and incomplete-shard controls.
+- [X] T560 Phase 111. Bind INV-01 through INV-15 to owners, independent checks, proof limits and failing controls.
+- [X] T561 Phase 112. Replay and minimize identical traces across Go, Rust and the independent snapshot model.
 - [ ] T562 Phase 113. Replay model counterexamples and trace implementation defects back to model coverage.
 - [ ] T563 Phase 114. Exercise the recovery fault matrix with two reopens and ownership checks.
 - [ ] T564 Phase 115. Capture sustained target-platform load, sanitizer, recovery and resource budgets.
 - [ ] T565 Phase 116. Validate representative round-trip migration, restore and rollback on copies.
-- [ ] T566 Phase 117. Test event routing, artifact provenance, missing dependencies and stale candidate rejection. Wire required checks into CI.
+- [X] T566 Phase 117. Test event routing, artifact provenance, missing dependencies and stale candidate rejection. Wire required checks into CI.
 - [ ] T567 Phase 118. Enforce pre-publication and production decisions separately with negative controls and canary evidence.
 - [ ] T568 Phase 117. Reproduce and resolve Windows paired_example_observations, boundaries::process_lock and backup_isolation_preserves_unowned_siblings from run 52053554504. Require green Windows evidence on the candidate.
 - [ ] T569 Phase 119. Gate the verified Cargo archive, external consumer, MSRV, API compatibility and clean candidate publish dry run.
 - [X] T570 Phase 119. Wire locked default and all-feature MSRV checks, verified packaging and two external consumer runs into existing required jobs. Validate locally.
+
+#### Local qualification scope
+
+- T558 checks 241 Go symbols, 282 Go cases, 17 additional boundaries
+  and workflows, and documented Rust names in both feature configurations.
+  The supplemental Rust table links grouped witnesses. Per-item positive
+  and adverse behavior, hidden hooks and target-specific surfaces still
+  need separate review.
+- T559 implements the strict scorer. An actual eight-shard candidate run
+  remains mandatory. The focused sample is only a development test.
+- T560 uses invariants.csv and check-invariants.py. Each row references a
+  clean and defective TLC run, a real Rust case, a regression or adverse
+  case and an independent engine observation. See plan.md for bounds.
+- T561 minimizes whole transactions on the nested-bucket seeds. Coverage
+  does not extend to every legal operation interleaving.
+- T562 replays CloneCommit and CloneRollback. Further model transitions
+  and reverse mappings from Rust failures remain open.
+- T563 checks two reopens after sync failure for both freelists, plus
+  existing process and device fault cases. The full boundary, fault and
+  backend cross-product remains open.
+- T564, T565 and T567 require real site inputs. The synthetic migration
+  probe and the decision tests cannot replace a representative snapshot,
+  target filesystem soak, independent monitoring and reversible canary.
+- T566 adds routing, native platform separation, per-shard source and log
+  validation, plus dispatch and tag controls. A successful remote run is
+  still required for each candidate.
+- T568 requires a fresh Windows x64 run. A cross-build checks types only.
+- T569 has an isolated Cargo dry-run and a migration review. The actual
+  versioned candidate must pass its own clean dry-run before tagging.

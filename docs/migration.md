@@ -30,13 +30,28 @@ migration work is API spelling and durability vocabulary.
 
 All **241** exported bbolt v1.4.0 library symbols are provided (241 provided / 0 excluded). Inspection, consistency check, strict mode, page information, fill percent, compaction, logging, `Tx::write_flag`, and `Options::open_file` are part of the library surface. The reference CLI commands are available through the `examples/bbolt.rs` example binary, and raw-page repair/xray is available through the opt-in `surgery` Cargo feature (`boltdb::surgery`); neither ships a CLI product or repair tool. The 282-entry-point parity matrix is **282 mapped / 0 excluded**. The claim is limited to pinned bbolt v1.4.0; bbolt `main`-only APIs and behaviors are not claimed (see `specs/001-bolt-foundation/contracts/main-scope-gap-analysis.md`). The architecture and decision record is [`arch.md`](arch.md).
 
-Rust reads are tied to the transaction lifetime:
+### Borrowing changes after v0.0.1
+
+A value from `Bucket::get` borrows the bucket handle. Cursor entries also
+borrow their cursor. Keep the relevant handle alive through the last use
+and copy bytes with `.to_vec()` before dropping it. A helper returning
+transaction-lifetime bytes from a shorter bucket borrow can fail with
+E0621. Tie the output to the receiver borrow instead.
+
+```rust
+fn read<'b>(bucket: &'b boltdb::Bucket<'_>) -> Option<&'b [u8]> {
+    bucket.get(b"alice")
+}
+```
+
+Rebuild downstream callers and test the migration before upgrading.
+Existing database files require no conversion for this change.
 
 ```rust
 db.view(|tx| {
     let bucket = tx.bucket(b"users").ok_or(boltdb::Error::BucketNotFound)?;
     if let Some(value) = bucket.get(b"alice") {
-        // `value` borrows the transaction; copy it to outlive this closure.
+        // `value` borrows the bucket; copy it to outlive this closure.
         let owned = value.to_vec();
         let _ = owned;
     }
@@ -99,3 +114,16 @@ db.update(|tx| {
 
 See [Getting started](getting-started.md) for the complete API walkthrough and
 [Verification ladder](verification.md) for the proof and test gates.
+
+### Additional source changes since v0.0.1
+
+* Exhaustive matches on `boltdb::Error` must handle `Error::TxManaged`.
+  A managed callback cannot finish its transaction through a clone.
+  Return the callback result and let the transaction manager finish.
+* `DefaultLogger::with_writer` now accepts any owned
+  `Write + Send + 'static` sink. Existing boxed writer arguments remain
+  valid. Give function pointers an explicit sink type or use a closure
+  when inference needs the concrete writer type.
+
+Treat this release as a source migration even though both versions have
+a zero major and minor number. Use the pinned baseline for comparisons.

@@ -1,9 +1,95 @@
 """Negative controls for publication checks."""
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import textwrap
 import unittest
-from qualification import strict_mutations, check_links, campaign
+from unittest.mock import patch
+
+from qualification import (
+    candidate, strict_mutations, check_links, campaign, shard_digest, check_shard, release_candidate,
+)
 
 
 class PublicationChecks(unittest.TestCase):
+    def test_dispatch_dependencies(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        native = workflow.split("\n  native-release:\n")[1].split("\n  candidate-qualification:")[0]
+        self.assertIn('BOLTDB_NATIVE_VM: "1"', native)
+        self.assertIn('scripts/run-verification.sh --bbolt-dir', native)
+        self.assertIn('python3 scripts/check-invariants.py', native)
+        self.assertIn("needs: release-gate", native)
+        decision = workflow.split("\n  candidate-qualification:\n")[1]
+        self.assertIn("if: always() && github.event_name == 'workflow_dispatch'", decision)
+        required = ["release-gate", "native-release", "mutation-budget", "fuzz", "miri", "sanitizers"]
+        self.assertIn(f"needs: [{', '.join(required)}]", decision)
+        self.assertIn("RESULTS: ${{ toJSON(needs) }}", decision)
+        program = textwrap.dedent(decision.split("python3 - <<'PY'\n")[1].split("\n          PY")[0])
+        good = {job: {"result": "success"} for job in required}
+
+        def evaluate(results):
+            return subprocess.run([sys.executable, "-c", program], capture_output=True,
+                                  env={**os.environ, "RESULTS": json.dumps(results)}).returncode
+
+        self.assertEqual(evaluate(good), 0)
+        for job in required:
+            route = workflow.split(f"\n  {job}:\n")[1].split("runs-on:", 1)[0]
+            self.assertIn("github.event_name == 'workflow_dispatch'", route)
+            self.assertNotEqual(evaluate({k: v for k, v in good.items() if k != job}), 0)
+            for result in ("skipped", "failure", "cancelled"):
+                self.assertNotEqual(evaluate({**good, job: {"result": result}}), 0)
+
+    def test_api_review_rejects_other_breaks(self):
+        validate = runpy.run_path(str(Path(__file__).with_name("check-api.py")))["validate"]
+        output = """--- failure enum_variant_added:
+  variant Error:TxManaged in crate/src/errors.rs:3
+--- failure method_requires_different_generic_type_params:
+  boltdb::DefaultLogger::with_writer takes 1 generic types instead of 0, in crate/src/logger.rs:2
+2 major and 0 minor checks failed"""
+        validate(100, output)
+        for code, text in [(1, output), (100, output.replace("TxManaged", "Another")),
+                           (100, output.replace("2 major", "3 major")), (0, "")]:
+            with self.assertRaises(ValueError):
+                validate(code, text)
+
+    def test_resume_rejects_unapproved_source_or_dependency(self):
+        before = ["tag", "tagged", "tagged", "chore: refresh verification evidence",
+                  "chore(release): v0.0.2", "approved"]
+        for changes, digests in [("Cargo.toml\nsrc/db.rs", []),
+                                 ("Cargo.toml\nCargo.lock", ["A", "B"])]:
+            with patch("qualification.subprocess.check_output", side_effect=before + [changes]), \
+                    patch("evidence_guard.tree_digest", side_effect=digests), \
+                    self.assertRaisesRegex(ValueError, "differs from approved"):
+                release_candidate("v0.0.2")
+        with patch("qualification.subprocess.check_output", side_effect=before + [
+                "Cargo.toml\nCargo.lock", 'version = "0.0.2"']), \
+                patch("evidence_guard.tree_digest", return_value="A"):
+            self.assertEqual(release_candidate("v0.0.2"), "approved")
+
+    def test_dispatch_identity_and_completion(self):
+        run = {"databaseId": 1, "headSha": "current", "conclusion": "success"}
+        decision = {"name": "candidate-qualification", "conclusion": "success"}
+        view = {"headSha": "current", "jobs": [decision]}
+        with patch("qualification.subprocess.check_output",
+                   side_effect=[json.dumps([run]), json.dumps(view)]):
+            candidate("current")
+        for result, jobs in [
+            ([], view), ([dict(run, headSha="stale")], view),
+            ([dict(run, conclusion="cancelled")], view),
+            ([run], dict(view, headSha="wrong")), ([run], dict(view, jobs=[])),
+            ([run], dict(view, jobs=[decision, decision])),
+            ([run], dict(view, jobs=[dict(decision, conclusion="skipped")]))
+        ]:
+            with self.subTest(result=result, jobs=jobs), self.assertRaises(SystemExit), patch(
+                "qualification.subprocess.check_output",
+                side_effect=[json.dumps(result), json.dumps(jobs)]
+            ):
+                candidate("current")
+
     def test_missing_links(self):
         reference = {"entry": "TestCase", "path": "case_test.go"}
         row = {"id": "a", "reference": reference, "contracts": ["FR-004"],
@@ -17,9 +103,59 @@ class PublicationChecks(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_links([{**row, key: value}], results, upstream)
 
+        for ref in (reference, dict(reference, entry="Unrelated")):
+            with self.assertRaises(ValueError):
+                check_links([row, dict(row, id="b", reference=ref)],
+                            results + [{"id": "b", "status": "PASS"}], upstream)
+
+    def test_nextest_exit_is_required_for_a_kill(self):
+        with tempfile.TemporaryDirectory() as root:
+            inventory = [{"name": f"site-{i}"} for i in range(8)]
+            for i, mutant in enumerate(inventory):
+                shard = Path(root) / f"mutation-shard-{i}"
+                (shard / "log").mkdir(parents=True)
+                records = []
+                for baseline in (True, False):
+                    name = "log/baseline.log" if baseline else "log/mutant.log"
+                    (shard / name).write_text("synthetic")
+                    records.append(dict(
+                        scenario="Baseline" if baseline else {"Mutant": mutant},
+                        summary="Success" if baseline else "CaughtMutant", log_path=name,
+                        phase_results=[dict(phase="Build", process_status="Success"),
+                                       dict(phase="Test", process_status="Success" if baseline else {"Failure": 100})]))
+                (shard / "mutants.json").write_text(json.dumps([mutant]))
+                data = dict(cargo_mutants_version="27.1.0", outcomes=records)
+                (shard / "outcomes.json").write_text(json.dumps(data))
+                record = dict(revision="revision", shard=f"{i}/8", digest=shard_digest(shard))
+                (shard / "candidate.json").write_text(json.dumps(record))
+            with patch("qualification.subprocess.check_output", side_effect=[
+                "revision", json.dumps(inventory), "revision"
+            ]):
+                self.assertEqual(campaign(Path(root)), (8, 8))
+                records[-1]["phase_results"][-1]["process_status"] = {"Failure": 1}
+                (shard / "outcomes.json").write_text(json.dumps(data))
+                record["digest"] = shard_digest(shard)
+                (shard / "candidate.json").write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, "nextest"):
+                    campaign(Path(root))
+
+    def test_shard_provenance(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            for name in ["outcomes.json", "mutants.json", "log/baseline.log"]:
+                path = folder / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("raw")
+            record = dict(revision="candidate", shard="2/8", digest=shard_digest(folder))
+            check_shard(folder, record, "candidate", "2/8")
+            for field in record:
+                with self.assertRaises(ValueError):
+                    check_shard(folder, {**record, field: "wrong"}, "candidate", "2/8")
+            (folder / "log/baseline.log").write_text("modified")
+            with self.assertRaises(ValueError):
+                check_shard(folder, record, "candidate", "2/8")
+
     def test_incomplete_shards(self):
-        import tempfile
-        from pathlib import Path
         with tempfile.TemporaryDirectory() as root, self.assertRaises(ValueError):
             campaign(Path(root))
 

@@ -7,6 +7,7 @@ on:
     tags: ['v*']
   schedule:
     - cron: '17 4 * * 1'
+    - cron: '17 4 * * 0,2-6'
   workflow_dispatch:
 
 permissions:
@@ -64,9 +65,14 @@ jobs:
           python3 scripts/test_guarded_runs.py
           python3 scripts/test_paired_outputs.py
           python3 scripts/test_qualification.py
+          python3 scripts/test_production_gate.py
           python3 scripts/qualification.py --reference "$GITHUB_WORKSPACE/bbolt-oracle"
       - name: Check reference symbol ledger
         run: python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir "$GITHUB_WORKSPACE/bbolt-oracle"
+      - name: Check public Rust names and feature boundaries
+        run: |
+          rustup toolchain install nightly-2026-08-21 --profile minimal
+          python3 scripts/check-rust-surface.py
       - name: unused dependencies
         run: |
           cargo install cargo-machete --version 0.7.0 --locked
@@ -165,6 +171,40 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: scripts/run-examples.sh
 
+  nightly-recovery:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      DST_ITERATIONS: 8192
+      DIFF_CASES: 64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          cargo test --locked --test deterministic_simulation --test commit_order --test powerfailure
+          cargo test --locked --test differential_replay differential_replay_matches_go_and_writes_corpus_on_mismatch -- --exact
+
+  focused-mutation:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-mutants --version 27.1.0 --locked
+      - run: python3 scripts/mutation-modules.py mutants all
+
   integrated-verification:
     name: integrated-verification
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
@@ -199,10 +239,10 @@ jobs:
       - uses: taiki-e/install-action@cargo-fuzz
       - name: Run differential fuzz
         env:
-          FUZZ_RUN_KIND: ${{ github.event_name == 'schedule' && 'weekly_extended' || 'ci' }}
-          FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200000' || '50000' }}
-          FUZZ_SEED: ${{ github.event_name == 'schedule' && '20261215' || '20261208' }}
-          FUZZ_EVIDENCE_PATH: ${{ github.event_name == 'schedule' && 'verify/evidence/fuzz/weekly-last-run.json' || 'verify/evidence/fuzz/last-run.json' }}
+          FUZZ_RUN_KIND: ${{ github.event.schedule == '17 4 * * 1' && 'weekly_extended' || 'ci' }}
+          FUZZ_RUNS: ${{ (github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch') && '200000' || '50000' }}
+          FUZZ_SEED: ${{ github.event.schedule == '17 4 * * 1' && '20261215' || '20261208' }}
+          FUZZ_EVIDENCE_PATH: ${{ github.event.schedule == '17 4 * * 1' && 'verify/evidence/fuzz/weekly-last-run.json' || 'verify/evidence/fuzz/last-run.json' }}
           FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: scripts/run-fuzz.sh
       - uses: actions/upload-artifact@v4
@@ -219,7 +259,7 @@ jobs:
 
   miri:
     name: miri
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    if: github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -254,7 +294,7 @@ jobs:
 
   mutation:
     name: mutation (${{ matrix.shard }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -275,8 +315,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
+      - run: python3 scripts/qualification.py --shard start "${{ matrix.shard }}" "$GITHUB_SHA"
       - name: run mutation shard
         run: scripts/run-mutation-budget.sh --shard "${{ matrix.shard }}" --no-budget
+      - run: python3 scripts/qualification.py --shard finish "${{ matrix.shard }}" "$GITHUB_SHA"
       - name: verify shard outcomes are complete
         run: |
           python3 - <<'PY'
@@ -308,7 +350,7 @@ jobs:
   mutation-budget:
     name: mutation budget
     needs: mutation
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -368,11 +410,19 @@ jobs:
     name: release-gate
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     needs: [format, lint, msrv, test, doc, examples]
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Verify approved pre-bump dispatch on tag pushes
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/qualification.py --release "$GITHUB_REF_NAME"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
@@ -391,6 +441,13 @@ jobs:
         run: |
           git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
           git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks@0.52.0
+      - name: Compare public APIs and run a disposable migration
+        run: |
+          python3 scripts/check-api.py
+          python3 scripts/check-migration.py
       - name: surgery feature lint and docs gates
         run: |
           cargo clippy --all-targets --all-features -- -D warnings
@@ -400,12 +457,60 @@ jobs:
         run: python3 scripts/check-scan-guards.py
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
+      - name: Replay TLC recovery counterexamples on managed transactions
+        run: python3 scripts/check-recovery-traces.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-formal-evidence
+          path: |
+            verify/evidence/kani/last-run.json
+            verify/evidence/fuzz/last-run.json
+            target/verification
+          if-no-files-found: error
+
+  native-release:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    needs: release-gate
+    runs-on: ${{ vars.BOLTDB_NATIVE_RUNNER || 'macos-latest' }}
+    environment: native-release
+    timeout-minutes: 120
+    steps:
+      - name: Require Apple Silicon virtualization and the local guest image
+        run: |
+          test "$(uname -sm)" = "Darwin arm64"
+          test "$(sysctl -n kern.hv_support)" = 1
+          docker image inspect rust:1.85-bookworm > /dev/null
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: taiki-e/install-action@nextest
+      - name: Prepare pinned guest inputs
+        run: |
+          cargo fetch --locked --target aarch64-unknown-linux-gnu
+          git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
+          git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
       - name: external release verification
         env:
+          BOLTDB_NATIVE_VM: "1"
+          BBOLT_SRC_DIR: ${{ runner.temp }}/bbolt
           # Job-level env rejects the runner context; the release-profile
           # nextest suite fails closed without the pinned bbolt checkout.
           BBOLT_ROOT: ${{ runner.temp }}/bbolt
         run: scripts/run-verification.sh --bbolt-dir "$RUNNER_TEMP/bbolt" --profile release
+      - name: Check invariant witnesses in both suites and the TLC defect matrix
+        run: python3 scripts/check-invariants.py target/verification
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -422,7 +527,7 @@ jobs:
   candidate-qualification:
     name: candidate-qualification
     if: always() && github.event_name == 'workflow_dispatch'
-    needs: [release-gate, mutation-budget, fuzz, miri, sanitizers]
+    needs: [release-gate, native-release, mutation-budget, fuzz, miri, sanitizers]
     runs-on: ubuntu-latest
     steps:
       - name: Require every candidate dependency to finish successfully
@@ -432,7 +537,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           results = json.loads(os.environ["RESULTS"])
-          required = {"release-gate", "mutation-budget", "fuzz", "miri", "sanitizers"}
+          required = {"release-gate", "native-release", "mutation-budget", "fuzz", "miri", "sanitizers"}
           if set(results) != required or any(r["result"] != "success" for r in results.values()):
               raise SystemExit(f"Candidate blocked {results}")
           PY

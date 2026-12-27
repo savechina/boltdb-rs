@@ -134,3 +134,14 @@ both wrong-backend replacements. Each baseline passed and each mutation
 failed its constructor_backend assertion. These results apply only to
 the temporary test implementations of Default. They cannot be added to
 the production mutation score.
+
+### Phase 119 reassessment
+
+The Windows lock change occurs after page-size validation. The unchanged
+DB guard still rejects non-powers of two before comparing the two bounds.
+The focused DB run retained both reviewed boundary equivalents and killed
+the remaining four replacements. Only the DB source fingerprint changed.
+The production budget checks a fresh assignment and does not count
+timeouts. The three storage files are conservatively classified as P0.
+The two constructor exclusions require the pinned source, tool version,
+replacement site and matching E0277 diagnostic.

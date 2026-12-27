@@ -33,14 +33,19 @@ surgery = ["boltdb-rs/surgery"]
 TOML
 cat > src/main.rs <<'RS'
 use boltdb::{DB, Options};
+fn read<'bucket>(bucket: &'bucket boltdb::Bucket<'_>) -> Option<&'bucket [u8]> {
+    bucket.get(b"k")
+}
 fn main() -> boltdb::Result<()> {
+    let _logger = boltdb::DefaultLogger::with_writer(Box::new(Vec::<u8>::new()));
+    let _managed = boltdb::Error::TxManaged;
     let path = if cfg!(feature = "surgery") { "surgery.db" } else { "default.db" };
     let db = DB::open_with(path, Options::default())?;
     db.update(|tx| tx.create_bucket(b"test")?.put(b"k", b"v"))?;
     db.close()?;
     let db = DB::open_with(path, Options::default())?;
     db.view(|tx| {
-        assert_eq!(tx.bucket(b"test").unwrap().get(b"k"), Some(b"v".as_slice()));
+        assert_eq!(read(&tx.bucket(b"test").unwrap()), Some(b"v".as_slice()));
         Ok(())
     })?;
     db.close()

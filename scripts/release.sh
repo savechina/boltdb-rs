@@ -419,11 +419,7 @@ PY
   git tag -a "v$VERSION" -m "v$VERSION"
 else
   echo "== resuming boltdb-rs v$VERSION from tag"
-  candidate_ref=HEAD^
-  if [[ "$HEAD_SUBJECT" == "chore: refresh verification evidence" ]]; then
-    candidate_ref=HEAD~2
-  fi
-  python3 scripts/qualification.py --candidate "$(git rev-parse "$candidate_ref")"
+  python3 scripts/qualification.py --release "v$VERSION"
   python3 scripts/validate-verification.py --strict --require-fuzz
 fi
 

@@ -255,3 +255,67 @@ package with default and surgery features. The consumer creates, commits,
 closes, reopens and reads a temporary database. It does not publish.
 Run `cargo +1.85 check --locked --lib` with and without `--all-features`
 to reproduce the MSRV job. API migration checks remain separate.
+
+### Candidate qualification
+
+Use the pinned bbolt checkout for both reference audits.
+
+```sh
+python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir "$BBOLT_ROOT"
+python3 scripts/qualification.py --reference "$BBOLT_ROOT"
+rustup toolchain install nightly-2026-08-21 --profile minimal
+python3 scripts/check-rust-surface.py
+python3 scripts/check-api.py
+python3 scripts/check-migration.py
+python3 scripts/check-recovery-traces.py
+python3 scripts/check-invariants.py target/verification
+```
+
+The rustdoc audit checks documented public names, associated items and
+feature boundaries against the Go ledger and contracts/rust-surface.csv.
+Trait implementations, hidden test hooks, signatures and lifetime changes
+need separate checks. Run cargo-semver-checks 0.52.0 with full tag history
+and read [migration notes](../docs/migration.md) for known source breaks.
+The API policy fails on unrecognized diagnostics. The migration smoke test
+uses generated nested buckets. Pass an approved offline snapshot as the
+optional argument to check-migration.py for a private-copy rehearsal.
+Allow space for several copies and memory for the full logical dump.
+
+The recovery trace runner needs the pinned TLC jar from scripts/verify.sh
+tla or TLA2TOOLS_JAR. It replays the two cloned-handle finish attempts.
+The invariant audit requires default.log, surgery.log and tla.log from the
+same completed release run. It verifies named witnesses and declared model
+violations. It does not prove arbitrary implementation traces.
+
+The PR job runs the seven focused modules. Scheduled recovery runs every
+day. Monday also runs the full mutation shards and extended fuzz. For a
+manual candidate run, configure BOLTDB_NATIVE_RUNNER with a dedicated,
+ephemeral Apple Silicon runner label. Restrict the native-release environment
+to trusted revisions and protected tags. Follow the [guest prerequisites](../tests/reference/native/README.md).
+An unsupported host fails preflight. The separate Linux job runs the proof
+toolchain. A manual dispatch also needs Miri, ASan, extended fuzz and all
+eight mutation shards. Run `python3 scripts/qualification.py --mutations
+target/shards` against the original downloaded shard directories. Only
+observed kills receive credit. A focused run cannot authorize publication.
+
+Use `python3 scripts/qualification.py --candidate "$(git rev-parse HEAD)"`
+to query the most recent dispatch for the exact pre-bump revision. This
+needs authenticated read access via gh. The release script checks again
+on resume. It invokes Cargo dry-run before tagging.
+
+### Deployment evidence
+
+Run `python3 scripts/production_gate.py POLICY DIRECTORY` in a clean
+checkout. Keep site evidence outside the repository. Supply trusted JSON
+policy fields revision, site, declared_at (Unix seconds), max_age_seconds,
+representative_bytes and limits (latency_ms, rss_bytes, file_bytes,
+reopen_ms). DIRECTORY/report.json carries revision, site and sha256 keyed
+by soak and canary. Hash each raw phase.jsonl file, including newlines.
+Each line carries revision, site, phase, timestamp, positive reads and writes,
+maxima with the same keys as limits, and a checks object of boolean results.
+Each phase must cover all CHECKS in production_gate.py. Record actual
+measurements at intervals up to five minutes for at least 24 hours per
+phase, with canary limited to 72 hours. Exit 1 signals an observed failure
+and 2 a blocked decision. Keep the original logs and policy under separate
+site controls. Checksums detect altered files but do not authenticate the
+operator. Synthetic test measurements never qualify a site.

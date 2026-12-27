@@ -3366,3 +3366,23 @@ T568 uses the Windows-only safe file-guard range API on 64-bit targets.
 Lock lifetime follows the OS file handle including snapshot leases.
 Avoid direct Win32 calls and retain the four audited boundaries. Keep
 the failing Windows tests enabled and run them unchanged on Windows CI.
+
+#### Interpreting the Phase 111 witnesses
+
+Each invariants.csv model name selects verify/specs/Bolt<model>.tla
+and its matching .cfg. The configuration and the finite domains in the
+model are the authoritative bounds. For example, Commit and Btree have
+four pages, two readers, two keys and transaction IDs through three.
+The defect is expected to violate the specific invariant in outcomes.json.
+Check the positive TLC run and the injected violation, then inspect both
+Rust test outcomes and the independent pinned case in the release report.
+INV-10 uses separate engine assertions for remapping. The Rust-specific
+lifetime requirement is covered by snapshot reads after a remap.
+
+These observations assume the documented OS lock, mapping and durability
+contracts. They cannot establish physical device behavior, allocator
+safety under arbitrary inputs or every concurrent schedule. Use the Linux
+guest controls for ext4 and XFS, the platform CI legs for lock and mapping
+behavior, and Kani, Verus, Miri, ASan and extended fuzz for their respective
+scopes. Trace replay currently links only managed-clone commit and rollback
+to concrete operations. Other defect cases provide model evidence only.

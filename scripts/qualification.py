@@ -31,19 +31,72 @@ def strict_mutations(rows, expected, critical, exclusions):
     return killed, total
 
 
+def shard_digest(folder):
+    paths = [folder / "outcomes.json", folder / "mutants.json", *sorted((folder / "log").glob("*.log"))]
+    hashes = {}
+    for path in paths:
+        if not path.resolve().is_relative_to(folder.resolve()) or not path.is_file():
+            raise ValueError(f"missing or untrusted shard input {path}")
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        hashes[path.relative_to(folder).as_posix()] = digest.hexdigest()
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
+def check_shard(folder, record, revision, shard):
+    expected = dict(revision=revision, shard=shard, digest=shard_digest(folder))
+    if record != expected:
+        raise ValueError(f"stale, misassigned or altered mutation shard {shard}")
+
+
+def capture_shard(stage, shard, revision):
+    folder = ROOT / "target/mutants/mutants.out"
+    receipt = ROOT / "target/mutation-start.json"
+    if not re.fullmatch("[0-7]/8", shard):
+        raise ValueError("invalid candidate shard")
+    if (subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != revision
+            or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)):
+        raise ValueError("dirty or unexpected mutation checkout")
+    record = dict(revision=revision, shard=shard)
+    if stage == "start":
+        if folder.exists():
+            raise ValueError("require fresh shard output")
+        receipt.parent.mkdir(exist_ok=True)
+        with receipt.open("x") as file:
+            json.dump(record, file)
+    elif stage == "finish" and json.loads(receipt.read_text()) == record:
+        with (folder / "candidate.json").open("x") as file:
+            json.dump(dict(record, digest=shard_digest(folder)), file)
+        receipt.unlink()
+    else:
+        raise ValueError("unmatched mutation run")
+
+
 def campaign(folder):
     budget = runpy.run_path(str(ROOT / "scripts/mutation-budget.py"))
     shards = sorted(folder.glob("mutation-shard-*"))
     if {s.name for s in shards} != {f"mutation-shard-{i}" for i in range(8)}:
         raise ValueError("incomplete shard set")
     records, logs = [], {}
-    for shard in shards:
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    for number, shard in enumerate(shards):
+        check_shard(shard, json.loads((shard / "candidate.json").read_text()), revision, f"{number}/8")
         records.extend(budget["parse_outcomes"](shard))
         data = json.loads((shard / "outcomes.json").read_text())
         if data["cargo_mutants_version"] != "27.1.0":
             raise ValueError("unreviewed cargo-mutants version")
         for o in data["outcomes"]:
-            if isinstance(o["scenario"], dict) and o["summary"] == "Unviable":
+            if not re.fullmatch(r"log/[^/]+\.log", o["log_path"]) or not (shard / o["log_path"]).is_file():
+                raise ValueError("missing raw mutation log")
+            kind = budget["classify"](o["summary"])
+            if kind == "caught" or o["scenario"] == "Baseline":
+                phases = [(p["phase"], p["process_status"]) for p in o["phase_results"]]
+                expected = "Success" if o["scenario"] == "Baseline" else {"Failure": 100}
+                if phases != [("Build", "Success"), ("Test", expected)]:
+                    raise ValueError("unverified baseline or nextest failure")
+            if isinstance(o["scenario"], dict) and kind == "unviable":
                 path = (shard / o["log_path"]).resolve()
                 if not path.is_relative_to(shard.resolve()):
                     raise ValueError("untrusted compiler log path")
@@ -87,9 +140,10 @@ def check_links(rows, results, upstream):
         raise ValueError("duplicate, missing or orphaned evidence")
     if any(r["status"] != "PASS" for r in results):
         raise ValueError("failed compatibility row")
-    refs = {(r["reference"]["path"], r["reference"]["entry"]) for r in rows}
-    if not upstream or upstream - refs:
-        raise ValueError(f"unmapped upstream cases {sorted(upstream - refs)}")
+    cases = [r for r in rows if r["kind"] not in {"module-boundary", "workflow"}]
+    refs = {(r["reference"]["path"], r["reference"]["entry"]) for r in cases}
+    if not upstream or len(cases) != len(refs) or upstream != refs:
+        raise ValueError(f"duplicate or unmatched upstream cases {sorted(upstream ^ refs)}")
     spec = SPEC.read_text()
     for row in rows:
         if not row["contracts"] or any(c not in spec for c in row["contracts"]):
@@ -105,7 +159,8 @@ def check_links(rows, results, upstream):
             raise ValueError(f"no Rust witness {row['id']}")
         for target in row["rust_targets"]:
             path, _, symbol = target.partition(":")
-            if not symbol or symbol.split("::")[-1] not in (ROOT / path).read_text():
+            name = re.escape(symbol.split("::")[-1])
+            if not symbol or not re.search(rf"\bfn\s+{name}\s*\(", (ROOT / path).read_text()):
                 raise ValueError(f"missing Rust witness {target}")
 
 
@@ -118,6 +173,38 @@ def audit(bbolt):
     results = json.loads((EVIDENCE / "verification-report.json").read_text())["rows"]
     check_links(rows, results, upstream)
     print(f"{len(upstream)} upstream entries mapped, {len(rows)} linked results")
+
+
+def release_candidate(tag):
+    """Resolve an annotated release back to its tested implementation."""
+    from evidence_guard import tree_digest
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True, cwd=ROOT).strip()
+
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("invalid release tag")
+    ref = "refs/tags/" + tag
+    if git("cat-file", "-t", ref) != "tag" or git("rev-parse", ref + "^{commit}") != git("rev-parse", "HEAD"):
+        raise ValueError("require annotated release tag at HEAD")
+    release = "HEAD"
+    if git("log", "-1", "--format=%s") == "chore: refresh verification evidence":
+        release = "HEAD^"
+    if git("log", "-1", "--format=%s", release) != f"chore(release): {tag}":
+        raise ValueError("expected release commit")
+    base = git("rev-parse", release + "^")
+    metadata = ["Cargo.toml", "Cargo.lock", "fuzz/Cargo.lock"]
+    allowed = {*metadata, "CHANGELOG.md", "README.md", "SECURITY.md", "docs/getting-started.md",
+               "docs/src/introduction.md", "docs/src/getting-started.md", "docs/src/diagnostics.md",
+               "verify/evidence/manifest.json", "verify/evidence/verification-report.json",
+               *(f"verify/evidence/{gate}/last-run.json" for gate in ("fuzz", "performance", "kani"))}
+    changes = set(git("diff", "--no-renames", "--name-only", base, "HEAD").splitlines())
+    if ("Cargo.toml" not in changes or changes - allowed
+            or tree_digest(ROOT, base, metadata) != tree_digest(ROOT, "HEAD", metadata)):
+        raise ValueError("release differs from approved implementation")
+    if not re.search(rf'^version = "{re.escape(tag[1:])}"$', git("show", "HEAD:Cargo.toml"), re.M):
+        raise ValueError("tag and package versions differ")
+    return base
 
 
 def candidate(sha):
@@ -141,8 +228,14 @@ if __name__ == "__main__":
     group.add_argument("--reference", type=Path)
     group.add_argument("--mutations", type=Path)
     group.add_argument("--candidate")
+    group.add_argument("--release")
+    group.add_argument("--shard", nargs=3, metavar=("STAGE", "INDEX", "REVISION"))
     args = parser.parse_args()
-    if args.candidate:
+    if args.shard:
+        capture_shard(*args.shard)
+    elif args.release:
+        candidate(release_candidate(args.release))
+    elif args.candidate:
         candidate(args.candidate)
     elif args.reference:
         audit(args.reference)
