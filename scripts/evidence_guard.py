@@ -36,6 +36,7 @@ MANIFEST_GUARD_PATHS = [
     "scripts/make-verification-datasets.py",
     "scripts/build-conversion-ledger.py",
     "scripts/build-verification-report.py",
+    "scripts/verification_report.py",
     "scripts/paired_outputs.py",
     "scripts/freelist_cases.py",
     "scripts/power_cases.py",

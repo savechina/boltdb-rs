@@ -65,6 +65,7 @@ jobs:
           python3 scripts/test_guarded_runs.py
           python3 scripts/test_paired_outputs.py
           python3 scripts/test_qualification.py
+          python3 scripts/test_verification_report.py
           python3 scripts/test_production_gate.py
           python3 scripts/qualification.py --reference "$GITHUB_WORKSPACE/bbolt-oracle"
       - name: Check reference symbol ledger
@@ -516,7 +517,7 @@ jobs:
         with:
           name: release-verification-evidence
           path: |
-            verify/evidence/verification-report.json
+            verify/evidence/verification-report.json.gz
             verify/evidence/conversion-ledger.json
             verify/evidence/fuzz/last-run.json
             verify/evidence/performance/last-run.json

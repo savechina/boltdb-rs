@@ -3386,3 +3386,11 @@ guest controls for ext4 and XFS, the platform CI legs for lock and mapping
 behavior, and Kani, Verus, Miri, ASan and extended fuzz for their respective
 scopes. Trace replay currently links only managed-clone commit and rollback
 to concrete operations. Other defect cases provide model evidence only.
+
+### Phase 120
+
+Use Python standard-library gzip for portable, deterministic storage.
+Git LFS would require a separate service and client. Keep ordinary JSON
+for run-local tooling and a stdout reader for external consumers. Test
+byte identity, reproducibility, interrupted publication, corrupt input,
+refresh, ledger reconciliation and release resume from a fresh checkout.

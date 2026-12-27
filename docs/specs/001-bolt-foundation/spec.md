@@ -1898,3 +1898,13 @@ same commit with fresh, diskless control, Go and Rust guests. A release
 dispatch or tag must fail on missing virtualization prerequisites. A cached
 native transcript cannot replace a run. Only use isolated release runners
 for trusted dispatches and protected tags. No storage or API change.
+
+### Phase 120 — lossless report storage
+
+Track only verify/evidence/verification-report.json.gz. Retain the existing
+UTF-8 JSON schema, rows, raw observations and hash validation. Publish the
+same bytes as the plain report under the run output directory. Consumers
+must decode on demand without a working-tree cache. A missing, corrupt or
+truncated archive must block validation even if old raw JSON exists.
+Exclude timestamps and source filenames from gzip headers and replace the
+archive atomically. No database, crate API, version or history change.

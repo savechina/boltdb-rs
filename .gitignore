@@ -69,3 +69,6 @@ libprobe.rmeta
 
 # Local Gamma scheduling history survives cargo clean.
 /gamma-hints.yaml
+
+# Local exports of the tracked gzip verification report.
+/verify/evidence/verification-report.json

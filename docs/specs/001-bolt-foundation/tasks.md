@@ -1527,3 +1527,8 @@ See the [v0.0.2 release decision](phase53-release.md).
 - T568 requires a fresh Windows x64 run. A cross-build checks types only.
 - T569 has an isolated Cargo dry-run and a migration review. The actual
   versioned candidate must pass its own clean dry-run before tagging.
+
+## Phase 120
+
+- [ ] T571 Publish only a deterministic gzip archive and decode report data on demand.
+- [ ] T572 Verify round-trip bytes, corruption rejection, clean checkout, refresh and release contracts.

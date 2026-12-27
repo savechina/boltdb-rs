@@ -7,6 +7,8 @@ import re
 import runpy
 import subprocess
 
+import verification_report
+
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "verify/evidence"
 SPEC = ROOT / "docs/specs/001-bolt-foundation/spec.md"
@@ -170,7 +172,7 @@ def audit(bbolt):
                 for entry in re.findall(r"^func ((?:Test|Example|Benchmark|Fuzz)\w*)\(",
                                         (bbolt / path).read_text(), re.M)}
     rows = json.loads((EVIDENCE / "conversion-ledger.json").read_text())["rows"]
-    results = json.loads((EVIDENCE / "verification-report.json").read_text())["rows"]
+    results = verification_report.load(ROOT / verification_report.ARCHIVE)["rows"]
     check_links(rows, results, upstream)
     print(f"{len(upstream)} upstream entries mapped, {len(rows)} linked results")
 
@@ -196,7 +198,7 @@ def release_candidate(tag):
     metadata = ["Cargo.toml", "Cargo.lock", "fuzz/Cargo.lock"]
     allowed = {*metadata, "CHANGELOG.md", "README.md", "SECURITY.md", "docs/getting-started.md",
                "docs/src/introduction.md", "docs/src/getting-started.md", "docs/src/diagnostics.md",
-               "verify/evidence/manifest.json", "verify/evidence/verification-report.json",
+               "verify/evidence/manifest.json", verification_report.ARCHIVE.as_posix(),
                *(f"verify/evidence/{gate}/last-run.json" for gate in ("fuzz", "performance", "kani"))}
     changes = set(git("diff", "--no-renames", "--name-only", base, "HEAD").splitlines())
     if ("Cargo.toml" not in changes or changes - allowed

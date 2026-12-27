@@ -17,6 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import verification_report
 import paired_outputs
 import freelist_cases
 import power_cases
@@ -983,7 +984,7 @@ def update_ledger(rows: list[dict[str, Any]]) -> None:
             verification["latest"] = "failed"
         verification["dynamic"] = report_row["reproduction"]
         verification["command"] = report_row["reproduction"]
-        verification["evidence"] = "verify/evidence/verification-report.json"
+        verification["evidence"] = verification_report.ARCHIVE.as_posix()
     path.write_text(json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
 
 
@@ -1070,7 +1071,8 @@ def main() -> int:
         return 0
 
     if args.sync_ledger_from:
-        report = load(Path(args.sync_ledger_from))
+        source = Path(args.sync_ledger_from)
+        report = verification_report.load(source) if source.suffix == ".gz" else load(source)
         update_ledger(report["rows"])
         print(f"reconciled ledger statuses from {args.sync_ledger_from}")
         return 0
@@ -1239,9 +1241,10 @@ def main() -> int:
     output_dir = ROOT / args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / "verification-report.json"
-    output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
-    published = ROOT / "verify/evidence/verification-report.json"
-    shutil.copyfile(output_path, published)
+    output_path.write_bytes((json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode())
+    published = ROOT / verification_report.ARCHIVE
+    with output_path.open("rb") as source:
+        verification_report.publish(published, source)
     print(f"verification verdict {report['verdict']}: {published.relative_to(ROOT)}")
     return 1 if report["verdict"] == "FAIL" else 0
 

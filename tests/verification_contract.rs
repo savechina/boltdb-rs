@@ -1,3 +1,6 @@
+#[path = "common/report.rs"]
+mod report;
+
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -456,7 +459,7 @@ fn verification_manifest_pins_both_implementations_and_report_contract() {
             .get("report")
             .and_then(|report| report.get("path"))
             .and_then(Value::as_str)
-            .is_some_and(|path| path.ends_with("verification-report.json")),
+            .is_some_and(|path| path == "verify/evidence/verification-report.json.gz"),
         "manifest must declare a machine-readable report path"
     );
 }
@@ -983,6 +986,7 @@ for relative in [
     "scripts/run-verification.sh", "scripts/run-examples.sh",
     "scripts/make-verification-datasets.py", "scripts/build-conversion-ledger.py",
     "scripts/build-verification-report.py", "scripts/validate-verification.py",
+    "scripts/verification_report.py",
     "scripts/_schema_validate.py", "scripts/verify.sh",
     "scripts/evidence_guard.py", "scripts/run-fuzz.sh",
     "scripts/run-performance-profile.sh", "scripts/run-bench.sh",
@@ -1013,13 +1017,16 @@ manifest_digest = digest(guard.MANIFEST_GUARD_PATHS)
 write("verify/evidence/manifest.json", {
     "package": {"revision": old, "implementation_tree_digest": manifest_digest}
 })
-write("verify/evidence/verification-report.json", {
-    "verdict": "PASS",
-    "package": {"revision": old, "implementation_tree_digest": manifest_digest},
-    "inputs": {"manifest_sha256": "", "ledger_sha256": "", "dataset_sha256": ""},
-    "run_evidence": {"pinned_revisions": {"boltdb" + "_rs": old}},
-    "fuzz_evidence": {"path": "verify/evidence/fuzz/last-run.json", "sha256": ""},
-})
+import gzip
+report_path = root / "verify/evidence/verification-report.json.gz"
+with gzip.open(report_path, "wt") as archive:
+    json.dump({
+        "verdict": "PASS",
+        "package": {"revision": old, "implementation_tree_digest": manifest_digest},
+        "inputs": {"manifest_sha256": "", "ledger_sha256": "", "dataset_sha256": ""},
+        "run_evidence": {"pinned_revisions": {"boltdb" + "_rs": old}},
+        "fuzz_evidence": {"path": "verify/evidence/fuzz/last-run.json", "sha256": ""},
+    }, archive)
 for name, guard_set in [
     ("fuzz", guard.FUZZ_GUARD_PATHS),
     ("kani", guard.KANI_GUARD_PATHS),
@@ -1033,7 +1040,8 @@ write("verify/evidence/conversion-ledger.json", {"rows": []})
 revision = module.refresh(root)
 if revision != head:
     sys.exit(f"refresh returned {revision}, expected {head}")
-report = json.loads((root / "verify/evidence/verification-report.json").read_text())
+with gzip.open(report_path, "rt") as archive:
+    report = json.load(archive)
 manifest = json.loads((root / "verify/evidence/manifest.json").read_text())
 if manifest["package"]["revision"] != head or report["package"]["revision"] != head:
     sys.exit("refresh did not align manifest/report revision")
@@ -1387,7 +1395,7 @@ fn all_direct_and_grouped_example_rows_pass_latest() {
 
 #[test]
 fn external_release_report_passes_without_pending_rows() {
-    let report = read_json(root().join("verify/evidence/verification-report.json"));
+    let report = report::read(&root());
     assert_eq!(require_string(&report, "verdict"), "PASS");
     assert_eq!(
         report

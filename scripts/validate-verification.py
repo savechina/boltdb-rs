@@ -14,6 +14,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import verification_report  # noqa: E402
 import paired_outputs  # noqa: E402
 import _schema_validate  # noqa: E402
 import evidence_guard  # noqa: E402
@@ -423,14 +424,19 @@ def check_target(row_id: str, target: str) -> None:
 
 
 def check_report(ledger: dict[str, Any], strict: bool) -> None:
-    path = ROOT / "verify/evidence/verification-report.json"
+    path = ROOT / verification_report.ARCHIVE
     if not strict:
         return
-    require(path.is_file(), "release validation requires verify/evidence/verification-report.json")
-    report = load(path)
+    require(path.is_file(), "release validation requires verify/evidence/verification-report.json.gz")
+    try:
+        report = verification_report.load(path)
+    except (ValueError, OSError) as error:
+        fail(str(error))
     require(report.get("verdict") == "PASS", "verification report verdict is not PASS")
     require(report.get("reference", {}).get("revision") == REVISION, "report revision mismatch")
     manifest = load(ROOT / "verify/evidence/manifest.json")
+    require(manifest["report"]["path"] == verification_report.ARCHIVE.as_posix(),
+            "manifest points to the wrong verification report")
     report_digest = _require_tree_digest(
         report.get("package", {}).get("implementation_tree_digest"),
         "verification report package",
@@ -1035,7 +1041,7 @@ def main() -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="require a PASS verify/evidence/verification-report.json",
+        help="require a PASS verify/evidence/verification-report.json.gz",
     )
     parser.add_argument(
         "--require-fuzz",

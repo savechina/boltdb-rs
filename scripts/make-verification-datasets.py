@@ -23,6 +23,7 @@ from typing import Any
 from paired_outputs import comparator_mode
 
 import evidence_guard
+import verification_report
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASETS = ROOT / "verify/evidence/datasets"
@@ -672,7 +673,7 @@ def write_manifest(dataset_rows: list[dict[str, str]]) -> None:
             "report": "scripts/run-verification.sh --bbolt-dir <pinned-bbolt> --output-dir target/verification --profile smoke",
         },
         "report": {
-            "path": "verify/evidence/verification-report.json",
+            "path": verification_report.ARCHIVE.as_posix(),
             "schema": "verify/evidence/schemas/verification-report.schema.json",
             "comparator_boundary": "Byte compatibility is asserted only where the dataset declares file-bytes; workflows use semantic events or error kinds.",
         },

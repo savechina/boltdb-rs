@@ -1,5 +1,8 @@
 #![cfg(unix)]
 
+#[path = "common/report.rs"]
+mod report;
+
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -565,9 +568,7 @@ fn release_bump_commit_tag_notes_and_errors() {
         evidence_manifest["package"]["revision"],
         bump_commit.as_str()
     );
-    let report: Value =
-        serde_json::from_str(&repo.read("verify/evidence/verification-report.json"))
-            .expect("parse report");
+    let report = report::read(&repo.root);
     assert_eq!(report["package"]["revision"], bump_commit.as_str());
     assert_eq!(
         report["inputs"]["manifest_sha256"],

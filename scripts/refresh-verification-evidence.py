@@ -11,6 +11,7 @@ bundle internally inconsistent after the gates have actually been rerun.
 from __future__ import annotations
 
 import argparse
+import io
 import hashlib
 import json
 import subprocess
@@ -22,13 +23,14 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import verification_report  # noqa: E402
 import evidence_guard  # noqa: E402
 
 ROOT = SCRIPT_DIR.parent
 
 REQUIRED_ARTIFACTS = {
     "manifest": "verify/evidence/manifest.json",
-    "report": "verify/evidence/verification-report.json",
+    "report": verification_report.ARCHIVE.as_posix(),
     "fuzz": "verify/evidence/fuzz/last-run.json",
     "kani": "verify/evidence/kani/last-run.json",
     "performance": "verify/evidence/performance/last-run.json",
@@ -45,8 +47,8 @@ RERUN_COMMANDS = {
 
 def _load(path: Path) -> dict[str, Any]:
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
+        document = verification_report.load(path) if path.suffix == ".gz" else json.loads(path.read_bytes())
+    except (OSError, ValueError) as error:
         raise SystemExit(f"error: cannot read {path}: {error}") from error
     if not isinstance(document, dict):
         raise SystemExit(f"error: {path} must contain a JSON object")
@@ -147,7 +149,7 @@ def refresh(root: Path = ROOT) -> str:
     report = documents["report"]
     if report.get("verdict") != "PASS":
         raise SystemExit(
-            "error: verification-report.json verdict is not PASS; "
+            "error: verification-report.json.gz verdict is not PASS; "
             f"rerun {RERUN_COMMANDS['report']} before refreshing evidence"
         )
     report_package = report.setdefault("package", {})
@@ -193,7 +195,8 @@ def refresh(root: Path = ROOT) -> str:
     fuzz_block = report.get("fuzz_evidence")
     if isinstance(fuzz_block, dict):
         fuzz_block["sha256"] = _sha256(paths["fuzz"])
-    _write(paths["report"], report)
+    payload = (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode()
+    verification_report.publish(paths["report"], io.BytesIO(payload))
     return revision
 
 
