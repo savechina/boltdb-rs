@@ -1623,3 +1623,33 @@ identity. Verify intact controls independently by generated key and value,
 plus single-transaction and batched compaction. On failure roll back the
 open batch. Previously committed batches can remain but the caller must
 discard that partial destination. No file-format or version change.
+
+### Phase 100 — proving the regression harness detects silent omissions
+
+FR-002, FR-066i, FR-060 and SC-030. A successful copy of a readable
+prefix can pass a destination consistency check. Acceptance therefore
+requires a generated source oracle, an intact control and negative tests
+that exercise the public APIs. Keep the format, public API and existing
+per-engine compatibility decisions unchanged.
+
+| Injected Rust defect | Required failing transaction regression | Observable failure |
+| --- | --- | --- |
+| Convert a mapped advance error to EOF | damaged_top_level_leaf_aborts_transaction_iteration | Tx::for_each returns success on a damaged later leaf |
+| Skip ordinary value span validation | damaged_inline_value_fails_check_and_compaction | Tx::check misses a malformed inline value |
+| Ignore a failed bucket walk in compact | damaged_scan_never_commits_a_successful_prefix | The destination exposes an uncommitted prefix |
+
+Run each mutation independently in a disposable checkout of the same
+commit. Each named test must pass on the original and fail at its intended
+assertion on the mutant. A missing target, ambiguous edit, build failure,
+timeout, crash or unrelated failure cannot satisfy this check. Run the
+control again after restoring the source. Record the commit, tests and
+outcomes in the release job log. Keep this check separate from the
+scheduled mutation budget and from the historical report format.
+
+BoltCompact's Complete invariant and ReadErrorAsEof counterexample cover
+the bounded design. The Rust regressions check specific implementations
+and fixtures. Neither proves all possible page graphs or storage faults.
+Strict evidence validation establishes freshness and structure. Pending
+or automated reviewer entries do not satisfy FR-060 or SC-030. Before
+publication record the human reviewer, date, reviewed revision, scope,
+compatibility decision and supporting evidence in the review ledger.

@@ -375,6 +375,8 @@ jobs:
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --doc --features surgery
           RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+      - name: verify silent omission regressions catch faulty implementations
+        run: python3 scripts/check-scan-guards.py
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
       - name: external release verification

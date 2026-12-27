@@ -3258,3 +3258,12 @@ source pre-copy or relying on a destination check to prove completeness.
 Add source corruption tests before changing production code. Model read
 failure independently of successful EOF, including a mutation that drops
 the unread suffix. Run the release gate on clean guarded inputs.
+
+### Phase 100 — targeted mutation controls
+
+Use a temporary local clone pinned to HEAD and an isolated Cargo target
+directory for the three Phase 100 mutations. Require named assertion
+failures, run the unmodified controls before and after, and run the guard
+in release-gate before evidence generation. The existing TLC matrix guards
+the model independently. Keep generated artifacts and normal source
+untouched. Check strict evidence and the release dry run separately.

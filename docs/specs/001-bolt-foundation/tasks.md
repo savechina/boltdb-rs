@@ -1438,3 +1438,8 @@ See the [v0.0.2 release decision](phase53-release.md).
 - [X] T538 FR-066i Require errors in both compaction modes and exact intact contents.
 - [X] T539 FR-049 Check premature success and unread suffix with TLC.
 - [X] T540 FR-069 Refresh guarded release evidence and verify both feature suites.
+
+## Phase 100
+
+- [X] T541 FR-066i Check three silent-omission defects against named Rust assertions in release CI.
+- [X] T542 FR-060 Verify clean controls, strict evidence and release preflight separately from human acceptance.
