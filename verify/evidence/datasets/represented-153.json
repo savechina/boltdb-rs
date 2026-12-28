@@ -10,12 +10,228 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelistArray_allocate",
-        "ledger_row": "bbolt-test-153",
-        "source_path": "internal/freelist/array_test.go"
+        "kind": "reference-op",
+        "call": "NewArrayFreelist",
+        "line": 14
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 16
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 17
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 18
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 20
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 21
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 23
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 24
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 26
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 27
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 29
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 30
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 32
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 33
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 35
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 36
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "common.Pgids",
+        "line": 38
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 38
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 38
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 39
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 39
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 42
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 43
+      },
+      {
+        "sequence": 23,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 45
+      },
+      {
+        "sequence": 24,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 46
+      },
+      {
+        "sequence": 25,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 48
+      },
+      {
+        "sequence": 26,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 49
+      },
+      {
+        "sequence": 27,
+        "kind": "reference-op",
+        "call": "common.Pgids",
+        "line": 51
+      },
+      {
+        "sequence": 28,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 51
+      },
+      {
+        "sequence": 29,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 51
+      },
+      {
+        "sequence": 30,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 52
+      },
+      {
+        "sequence": 31,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 52
       }
     ],
+    "source_inputs": [
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "9",
+      "12",
+      "13",
+      "18",
+      "1",
+      "0",
+      "2"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/array_test.go",
+      "source_sha256": "489fe92b4a6f17b3856f632ac6e9a3705727a64e13dcbe43414aa0d99b683baa",
+      "entry_line": 13,
+      "body_lines": 43
+    },
     "reference": {
       "path": "internal/freelist/array_test.go",
       "entry": "TestFreelistArray_allocate",
@@ -32,7 +248,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-153",
       "requires_rust_status": "PASS"
@@ -42,5 +268,5 @@
     "named Rust executable evidence for TestFreelistArray_allocate must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:13b485b33ff70d9fff9e8a8bfe104c9b2632762bbe7b8275e8ced041229ccc5a"
+  "sha256": "sha256:7149bd36252522be991d85da9691382132ec7841c52585166b7cba07a0ebbc60"
 }

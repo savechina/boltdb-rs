@@ -10,12 +10,32 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPage_dump",
-        "ledger_row": "bbolt-test-150",
-        "source_path": "internal/common/page_test.go"
+        "kind": "reference-op",
+        "call": "hexdump",
+        "line": 31
       }
     ],
+    "source_inputs": [
+      "256",
+      "16"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/common/page_test.go",
+      "source_sha256": "4c9844bad7960ee6dda5491e744aa0c2e7832d291587ed3c20f7021a180a9159",
+      "entry_line": 30,
+      "body_lines": 4
+    },
     "reference": {
       "path": "internal/common/page_test.go",
       "entry": "TestPage_dump",
@@ -32,7 +52,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-150",
       "requires_rust_status": "PASS"
@@ -42,5 +72,5 @@
     "named Rust executable evidence for TestPage_dump must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2ffc3474f6d857519db7d29e195c8572e2afb76e0c9c55f08188283372063ff9"
+  "sha256": "sha256:f63889a30eb0a8b3ededea586a43b3cca77b6412e9cf04094608f5e147bc5ef7"
 }

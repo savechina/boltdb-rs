@@ -10,12 +10,120 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelistHashmap_allocate",
-        "ledger_row": "bbolt-test-183",
-        "source_path": "internal/freelist/hashmap_test.go"
+        "kind": "reference-op",
+        "call": "NewHashMapFreelist",
+        "line": 23
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 26
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 28
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "f.FreeCount",
+        "line": 29
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 30
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 33
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "f.FreeCount",
+        "line": 34
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 35
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 37
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "f.FreeCount",
+        "line": 38
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 39
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 42
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "f.FreeCount",
+        "line": 43
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 44
       }
     ],
+    "source_inputs": [
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "9",
+      "12",
+      "13",
+      "18",
+      "1",
+      "2",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/hashmap_test.go",
+      "source_sha256": "4a996fb3ee7d2c3b0112fccaf20b94e05de9ea0c5f4084b66c9cc320d607758e",
+      "entry_line": 22,
+      "body_lines": 26
+    },
     "reference": {
       "path": "internal/freelist/hashmap_test.go",
       "entry": "TestFreelistHashmap_allocate",
@@ -32,7 +140,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-183",
       "requires_rust_status": "PASS"
@@ -42,5 +160,5 @@
     "named Rust executable evidence for TestFreelistHashmap_allocate must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:de58c6a68d793c51339aec68de0848fe701abbdf53c183745cd245f1455367ea"
+  "sha256": "sha256:63b9143269d278930bd60f663397ae6480757f6456eb9a7ac9ff3c709d943227"
 }

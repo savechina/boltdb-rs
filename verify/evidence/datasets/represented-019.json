@@ -10,12 +10,56 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Delete_ReadOnly",
-        "ledger_row": "bbolt-test-019",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 580
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 581
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 589
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 590
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 590
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 577,
+      "body_lines": 23
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Delete_ReadOnly",
@@ -32,7 +76,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-019",
       "requires_rust_status": "PASS"
@@ -42,5 +96,5 @@
     "named Rust executable evidence for TestBucket_Delete_ReadOnly must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:dcf30524875919a1012078223cbbaa4c78b54dd3568642fac5efcb2f6065b7e6"
+  "sha256": "sha256:a72da405481c5fbd0d6a3530559c323e630ba63a6d4f29205f1ad1b25b629a84"
 }

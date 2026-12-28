@@ -3,27 +3,108 @@
   "$id": "manifest.schema.json",
   "title": "External verification bundle manifest",
   "type": "object",
-  "required": ["schema_version", "reference", "package", "datasets", "comparators", "commands", "report"],
+  "required": [
+    "schema_version",
+    "reference",
+    "package",
+    "datasets",
+    "comparators",
+    "commands",
+    "report"
+  ],
   "properties": {
-    "schema_version": {"const": "1"},
+    "schema_version": {
+      "const": "1"
+    },
     "reference": {
       "type": "object",
-      "required": ["repository", "version", "revision"],
+      "required": [
+        "repository",
+        "version",
+        "revision"
+      ],
       "properties": {
-        "repository": {"const": "etcd-io/bbolt"},
-        "version": {"const": "v1.4.0"},
-        "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+        "repository": {
+          "const": "etcd-io/bbolt"
+        },
+        "version": {
+          "const": "v1.4.0"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
       }
     },
     "package": {
       "type": "object",
-      "required": ["name", "library"],
-      "properties": {"name": {"const": "boltdb-rs"}, "library": {"const": "boltdb"}}
+      "required": [
+        "name",
+        "library",
+        "implementation_tree_digest"
+      ],
+      "properties": {
+        "name": {
+          "const": "boltdb-rs"
+        },
+        "library": {
+          "const": "boltdb"
+        },
+        "implementation_tree_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 over git tree entries of the manifest guard paths exercised by this bundle"
+        }
+      }
     },
-    "tool_versions": {"type": "object"},
-    "datasets": {"type": "array", "items": {"type": "object", "required": ["id", "path", "sha256"]}},
-    "comparators": {"type": "array", "items": {"type": "object", "required": ["id", "mode", "schema"]}},
-    "commands": {"type": "object", "required": ["generate", "go", "rust", "report"]},
-    "report": {"type": "object", "required": ["path", "schema"], "properties": {"path": {"type": "string"}, "schema": {"type": "string"}}}
+    "tool_versions": {
+      "type": "object"
+    },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "sha256"
+        ]
+      }
+    },
+    "comparators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "mode",
+          "schema"
+        ]
+      }
+    },
+    "commands": {
+      "type": "object",
+      "required": [
+        "generate",
+        "go",
+        "rust",
+        "report"
+      ]
+    },
+    "report": {
+      "type": "object",
+      "required": [
+        "path",
+        "schema"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        }
+      }
+    }
   }
 }

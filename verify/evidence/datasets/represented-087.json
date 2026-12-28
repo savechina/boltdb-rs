@@ -10,12 +10,61 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_EmptyBucketReverse",
-        "ledger_row": "bbolt-test-087",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 391
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 392
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 397
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 398
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 398
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Last",
+        "line": 399
       }
     ],
+    "source_inputs": [
+      "widgets"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 388,
+      "body_lines": 24
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_EmptyBucketReverse",
@@ -32,7 +81,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-087",
       "requires_rust_status": "PASS"
@@ -42,5 +101,5 @@
     "named Rust executable evidence for TestCursor_EmptyBucketReverse must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:91397ffe465d7de11bbcaf3c7be56e0c457a098f67e560c5f177890da84b70ed"
+  "sha256": "sha256:69bd809c43f06b02c9a418e81836e66521ac2bf4c8d5bd34c242e620bc3d8b8c"
 }

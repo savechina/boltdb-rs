@@ -10,12 +10,32 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_ErrPathRequired",
-        "ledger_row": "bbolt-test-101",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 111
       }
     ],
+    "source_inputs": [
+      "expected error",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 110,
+      "body_lines": 8
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_ErrPathRequired",
@@ -32,7 +52,18 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "expected-error",
+        "line": 112
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-101",
       "requires_rust_status": "PASS"
@@ -40,7 +71,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestOpen_ErrPathRequired must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "the reference expects the operation to fail with a pinned error kind"
   ],
-  "sha256": "sha256:93706d0ddf413574f3ed45c13645df007dac2e756512414a7d0355cb7be18455"
+  "sha256": "sha256:a3f31fa0256e3df21dd9c3a935932f8ae987bf452e95dc5bc223f5a6553d4696"
 }

@@ -12,6 +12,8 @@
 
 **Convergence remediation (2026-12-15)**: Phase 39 closes CER-001–CER-013 from `spec.md §Convergence and Release-Readiness Findings (2026-12-15)`. Tasks marked `[CDn]` depend on a decision CD-1–CD-6; the owner confirmed every decision on 2026-12-15 ("update all issue to spec"), so they are unblocked and take their confirmed branch. The slice order is `T338 → T339 → T340 → T347 → T346 → T341` on the engine lane, with `T342`, `T345`, `T343`, and `T344` in parallel; design in `plan.md` "Remediation Architecture: 2026-12-15 …", validation in `quickstart.md` scenarios 31–40.
 
+**Engineering review remediation (2026-12-20)**: Phase 46 closes ERF-024–ERF-029 from `spec.md §Engineering Review Findings (2026-12-20)`. All four findings were accepted at review time (decisions D3–D6, no open decisions); the only engine change is the begin/close fail-closed fix in T392, which the new race test exposed. Design is in `plan.md` "Engineering Review Remediation Architecture: Script Argument Contract, Close-Race Coverage, Release Contract Tests and Recovery — ERF-024–ERF-029 (2026-12-20)".
+
 **Analyze remediation (2026-12-01)**: closed C1 (`Tx::write_to`/`copy_file` → T037), C2 (full `DB::batch` semantics → T031), C3 (`Stats`/`TxStats` snapshots + `difference` → T038), C4 (key/value limit + empty-key validation → T051), C5 (DB batch/alloc runtime setters → T039), I3 (`Tx::move_bucket` is the only public move → T047). `[P]` markers now respect the different-file rule.
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -799,7 +801,7 @@ Release gate: T215
 - [X] T326 [ED7] ED7 is recorded (owner, 2026-12-14: correct and enforce); un-tick the 17 contradicted items (`checklists/btree-engine.md` CHK013, CHK016, CHK020–CHK022, CHK026–CHK028, CHK034, CHK036; `checklists/foundation-quality.md` CHK014, CHK017, CHK018, CHK027; `checklists/api.md` CHK027, CHK029, CHK032) with the note `→ ERF-nnn; evidence required: <test name>`, rewrite the two copied evidence rows in `checklists/api.md`, and add to each checklist the rule that an item is ticked only when its cited test exists and passes (ERF-013) per FR-047/SC-021.
 - [X] ~~T327 [ED7=B] Alternative to T326 (only when ED7 = copied rows only): rewrite the two copied evidence rows, keep the citation enforcement of T309, and record the 17 contradicted ticks as an accepted risk in the `spec.md` Remediation status (ERF-013).~~ Not applicable: ED7 default confirmed by the owner on 2026-12-14.
 - [X] T328 [ED6] ED6 is recorded (owner, 2026-12-14: all four gates); widen the `miri` job in `.github/workflows/ci.yml` to `node::engine_tests`, `freelist::tests`, `common::page::tests` (covering `T305` synthetic `MappedPage` binary-search unit tests), and pure page-graph unit tests (`cargo +nightly miri test --test page_graph pure_`, isolated from the file-I/O fixture sweep), remove global `-Zmiri-disable-isolation` from pure Miri steps, and name the I/O-backed suites that stay outside Miri (ERF-016, ERF-021) per FR-045.
-- [X] T329 [ED6] Add the weekly and manual-dispatch `mutation` job to `.github/workflows/ci.yml` running `cargo-mutants` over `src/node.rs`, `src/cursor.rs`, and `src/freelist.rs` with `cargo nextest run`; record the budget in the workflow and the job summary — at least 90 % of mutants caught in the rebalance, split, spill, seek, next, and prev functions and at least 85 % overall, timeouts counted as caught, baseline from the first run and enforced from the second — and document it in `docs/verification.md` (ERF-016) per FR-060.
+- [X] T329 [ED6] Add the weekly and manual-dispatch `mutation` job to `.github/workflows/ci.yml` running `cargo-mutants` over `src/node.rs`, `src/cursor.rs`, and `src/freelist.rs` with `cargo nextest run`; record the budget in the workflow and the job summary — at least 90 % of mutants caught in the rebalance, split, spill, seek, next, and prev functions and at least 85 % overall, timeouts block acceptance, baseline from the first run and enforced from the second — and document it in `docs/verification.md` (ERF-016) per FR-060.
 - [X] T334 [US1] Gate `BOLTDB_TEST_MAPPING_FAILURE` behind `#[cfg(any(test, debug_assertions))]` (`src/db.rs:375-378,505-506`) with a contract check `release_build_disables_mapping_failure_env_hook` in `tests/verification_contract.rs`; fix parity-free meta recovery in `src/db.rs:532-540,656-693` to decode and cache both disk meta slots at open, track `active_meta_slot`, and write new commits to the non-active physical slot so a parity-free file never overwrites or zeroes the sole valid meta copy on commit or failure, with red-first regression `parity_free_meta_recovery_does_not_overwrite_sole_valid_slot` in `tests/recovery.rs` (ERF-019, ERF-020) per FR-003/FR-015/FR-046.
 - [X] T335 [ED10] ED10 is recorded (owner, 2026-12-14: Shape A); consolidate all cross-module format and engine constants into `src/common/types.rs` (`MAGIC`, `VERSION`, `MAX_KEY_SIZE`, `MAX_VALUE_SIZE`, `MIN_KEYS_PER_PAGE`, `DEFAULT_FILL_PERCENT`, `MIN_FILL_PERCENT`, `MAX_FILL_PERCENT`, `REBALANCE_THRESHOLD_DIVISOR`, `PAGE_HEADER_SIZE`, `BRANCH_PAGE_ELEMENT_SIZE`, `LEAF_PAGE_ELEMENT_SIZE`, `BUCKET_HEADER_SIZE`, `META_PAGE_SIZE`, `META_SLOT_COUNT`, `PGID_SIZE`, `PAGE_COUNT_SENTINEL`, `BUCKET_LEAF_FLAG`, `PGID_NO_FREELIST`, `FIRST_DATA_PGID`, `INITIAL_*`, `INLINE_BUCKET_THRESHOLD_DIVISOR`, `MAX_MMAP_STEP`, `DEFAULT_MAX_BATCH_*`, `DEFAULT_ALLOC_SIZE`, `FLOCK_RETRY_INTERVAL`, `LINUX_MAP_POPULATE`), re-export public `MAX_KEY_SIZE`/`MAX_VALUE_SIZE` via `src/bucket.rs` and `src/lib.rs`, keep codec-private wire byte offsets (`*_OFFSET`) in `src/common/{page,meta,bucket}.rs` compile-time pinned to `types.rs`, eliminate all 7 residual layout magic literals (`src/db.rs:330-334,493,532,537,656`, `src/tx.rs:507`, `src/common/bucket.rs:46-47,62-63`, `src/common/meta.rs:40,113,119`, `src/node.rs:509`), share `meta_error_rank` (`src/common/meta.rs`) and `checked_page_offset` (`src/common/page.rs`), and replace brittle `include_str!` checks in `tests/format_constants.rs` with compiled value/layout assertions (ERF-022) per FR-002/FR-015.
 - [X] T336 [ED9] ED9 is recorded (owner, 2026-12-14: keep and actively wire verified `bytes`, `fnv`, and non-derive `bytemuck`); add `PageBuf = bytes::BytesMut` and `SharedBytes = bytes::Bytes` in `src/common/types.rs` backing `OwnedPage` (`BytesMut::zeroed` in `src/common/page.rs`) and immutable `RawBucket::inline_page` (`Option<SharedBytes>` in `src/tx.rs`) while keeping committed reads zero-copy `&'tx [u8]`; wire `fnv::FnvHasher` into `src/common/meta.rs::fnv1a64` (eliminating the manual `bytes[index]` loop while keeping zero allocations and Kani `meta_format` passing); drop `features = ["derive"]` from `bytemuck` in `Cargo.toml`, wire `bytemuck::fill_zeroes` for page/slot zeroing, narrow `scripts/check-allowlist.sh` to ban `Pod`/`Zeroable` derives, `zerocopy::`, and wire casts (`bytemuck::cast*`/`from_bytes*`/`pod_read_unaligned`) while allowing `bytemuck::fill_zeroes`, and remove `[package.metadata.cargo-machete]` ignores (updating `tests/verification_contract.rs`); clean Rust hygiene: remove crate-wide `#![allow(clippy::mut_from_ref, ...)]` and legacy `extern crate` in `src/lib.rs`, move `#![cfg_attr(not(test), deny(...))]` outside the crate doc-example fence, remove blanket `#![allow(dead_code)]` in `src/node.rs` (after T310–T313), drop non-FFI `#[repr(C)]` from `Inode` and `BucketStats`, narrow `src/os.rs::MAX_MAP_SIZE` to `pub(crate)`, and replace unchecked `index as u32` casts in `src/node.rs` (ERF-022) per FR-015/FR-030/FR-045.
@@ -847,7 +849,7 @@ Then:          T317, T330 → T331 → T332 → T333
 - [X] T339 **HIGH** [CD-2] (CER-002/CER-003) Make `Bucket::stats` reference-equivalent: `RawTx::bucket_stats`/`local_bucket_stats` (`src/tx.rs:915-1016`) re-pack live inodes with `NodeData::leaf_groups`/`branch_capacity` instead of reading the file's pages, so on the same file Go reports `b` LeafPageN=20/LeafInuse=129332/LeafAlloc=327680/BranchInuse=483 and Rust 9/129156/147456/232 (probe 2026-12-15, 1840 keys after range deletes; the same divergence on the exact `TestBucket_Stats` workload: Go 3/73/81920 vs Rust 2/67/65536; Go reads the Rust-written file as identical to its own, so the engine layout is already right). Walk the committed pages of every subtree not materialized in the transaction exactly like `Bucket.forEachPage` (`bucket.go:614-693`), measuring each page from the transaction's `MappingSnapshot` through the `MappedPage` accessors of `src/common/page.rs` (`count`, `overflow`, `is_leaf_page`/`is_branch_page`, `leaf_element`/`branch_element`; add only what is missing): leaf `used = PAGE_HEADER_SIZE + LEAF_PAGE_ELEMENT_SIZE × (count − 1) + last.pos + key.len + value.len` (zero elements → header only), branch `used = PAGE_HEADER_SIZE + BRANCH_PAGE_ELEMENT_SIZE × (count − 1) + last.pos + key.len`; accumulate `key_n`, `leaf_page_n`, `leaf_overflow_n`, `leaf_inuse`, `branch_page_n`, `branch_overflow_n`, `branch_inuse`, depth (max over inline sub-buckets), `bucket_n`, `inline_bucket_n`, `inline_bucket_inuse`, and `alloc = (pages + overflow) × page_size`; keep live-node accounting (`NodeData { page_count, serialized_size }`) only for pages materialized in the transaction, so `writable_bucket_stats_include_staged_edits` and `bucket_stats_subtree` keep protecting the documented staged deviation and read transactions (empty cache) match the reference exactly; add the `stats <db>` mode to `tests/go/interop` (one JSON `BucketStats` per bucket path, `a/b` joined with `/`, from `Bucket.Stats()` over `Tx.ForEach` + `Bucket.ForEachBucket`) and `tests/interop.rs::bucket_stats_match_go_on_both_implementations_files` comparing field by field on every Go-written fixture, the Rust-written merge/deep/prepend regime files, and the CER-002 probe workload; port `TestBucket_Stats` into `tests/transaction.rs::bucket_stats_match_reference_table` (4096-byte pages: BranchPageN 1, BranchInuse 149, LeafPageN 7, LeafOverflowN 10, LeafAlloc 69632, KeyN 501, Depth 2; 16384-byte pages: BranchInuse 73, LeafPageN 3, LeafAlloc 212992); make `DB::stats().freelist_inuse` (`src/db.rs:1025`) report 0 when the free and pending sets are empty (Go `MemUsed()`), keeping the estimate otherwise as a recorded parity-matrix deviation; re-certify `parity-matrix.md` rows 40–46 and the `DB.Stats`/`Bucket.Stats` rows of `contracts/engine-feature-map.md` (◐ → ✅ with the new tests); record the `stats` interop mode in `contracts/industrial-verification.md` §5; correct `docs/arch.md` §7b ("reads the durable subtree") per FR-010/FR-038/SC-015 (partial).
 - [X] T340 MEDIUM [CD-3] (CER-004) Count `TxStats::split`, `rebalance`, and `rebalance_time_ns` like the reference: none is ever incremented (`split` is always 0 although `arch.md:152` says it reports live work and the spec excludes only `rebalance`/`rebalance_time_ns`), and the "rebalance is folded into the dirty-spill pass" rationale (`arch.md:153`, `src/tx.rs:1829`, `api-contract.md` §8/§11 notes, `spec.md` D6/Assumptions) is stale since T330 runs the explicit `rebalance_bucket_live` pass that `arch.md:85` itself describes. Add `SpillSink::split()` and `SpillSink::rebalanced()` as default no-ops (`src/node.rs`) so `RecordingSink` and the test sinks stay untouched, and forward them from `TxSpillSink` to `TxCounters` (`src/tx.rs`): call `split()` when `NodeArena::split_node_id` returns a right node (`IncSplit` in `splitTwo`, `node.go:263`); call `rebalanced()` in `NodeArena::rebalance` once the `unbalanced` check passes and before the fill-threshold decision (`IncRebalance`, `node.go:372`); accumulate `rebalance_time_ns` around `rebalance_all` in `rebalance_bucket_live` (`IncRebalanceTime` in `Commit`, `tx.go:197`). Write `tests/transaction.rs::tx_stats_count_rebalance_and_split_like_the_reference` red first (`split ≥ 1` after a splitting transaction; `rebalance ≥ 1` and `rebalance_time_ns ≥ 0` after a deleting transaction), delete `rebalance_statistics_remain_zero_as_documented`, and retire D6 and the "folded into the dirty-spill pass" wording in `spec.md` (D6/Assumptions), `api-contract.md` (header, §8, §11), the `TxStats` rustdoc, `docs/arch.md` §7b, and the `TxStats` rows of `contracts/engine-feature-map.md` per FR-038 (contradicts).
 - [X] T341 **HIGH** [CD-4] (CER-005/CER-006) Bind the evidence bundle to the implementation it verified: `verify/evidence/manifest.json` pins `99b33dc`, which does not contain the Phase 38 sources (the bundle was regenerated from the dirty tree), and `verify/evidence/fuzz/last-run.json` records `seed: null` for every target (FR-052 requires deterministic, persistent seeds). Write the guard red first in `tests/verification_contract.rs::verification_evidence_is_not_stale_for_the_checked_out_revision`: when `recorded == HEAD`, fail if `git status --porcelain -- src tests examples benches fuzz scripts verify Cargo.toml Cargo.lock` prints anything (the `CARGO_GAMMA` skip stays); make `scripts/run-fuzz.sh:21` default `seed="${FUZZ_SEED:-20261208}"` and make the evidence writer exit 2 on an empty seed, recording the default in `docs/verification.md`; then, after T346 lands the implementation, run `FUZZ_SEED=20261208 scripts/run-integrated-verification.sh` → `scripts/build-verification-report.py` → `scripts/validate-verification.py --strict --require-fuzz` and commit `verify/evidence/*` as the last commit, so `recorded` names a committed revision that contains the verified sources and `last-run.json` records `seed: 20261208` for all ten targets per FR-024/FR-052/SC-028/SC-029 (contradicts).
-- [X] T342 [P] MEDIUM [CD-5] (CER-007/CER-013) Enforce the ED6 mutation budget: the `mutation` job only writes a step summary and "enforces from the second run", but no baseline exists under `verify/evidence/` and nothing fails below ≥90 % (rebalance/split/spill/seek/next/prev) / ≥85 % overall. Add `scripts/mutation-budget.py` (parses `target/mutants/mutants.out/{outcomes.json, mutants.json, caught.txt, missed.txt, timeout.txt, unviable.txt}`; named = functions matching `rebalance|merge|split|spill|seek|next|prev` with `(caught + timeout) / named ≥ 0.90`; overall = `(caught + timeout) / (total − unviable) ≥ 0.85`; the first run writes `verify/evidence/mutation/last-run.json` with `mode: baseline` and exits 0, later runs write `mode: enforced` and exit non-zero below budget) and `scripts/run-mutation-budget.sh` (wraps `cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist.rs --timeout 120 --output target/mutants --test-tool nextest`); pin `cargo install cargo-mutants --version 27.1.0 --locked` in the `mutation` job of `.github/workflows/ci.yml` and replace its summary-only step with the script; add `verify/evidence/schemas/mutation-evidence.schema.json` and `tests/verification_contract.rs::mutation_budget_evidence_is_recorded_and_enforced` pinning the script, the schema, the CI step, and both constants; make the same contract test fail when `fuzz/fuzz_targets/`, the `contracts/industrial-verification.md` §5 table, and SC-024 disagree on the target inventory (ten targets today) per FR-051/SC-032 and FR-052/SC-024 (partial).
+- [X] T342 [P] MEDIUM [CD-5] (CER-007/CER-013) Enforce the ED6 mutation budget: the `mutation` job only writes a step summary and "enforces from the second run", but no baseline exists under `verify/evidence/` and nothing fails below ≥90 % (rebalance/split/spill/seek/next/prev) / ≥85 % overall. Add `scripts/mutation-budget.py` (parses `target/mutants/mutants.out/{outcomes.json, mutants.json, caught.txt, missed.txt, timeout.txt, unviable.txt}`; named = functions matching `rebalance|merge|split|spill|seek|next|prev` with `caught / named ≥ 0.90`; overall = `caught / (total − unviable) ≥ 0.85`; the first run writes `verify/evidence/mutation/last-run.json` with `mode: baseline` and exits 0, later runs write `mode: enforced` and exit non-zero below budget) and `scripts/run-mutation-budget.sh` (wraps `cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist.rs --timeout 120 --output target/mutants --test-tool nextest`); pin `cargo install cargo-mutants --version 27.1.0 --locked` in the `mutation` job of `.github/workflows/ci.yml` and replace its summary-only step with the script; add `verify/evidence/schemas/mutation-evidence.schema.json` and `tests/verification_contract.rs::mutation_budget_evidence_is_recorded_and_enforced` pinning the script, the schema, the CI step, and both constants; make the same contract test fail when `fuzz/fuzz_targets/`, the `contracts/industrial-verification.md` §5 table, and SC-024 disagree on the target inventory (ten targets today) per FR-051/SC-032 and FR-052/SC-024 (partial).
 - [X] T343 [P] MEDIUM (CER-008) Re-certify the 17 checklist items un-ticked by ERF-013 (`checklists/api.md` CHK027/029/032; `checklists/btree-engine.md` CHK013/016/020/021/022/026/027/028/034/036; `checklists/foundation-quality.md` CHK014/017/018/027) with their named passing tests — all 12 cited test names resolve and pass at the audited tree — then record the re-certification in `spec.md` "Remediation status (2026-12-14)" so "Closed" and Closure Gate 5 are backed by ticks, keeping the `scripts/check-*` citation enforcement of ED7 (partial).
 - [X] T344 [P] LOW (CER-009) Complete the excluded-surface list: `api-contract.md` §10 (and its compatibility-boundary header) now lists `DB.StrictMode` (it only configures the excluded `Tx.Check`), `DB.String`, and `DB.GoString` (applied by the 2026-12-15 plan run); verify the three entries are present and extend `tests/api_surface.rs` so every excluded item, including these three, is proven unreachable from an external crate; keep the `Bucket::stats` deviation row until T339 lands per FR-010/FR-020 (partial).
 - [X] T345 [P] **HIGH** [CD-6] (CER-010) Make the crate packageable for a pre-beta release: `Cargo.toml` lacks `description`, `license`, `repository`, `documentation`, `keywords`, `categories`, `readme`, and `include`; `cargo package --list` ships 463 files including `verify/` (2.1 MB), `docs/specs`, the Go oracle, and scripts. Add to `[package]` in `Cargo.toml`: `description`, `license = "Apache-2.0"`, `repository = "https://github.com/savechina/boltdb-rs"`, `documentation = "https://docs.rs/boltdb-rs"`, `readme = "README.md"`, `keywords = ["boltdb", "bbolt", "embedded-database", "key-value", "btree"]`, `categories = ["database-implementations"]`, and `include = ["src/**", "examples/**", "LICENSE", "README.md", "Cargo.toml"]` (the package stays `boltdb-rs` with the library target `boltdb`, and the version stays `0.0.1` — never bump `Cargo.toml`'s `version` or README's `boltdb-rs = "0.0.1"` in this phase; any later release bump is a separate owner decision); add `CHANGELOG.md` (Keep a Changelog; an `## [Unreleased]` section stating the v1.4.0 compatibility boundary and the documented deviations, naming no version other than `0.0.1`) and `SECURITY.md`; prove `cargo package --allow-dirty --list` shows only include-listed files (plus the generated `Cargo.lock`) and that the dry run passes, pinned by `tests/verification_contract.rs::crate_manifest_metadata_and_package_include_are_complete` per FR-057 (missing).
@@ -993,7 +995,7 @@ Then:          T369 → T370
 - [X] T374 [CD-12] FR-067e open hook: add `pub type OpenFileHook = Arc<dyn Fn(&Path, i32, u32) -> std::io::Result<std::fs::File> + Send + Sync>`, `Options::open_file(OpenFileHook)`, and `pub mod open_flags { O_RDONLY = 0, O_RDWR = 2, O_CREAT = <reference syscall value per host via cfg> }` exported from the crate root; in `RawDB::new` (`src/db.rs:463-471`) call the hook once with `O_RDWR | O_CREAT` (writable) or `O_RDONLY` (read-only) and `options.mode`, keep `OpenOptions` when unset, and keep `lock_with_timeout` on the returned file; the T373 re-open goes through the hook with `O_RDONLY | flag`, mode 0. Tests in `tests/options.rs`: `open_file_hook_receives_reference_flags_and_mode` (writable: `O_RDWR | O_CREAT`, mode `0o600`; read-only: `O_RDONLY`), `open_file_hook_injects_open_failure` (`io::Error::from(ErrorKind::PermissionDenied)` → `Error::Io` without touching the filesystem), `open_file_hook_wraps_file_to_observe_sync` (counts `sync_all` through a wrapper that forwards to the real file), `open_file_default_path_is_unchanged` (unset hook → byte-identical file and behavior), `open_file_hook_is_used_by_write_to_reopen`; rustdoc per FR-063; `api-contract.md` §1/§3/§9.
 - [X] T375 [CD-12] FR-067f Go-oracle evidence: add a `log` mode to `tests/go/interop/main.go` that runs the standard script (Open with `DefaultLogger`, `Begin(true)`, `CreateBucket("widgets")`, `Put("foo", ...)`, `Delete("foo")`, `Commit`, `Sync`, `Close`; timestamps off) and two failure scripts (open a path under a missing directory; open a path locked by the harness) and prints each line prefixed with `LOG `; build it through `tests/interop.rs::interop_bin`. Tests in `tests/logger.rs`: `engine_log_lines_are_go_equal_for_the_standard_script`, `open_failure_log_lines_are_go_equal` (both normalize only the database path, the `OpenFile:`/`Logger:` pointer fields, and the OS-error wrapper — Go `open <path>: ` prefix and Rust ` (os error N)` suffix — so every other byte must match); value: independent oracle for level and text; no claim: timestamp locality and munmap failure (not observable).
 - [X] T376 [CD-12] Surface, ledger, docs, and evidence propagation: reclassify the 32 rows in `scripts/build-reference-symbol-ledger.py` from `Excluded` to `Provided` with the FR-067 forms and regenerate `contracts/reference-symbols.md` (`--check` byte-identical; 241 provided / 0 excluded); update `tests/reference_surface.rs` (`EXPECTED_PROVIDED = 241`, `EXPECTED_EXCLUDED = 0`; the §10 rule becomes "§10 names no ledger symbol"; replace the `Tx.WriteFlag` §10 negative probe with an injected `Excluded` row; `excluded_receivers_are_unreachable_from_external_crates` drops the `write_flag`/`open_file`/`logger` method probes and the `boltdb::Logger` import probe, keeping `boltdb::Page`/`Surgery`/`Repair`/`Command`; add required-surface probes for `Tx::write_flag`, `Options::open_file`, `Options::logger`, `DB::logger`, `boltdb::Logger`); update `tests/api_surface.rs` (`EXPORTED_NAMES` += `Logger`, `DefaultLogger`, `OpenFileHook`, `open_flags`; `METHOD_NAMES` += `logger`, `open_file`, `write_flag`, `set_write_flag`, `enable_timestamps`, `enable_debug`, `is_discard`; the excluded-member list becomes empty); update `api-contract.md` §10 (no library symbol), `parity-matrix.md` header note (no Go test covers the 32 symbols; evidence is the oracle `log` mode), `contracts/engine-feature-map.md` (Logger/OpenFile/WriteFlag rows ✅ with evidence), `docs/arch.md` "Logging and file-opening hooks", `docs/getting-started.md` (with the `env_logger::init()` / `tracing_log::LogTracer::init()` setup example), `README.md` boundary paragraph, `quickstart.md` scenarios 47–48, `CHANGELOG.md` `[Unreleased]`; add a put-path performance-budget row with the discard logger to `scripts/check-performance-budget.sh`; regenerate `verify/evidence/*` through `FUZZ_SEED=20261208 scripts/run-integrated-verification.sh` → `build-verification-report.py` → `validate-verification.py --strict --require-fuzz` on a clean committed tree; add FR-067/SC-037 rows to `verify/evidence/requirements-traceability.json`; re-certify the touched checklist items.
-- [X] T377 Close Phase 43: tick closure gate 8 in `spec.md`, set the 2026-12-18 remediation status to closed, record results for `quickstart.md` scenarios 47–48, and run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, `scripts/check-doc-comments.sh`, `scripts/check-allowlist.sh`, `scripts/check-panic-allowlist.sh`, `scripts/check-performance-budget.sh`, `python3 scripts/build-reference-symbol-ledger.py --check --oracle <bbolt>`, and `cargo machete`.
+- [X] T377 Close Phase 43: tick closure gate 8 in `spec.md`, set the 2026-12-18 remediation status to closed, record results for `quickstart.md` scenarios 47–48, and run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, `scripts/check-doc-comments.sh`, `scripts/check-allowlist.sh`, `scripts/check-panic-allowlist.sh`, `scripts/check-performance-budget.sh`, `python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir <bbolt>`, and `cargo machete`.
 
 ### Phase 43 Dependencies & Execution Order
 
@@ -1047,3 +1049,709 @@ Then:          T382 → T383 → T384
 **Independent test criteria**: each task's tests are red before the port and green after; T378 proves output equality with the Go CLI; T379 proves Go-`check`-clean results on every surgery product; T380/T381 prove the reference fault outcomes (error or recovery, never a panic, always a committed generation); T383 proves the matrix, ledger, docs, and evidence agree (282 mapped / 0 excluded); T384 runs the full gate with and without the `surgery` feature.
 
 **MVP scope**: T378–T382 deliver the five port families; T383–T384 are the required contract/evidence and closure steps.
+
+## Phase 45: Concurrency Hardening — Shared-Lock, Cursor, Close-Race, and Batch-Mix Tests (2026-12-20, CRF-001–CRF-009)
+
+**Purpose**: close the concurrency test-coverage gaps found by the 2026-12-20 concurrency safety review (spec.md "Concurrency Safety Review Findings"). The engine is sound — no production-code change is expected. All tasks add integration tests that prove the already-implemented concurrency contract under scenarios the current suite does not reach: shared read-lock + writer rejection, multi-thread cursor traversal, close racing in-flight transactions, batch mixed with update/view, and a failed writer racing readers. INFO findings (CRF-006 through CRF-009) are recorded as documentation/boundary notes.
+
+**Tests**: REQUIRED and red-first per task: each test fails (or does not exist) before the task and passes after. No engine source file is touched; all changes are in `tests/` and documentation.
+
+- [X] T385 CRF-001 Shared read-lock + writer rejection: add `writer_open_rejected_while_shared_read_locks_held` to `tests/concurrency.rs` — create a database, open two read-only `DB::open` handles from separate threads (both must succeed under the shared `fs4` lock), then attempt a read-write `DB::open_with` with a short timeout (50 ms) from a third thread and assert `Error::Timeout`; drop both read-only handles and retry the writer open, asserting success; assert no corruption on reopen.
+- [X] T386 CRF-002 Multi-thread cursor traversal: add `concurrent_cursors_iterate_consistent_snapshots` to `tests/concurrency.rs` — seed 256 records, spawn 16 threads each opening a read transaction and iterating a full `cursor()` sweep (`first` → `next`) plus a `seek`+`prev` reverse sweep, while one writer thread commits growth churn (adding 64 new keys); each reader must observe a consistent snapshot (either exactly the seed set or the seed set plus a prefix of new keys, never partial or missing seed records).
+- [X] T387 CRF-003 Close-wait and idempotent-close tests: add `close_racing_in_flight_view_and_update` to `tests/concurrency.rs` — hold manual `begin()`/`begin_writable()` transactions while a clone calls `close()`; assert `close()` waits for active transactions (Constitution V / FR-039), subsequent `view`/`update` calls return `Error::DatabaseNotOpen`, no panic or deadlock occurs, and the file reopens cleanly; add `concurrent_close_from_multiple_clones` — two clones each calling `close()` from separate threads, assert idempotent success and lock release. (The actual in-flight `view`/`update`/`batch` race coverage is supplied by T392's `close_races_in_flight_view_update_batch`; T387 records the manual-transaction close-wait and idempotent-close coverage.)
+- [X] T388 CRF-004 + CRF-005 Batch mixing and failed-writer racing readers: add `batch_mixes_with_concurrent_update_and_view` to `tests/batch.rs` — 4 threads call `db.batch()`, 4 threads call `db.update()`, 4 threads call `db.view()` concurrently; assert all 12 callers return Ok, every batch and update write persists, and every view sees a consistent snapshot; add `failed_writer_racing_readers_preserves_last_committed_state` to `tests/concurrency.rs` — one writer thread runs `db.update()` with a callback returning `Err` (rollback path), while 8 reader threads loop `view()`; assert readers always see the seed state (no partial write leaks) and the database reopens cleanly.
+- [X] T389 CRF-006 through CRF-009 Documentation and boundary recording: update `docs/arch.md` lock-order section to explicitly note the structural divergence (plain `Mutex<()>` writer lock vs Go bbolt's `RWMutex`; readers coordinate via `meta_lock` + mapping snapshots + freelist pins, not a DB-wide read lock); update `parity-matrix.md` header note to record that Go reference tests contain no concurrency coverage and Rust's own concurrency suite substitutes as the oracle; no engine or test change.
+- [X] T390 Close Phase 45: set the 2026-12-20 concurrency review remediation status to closed in `spec.md`, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run --test concurrency --test batch`, `cargo nextest run`, and `cargo test --doc`; confirm the six new tests are green.
+
+### Phase 45 Dependencies & Execution Order
+
+- All test tasks (T385–T388) are independent of each other and may run in parallel ([P]); they touch disjoint test functions.
+- T389 is independent (documentation only).
+- T390 depends on T385–T389.
+
+### Phase 45 Parallel Execution Example
+
+```text
+Lane A:  T385 [P]
+Lane B:  T386 [P]
+Lane C:  T387 [P]
+Lane D:  T388 [P]
+Lane E:  T389 [P]
+Then:    T390
+```
+
+**Independent test criteria**: T385 proves shared/exclusive lock interplay; T386 proves cursor snapshot consistency under churn; T387 proves `close()` waits for active manual `begin()`/`begin_writable()` transactions and is idempotent across clones (the in-flight `view`/`update`/`batch` race is T392); T388 proves batch/update/view mixing and failed-writer isolation; T389 records the structural divergence and reference-coverage boundary.
+
+**MVP scope**: T385–T388 deliver the six concurrency tests; T389–T390 are documentation and closure.
+
+## Phase 46: Engineering Review Remediation — Script Argument Contract, Close-Race Coverage, Release Contract Tests and Recovery (2026-12-20, ERF-024–ERF-029)
+
+**Purpose**: close the four findings and two factual corrections from the 2026-12-20 engineering review (`spec.md` "Engineering Review Findings (2026-12-20)"). The changes stay in scripts, tests, and documentation except for one conditional engine fix in T392 when the new close-race test exposes the begin/close window. Nothing in this phase changes the public API, file format, or transaction semantics.
+
+**Tests**: REQUIRED and red-first per task where a test is named: each new test fails (or does not exist) before implementation and passes after. T391 and T395 have no behavior-changing test; T392 and T393 add the tests that prove the fixes, and T394 is verified by the contract tests from T393.
+
+- [X] T391 ERF-024 [P] Reject trailing arguments in `scripts/verify.sh` — accept `-h`/`--help` only as the sole argument (stdout help, exit 0); any argument after a subcommand prints `error: unexpected argument: <arg>` to stderr and exits 2 without running `run_verus`, `run_tla`, or `run_kani`. Verify: `bash -n scripts/verify.sh`; `scripts/verify.sh --help` exits 0; `scripts/verify.sh verus --help` and `scripts/verify.sh kani extra` exit 2.
+- [X] T392 ERF-025 [P] Race `close()` against in-flight `view()`, `update()`, and `batch()` — add a test (for example `close_races_in_flight_view_update_batch`) to `tests/concurrency.rs` spawning threads looping `view()`, `update()`, and `batch()` while another clone calls `close()`; assert no panic or hang, every call returns `Ok` or an error, post-close calls return `Error::DatabaseNotOpen`, and the file reopens cleanly with committed state only. If the race returns `Error::InvalidMapping` or retains a freelist pin, fix the begin/close path in `src/db.rs` or `src/tx.rs` so a racing helper fails closed with `DatabaseNotOpen` and releases the pin; record any engine change in the `spec.md` ERF-025 status. Verify: `cargo nextest run --test concurrency`; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`.
+- [X] T393 ERF-026 [P] Add offline release contract tests for `scripts/release.sh` — add `tests/release_contract.rs` (or extend `tests/verification_contract.rs`) to copy the version-bearing files and `CHANGELOG.md` into a temporary git repository and run `scripts/release.sh` with a stubbed `gh`, stubbed `cargo` where needed, and `CARGO_REGISTRY_TOKEN=dummy`; assert `--help` exits 0, missing/conflicting/malformed arguments exit 2, `--version patch|minor|major --dry-run` reports `0.0.2`/`0.1.0`/`1.0.0` and changes no files, a stubbed `--bump patch` run creates the `chore(release): v0.0.2` commit, the evidence-refresh commit, annotated tag `v0.0.2`, and non-empty notes from the new CHANGELOG section, and every old-version occurrence in tracked docs is replaced. Verify: `cargo nextest run --test release_contract` (or `--test verification_contract`).
+- [X] T394 ERF-027 Fail closed on the remote-tag preflight and add `--finish` resume mode in `scripts/release.sh` — make a failing `git ls-remote --tags origin refs/tags/v$VERSION` exit 1 with a clear message instead of being swallowed by `|| true`; add a resume switch (for example `--finish vX.Y.Z`) that verifies the release commits and tag state and continues from the failed stage (`git push`, `cargo publish --locked`, `gh release create`) without redoing the bump or the evidence refresh; document both in `scripts/release.sh --help` and `scripts/README.md`. Verify: the T393 contract tests cover the fail-closed preflight and the resume path with a stubbed failure; `bash -n scripts/release.sh`; `scripts/release.sh --help`.
+- [X] T395 ERF-028 + ERF-029 [P] Fix stale review-doc facts — update `docs/specs/001-bolt-foundation/tasks.md` T377 to use `--bbolt-dir <bbolt>` instead of the retired oracle flag; correct `docs/specs/001-bolt-foundation/plan.md` "five integration tests" → "six integration tests" (T390 says six). Verify: `grep -n -- '--ora[c]le' docs/specs/001-bolt-foundation/tasks.md` shows only the SUPERSEDED T358 entry; `grep -n 'five integration tests' docs/specs/001-bolt-foundation/plan.md` is empty.
+- [X] T396 Close Phase 46 — mark the 2026-12-20 engineering review findings remediated in `spec.md`; run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; refresh the evidence bundle (`python3 scripts/make-verification-datasets.py`, update `verify/evidence/verification-report.json` `package.revision` and `inputs.manifest_sha256`, commit `chore: refresh verification evidence`); then run `python3 scripts/validate-verification.py --strict --require-fuzz` and `cargo nextest run --test verification_contract`. If T392 touched `src/`, rerun the affected concurrency suites and the `cargo nextest run --features surgery` gate.
+
+### Phase 46 Dependencies & Execution Order
+
+- T391, T392, T393, and T395 are independent and may run in parallel ([P]); T392 is the only lane that may touch `src/db.rs` or `src/tx.rs`.
+- T394 depends on T393 (its contract tests cover the fail-closed preflight and the resume path) and owns the shared `scripts/release.sh`.
+- T396 depends on T391–T395 and runs after all lanes merge.
+
+### Phase 46 Parallel Execution Example
+
+```text
+Lane A:  T391 [P]
+Lane B:  T392 [P]
+Lane C:  T393 → T394
+Lane D:  T395 [P]
+Then:    T396
+```
+
+**Independent test criteria**: T391 proves `scripts/verify.sh` rejects trailing arguments and never starts a formal run from a help or typo query; T393 proves `scripts/release.sh` deterministic behavior offline (help and usage exits, semver bump math, CHANGELOG roll, version replacement, bump and evidence commits, annotated tag, notes); T392 proves `close()` racing in-flight `view`/`update`/`batch` never panics, hangs, leaks partial state, or leaves an inconsistent file; T394 proves the preflight fails closed and `--finish` resumes from the failed stage; T395 removes the two stale doc facts; T396 proves the full gates and evidence contract pass on the committed tree.
+
+**MVP scope**: T391–T394 deliver the code and test fixes for ERF-024–ERF-027; T395 corrects ERF-028–ERF-029; T396 is the closure and evidence step.
+
+## Phase 47: Convergence
+
+**Purpose**: close the gaps found by the 2026-12-20 convergence audit comparing `spec.md`, `plan.md`, `tasks.md`, the constitution, and the current implementation/evidence/CI surfaces. No public API, file-format, or transaction-semantics defect was found; the work is compliance/evidence enforcement, missing tests, and artifact-documentation synchronization.
+
+- [X] T397 CF-09 Restore ED10 Shape A constant single-source compliance: define/reference `PageFlags` bits, `META_PAGE_FLAG`, reserved-page thresholds (`FIRST_DATA_PGID` instead of `<= 1`/`< 2`), mmap floor/page-size candidates, and `surgery` constants from `src/common/types.rs`, remove duplicate/unnamed layout literals, and add checksum-valid `root`/`freelist` 0/1 rejection tests in `tests/recovery.rs` per FR-002 (partial).
+- [X] T398 CF-10 Extend the panic-source gate: deny `clippy::indexing_slicing` (or equivalent fallible-slice lint) for the library, extend `scripts/check-panic-allowlist.sh` and `tests/verification_contract.rs:panic_source_gate_is_fail_closed` to inventory unwrap/expect/unreachable/todo/unimplemented and unchecked indexing sites, replace the unchecked `&value[BUCKET_HEADER_SIZE..]` slice at `src/node.rs:1219` with fallible slice APIs, and audit remaining production indexing sites per FR-015 (partial).
+- [X] T399 CF-11 Add a mechanic-level fanout-bound multi-level depth test: inspect branch pages to assert element counts stay within the configured branch capacity and depth >2 on a >=10,000-key single-bucket tree (beyond the existing `depth >= 3` check) per FR-026 (partial).
+- [X] T400 CF-12 Make transaction begin lazy/zero-copy: stop `RawTx::load_root_headers` from walking and copying every top-level bucket at begin (materialize buckets on demand and avoid copying inline payloads for read transactions), borrow inline payload slices directly in `Cursor::mapped_root` instead of `alloc_bytes`, add multi-top-level/inline-bucket allocation and node-count tests, and correct the lazy-materialization claim in `docs/arch.md` per FR-033 (contradicts).
+- [X] T401 CF-13 Record real profiling measurements: add a commit-path allocation probe and lock-hold timing instrumentation for read/scan/commit paths, and make `scripts/run-performance-profile.sh` write actual allocation counts and lock-hold timings (not probe names) to `verify/evidence/performance/last-run.json`, pinned by the contract per FR-044 (partial).
+- [X] T402 CF-14 Strengthen differential fuzz targets: add sequence operations (`next_sequence`/`set_sequence`) coverage, run full structural invariants (`Tx::check`/page-graph/freelist/model) after every operation in `nested_bucket_model`, `regime_model`, `meta_semantic_constraints`, `malformed_file_recovery`, and `writer_serialization`, assert results in the meta target, add structure-aware mutators for page/inode/bucket/freelist structures as required, and commit/restore a persistent seed corpus per FR-052 (partial).
+- [X] T403 CF-15 Add fuzz counterexample minimization and regression workflow: create the `fuzz/regressions` persistence directory expected by `scripts/run-fuzz.sh`, add a minimization-to-Rust-regression step/runner with deterministic regression tests, and document the procedure per FR-052 (missing).
+- [X] T404 CF-16 Harden the fuzz evidence contract: require all 10 targets (`minItems: 10`), non-empty seed, instrumentation/coverage metadata, and target/seed scope; make `scripts/validate-verification.py` fail when evidence is stale or lacks a declared run-limit budget; make the release gate consume the extended fuzz evidence (add fuzz evidence to the release artifact) and exercise extended seeds/corpus on the weekly schedule per FR-053 (partial).
+- [X] T405 CF-17 Pin Shuttle seeds and restore per-scenario schedule budgets: use `check_random_with_seed`/`SHUTTLE_RANDOM_SEED` in `tests/deterministic_simulation.rs` and CI, give each concurrent scenario thousands of schedules on PRs (instead of splitting 4096 across 12 scenario/scheduler pairs), and add cursor/bucket/teardown interleavings per FR-055 (partial).
+- [X] T406 CF-18 Mine the represented corpus datasets: replace the 272 `reference-case` placeholders generated by `scripts/make-verification-datasets.py` with concrete source inputs, operation sequences, fixtures, expected visible state/errors, and invariants derived from the pinned Go corpus, and validate field completeness per FR-056 (partial).
+- [X] T407 CF-19 Link formal evidence and enforce the assertion-class rule: populate `verification.formal` in conversion-ledger rows where formal/property/model evidence applies (remove the hardcoded `null`), add an assertion-class schema field with validator/contract checks rejecting constant-only or adjacent mappings per FR-058 (partial).
+- [X] T408 CF-20 Preserve verification failure evidence and compare real outputs: keep `scripts/run-verification.sh` running through failures so the report is emitted, parse actual Go/Rust results and logs in `build-verification-report.py` instead of hardcoding Go PASS or comparing the dataset hash to itself, and retain both outputs plus reproduction input per FR-059 (contradicts).
+- [X] T409 CF-21 Make the integrated/release Kani gate fail closed: reject or ignore `BOLTDB_KANI_ALLOW_SKIP=1` in `scripts/run-integrated-verification.sh`/release invocations (or fail when set in release mode) and record a skip-free evidence marker while keeping local-only skip semantics per FR-062 (partial).
+- [X] T410 CF-22 Expand the doc-comment audit to all exported API: extend export discovery in `scripts/check-doc-comments.sh` to public-module members (`pub mod surgery`/`xray`, re-exported `open_flags` constants) and cfg-split items, add fixture tests proving missing docs fail, and align `contracts/documentation-coverage.md` with FR-063 per FR-063/SC-033 (partial).
+- [X] T411 CF-23 Complete FR-067c engine diagnostics: add/align missing reference log sites (`starting readwrite transaction failed`, `getting map size failed`, `both meta pages are invalid`, `munlock failed`, `allocating failed`, tx page-write `writeAt failed, offset: %d: %w`, init `writeAt failed`/`fdatasync`, and the actual-open `failed to map db file` wrapper), fix injected-path punctuation, and add recording-logger assertions for every catalog row claiming recording/failpoint evidence per FR-067c (partial).
+- [X] T412 CF-24 Enforce CLI parity in CI: make `tests/cli_parity.rs` fail rather than silently skip when the oracle is absent in gated CI, set `BBOLT_ROOT`/build the Go CLI from the pinned oracle in CI and release gates, port the nine `cmd/bbolt` surgery CLI tests (rows 56–64) to CLI output comparisons, and cover `version` parity with a recorded deviation for the Go runtime string per FR-068a (partial).
+- [X] T413 CF-25 Implement schedule-driven power-loss harness: add a short-write schedule to `tests/common/powerfailure.rs`, make its `Options::open_file` hook actually inject drop/short/error write faults rather than relying on env-gated child hooks, remove the vacuous schedule application in `basic_reopens_after_faults`, and exercise each schedule through the hook per FR-068d (contradicts).
+- [X] T414 CF-26 Record schema-validated mutation baseline evidence: generate/commit `verify/evidence/mutation/last-run.json` (or update CD-5/docs if intentionally untracked), validate it against `mutation-evidence.schema.json` in `scripts/mutation-budget.py`/`validate-verification.py`, and pin existence/schema checks in `tests/verification_contract.rs:mutation_budget_evidence_is_recorded_and_enforced` per plan: CD-5 mutation baseline (missing).
+- [X] T415 CF-27 Gate the surgery feature fully in CI/release: run Clippy, rustdoc `-D warnings`, and doctests with `--features surgery`/`--all-features` in `.github/workflows/ci.yml`, `scripts/release.sh`, Makefile/justfile, and `docs/verification.md`; add surgery doctest coverage or a recorded deviation and update `docs/arch.md`/closure-gate wording per plan: T384 closure gate 9 (partial).
+- [X] T416 CF-28 Reconcile FR-031/btree-engine contract with the arena API: update `spec.md` FR-031 and `contracts/btree-engine.md:58` to the implemented `release`/`merge_into`/`remove_node`/`collapse_root`/`split`/`rebalance`/`spill` surface (or restore the named operation if literal) per FR-031 (contradicts).
+- [X] T417 CF-29 Resolve the FR-034 public-dyn conflict: change `DefaultLogger::with_writer` to a non-public-dyn generic sink (`W: Write + Send + 'static`) with updated signature pins, or amend the FR-034/CD-13 exception and `api-contract.md` to explicitly include the `with_writer` sink parameter per FR-034 (contradicts).
+- [X] T418 CF-30 Detect same-file copy destinations by identity: reject hard links and path aliases resolving to the source database (Unix dev/ino, Windows file identity) in `Tx::copy_file` and add Unix/Windows hard-link regression tests alongside the exact-path test per FR-036 (partial).
+- [X] T419 CF-31 Sync hidden-state lifecycle docs and validator: correct `hidden-state-inventory.md` HS-01 (`TxState`), HS-04 (`spilled`/`is_dirty` semantics), and HS-07 (cursor stack not cleared at tx close), fix the `data-model.md` ElemRef lifecycle claim, update stale `research.md` §8/§13 logging/open-hook statements, and extend `tests/hidden_state_inventory.rs` to reject nonexistent owners/whitelisted `TxState` per FR-039/FR-047 (contradicts).
+- [X] T420 CF-32 Add mapping-snapshot release evidence: decide and document/test whether `RawTx::close` clears `mapping_snapshot` so stale handles release the old `Arc<Mmap>`, and add an executable test proving old snapshot storage drops with the last owner (e.g. Weak/drop counter or platform unmap probe) per FR-043 (partial).
+- [X] T421 CF-33 Correct the unsafe inventory and allowlist: update `docs/unsafe.md` site lines/functions to actual `src/tx.rs:243`, `src/db.rs:124`, `src/db.rs:734`, `src/db.rs:1256` (`RawDB::build_mapping`), add the alignment/truncation-remap/aliasing invariants required by FR-045, make `tests/verification_contract.rs` resolve real sites, extend `scripts/check-allowlist.sh` to ban `bytemuck::try_pod_read_unaligned` and bind allowed sites to the four category functions/lines per FR-045 (partial).
+- [X] T422 CF-34 Sync verification-stack docs: update `verify/README.md` to the coupled `BoltCommon`/`BoltCommit`/`BoltBtree` models and full Verus module list (`freelist_verify`, `node_arena_verify`, `unsafe_boundary_verify`), and update `contracts/industrial-verification.md` to remove `Bolt.tla`/skip-on-missing-jar claims and reflect fail-closed TLA+/Kani behavior per FR-048/FR-049/FR-062 (contradicts).
+- [X] T423 CF-35 Fix the ERF-004 counterexample regression citation: replace the absent `removed_node_pages_are_returned_once` in `verify/specs/outcomes.json` with an existing regression test (or add the test) and validate all regression citations by contract test per FR-049 (contradicts).
+- [X] T424 CF-36 Complete the formal verification ledger: derive/check `proof_count` (currently stale at 92 versus 62 `proof fn` declarations) from `verify/formal/src`, replace prose `dynamic_tests` for FR-045-cat3/cat4 with resolvable test symbols and check symbols, add/record Kani linkage where required, and add `sampled_properties` plus `fuzz_seed_scope` entries per FR-050/FR-051 (partial).
+- [X] T425 CF-37 Extend provenance recording: add provenance metadata (origin/model/tool/reviewer/date/evidence) for formal/Kani/fuzz generated validation artifacts in the verification ledger/schemas/tests, or explicitly document and pin the conversion-ledger-only provenance scope per FR-060 (partial).
+- [X] T426 CF-38 Install the lazily loaded freelist during check: make `Tx::check` install the loaded freelist on `RawDB` like Go `loadFreelist` so post-check `Tx::page`/`DB::stats` see it on read-only no-preload databases, and add a regression test for that flow per FR-066f (partial).
+- [X] T427 CF-39 Broaden the SC-027 audit: extend the forbidden-import scan in `tests/examples_contract.rs` to public `docs/**/*.md` (`docs/src`, migration/verification/layout/unsafe), recursive `tests/`/`examples/`/`benches/` (including `tests/common`), and source rustdoc examples, with synthetic fixture tests per SC-027 (partial).
+- [X] T428 CF-40 Complete the verification-ladder guide: add `scripts/check-allowlist.sh` (FR-045), `scripts/run-examples.sh`, and `cargo machete` gates with invariant ownership to `docs/verification.md`, and update stale reference-surface "compile-fails excluded receivers" wording to the current non-library path probes per FR-022/FR-045 (partial).
+- [X] T429 CF-41 Fix stale user-facing docs: change the README "optional Kani harnesses" wording to required registered/fail-closed harnesses, update `TODO.md` to 10 fuzz targets and 29 harnesses/7 features, and add `examples/bbolt.rs` to the `docs/project-layout.md` examples line per FR-068/SC-032 (contradicts).
+- [X] T430 CF-42 Align `justfile` release with Makefile: support the optional version plus `BUMP` path (or document the accepted divergence) so `make release BUMP=patch` has a `just` equivalent and the facade-parity claim stays true per plan: DX facade (partial).
+- [X] T431 CF-43 Fix the T387 task record: annotate or rename T387 and the Phase 45 plan text to state that `close_racing_in_flight_view_and_update` uses manual transactions while T392 supplies the in-flight `view`/`update`/`batch` race, eliminating the duplicate coverage claim per FR-039/CRF-003 (partial).
+
+## Phase 48: Convergence
+
+- [X] T432 CF-44 Persist and enforce the skip-free Kani gate evidence marker: generate and commit `verify/evidence/kani/last-run.json` from the canonical integrated gate, make `scripts/validate-verification.py --strict --require-fuzz` fail when the marker is missing, stale, non-PASS, or records `skip != false`, validate it after the Kani stage in `scripts/run-integrated-verification.sh`, include it in the release-gate artifact and `verify/evidence/README.md`, and pin existence/schema in the verification/evidence contract tests per FR-062/SC-032 (missing).
+- [X] T433 CF-45 Recover and disposition the six DX friction findings that `plan.md` mis-recorded as a 2026-12-17 `/plan-devex-review` (average 7.1/10) with `ISSUES OPEN` and no task IDs — the verified review is 2026-12-11 (scorecard average 7.25/10 across eight dimensions) with its findings already mapped to T285/T286: correct the GSTACK DX Review row and verdict so no untracked open status remains per plan: DX Review (partial).
+- [X] T434 CF-46 Correct `docs/project-layout.md:67-68` to state that only deterministic `fuzz/corpus/*/seed-*` files are tracked while other corpus, artifact, and coverage state is ignored, matching `.gitignore` and the 69 tracked persistent seeds per FR-052 (contradicts).
+- [X] T435 CF-47 Synchronize stale logging-surface documentation: update `docs/specs/001-bolt-foundation/contracts/file-format.md:166` so `logger.calldepth` no longer says the logging surface is excluded, and correct `docs/src/api.md:323` to the implemented generic `DefaultLogger::with_writer<W: Write + Send + 'static>(W)` signature instead of a `Box<dyn Write + Send>` public parameter per FR-067a/FR-034 (contradicts).
+- [X] T436 CF-48 Remove deferred `ffs` from the current verification-owner lists in `docs/specs/001-bolt-foundation/contracts/kani-coverage.md:15` and `docs/specs/001-bolt-foundation/research.md:362`, stating that Shuttle is required and fork-based `ffs` is deferred and not retained per FR-055/SC-025 (contradicts).
+- [X] T437 CF-49 Update the Requirements Traceability Appendix in `docs/specs/001-bolt-foundation/spec.md` to list the Phase 40–44 rows `FR-063`–`FR-068` and `SC-033`–`SC-038` (the original task text named only the Phase 43–44 subset `FR-067`, `SC-037`, `FR-068`, `SC-038`) already required by `verify/evidence/requirements-traceability.json`, `scripts/validate-verification.py`, and `tests/verification_contract.rs` per FR-067/FR-068 (partial).
+
+## Phase 49: Review Follow-up
+
+- [X] T438 CF-50 Close the outside-review coverage gap: run an independent second-opinion review (`/claude-code` or `/codex`) over the Phase 48 working-tree diff, record the verdict and any new findings in the plan review ledger, and replace the `unavailable` Outside Review row with the recorded outcome or an explicit tracked disposition per plan: Outside Review (missing). Resolved 2026-12-20: claude-code failed (403 model denied); codex via deepseek-v4-pro completed the scoped review (VERDICT: FINDINGS) and its four findings were fixed under T441/T442.
+- [X] T439 CF-51 Correct the completed T433 record in `tasks.md`: annotate or rewrite the disproven "2026-12-17 … average 7.1/10" premise to the verified 2026-12-11 review (scorecard average 7.25/10 across eight dimensions) mapped to T285/T286 per plan: DX Review (contradicts).
+- [X] T440 CF-52 Correct the completed T437 record in `tasks.md`: replace the narrow "Phase 43–44 rows `FR-067`, `SC-037`, `FR-068`, `SC-038`" wording with the implemented Phase 40–44 appendix list per spec.md Requirements Traceability Appendix (contradicts).
+- [X] T441 CF-53 Split the Kani gate validator message in `scripts/validate-verification.py` so a manifest-count mismatch reports a `harness_count` mismatch instead of "is stale", and pin the corrected wording in `tests/evidence_contract_ext.rs` per FR-062/SC-032 (contradicts). Follow-up (codex P1): Kani freshness is now enforced only under `--strict`, matching the fuzz-evidence gating, so plain pre-flight validation cannot fail on an aging marker.
+- [X] T442 CF-54 Resolve the `run_digest` semantics in the Kani gate evidence contract: either rename the field to `config_digest` across `verify/evidence/schemas/kani-gate.schema.json`, the integrated runner's marker writer, the committed marker, and both contract tests, or additionally record a run-output digest, documenting the decision per FR-062/SC-032 (partial). Resolved by renaming to `config_digest`; follow-up (codex P1/P2): the schema now requires `config_digest`+`provenance`, the validator recomputes and enforces the digest against the pinned toolchain and harness manifest, the marker records and `--strict` checks the implementation revision against Kani-relevant sources, and the integrated runner derives `result` from the recorded Kani stage status instead of hardcoding PASS.
+- [X] T443 CF-55 Remove the unused `import subprocess` from the Kani marker-writer heredoc in `scripts/run-integrated-verification.sh` (pre-existing dead import) per repo hygiene (partial).
+
+## Phase 50: Pre-Landing Evidence Binding (2026-12-22, EVR-001/EVR-002, EVR-D1/EVR-D2, FR-069/SC-039)
+
+**Purpose**: close the 2026-12-22 pre-landing review: land the Phase 49 implementation (the `SpillSink::allocate` harness fix plus the validator/runner/contract-test changes) as an implementation commit without evidence files, make the Kani marker writer refuse a dirty guard tree and the validator reject dirty-recorded markers, then regenerate the evidence bundle on the clean tree at that revision and land it as an evidence-only commit.
+
+**Tests**: REQUIRED and red-first: the dirty-tree refusal and validator rejection probes are written first and fail before the writer/validator change.
+
+- [X] T444 [EVR-001/EVR-002] Implementation commit (no evidence files): land the `SpillSink::allocate` harness fix in `verify/formal/kani/node_arena.rs` (the Kani gate compiles again — no `E0053`) with the related validator/runner/contract-test changes; factor the Kani marker writer out of `scripts/run-integrated-verification.sh` into `scripts/write-kani-evidence.py`, which refuses to write `verify/evidence/kani/last-run.json` (non-zero exit, message naming the dirty paths) when `git status --porcelain -- src verify/formal/kani scripts/verify.sh Cargo.toml Cargo.lock` is non-empty and has no override; make `scripts/validate-verification.py::_git_revision_fresh` apply the contract test's dirty-tree guard whenever `recorded == HEAD` for the Kani and fuzz markers; extend `tests/verification_contract.rs` with `kani_marker_writer_refuses_dirty_guard_tree` (temporary git repository fixture with one dirty guard file → `write-kani-evidence.py` exits non-zero and writes nothing) and `validator_rejects_marker_recorded_at_head_with_dirty_guard_tree`, and extend `tests/evidence_contract_ext.rs` for the validator message; rustdoc not applicable (scripts). Commit as `fix(kani): …` without touching `verify/evidence/*`.
+- [X] T445 [EVR-001] Evidence-only commit: on the clean tree at the T444 revision run `FUZZ_SEED=<pinned seed> scripts/run-integrated-verification.sh` (rewrites `verify/evidence/manifest.json`, `verification-report.json`, and the `fuzz`/`kani`/`performance` markers at HEAD), then `python3 scripts/build-verification-report.py` and `python3 scripts/validate-verification.py --strict --require-fuzz`; confirm `cargo nextest run --test verification_contract --test evidence_contract_ext --test release_contract` pass on the committed tree; commit only evidence files as `chore: bind verification evidence to implementation revision`; add `FR-069`/`SC-039` rows to `verify/evidence/requirements-traceability.json`.
+- [X] T446 [EVR-001/EVR-002] Documentation: state the mandatory two-commit sequence and the dirty-tree refusal in `verify/evidence/README.md`, `scripts/README.md`, `docs/verification.md`, and `contracts/kani-coverage.md`; record the 2026-12-22 pre-landing review in the `plan.md` review ledger; add the `CHANGELOG.md` `[Unreleased]` entry.
+- [X] T447 Close Phase 50: tick closure gate 10 in `spec.md`, set the 2026-12-22 status to closed, and run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run`, `cargo test --doc`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, `scripts/check-doc-comments.sh`, `scripts/check-allowlist.sh`, `scripts/check-panic-allowlist.sh`, `scripts/check-performance-budget.sh`, `python3 scripts/validate-verification.py --strict --require-fuzz`, and `cargo machete`.
+
+### Phase 50 Dependencies & Execution Order
+
+- **T444 before T445**: the evidence must be regenerated at the revision that contains the harness fix and the writer/validator change (both are guarded sources); T445 must run on a clean tree (CER-005 rule) and commit evidence files only.
+- **T446 after T445** (docs describe the landed sequence); **T447** last.
+- The Phase 49 working-tree diff must not land as a single commit; the implementation commit excludes `verify/evidence/*` and the evidence commit excludes guarded sources.
+
+## Phase 51: Post-Closure Verification Follow-up (2026-12-25, PCV-001/PCV-002)
+
+**Purpose**: close the 2026-12-25 post-closure verification findings: the ported `bbolt inspect` must render bucket names exactly like the reference CLI's `json.MarshalIndent`, and the release skip-push contract must name its failing stage instead of misreporting an earlier exit as the simulated publish failure.
+
+**Tests**: REQUIRED and red-first: `tests/cli_parity.rs::inspect_command_escapes_names_like_go_json` (oracle-compared fixture with HTML characters, U+2028/U+2029, control characters, invalid UTF-8, and a genuine U+FFFD) fails before the fix; `src/common/types.rs::tests::go_lossy_utf8_replaces_every_invalid_byte` pins the per-byte rule; `tests/release_contract.rs::release_finish_skips_push_when_remote_tag_already_exists` asserts the simulated `cargo publish --locked` failure before the commit count.
+
+- [X] T448 [PCV-001] Red-first parity probe, then fix: add `inspect_command_escapes_names_like_go_json` to `tests/cli_parity.rs` and confirm it fails against the Go CLI; encode `inspect` names from the raw bucket keys in `examples/bbolt.rs` (`RawStructure`/`inspect_walk` over `Tx::cursor()`/`Tx::bucket()`/`Bucket::cursor()`/`Bucket::bucket()`; `json_escape(&[u8])` with `\b`/`\f`, `<`/`>`/`&`, U+2028/U+2029, `\u00xx` controls, and one `\ufffd` per invalid byte, with `INVARIANT(indexing)` markers); decode `BucketStructure::name` through `go_lossy_utf8` in `src/common/types.rs` next to `go_quote_bytes` (one U+FFFD per invalid byte, `INVARIANT(indexing)` marker); cite the new test in `parity-matrix.md` row 55 and the rule in `api-contract.md` §5. Commit as `fix(inspect): …` without `verify/evidence/*`.
+- [X] T449 [PCV-002] `tests/release_contract.rs`: in `release_finish_skips_push_when_remote_tag_already_exists` assert exactly one `cargo publish --locked` entry in the stub log before the commit-count assertions, with stdout, stderr, and the log in the failure message. Commit as `test(release): …` without `verify/evidence/*`.
+- [X] T450 [PCV-001/PCV-002, PCV-D1] Land with the FR-069 sequence: on the clean tree at the T452 revision run `scripts/verify.sh kani` + `python3 scripts/write-kani-evidence.py`, `scripts/run-fuzz.sh`, and `scripts/run-performance-profile.sh` (the Kani, fuzz, and performance guard paths changed), then `python3 scripts/make-verification-datasets.py` and the release-script revision rebind for `verify/evidence/manifest.json` and `verification-report.json`; `python3 scripts/validate-verification.py --strict --require-fuzz` and `cargo nextest run --test verification_contract --test evidence_contract_ext --test release_contract` pass on the committed tree; commit evidence files only as `chore: bind verification evidence to implementation revision`; add T448/T449 to the FR-059/FR-068/SC-038 traceability rows; tick closure gate 11, set the status to closed, and run the full gate list.
+- [X] T451 [PCV-003] `src/common/types.rs`: add the missing blank line before the `go_lossy_utf8` doc comment (PCV-004 was withdrawn on re-inspection: the function already follows the `go_quote_bytes` single-marker form); `cargo clippy --all-targets -- -D warnings` and `scripts/check-panic-allowlist.sh` stay green. Commit as `style(types): …` without `verify/evidence/*`.
+- [X] T452 [PCV-005] `tests/cli_parity.rs`: add `inspect_cli_json_agrees_with_tx_inspect` — run the Rust example's `inspect` on the escaping fixture (and the shared ASCII fixture), parse the JSON with `serde_json`, and assert the parsed `name`/`keyN`/`buckets` tree equals `Tx::inspect()` on the same (closed, reopened read-only) file, so the example's raw-key walk and the library walk cannot drift apart. Commit as `test(cli): …` without `verify/evidence/*`.
+
+### Phase 51 Dependencies & Execution Order
+
+- **T451 and T452** have disjoint write sets (`src/common/types.rs` versus `tests/cli_parity.rs`) and land as separate commits after the in-flight Kani run at `aa9123e` completes; that run's marker is never written because its revision is superseded (PCV-D1). **T450 is last**, at the T452 revision.
+ (`src/bucket.rs`, `src/common/types.rs`, `examples/bbolt.rs`, `tests/cli_parity.rs` versus `tests/release_contract.rs`) and may land in either order as separate commits; **T450 is last** and must run on the clean tree at the final implementation commit.
+- Neither implementation commit may carry `verify/evidence/*`; the evidence commit may not carry guarded sources (EVR-D1).
+
+## Phase 52: Release blockers (2026-12-26)
+
+See the [local review and remaining blockers](phase52-review.md).
+
+- [x] T453 Reproduce D6–D9 and D14 in compile-fail, transaction, recovery and namespace tests before fixing them (FR-008/019/033/039/045).
+- [x] T454 Bind zero-copy views and pins to live storage and document migration (D6).
+- [x] T455 Unify abort cleanup, cache rebuild and managed completion authority (D7–D9).
+- [x] T456 Traverse current nested namespace on release and check reopened files with Go (D14).
+- [X] T457 Add missing comparator and release recovery regressions, then enforce D3–D5.
+- [x] T458 Check D10–D13 and D15 with TLC and defect controls (FR-049).
+- [x] T459 Measure lock wait, hold and elapsed time separately after safety gates (D16).
+- [X] T460 Run default, surgery, docs, lint, formal, differential, fuzz and performance gates. Verify clean-tree evidence separately before closure (FR-069).
+- [x] T461 Resolve CopyFile byte mismatch by applying the named-bucket inline rule at depth one, with boundary and differential tests (D17).
+- [x] T462 Cover full-batch replacement and capacity changes without losing queued sends (D18).
+
+## Phase 53
+
+Task IDs T475–T534 were assigned retrospectively to Phases 53–84. Existing task references are unchanged.
+
+See the [v0.0.2 release decision](phase53-release.md).
+
+- [x] T475 Verify the 0.0.2 floor and dry-run bump before and after rolling the changelog.
+- [x] T476 Capture dual-engine replay, lifecycle, simulation and CLI observations and report missing IDs locally.
+- [x] T477 Verify the old and candidate Rust clients and Go can reopen and modify a shared file.
+- [x] T478 Regress leaf-local movement, check cached slot bounds with Kani and measure ordered scans.
+- [x] T479 Resolve the full-sample commit, remap and concurrent reader/writer budget failures.
+- [X] T480 Complete interrupted release and resume checks with fresh candidate evidence.
+- [X] T481 Execute both engines on represented inputs and inventory missing and divergent outputs.
+- [X] T482 Regenerate clean evidence and verify both unfiltered profiles, formal checks and release recovery.
+
+### Phase 54
+- [x] T483 Correct successful read-only check and iteration comparator selection.
+- [x] T484 Compare managed callbacks, rollback and namespace observations against bbolt.
+- [X] T485 Rebuild isolated evidence and repeat release gates.
+
+### Phase 55
+
+- [x] T486 Verify open and recovery rows on both engines.
+- [X] T487 Recheck the full ledger and release gates.
+
+### Phase 56
+
+- [x] T488 Check metadata probing and leaf traversal against positive and negative controls.
+- [x] T489 Audit model coverage and document exclusions.
+
+### Phase 57
+
+- [x] T490 Reproduce and fix pending overlap and maximum reader ID handling.
+- [x] T491 Execute pinned freelist comparisons, including serialization and large inputs.
+- [X] T492 Resolve the release disposition of the bbolt-test-164 cache difference without compromising rollback safety.
+- [x] T493 Check bounds and rerun local gates. Record the outstanding release failures in phase53-release.md.
+- [X] T494 Regenerate release evidence on a clean revision after resolving the remaining comparator gaps.
+
+### Phase 58
+
+- [x] T495 Compare database gauges, transaction addition, increments and subtraction.
+
+### Phase 59
+
+- [x] T496 Reject incomplete node observations and compare all six pinned cases.
+
+### Phase 60
+
+- [x] T497 Reproduce wrong solo results and panic propagation, then fix both.
+- [x] T498 Exercise retry ownership and an intentional misdelivery in TLC.
+- [x] T499 Compare grouped updates and the three benchmark workloads.
+
+### Phase 61
+
+- [x] T500 Compare concurrent opening, pinned reader, close and preload cases.
+
+### Phase 62
+
+- [x] T501 Exercise 100 databases with the full reference commit count.
+- [x] T502 Check all ten moves and the cross-database and cross-transaction errors.
+- [x] T503 Check the complete comparison and repeat both test profiles.
+
+### Phase 63
+
+- [x] T504 Compare metadata reversion and both XRay searches.
+- [x] T505 Compare recursive errors, sibling scope and nested-root checks.
+
+### Phase 64
+
+- [x] T506 Reproduce the odd snapshot byte difference and correct export order.
+- [x] T507 Check both slot orders in the model and repeat the release checks.
+
+### Phase 65
+
+- [x] T508 Compare both surviving slots and real child process timeout results.
+
+### Phase 66
+
+- [x] T509 Exercise seeded module datasets with independent Go and Rust state observations.
+
+### Phase 67
+
+- [x] T510 Collect allocation, page, reader, bucket and Unix memory-lock observations.
+
+### Phase 68
+
+- [x] T511 Check large inserts, value limits and preallocation.
+
+### Phase 69
+
+- [x] T512 Bound retained split slots and verify order, ownership and large commits.
+
+### Phase 70
+
+- [x] T513 Inject faults on both engines and compare retry data.
+
+### Phase 71
+
+- [x] T514 Verify byte-exact resize recovery and logical snapshot length.
+
+### Phase 72
+
+- [x] T515 Verify mutation recovery and source immutability.
+
+### Phase 73
+
+- [x] T516 Compare raw type names, dump and merge results.
+
+### Phase 74
+
+- [x] T517 Compare concurrent visibility, repeatability and snapshot copies.
+
+### Phase 75
+
+- [x] T518 Compare writeMeta rollback, key ownership and unmap retries.
+
+### Phase 76
+
+- [x] T519 Verify large reopen, freelist overflow and million-bucket lookup.
+
+### Phase 77
+
+- [x] T520 Match chunked large file growth and rerun original volume.
+
+### Phase 78
+
+- [x] T521 Capture quick settings and reader/writer remap scheduling.
+
+### Phase 79
+
+- [x] T522 Verify deep deletion inline conversion, sequence and freelist.
+
+### Phase 80
+
+- [x] T523 Compare actual metadata initialization errors and recovery.
+
+### Phase 81
+
+- [x] T524 Reject incomplete recovery, missing fault injection and false dispatch.
+- [x] T525 Compare both Linux TestMain gates and deterministic recovery schedules.
+- [x] T526 Report strict and adapted coverage separately for the pinned inventory.
+
+### Phase 82
+- [x] T527 Run pinned controls and paired native filesystem probes on a disposable guest.
+- [x] T528 Reject missing native subcases and fault-free traces.
+
+### Phase 83
+- [x] T529 Check completeness against the pinned tree, including duplicate names across packages.
+
+### Phase 84
+- [x] T530 Compile all 241 provided forms, including the public default fill constant.
+- [x] T531 Preserve ordinary writes and neighboring files while testing opt-in faults.
+- [x] T532 Reject stale Kani results and dirty fuzz runs. Refresh after both gates.
+- [x] T533 Exercise both workspace lockfiles in an isolated release bump.
+- [X] T534 Rebuild strict evidence on final committed inputs after resolving the remaining parity gaps.
+
+### Phase 85 — open-time fault parity
+
+- [X] T535 Preserve the upstream skip and compare descriptor fault and clean retry separately (row 111).
+
+### Phase 86 — per-engine acceptance
+
+- [X] T536 Keep the two approved engine-specific observations separate from exact matches and reject invalid deviations.
+
+## Phase 87: Convergence
+
+- [X] T463 CRITICAL Reproduce the three failing bump and resume cases in tests/release_contract.rs with BBOLT_SRC_DIR and BBOLT_ROOT unset and an empty source cache. Capture the first failing subprocess, isolate registry stubbing from pinned source acquisition and make the fixture deterministic offline. Retain stale-evidence rejection and push/publish assertions. Regenerate affected evidence on clean inputs and pass strict validation, fmt, clippy and both full nextest profiles with --no-fail-fast per Constitution V, FR-059, FR-069 and Phase 53 (partial)
+- [X] T464 Add a missing-revision regression in tests/verification_contract.rs and require scripts/validate-verification.py to verify the historical weekly digest against the recorded revision or fail strict validation. Supply the required historical objects to isolated release fixtures and clean verification environments without rewriting weekly records per spec Phase 86 and SC-024 (contradicts)
+- [X] T465 Add negative tests for missing and v1 digest_version on current fuzz evidence and enforce v2 in scripts/validate-verification.py. Preserve valid legacy weekly verification and cover new weekly generation in scripts/run-fuzz.sh per spec Phase 86 and FR-053 (partial)
+
+## Phases 88–96
+
+### Phase 88
+
+- [X] T466 FR-036 isolate simultaneous backups and temporary aliases
+
+### Phase 89
+
+- [X] T467 FR-036 export read-only snapshots with absent freelist
+
+### Phase 90
+
+- [X] T468 FR-036 bound default snapshot writes
+
+### Phase 91
+
+- [X] T469 FR-066i stream compaction and test transaction boundaries
+
+### Phase 92
+
+- [X] T470 FR-068a verify actual bench workloads and flags
+
+### Phase 93
+
+- [X] T471 FR-043/046 retain mapping options and validate generations
+
+### Phase 94
+
+- [X] T472 FR-065 document API classifications and exercise combinations
+
+### Phase 95
+
+- [X] T473 SC-036 check four TLC models and counterexamples
+
+### Phase 96
+
+- [X] T474 SC-036 run final gates and refresh bound evidence
+
+## Phases 97–99
+- [X] T537 FR-002 Reproduce damaged element and page ID in public scan and check APIs.
+- [X] T538 FR-066i Require errors in both compaction modes and exact intact contents.
+- [X] T539 FR-049 Check premature success and unread suffix with TLC.
+- [X] T540 FR-069 Refresh guarded release evidence and verify both feature suites.
+
+## Phase 100
+
+- [X] T541 FR-066i Check three silent-omission defects against named Rust assertions in release CI.
+- [X] T542 FR-060 Verify clean controls, strict evidence and release preflight separately from human acceptance.
+
+## Phase 101
+
+- [X] T543 FR-053 Run the weekly evidence rejection test before cargo-mutants and preserve baseline failures.
+- [X] T544 SC-032 Verify Gamma checkout contracts before instrumentation and exercise both runners in tests.
+
+## Phase 102
+
+- [X] T545 SC-032 Reject missing or duplicate outcomes and failed baselines, and check measured timeouts on a real shard.
+- [X] T546 FR-052 Isolate generated seeds, verify read-only corpus replay and refresh guarded fuzz evidence.
+
+## Phase 103
+
+- [X] T547 FR-002 Exercise malformed scans, open boundaries and mapped statistics directly.
+- [X] T548 SC-032 Add bounded Gamma module runs with persistent scheduling hints and dated equivalence review.
+- [X] T549 FR-052 Recheck the survivors and refresh affected guarded evidence.
+
+## Phase 104
+
+- [X] T550 SC-032 Reject changed assumptions and mutated report identities.
+- [X] T551 SC-032 Verify the eleven cases and distinguish equivalent survivors from kills.
+
+## Phase 105
+
+- [X] T552 SC-032 Exercise six storage modules using focused mutation witnesses.
+- [X] T553 SC-032 Reject incomplete or surviving results and measure the combined run.
+
+## Phase 106
+
+- [X] T554 SC-032 Check local worker limits and measure an isolated full-test shard.
+
+## Phase 107
+
+- [X] T555 SC-032 Test live status and preserve final completeness checks.
+- [X] T556 SC-032 Verify both constructor controls against passing baselines.
+
+## Phase 108
+
+- [X] T557 SC-032 Replay both constructor replacements with opposite test defaults and require named failures.
+
+## Phases 109–118 — production qualification backlog
+
+- [ ] T558 Phase 109. Reject missing and orphaned reference, API, test and evidence links with deletion controls.
+- [X] T559 Phase 110. Add strict raw mutation scoring and exercise timeout, duplicate, exclusion and incomplete-shard controls.
+- [X] T560 Phase 111. Bind INV-01 through INV-15 to owners, independent checks, proof limits and failing controls.
+- [X] T561 Phase 112. Replay and minimize identical traces across Go, Rust and the independent snapshot model.
+- [ ] T562 Phase 113. Replay model counterexamples and trace implementation defects back to model coverage.
+- [ ] T563 Phase 114. Exercise the recovery fault matrix with two reopens and ownership checks.
+- [ ] T564 Phase 115. Capture sustained target-platform load, sanitizer, recovery and resource budgets.
+- [ ] T565 Phase 116. Validate representative round-trip migration, restore and rollback on copies.
+- [X] T566 Phase 117. Test event routing, artifact provenance, missing dependencies and stale candidate rejection. Wire required checks into CI.
+- [ ] T567 Phase 118. Enforce pre-publication and production decisions separately with negative controls and canary evidence.
+- [ ] T568 Phase 117. Reproduce and resolve Windows paired_example_observations, boundaries::process_lock and backup_isolation_preserves_unowned_siblings from run 52053554504. Require green Windows evidence on the candidate.
+- [ ] T569 Phase 119. Gate the verified Cargo archive, external consumer, MSRV, API compatibility and clean candidate publish dry run.
+- [X] T570 Phase 119. Wire locked default and all-feature MSRV checks, verified packaging and two external consumer runs into existing required jobs. Validate locally.
+
+#### Local qualification scope
+
+- T558 checks 241 Go symbols, 282 Go cases, 17 additional boundaries
+  and workflows, and documented Rust names in both feature configurations.
+  The supplemental Rust table links grouped witnesses. Per-item positive
+  and adverse behavior, hidden hooks and target-specific surfaces still
+  need separate review.
+- T559 implements the strict scorer. An actual eight-shard candidate run
+  remains mandatory. The focused sample is only a development test.
+- T560 uses invariants.csv and check-invariants.py. Each row references a
+  clean and defective TLC run, a real Rust case, a regression or adverse
+  case and an independent engine observation. See plan.md for bounds.
+- T561 minimizes whole transactions on the nested-bucket seeds. Coverage
+  does not extend to every legal operation interleaving.
+- T562 replays CloneCommit and CloneRollback. Further model transitions
+  and reverse mappings from Rust failures remain open.
+- T563 checks two reopens after sync failure for both freelists, plus
+  existing process and device fault cases. The full boundary, fault and
+  backend cross-product remains open.
+- T564, T565 and T567 require real site inputs. The synthetic migration
+  probe and the decision tests cannot replace a representative snapshot,
+  target filesystem soak, independent monitoring and reversible canary.
+- T566 adds routing, native platform separation, per-shard source and log
+  validation, plus dispatch and tag controls. A successful remote run is
+  still required for each candidate.
+- T568 requires a fresh Windows x64 run. A cross-build checks types only.
+- T569 has an isolated Cargo dry-run and a migration review. The actual
+  versioned candidate must pass its own clean dry-run before tagging.
+
+## Phase 120
+
+- [X] T571 Publish only a deterministic gzip archive and decode report data on demand.
+- [X] T572 Verify round-trip bytes, corruption rejection, clean checkout, refresh and release contracts.
+
+## Phase 121
+
+- [X] T573 Verify exact focused mutation selection with forced CI colors.
+- [X] T574 Audit both lockfiles in required CI and verify local results.
+- [ ] T575 Qualify the final pre-bump commit including native recovery and mutation shards.
+
+## Phase 122
+
+- [X] T576 Bound repeated dirty path cloning and verify deep commits and sparse reads.
+- [X] T577 Exercise nested rollback and remap with pinned readers under Shuttle.
+- [X] T578 Correct leaf mutation offsets and replay deep and cyclic input cases.
+
+## Phase 123: Convergence
+
+- [X] T579 CRITICAL F1 Reproduce the exact malformed_file_recovery/seed-02 failure in fuzz/src/targets.rs and fuzz/src/harness.rs. Locate the first invalid transition before assigning the failure to the engine or oracle. Preserve the original, minimize a copy, add a failing Rust regression and replay it under ASan. Require seedgen and the full existing corpus to pass without suppressing valid findings per Constitution V, FR-053 and SC-024 (contradicts)
+- [ ] T580 HIGH F2 Replace the fixed reviewer and review date in scripts/build-conversion-ledger.py with verifiable human review records bound to the reviewed inputs. Reject placeholders and missing or stale attestations in scripts/validate-verification.py with negative tests per FR-060 and SC-030 (contradicts)
+- [ ] T581 HIGH F3 Make the malformed and metadata recovery oracles record open, view, check, update and sync outcomes in fuzz/src/targets.rs. Start both probes from identical bytes, distinguish rejection from successful publication and check reopened data and ownership against independent expected outcomes. Exercise both damaged and healthy controls per FR-052 and INV-01/06/12/14 (partial)
+- [X] T582 HIGH F4 Bound leaf, branch and freelist mutations to the declared page span and valid slot or payload in fuzz/src/harness.rs. In fuzz/tests/storage_mutations.rs cover malformed counts, position and size overflow, adjacent guard pages, overflow continuations and truncated tables. Assert unchanged bytes outside each intended field per Phase 122 and INV-15 (partial)
+- [ ] T583 HIGH F5 Run the relocated library reader-pin test in the nightly workflow and both build profiles. Finish the seeded full Shuttle random and PCT runs on the corrected implementation. Record per-scenario completion including nested rollback, remap, sibling isolation and reopen. Retain a replay schedule for any failure per FR-055, SC-025 and T577 (partial)
+- [ ] T584 HIGH F6 Extend scripts/qualification.py and surface checks from grouped links to individual positive and adverse witnesses, invariant IDs and executed observations. Reject deleted and orphaned links, preserve the two per-engine cases and report the derived initialization fault separately per Phase 109 and T558 (partial)
+- [ ] T585 HIGH F7 Extend scripts/check-recovery-traces.py beyond CloneCommit and CloneRollback. Map each applicable TLC transition and counterexample to a Rust replay, verify the corrected and defective outcomes and trace Rust failures back to models or reviewed limitations per Phase 113 and T562 (partial)
+- [ ] T586 HIGH F8 Complete the tests/commit_order.rs, tests/powerfailure.rs and tests/recovery.rs fault matrix for both freelists across allocation, data, freelist, meta, publication and reclamation. Include overflow pages, nested buckets and pinned readers. Verify two reopens, transaction IDs, contents and page ownership against allowed outcomes per Phase 114 and T563 (partial)
+- [X] T587 HIGH F10 Distinguish verified FAIL from BLOCKED in scripts/qualification.py and the candidate workflow. Preserve FAIL when another result is missing, reject stale or incomplete receipts and test both exit codes and skipped dependencies per Phases 117–118 and T567 (partial)
+- [X] T588 HIGH F11 Regenerate the guarded verification bundle from the final implementation inputs. Run both suites, all ten fuzz targets, Kani, Verus, TLC, DST, performance budgets and paired reference checks. Validate the gzip report, provenance and weekly evidence with strict validation and retain original run identities per FR-069, SC-024, SC-039 and Phase 121 (local snapshot 753b4dd, Phase 125)
+- [ ] T589 HIGH F12 Obtain a successful candidate dispatch on the exact pre-bump revision. Verify Windows x64 copy, backup and process locking, Linux proofs, native guest recovery, complete Miri and ASan jobs, extended fuzz and eight disjoint mutation shards with the strict P0 score. Reject unresolved timeouts and unjustified exclusions per Phases 110/117, T568 and T575 (partial)
+- [ ] T590 HIGH F13 Build the verified Cargo archive in a fresh target directory in scripts/check-crate.sh. Exercise independent consumers in both configurations, confirm the reviewed v0.0.1 migration and MSRV and require the exact clean versioned publish dry-run before tagging per plan Phase 119 and T569 (partial)
+- [ ] T591 HIGH F14 Collect site-bound workload evidence over at least 24 hours against declared budgets. Verify Go to Rust to Go, backup, restore, recovery time and rollback on approved disposable representative copies. Keep these deployment checks separate from crate publication per Phases 115–116 and T564/T565 (partial)
+- [ ] T592 HIGH F15 Run a reversible 24–72 hour monitored canary after site qualification. Bind integrity, resource, latency and rollback results to the approved candidate and retain the independent scripts/production_gate.py decision per Phase 118 and T567 (partial)
+- [X] T593 MEDIUM F9 Add weekly sustained workload coverage to .github/workflows/ci.yml with a routing contract test and retained results. Distinguish CI workload evidence from deployment-specific soak evidence per plan Phases 109–118 weekly event matrix (missing)
+
+### v0.0.2 initial release review — 2026-12-27
+
+**BLOCKED** on the local working tree based on `092d13a`. Package version
+remains 0.0.1. These results describe local checks only.
+
+| Gate | Observed result |
+| --- | --- |
+| Formatting, Clippy, allowlists, documentation | PASS. Both Clippy configurations, both rustdoc builds and 5 doctests per configuration passed. |
+| Default nextest | FAIL. Run `9df96c0c-e9d8-4d90-804d-5030977fc736` passed 693 of 698 with 5 failures and no skips. Nextest flagged one leaky platform parity test. |
+| Surgery nextest | FAIL. Run `8af64c1d-46b5-4869-9309-16d5baaa4ffd` passed 709 of 714 with the same 5 failures and no skips. |
+| Commit and recovery | PASS. Commit cost 3/3, commit order 3/3, power failure 10/10 and recovery 19/19. The broader T586 matrix is open. |
+| T577 / T583 | Local PASS. Release Shuttle with seed 20261208 completed 1,024 random and 1,024 PCT iterations per scenario in 331.90 s. Both reader-pin scenarios and all ten snapshot scenarios completed. The library reader-pin test passed in debug and release. Nightly commands added. Hosted nightly execution remains unverified. |
+| T578 / T579 / T582 | Local PASS. Storage harness 9/9. Seed generation produced 75 inputs outside the checkout. Deterministic replay passed all 1,877 existing inputs across 10 targets. ASan replay passed 12 fixed recovery seeds and the reduced six-page copy. Extended fuzz qualification remains open. |
+| T581 | Partial. Seed-02 opens but rejects view and update. The old oracle assumed successful publication. Seed-05 retains existing child damage after a default commit. Strict mode rejects that commit. Controls check both modes and healthy publication. Full independent nested ownership and content comparison remains open. |
+| T588 | FAIL. Strict validation with required fuzz evidence rejected uncommitted guarded inputs. The report for `910e086` contains 297 equal rows and 2 per-engine acceptances. It cannot qualify this working tree. |
+| T575 / T589 | BLOCKED. The candidate check found no successful qualifying dispatch for `092d13a`. Qualify the final clean pre-bump SHA. |
+| T590 | Pending. The versioned archive and locked publish dry-run have not been qualified. |
+
+Shuttle completion covers pinned remap, post-publication reads, churn, distinct
+snapshots, export, removal, cursor traversal, bucket create/delete, teardown,
+nested rollback and remap, reader pinning and pending release. Nested reopen
+verified the committed value, unchanged sibling and empty check findings.
+
+Resolve evidence provenance and refresh on committed inputs before rerunning
+both suites. Verify the final candidate dispatch and package before publishing.
+T591 and T592 are separate deployment checks.
+
+The historical per-engine rows cover freelist cache reset
+(`bbolt-test-164`) and reader/writer remapping
+(`module-boundary-reader-writer-remap`). The upstream skipped
+`TestOpen_MetaInitWriteError` has a derived fault test, not a direct
+upstream execution. Do not claim complete behavioral equivalence.
+
+The default suite flagged
+`meta_initialization_io_failure_preserves_parent_and_reports_error`
+as leaky. Isolated nextest run `ee9d8250-37bd-451c-8444-054d23f7da64`
+passed without that flag. The cause remains unconfirmed.
+
+Both suites failed the current-evidence contract and four release contracts.
+Three release fixtures reported a stale tree digest. The bump contract
+expected the candidate qualification message after the strict evidence
+gate. Recheck that assertion once the earlier evidence gate passes.
+
+
+### Local candidate validation — 2026-12-27
+
+Guarded implementation `fa50005` remains at crate version 0.0.1. The
+following local observations supersede the initial checks where noted.
+
+| Gate | Result |
+| --- | --- |
+| Formal verification | Verus verified 92 project obligations. Kani completed 30/30 harnesses without skips. TLC matched 75 declared outcomes including 55 expected violations. The clean B+ tree model visited 6,113,148 distinct states. |
+| Differential checks | 24 formal pins, 1,024 property cases, two 16-seed Go differential checks and the persisted replay corpus passed. The pinned bbolt v1.4.0 suite and 30 Rust interop tests passed. |
+| Fuzz | All ten targets passed the local ASan run with 256 iterations per target and seed 20261208. Historical weekly evidence was preserved. This is a short run. |
+| Performance | Six measured rows passed the 5% budget using the original same-host zero-copy-v1 baseline verified against the previous report. A missing baseline initially failed the evidence contract. The Make target now checks the baseline before writing. |
+| Mutation | Focused Gamma passed in 19.6 seconds with 46 killed, 11 reviewed equivalents and no timeouts. See mutation-review.md. The full production campaign remains separate. |
+| T587 | Local checks distinguish failed jobs (exit 1) from missing decisions, cancelled or skipped jobs and stale dispatches (exit 2). A failed dependency wins over missing results. |
+| T590 | An isolated 0.0.1 package build, two external consumer runs, three lockfile audits and Rust 1.85.1 library checks passed. Both API comparisons to v0.0.1 reported exactly the two reviewed changes to Error and DefaultLogger. The 0.0.2 publish dry-run is still pending. |
+| T593 | Added Monday-only 30-minute workload and retained logs. Local release-profile workload and concurrency tests passed 19/19 for one cycle. Workflow lint and failure retention controls passed. No hosted soak claimed. |
+
+All 64 Python checks passed. Report generation requires
+`BOLTDB_NATIVE_VM=1` and the pinned bbolt checkout for native guest rows.
+Generated reviewer labels are not independent human approval under FR-060.
+The candidate still requires review and the hosted workflow dispatch.
+
+## Phase 124 — Storage mutation coverage
+
+- [X] T594 Recompute the historical 516 outcomes using actual test detections. Enforce failure for unresolved timeouts even on a first run or above both thresholds. Keep all 37 compiler rejections separate.
+- [X] T595 Reproduce the four-leaf tree failure and preserve each branch separator. Exercise exact split capacity, child ownership, root collapse, element-local offsets, inline header bounds, cross-page cursor movement and reader pins. Check both freelist backends.
+- [X] T596 Add a single-library storage module and expand the combined operator selection. Run the storage and combined cargo-mutants campaigns and the storage Gamma campaign.
+- [ ] T597 Run the complete new assignment on the final revision. Resolve remaining critical misses, timeouts and compiler reviews. Capture eight independently bound shards before production qualification.
+
+Local results on 2026-12-27 were 28/28 cargo-mutants storage (56 s),
+36/36 cargo-mutants combined (2 min), 12/12 Gamma storage (23.8 s),
+348/348 targeted Rust tests including Go interop and 65/65 Python tests.
+These runs overlap. See [mutation review](mutation-review.md#phase-124-storage-replay)
+for the separate raw replay and both equivalent operators. The new inventory
+contains 470 operators across the same three files. Reusing the 516 old
+results or adding these focused results to them would misstate coverage.
+
+The final local default Nextest run completed all 706 tests. 701 passed.
+Four release-contract checks stopped at the pre-bump evidence check and
+one verification-contract check rejected the dirty guarded tree. Strict
+validation with required fuzz evidence remains blocked. The prior clean
+snapshot predates these storage edits. Its results cannot qualify this tree.
+Formatting, all-target/all-feature Clippy, the panic allowlist and
+workflow lint passed. No version bump or publication was performed.
+
+## Phase 125 — Local candidate verification
+
+- [X] T598 Reproduce all 37 reviewed compiler failures at their current locations with cargo-mutants 27.1.0. Verify the baseline and require an exact source, replacement, build status and missing Default diagnostic. Reject duplicate, unrelated and incomplete outcomes.
+- [X] T599 Run the default integrated schedule budget on the isolated storage candidate. Seed 20261208, 4096 random and 4096 PCT schedules per scenario. Keep nightly and hosted status distinct.
+- [ ] T600 Complete candidate qualification including a clean performance window, the strict report and all eight mutation shards. Do not treat the historical 516-operator score as the new assignment.
+
+The storage snapshot is `753b4dd`. The compiler replay and its new
+diagnostic checker are separate local verification tooling. The snapshot
+contains the storage sources tested by both campaigns. A later change to
+the candidate revision requires fresh release qualification.
+
+All 30 Kani harnesses passed without skips, 75 TLC configurations matched
+their expected outcomes (20 clean and 55 declared violations), and the
+Verus command and 24 congruence tests passed. All ten address-sanitized
+fuzz targets completed the 256-run CI budget. The 1024-case property test,
+16-seed Go and replay comparisons, stored differential corpus, and 30
+interop tests passed. The report producer ran 695 passing tests with
+11 report consumers deferred. One documentation test showed a Nextest
+leak indicator and passed separately without it. All five doctests passed.
+
+The 12 Shuttle scenarios completed 98,304 schedules in total. The
+snapshot-to-pin barrier also passed debug and release runs. The pinned
+bbolt comparison found 297 matches and two per-engine outcomes, zero
+missing and zero different. Control, Go and Rust each passed 19 native
+recovery checks. These observations do not establish unrestricted
+behavioral equivalence.
+
+The first same-host performance run overlapped volume tests. It exceeded
+the 5% limit on commit (1.3442, also used for the discard logger label),
+remap churn (1.2239) and reader/writer churn (1.2496). The failed
+measurement was retained. No baseline change is permitted for a retry.
+
+### Candidate evidence update for T588
+
+The rerun on 753b4dd passed the same-host budget with the original
+zero-copy-v1 baseline. Relative means were 0.8854 for point get, 0.6697
+for scan, 0.9541 for update commit and its logger alias, 0.7961 for
+remap churn and 0.8602 for reader/writer churn. The previously failing
+performance contract passed before the complete report was regenerated.
+
+Strict validation with required fuzz evidence passed on the isolated
+candidate. The gzip report is PASS with zero failed rows. The default
+suite passed 706/706 and surgery passed 722/722. All 15 invariant mappings
+were checked against both suites and TLC. Nextest flagged surviving_meta
+and error_writes_schedule_preserves_committed_state as leaky in the
+respective suites. Neither flag recurred during isolated reruns. The
+current CI fuzz marker is distinct from the separately validated historical
+weekly campaign. All 340 guarded files were compared byte for byte before
+copying the report, manifest, fuzz, Kani and performance records back.
+
+This supersedes the local failure recorded for T588 on the earlier tree.
+The dirty development checkout itself still cannot pass the clean-tree
+check. The full storage mutation and hosted qualification gates remain
+separate from the local evidence result.
+
+### T583 nightly budget on the local candidate
+
+The nightly commands completed locally with 8,192 random and 8,192 PCT
+schedules per scenario (196,608 total, 2,872.02 seconds). This run used
+the default scenario seed derivation. The separate 4,096 run used the
+explicit seed above. All 12 coverage assertions passed. No failing
+schedule was observed. Hosted nightly status remains unverified.
+
+| Scenario | Random | PCT |
+| --- | --- | --- |
+| Pinned reader across remap | PASS | PASS |
+| Reader after publication | PASS | PASS |
+| Snapshot during churn | PASS | PASS |
+| Distinct live snapshots | PASS | PASS |
+| Snapshot export during remap | PASS | PASS |
+| Removal while snapshot is pinned | PASS | PASS |
+| Cursor across publication | PASS | PASS |
+| Bucket creation and deletion with reader | PASS | PASS |
+| Teardown, publication and reader begin | PASS | PASS |
+| Nested rollback, remap, sibling isolation and reopen | PASS | PASS |
+| Atomic reader pin and writer release | PASS | PASS |
+| Pending release cannot pass an unpinned snapshot | PASS | PASS |
+
+The same run passed 3 commit-order tests, 10 power-failure tests and
+the 64-seed differential replay. Both profiles of the library barrier
+test passed separately on the same revision.
+
+### T597 and T600 decision after the complete run
+
+All eight shards completed on the isolated candidate. The final 470
+operators comprise 431 caught, 37 compiler failures, two misses and zero
+timeouts. Named and overall budgets passed. Both production misses
+remain open pending independent review. The initial shard, single-worker
+diagnostic and full retry are retained separately. See the
+[assignment and review inputs](mutation-review.md#full-storage-assignment-on-753b4dd).
+The production decision remains blocked. No hosted dispatch, tag, package
+publication or version change was made.
+
+After the evidence refresh, the main checkout passed all eight release
+tests. Of 44 combined release and verification contracts, only the
+dirty-tree guard failed. The clean storage candidate passed that check.
+The default mutation status now reads the 470-operator merged output.
+The original 516-operator run remains under
+`target/qualification-753b4dd/previous-516/`.
+
+## Phase 126 — independent review handoff
+
+- [x] T601 Add a source-bound, exact-commit GitHub approval check for the two NodeArena misses. Preserve historical scores and reject unapproved P0 misses.
+- [ ] T602 Obtain an independent decision using the Phase 126 procedure in mutation-review.md on the final pre-bump PR head. Keep T597, T600 and T589 open until that revision passes the eight-shard dispatch. This decision does not satisfy T580 conversion review.

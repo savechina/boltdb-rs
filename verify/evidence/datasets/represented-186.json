@@ -10,12 +10,43 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "Test_Freelist_Hashmap_Rollback",
-        "ledger_row": "bbolt-test-186",
-        "source_path": "internal/freelist/hashmap_test.go"
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 157
       }
     ],
+    "source_inputs": [
+      "3",
+      "5",
+      "6",
+      "7",
+      "12",
+      "13",
+      "100",
+      "20",
+      "0",
+      "1",
+      "25",
+      "2",
+      "21"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/hashmap_test.go",
+      "source_sha256": "4a996fb3ee7d2c3b0112fccaf20b94e05de9ea0c5f4084b66c9cc320d607758e",
+      "entry_line": 141,
+      "body_lines": 22
+    },
     "reference": {
       "path": "internal/freelist/hashmap_test.go",
       "entry": "Test_Freelist_Hashmap_Rollback",
@@ -32,7 +63,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 151
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 152
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 159
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 160
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-186",
       "requires_rust_status": "PASS"
@@ -42,5 +103,5 @@
     "named Rust executable evidence for Test_Freelist_Hashmap_Rollback must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b61f8b99a57d37b4e33332696ee99acdf8c7f53396cbeb699bc512535e5b6710"
+  "sha256": "sha256:3fd30bfd810b965c02b866bf9a5fe36e9707c1b8b8af4b972b05e14fdaa734d5"
 }

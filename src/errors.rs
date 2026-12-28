@@ -47,6 +47,10 @@ pub enum Error {
     #[error("tx closed")]
     TxClosed,
 
+    /// Only the enclosing view, update or batch may finish a managed transaction.
+    #[error("managed transaction cannot be manually committed or rolled back")]
+    TxManaged,
+
     /// Returned by [`crate::Tx::page`] when the database has no loaded freelist.
     #[error("free pages are not pre-loaded")]
     FreePagesNotLoaded,
@@ -115,6 +119,7 @@ impl Error {
             Error::Timeout => Error::Timeout,
             Error::TxNotWritable => Error::TxNotWritable,
             Error::TxClosed => Error::TxClosed,
+            Error::TxManaged => Error::TxManaged,
             Error::FreePagesNotLoaded => Error::FreePagesNotLoaded,
             Error::DatabaseReadOnly => Error::DatabaseReadOnly,
             Error::BucketNotFound => Error::BucketNotFound,

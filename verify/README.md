@@ -8,13 +8,18 @@ verify/
   formal/                One formal-verification crate (crate name boltdb-formal)
     Cargo.toml           [workspace] + [package.metadata.verus] verify = true
     verus.json           Pinned Verus toolchain (version, rustup toolchain, sha256)
-    src/                 Verus specs/proofs: page_verify, page_element_verify, page_index_verify, node_order_verify, tx_state_verify, bucket_verify, trusted
+    src/                 Verus specs/proofs: bucket_verify, freelist_verify, node_arena_verify,
+                         node_order_verify, page_verify, page_element_verify, page_index_verify,
+                         tx_state_verify, unsafe_boundary_verify, trusted
     kani/                Kani bounded harnesses, mounted into the root crate under cfg(kani)
       kani.json          Pinned Kani/CBMC/Rust toolchain
       harnesses.json     Named harness inventory
       <feature>.rs       One feature harness (also the canonical sample)
   specs/
-    Bolt.tla, Bolt.cfg   TLA+ model of the bbolt commit protocol
+    BoltCommon.tla, BoltCommit.tla/.cfg, BoltBtree.tla/.cfg
+                         Coupled TLA+ models of commit/freelist/pins and B+tree state
+    outcomes.json        Declared defect-matrix outcomes
+    tla2tools.json       Pinned TLC toolchain
   evidence/              Dataset/schema/ledger/report compatibility bundle
 ```
 
@@ -37,7 +42,10 @@ code. `verify/formal/kani/page_format.rs` is therefore `#[path]`-mounted by
   outcomes (begin/commit/rollback/drop, read-only rejection, txid publication).
   `formal_pin` pins these mirrors to production `split_node_index`,
   `NodeArena::split`/`rebalance`, `MappedPage` element indices, and
-  `DB`/`Tx` lifecycle behavior.
+  `DB`/`Tx` lifecycle behavior. `freelist_verify.rs`, `node_arena_verify.rs`,
+  and `unsafe_boundary_verify.rs` prove freelist accounting, arena
+  generation/ownership, and the FR-045 unsafe-boundary contracts alongside the
+  format, order, and lifecycle mirrors.
 - Kani harnesses live only at `verify/formal/kani/<feature>.rs`, are listed in
   `verify/formal/kani/harnesses.json`, and are mounted into the root crate only
   under `cfg(kani)`. `scripts/verify.sh kani` verifies the `kani.json` pin,
@@ -48,12 +56,16 @@ code. `verify/formal/kani/page_format.rs` is therefore `#[path]`-mounted by
 - `verify/formal/src/` remains Verus-only. No Kani proof may live there, and no
   `verify/formal/kani/samples/` tree exists: each feature harness is its own
   canonical sample.
-- `verify/specs/Bolt.tla` models parity-free highest-valid metadata selection,
-  atomic commit/rollback, torn writes, reader-pinned freelist pages, immutable
-  mapping snapshots, fixed lock order, stale handles, and abstract B+tree
-  split/merge/rebalance/spill/repair. The TLC toolchain is pinned in
-  `verify/specs/tla2tools.json`; run the fail-closed `scripts/verify.sh tla`
-  gate per `verify/specs/README.md`.
+- `verify/specs/BoltCommon.tla`, `BoltCommit.tla` (+ `BoltCommit.cfg`), and
+  `BoltBtree.tla` (+ `BoltBtree.cfg`) are coupled TLA+ models of parity-free
+  highest-valid metadata selection, atomic commit/rollback, torn writes,
+  reader-pinned freelist pages, immutable mapping snapshots, fixed lock order,
+  stale handles, and B+tree split/merge/rebalance/spill/repair.
+  `verify/specs/outcomes.json` declares the defect matrix and
+  `verify/specs/tla2tools.json` pins the TLC toolchain; `scripts/verify.sh tla`
+  verifies Java and the pinned jar checksum, runs the defect matrix, and fails
+  closed when Java or the pinned jar is missing, unfetchable, or mismatched (no
+  silent skip).
 - The whole tree is driven end-to-end by
   `scripts/run-integrated-verification.sh` (Verus + congruence + property + DST
   + fuzz + evidence contract + Kani gate); it widens the inline `tests/`

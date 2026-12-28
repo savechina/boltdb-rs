@@ -10,12 +10,108 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CopyFile",
-        "ledger_row": "bbolt-test-270",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 527
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 528
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 532
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 535
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 543
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "CopyFile",
+        "line": 544
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 549
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 554
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 555
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 555
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 558
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 558
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 566
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "baz",
+      "bat",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 523,
+      "body_lines": 50
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CopyFile",
@@ -32,7 +128,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 555,
+        "line": 555
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 558,
+        "line": 558
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-270",
       "requires_rust_status": "PASS"
@@ -42,5 +156,5 @@
     "named Rust executable evidence for TestTx_CopyFile must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:da0ae670781165a367425ded083e0d8b5b1136ff030f3d8515f1e0de7ce28d16"
+  "sha256": "sha256:e60c1528921cea08cec2a07f934561714786e237864dba847df2dbd2436b99db"
 }

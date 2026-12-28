@@ -10,12 +10,126 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestIssue72",
-        "ledger_row": "bbolt-test-240",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 176
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 177
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 193
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 194
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 197
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 218
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 219
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 225
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 248
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 249
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 249
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 260
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 261
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 264
       }
     ],
+    "source_inputs": [
+      "beforeBucketPut",
+      "4096",
+      "1",
+      "3",
+      "10",
+      "2",
+      "4",
+      "11",
+      "12",
+      "1000",
+      "5000",
+      "13",
+      "100",
+      "101",
+      "102",
+      "103",
+      "104",
+      "105"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 172,
+      "body_lines": 101
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestIssue72",
@@ -32,7 +146,55 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 180
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 203
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 205
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 227
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 229
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 251
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 270
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-240",
       "requires_rust_status": "PASS"
@@ -42,5 +204,5 @@
     "named Rust executable evidence for TestIssue72 must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:fe65a2bc98e42fc38eb3d3077e214941ad4b4f99677c91722a0f21c8374c92f4"
+  "sha256": "sha256:d0e5e038c5260ecea75e93302cc3b147aba36ccbee2f483c2a1d521279bb8896"
 }

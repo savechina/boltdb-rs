@@ -10,12 +10,51 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestManyDBs",
-        "ledger_row": "bbolt-test-193",
-        "source_path": "manydbs_test.go"
+        "kind": "reference-op",
+        "call": "testing.Short",
+        "line": 66
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.Skip",
+        "line": 67
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 71
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 71
       }
     ],
+    "source_inputs": [
+      "skipping test in short mode",
+      "0",
+      "100"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "manydbs_test.go",
+      "source_sha256": "486ca4d007279aba35bd21a1c7cdc0d5b445a8e5d2131aa43cf2150a48a1e6ce",
+      "entry_line": 65,
+      "body_lines": 9
+    },
     "reference": {
       "path": "manydbs_test.go",
       "entry": "TestManyDBs",
@@ -32,7 +71,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-193",
       "requires_rust_status": "PASS"
@@ -42,5 +91,5 @@
     "named Rust executable evidence for TestManyDBs must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:0d09aa95752a85bb015e3ee455934e44921f6d257a74398d4bfa6a5c25cd8fe3"
+  "sha256": "sha256:7668f28f5f8da9e0140419beca934c227c95ebe9f54605de12b19e1e49d5cd88"
 }

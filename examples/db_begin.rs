@@ -16,10 +16,8 @@ fn main() -> Result<()> {
     }
 
     db.view(|tx| {
-        let runs = tx
-            .bucket(b"counters")
-            .expect("counters bucket")
-            .get(b"runs");
+        let owner = tx.bucket(b"counters").expect("counters bucket");
+        let runs = owner.get(b"runs");
         assert_eq!(runs, Some(b"1".as_slice()));
         println!("counters/runs = 1");
         Ok(())

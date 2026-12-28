@@ -10,12 +10,235 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_Meta_Update",
-        "ledger_row": "bbolt-test-059",
-        "source_path": "cmd/bbolt/command_surgery_meta_test.go"
+        "kind": "reference-op",
+        "call": "uint32",
+        "line": 77
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 79
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 81
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 82
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "requireDBNoChange",
+        "line": 84
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "dbData",
+        "line": 84
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 84
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 88
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 91
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 94
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "main.NewRootCommand",
+        "line": 97
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 98
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "t.TempDir",
+        "line": 98
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "rootCmd.SetArgs",
+        "line": 99
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 102
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "strings.Join",
+        "line": 103
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "rootCmd.Execute",
+        "line": 105
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 106
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "main.ReadMetaPageAt",
+        "line": 108
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 109
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 111
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "m.Magic",
+        "line": 111
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 112
+      },
+      {
+        "sequence": 23,
+        "kind": "reference-op",
+        "call": "m.Version",
+        "line": 112
+      },
+      {
+        "sequence": 24,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 115
+      },
+      {
+        "sequence": 25,
+        "kind": "reference-op",
+        "call": "m.RootBucket",
+        "line": 115
+      },
+      {
+        "sequence": 26,
+        "kind": "reference-op",
+        "call": "RootPage",
+        "line": 115
+      },
+      {
+        "sequence": 27,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 118
+      },
+      {
+        "sequence": 28,
+        "kind": "reference-op",
+        "call": "m.Freelist",
+        "line": 118
+      },
+      {
+        "sequence": 29,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 121
+      },
+      {
+        "sequence": 30,
+        "kind": "reference-op",
+        "call": "m.Pgid",
+        "line": 121
       }
     ],
+    "source_inputs": [
+      "root changed",
+      "freelist changed",
+      "pgid changed",
+      "both root and freelist changed",
+      "both pgid and freelist changed",
+      "all fields changed",
+      "db",
+      "surgery",
+      "meta",
+      "update",
+      "--output",
+      "--meta-page",
+      "--fields",
+      "50",
+      "40",
+      "600",
+      "45",
+      "46",
+      "256",
+      "47",
+      "43",
+      "62",
+      "0",
+      "1",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_meta_test.go",
+      "source_sha256": "cb13e25c99cd9c9262a185de1b9406015d8952193a9e748ecb1babdec9d5c164",
+      "entry_line": 37,
+      "body_lines": 90
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_meta_test.go",
       "entry": "TestSurgery_Meta_Update",
@@ -32,7 +255,55 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 106
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 109
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 111
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 112
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 115
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 118
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 121
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-059",
       "requires_rust_status": "PASS"
@@ -42,5 +313,5 @@
     "named Rust executable evidence for TestSurgery_Meta_Update must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:8c2648f502fd166a27273b82cd08e166c8749b203084d658767372c5fb4e4a13"
+  "sha256": "sha256:9cf8153eee454405f42fb3e46570d61fbb0112bc18fc95e9ecb1d10b5f56745f"
 }

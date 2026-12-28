@@ -10,12 +10,39 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_ErrChecksum",
-        "ledger_row": "bbolt-test-105",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 193
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 213
       }
     ],
+    "source_inputs": [
+      "page size mismatch",
+      "0666",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 183,
+      "body_lines": 37
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_ErrChecksum",
@@ -32,7 +59,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-105",
       "requires_rust_status": "PASS"
@@ -42,5 +79,5 @@
     "named Rust executable evidence for TestOpen_ErrChecksum must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:73e71752f846c44a4410ee5a6f53a2976030559f121d95b45d511abcd339b77e"
+  "sha256": "sha256:1d97f52037e59f38ccbe3c2630edea87305613e94a72d5c40d6561bb20f32c5b"
 }

@@ -4,6 +4,7 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+use crate::common::types::go_lossy_utf8;
 use crate::cursor::Cursor;
 use crate::tx::RawTx;
 
@@ -63,10 +64,10 @@ impl<'tx> Bucket<'tx> {
     pub fn put(&self, key: &[u8], value: &[u8]) -> crate::Result<()> {
         self.state.put(&self.path, key, value)
     }
-    /// Look up `key` and return a transaction-lifetime value view. Returns
+    /// Look up `key` and return a value view borrowed from this bucket. Returns
     /// `None` for a missing key or a nested-bucket entry. Committed reads
     /// return a zero-copy view into the transaction's mapping snapshot.
-    pub fn get(&self, key: &[u8]) -> Option<&'tx [u8]> {
+    pub fn get(&self, key: &[u8]) -> Option<&[u8]> {
         self.state.get(&self.path, key)
     }
     /// Delete `key`. Deleting an absent record is a no-op; deleting a nested
@@ -82,19 +83,13 @@ impl<'tx> Bucket<'tx> {
 
     /// Iterate records and child buckets in key order; `value` is `None` for a
     /// nested bucket.
-    pub fn for_each<F>(&self, mut f: F) -> crate::Result<()>
+    pub fn for_each<F>(&self, f: F) -> crate::Result<()>
     where
         F: FnMut(&[u8], Option<&[u8]>) -> crate::Result<()>,
     {
         self.state.check_open()?;
         if !self.state.is_writable() {
-            let cursor = self.cursor();
-            let mut entry = cursor.first();
-            while let Some(item) = entry {
-                f(item.key(), item.value())?;
-                entry = cursor.next();
-            }
-            return Ok(());
+            return self.cursor().scan_mapped(f);
         }
         self.state.for_each_entry(&self.path, f)
     }
@@ -106,26 +101,23 @@ impl<'tx> Bucket<'tx> {
     {
         self.state.check_open()?;
         if self.state.is_writable() {
-            for name in self.state.child_names(&self.path) {
+            for name in self.state.child_names(&self.path)? {
                 let mut path = self.path.clone();
                 path.push(name.clone());
-                let b = Bucket::new(self.state.clone(), path);
-                f(&name, &b)?;
+                f(&name, &Bucket::new(self.state.clone(), path))?;
             }
             return Ok(());
         }
-        let cursor = self.cursor();
-        let mut entry = cursor.first();
-        while let Some(item) = entry {
-            if item.value().is_none() {
+        self.cursor().scan_mapped(|key, value| {
+            if value.is_none() {
                 let mut path = self.path.clone();
-                path.push(item.key().to_vec());
-                let b = Bucket::new(self.state.clone(), path);
-                f(item.key(), &b)?;
+                path.push(key.to_vec());
+                f(key, &Bucket::new(self.state.clone(), path))?;
+            } else if self.path.is_empty() {
+                return Err(crate::Error::Invalid);
             }
-            entry = cursor.next();
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// Create a nested bucket.
@@ -219,7 +211,7 @@ impl<'tx> Bucket<'tx> {
 
     fn inspect_named(&self, name: &[u8]) -> BucketStructure {
         let mut structure = BucketStructure {
-            name: String::from_utf8_lossy(name).into_owned(),
+            name: go_lossy_utf8(name),
             key_n: 0,
             children: Vec::new(),
         };
@@ -254,7 +246,9 @@ impl<'tx> Bucket<'tx> {
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 pub struct BucketStructure {
     /// Bucket name; the inspected root is `"root"` and nested buckets use
-    /// their key decoded as a UTF-8 lossy string.
+    /// their key decoded as a UTF-8 lossy string with exactly one U+FFFD per
+    /// invalid byte, matching how the reference renders `string(key)`
+    /// through `encoding/json`.
     pub name: String,
     /// Number of non-bucket records directly in this bucket; nested bucket
     /// entries are not counted.

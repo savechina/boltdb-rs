@@ -10,12 +10,50 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "BenchmarkBucket_CreateBucketIfNotExists",
-        "ledger_row": "bbolt-benchmark-050",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 2000
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 2003
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 2014
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 2015
       }
     ],
+    "source_inputs": [
+      "bucket_100",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1994,
+      "body_lines": 28
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "BenchmarkBucket_CreateBucketIfNotExists",
@@ -32,7 +70,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 2004
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 2008
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 2018
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-benchmark-050",
       "requires_rust_status": "PASS"
@@ -42,5 +104,5 @@
     "named Rust executable evidence for BenchmarkBucket_CreateBucketIfNotExists must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:160430297067414b863c84960602949cf5bafad551554780a9df65940c054114"
+  "sha256": "sha256:60bd35fb653fc14235a8d1e443ff359c58902e94f1ab2886e1886e5b94a7623f"
 }

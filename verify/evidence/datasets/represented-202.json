@@ -10,12 +10,82 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestNode_split_SinglePage",
-        "ledger_row": "bbolt-test-202",
-        "source_path": "node_test.go"
+        "kind": "reference-op",
+        "call": "m.SetPgid",
+        "line": 156
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 158
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 159
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 160
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 161
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 162
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "n.split",
+        "line": 165
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 167
       }
     ],
+    "source_inputs": [
+      "00000001",
+      "0123456701234567",
+      "00000002",
+      "00000003",
+      "00000004",
+      "00000005",
+      "expected nil parent",
+      "1",
+      "0",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "node_test.go",
+      "source_sha256": "0b21dea4f07d0706f03c4071db5c25f5d0d9daac56dd6bcdbb66850b042331b9",
+      "entry_line": 153,
+      "body_lines": 17
+    },
     "reference": {
       "path": "node_test.go",
       "entry": "TestNode_split_SinglePage",
@@ -32,7 +102,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-202",
       "requires_rust_status": "PASS"
@@ -42,5 +122,5 @@
     "named Rust executable evidence for TestNode_split_SinglePage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:193013fc38add8fec452c5a99557347dc1f8c5367084836dd6491beb11816df2"
+  "sha256": "sha256:c17d9498de4549c1d739f0ff47a33de977e95128e3b50227c4185ecd5fb647e1"
 }

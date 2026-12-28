@@ -10,12 +10,57 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_ClearPageElements_With_Overflow",
-        "ledger_row": "bbolt-test-064",
-        "source_path": "cmd/bbolt/command_surgery_test.go"
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 481
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "testSurgeryClearPageElementsWithOverflow",
+        "line": 482
       }
     ],
+    "source_inputs": [
+      "remove a big element at the end",
+      "remove a big element at the begin",
+      "remove a big element in the middle",
+      "remove a small element at the end",
+      "remove a small element at the begin",
+      "remove a small element in the middle",
+      "remove a huge element at the end",
+      "remove a huge element at the begin",
+      "remove a huge element in the middle",
+      "500",
+      "2600",
+      "3",
+      "4",
+      "0",
+      "1",
+      "2",
+      "3100",
+      "100",
+      "4096",
+      "5",
+      "6"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_test.go",
+      "source_sha256": "7c088139ef7d16bf0f9d0ece9c1b439792c47019a1f3b1bd2678e6ff726234d9",
+      "entry_line": 381,
+      "body_lines": 106
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_test.go",
       "entry": "TestSurgery_ClearPageElements_With_Overflow",
@@ -32,7 +77,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-064",
       "requires_rust_status": "PASS"
@@ -42,5 +97,5 @@
     "named Rust executable evidence for TestSurgery_ClearPageElements_With_Overflow must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b9b89bd6234b646f39e0047563cc698f0c10b358751aeffc95194fcf3b2904b9"
+  "sha256": "sha256:9925faf234c6158407c790402d0f33c18fb91940bb421954c7560441697142c2"
 }

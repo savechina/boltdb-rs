@@ -10,12 +10,94 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_releaseRange",
-        "ledger_row": "bbolt-test-274",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 709
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 710
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 714
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 721
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 722
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 726
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 733
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 733
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 737
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 752
       }
     ],
+    "source_inputs": [
+      "v1",
+      "v2",
+      "v4",
+      "bucket",
+      "k1",
+      "k2",
+      "k3",
+      "v3",
+      "k4",
+      "100"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 700,
+      "body_lines": 99
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_releaseRange",
@@ -32,7 +114,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "wantValue",
+        "nearest_read_line": 733,
+        "line": 746
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-274",
       "requires_rust_status": "PASS"
@@ -42,5 +136,5 @@
     "named Rust executable evidence for TestTx_releaseRange must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:ae97d4661b063136dcf45396f666fa50227b41461553b9c942004d2c2888398b"
+  "sha256": "sha256:21e64b8f73d3265befb570004d526bc2d9a1e876fe5696c11e3067d4f7d1638b"
 }

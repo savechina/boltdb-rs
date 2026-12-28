@@ -55,7 +55,7 @@ Operations (arena-mediated; `&mut Node` + arena access under tree locks):
 - `spill() -> Result<()>` — children sorted by key and spilled first; split; for each part: free old pgid, allocate, write, then insert or replace the parent separator with the page id; a new root is spilled last; inline-aware.
 - `rebalance(id, page_size, fill_percent, source)` — empty-node removal, merge with the key-adjacent sibling (`child_index == 0` selects the next sibling, otherwise the previous), root collapse (materializing the lone remaining child through `NodeSource` if untouched), upward propagation; surviving nodes are marked for rewrite, removed/collapsed nodes are evicted from `NodeSource` (`evict(pgid)`), and their page ids are returned to the caller (*remediation*, ERF-001, ERF-002, ERF-004, ERF-023).
 - `read(page)` / `write(page)` — reuse `common` codecs.
-- `dereference()` / `free()`.
+- Implemented arena surface: `release(id) -> Option<Node>` clears a slot and bumps its generation; `merge_into(left, right, source, sink)`, `remove_node(node, source, sink)`, and `collapse_root(root, source, sink)` perform structural rewrites, evict released/collapsed pages through `NodeSource`, and free them through `SpillSink`; `split(id, page_size, fill_percent)`, `rebalance(id, page_size, fill_percent, source, sink)`, and `spill(root, page_size, fill_percent, source, sink)` are the live rewrite operations, and `Node` owns `put`/`del`.
 
 ## Bucket (lazy materialization)
 

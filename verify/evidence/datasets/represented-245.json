@@ -10,12 +10,55 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Check_CorruptPage",
-        "ledger_row": "bbolt-test-245",
-        "source_path": "tx_check_test.go"
+        "kind": "reference-op",
+        "call": "View",
+        "line": 34
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 38
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 47
       }
     ],
+    "source_inputs": [
+      "data",
+      "Creating db file.",
+      "Corrupting a random leaf page.",
+      "Running consistency check.",
+      "Check corrupted page.",
+      "Check valid pages.",
+      "All check passed",
+      "4096",
+      "20",
+      "100",
+      "5",
+      "1",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_check_test.go",
+      "source_sha256": "e1c67be541cdba4e58b925b61fcf65644e68684dc56e718c576beb4ec22afd10",
+      "entry_line": 16,
+      "body_lines": 47
+    },
     "reference": {
       "path": "tx_check_test.go",
       "entry": "TestTx_Check_CorruptPage",
@@ -32,7 +75,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 28
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Greater",
+        "line": 42
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 51
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 55
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-245",
       "requires_rust_status": "PASS"
@@ -42,5 +115,5 @@
     "named Rust executable evidence for TestTx_Check_CorruptPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d50f7123cfd410ae34b8b7bcf432b046d8dd2292905468040e4c92e2f7e84c4c"
+  "sha256": "sha256:61d6aba93312ede8acbe5f46737f8953f012aeaede21fa9515fc7ebf1a094330"
 }

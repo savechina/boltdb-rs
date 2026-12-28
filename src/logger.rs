@@ -127,9 +127,12 @@ impl DefaultLogger {
     }
 
     /// Create a logger writing to the supplied sink.
-    pub fn with_writer(writer: Box<dyn Write + Send>) -> Self {
+    ///
+    /// The sink type is captured generically; callers do not pass a public
+    /// `dyn` object (FR-034/CD-13).
+    pub fn with_writer<W: Write + Send + 'static>(writer: W) -> Self {
         Self {
-            writer: Mutex::new(writer),
+            writer: Mutex::new(Box::new(writer)),
             timestamps: AtomicBool::new(false),
             debug: AtomicBool::new(false),
         }
@@ -355,5 +358,26 @@ mod tests {
         let logger: Arc<dyn Logger> = recording.clone();
         emit(&logger, Level::Warning, format_args!("warn {}", 1));
         assert_eq!(recording.lines(), vec!["WARN: warn 1".to_owned()]);
+    }
+
+    // Independent Gregorian oracle: advance one month at a time from
+    // 0000-01-01, 719528 days before 1970-01-01, including negative eras.
+    #[test]
+    fn mutation_guard_logger_gregorian_boundaries() {
+        let mut days = -719_528 - 2 * 146_097;
+        for year in -800..=2400 {
+            for month in 1..=12 {
+                let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+                let length = match month {
+                    2 if leap => 29,
+                    2 => 28,
+                    4 | 6 | 9 | 11 => 30,
+                    _ => 31,
+                };
+                assert_eq!(civil_from_days(days), (year, month, 1));
+                days += i64::from(length);
+                assert_eq!(civil_from_days(days - 1), (year, month, length));
+            }
+        }
     }
 }

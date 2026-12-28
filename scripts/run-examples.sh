@@ -1,5 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Run every in-scope bbolt v1.4.0 usage example (ten direct samples plus four
+grouped workflows) via `cargo run --example`, in conversion-ledger order.
+
+usage: scripts/run-examples.sh
+
+options:
+  -h, --help      show this help and exit
+
+notes:
+  takes no arguments; any argument is rejected
+USAGE
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $arg" >&2; echo "run with --help for usage" >&2; exit 2 ;;
+  esac
+done
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 

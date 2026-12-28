@@ -10,12 +10,61 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPageItemCommand_Run",
-        "ledger_row": "bbolt-test-070",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 155
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 156
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 163
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 168
       }
     ],
+    "source_inputs": [
+      "data",
+      "printable items",
+      "0",
+      "key_0",
+      "value_0",
+      "non printable items",
+      "Insert some sample data",
+      "page-item",
+      "stats",
+      "1",
+      "2",
+      "4096",
+      "100"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 125,
+      "body_lines": 75
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestPageItemCommand_Run",
@@ -32,7 +81,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 175
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 182
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NotEqual",
+        "line": 187
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 191
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-070",
       "requires_rust_status": "PASS"
@@ -42,5 +121,5 @@
     "named Rust executable evidence for TestPageItemCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c2b26dec9489ac488ca82bf46fe341dadcb14afd7f7ec3b3a432439a6bf324cc"
+  "sha256": "sha256:3883a80b75211ec325c54e0f78e71373ea642e5e104a863114e4a80271ce9215"
 }

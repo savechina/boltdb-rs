@@ -5,7 +5,7 @@ Reads `target/mutants/mutants.out/{outcomes.json,mutants.json,caught.txt,
 missed.txt,timeout.txt,unviable.txt}`, writes
 `verify/evidence/mutation/last-run.json`, and fails below the declared budget
 when an earlier evidence file exists (enforced mode). The first run records a
-baseline and exits zero.
+baseline. Timeouts are unresolved and always fail the budget.
 """
 
 from __future__ import annotations
@@ -18,11 +18,15 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import _schema_validate
+
 NAMED_BUDGET = 0.90
 OVERALL_BUDGET = 0.85
 NAMED_PATTERN = re.compile(r"rebalance|merge|split|spill|seek|next|prev")
 DEFAULT_EVIDENCE = pathlib.Path("verify/evidence/mutation/last-run.json")
 DEFAULT_MUTANTS_OUT = pathlib.Path("target/mutants/mutants.out")
+SCHEMA = pathlib.Path("verify/evidence/schemas/mutation-evidence.schema.json")
 
 
 def read_lines(path: pathlib.Path) -> list[str]:
@@ -61,18 +65,18 @@ def classify(summary: str) -> str | None:
     value = summary.strip().lower().replace("_", "")
     if value in {"success", "baseline"}:
         return None
-    if "timeout" in value:
+    if value in {"timeout", "timeoutmutant"}:
         return "timeout"
-    if "unviable" in value:
+    if value in {"unviable", "unviablemutant"}:
         return "unviable"
-    if value in {"caught", "caughtmutant", "killed"} or "caught" in value:
+    if value in {"caught", "caughtmutant", "killed"}:
         return "caught"
-    if value in {"missed", "missedmutant", "survived"} or "missed" in value:
+    if value in {"missed", "missedmutant", "survived"}:
         return "missed"
     return None
 
 
-def parse_outcomes(mutants_out: pathlib.Path) -> list[dict]:
+def read_snapshot(mutants_out: pathlib.Path) -> tuple[list[dict], dict]:
     outcomes_path = mutants_out / "outcomes.json"
     if not outcomes_path.is_file():
         raise SystemExit(f"mutation budget: missing {outcomes_path}")
@@ -85,76 +89,58 @@ def parse_outcomes(mutants_out: pathlib.Path) -> list[dict]:
         raise SystemExit("mutation budget: invalid outcomes.json shape")
 
     mutants_path = mutants_out / "mutants.json"
-    metadata = {}
-    if mutants_path.is_file():
-        mutants_doc = load_json(mutants_path)
-        if isinstance(mutants_doc, dict) and "mutants" in mutants_doc:
-            mutants_doc = mutants_doc["mutants"]
-        if isinstance(mutants_doc, list):
-            for mutant in mutants_doc:
-                if isinstance(mutant, dict):
-                    details = mutant_details(mutant)
-                    metadata[details["name"]] = details
+    if not mutants_path.is_file():
+        raise SystemExit(f"mutation budget: missing {mutants_path}")
+    assigned = load_json(mutants_path)
+    if isinstance(assigned, dict):
+        assigned = assigned.get("mutants")
+    if not isinstance(assigned, list) or not isinstance(outcomes, list):
+        raise SystemExit("mutation budget: invalid assignments or outcomes")
+    pending = {}
+    for mutant in assigned:
+        name = mutant.get("name") if isinstance(mutant, dict) else None
+        if not isinstance(name, str) or not name or name in pending:
+            raise SystemExit(f"mutation budget: invalid or duplicate assignment {name!r}")
+        pending[name] = mutant_details(mutant)
 
-    lists = {
-        kind: set(read_lines(mutants_out / f"{kind}.txt"))
-        for kind in ("caught", "missed", "timeout", "unviable")
-    }
-
-    records: list[dict] = []
+    records = []
+    baselines = 0
     for outcome in outcomes:
         if not isinstance(outcome, dict):
-            continue
+            raise SystemExit("mutation budget: malformed outcome")
         scenario = outcome.get("scenario")
-        if isinstance(scenario, str):
-            # `Baseline` is the unmutated check, not a mutant.
-            if scenario.lower() == "baseline":
-                continue
-            mutant = outcome.get("mutant", {})
-        elif isinstance(scenario, dict):
-            mutant = scenario.get("Mutant") or scenario.get("mutant") or {}
-        else:
-            mutant = outcome.get("mutant", {})
-        if not isinstance(mutant, dict) or not mutant:
+        summary = outcome.get("summary")
+        if scenario == "Baseline":
+            if summary != "Success":
+                raise SystemExit(f"mutation budget: baseline failed ({summary})")
+            baselines += 1
             continue
-        details = dict(metadata.get(mutant.get("name", ""), {}))
-        details.update(mutant_details(mutant))
-        if not details.get("function") and details.get("name") in metadata:
-            details.update(metadata[details["name"]])
-        summary = str(outcome.get("summary", ""))
-        kind = classify(summary)
+        mutant = scenario.get("Mutant") if isinstance(scenario, dict) else outcome.get("mutant")
+        name = mutant.get("name") if isinstance(mutant, dict) else None
+        if not isinstance(name, str) or name not in pending:
+            raise SystemExit(f"mutation budget: unexpected or duplicate outcome {name!r}")
+        kind = classify(str(summary))
         if kind is None:
-            name = details.get("name", "")
-            kind = next((k for k, names in lists.items() if name in names), None)
-        if kind is None:
-            raise SystemExit(
-                f"mutation budget: cannot classify mutant outcome {summary!r} "
-                f"for {details.get('name', '')!r}"
-            )
-        details["kind"] = kind
-        records.append(details)
+            raise SystemExit(f"mutation budget: cannot classify {summary!r} for {name!r}")
+        # Use the assigned function for the named budget, never a result override.
+        records.append({**pending.pop(name), "kind": kind})
 
-    # Cross-check the summary list files when present.
-    for kind, names in lists.items():
-        parsed = {record["name"] for record in records if record["kind"] == kind}
-        if names and parsed and names != parsed:
-            missing = sorted(names - parsed)[:3]
-            extra = sorted(parsed - names)[:3]
-            raise SystemExit(
-                f"mutation budget: {kind}.txt disagrees with outcomes.json "
-                f"(only in list: {missing}; only in outcomes: {extra})"
-            )
-        if names and not parsed:
-            for name in sorted(names):
-                records.append(
-                    {
-                        "name": name,
-                        "file": name.split(":", 1)[0] if ":" in name else "",
-                        "function": "",
-                        "line": None,
-                        "kind": kind,
-                    }
-                )
+    if not baselines:
+        raise SystemExit("mutation budget: missing successful baseline")
+    return records, pending
+
+
+def parse_outcomes(mutants_out: pathlib.Path) -> list[dict]:
+    records, pending = read_snapshot(mutants_out)
+    if pending:
+        raise SystemExit(f"mutation budget: missing {len(pending)} outcomes: {sorted(pending)[:3]}")
+    for kind in ("caught", "missed", "timeout", "unviable"):
+        path = mutants_out / f"{kind}.txt"
+        if path.is_file():
+            names = read_lines(path)
+            parsed = [record["name"] for record in records if record["kind"] == kind]
+            if sorted(names) != sorted(parsed):
+                raise SystemExit(f"mutation budget: {kind}.txt disagrees with outcomes.json")
     return records
 
 
@@ -171,15 +157,37 @@ def main() -> int:
         default=str(DEFAULT_EVIDENCE),
         help="path to write mutation evidence JSON",
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-only", action="store_true",
+                      help="validate a shard without publishing a score")
+    mode.add_argument("--status", action="store_true",
+                      help="inspect a partial run without validating or writing a score")
     args = parser.parse_args()
 
     mutants_out = pathlib.Path(args.mutants_out)
+    if args.status:
+        # During a run the sidecar text files can lag the JSON snapshot.
+        records, remaining = read_snapshot(mutants_out)
+        pending = len(remaining)
+        print(f"{len(records)}/{len(records) + pending} processed, {pending} pending")
+        print(", ".join(f"{sum(r['kind'] == kind for r in records)} {kind}"
+                        for kind in ("caught", "missed", "timeout", "unviable")))
+        print("Caught = detected by tests. Unviable = failed to build. No score published.")
+        for record in records:
+            if record["kind"] != "caught":
+                print(f"{record['kind']}: {record['name']}")
+        return 0
+
     evidence_path = pathlib.Path(args.evidence)
     existing = evidence_path.is_file()
     records = parse_outcomes(mutants_out)
 
     if not records:
         raise SystemExit("mutation budget: no mutant outcomes found")
+
+    if args.check_only:
+        print(f"mutation budget: verified {len(records)} assigned outcomes")
+        return 0
 
     summary = {
         kind: sum(1 for record in records if record["kind"] == kind)
@@ -189,14 +197,16 @@ def main() -> int:
     named_records = [
         record
         for record in records
-        if record["function"] and NAMED_PATTERN.search(record["function"])
+        if record["function"]
+        and NAMED_PATTERN.search(record["function"])
+        and record["kind"] != "unviable"
     ]
     named_caught = sum(
-        1 for record in named_records if record["kind"] in ("caught", "timeout")
+        1 for record in named_records if record["kind"] == "caught"
     )
     named_total = len(named_records)
     named_ratio = named_caught / named_total if named_total else 1.0
-    overall_caught = summary["caught"] + summary["timeout"]
+    overall_caught = summary["caught"]
     overall_total = total - summary["unviable"]
     overall_ratio = overall_caught / overall_total if overall_total else 1.0
     mode = "enforced" if existing else "baseline"
@@ -247,6 +257,14 @@ def main() -> int:
         "mode": mode,
     }
 
+    schema = json.loads(SCHEMA.read_text())
+    try:
+        _schema_validate.validate(document, schema, "mutation evidence", SCHEMA.parent)
+    except _schema_validate.ValidationError as error:
+        raise SystemExit(f"mutation budget: evidence fails {SCHEMA}: {error}")
+    except _schema_validate.SchemaError as error:
+        raise SystemExit(f"mutation budget: schema {SCHEMA} is not validatable: {error}")
+
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(json.dumps(document, indent=2) + "\n")
     print(
@@ -254,6 +272,9 @@ def main() -> int:
         f"mode={mode} named={named_caught}/{named_total} ({named_ratio:.1%}) "
         f"overall={overall_caught}/{overall_total} ({overall_ratio:.1%})"
     )
+    if summary["timeout"]:
+        print(f"mutation budget: {summary['timeout']} unresolved timeouts", file=sys.stderr)
+        return 1
     if mode == "enforced" and (
         named_ratio < NAMED_BUDGET or overall_ratio < OVERALL_BUDGET
     ):

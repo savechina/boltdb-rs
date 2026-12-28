@@ -10,12 +10,117 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_DeleteBucket_Nested2",
-        "ledger_row": "bbolt-test-022",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 656
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 657
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 662
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 667
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 672
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 680
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 681
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 686
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 691
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 696
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 699
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 707
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 708
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 718
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "baz",
+      "bat",
+      "expected widgets bucket",
+      "expected foo bucket",
+      "expected bar bucket",
+      "expected bucket to be deleted"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 653,
+      "body_lines": 66
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_DeleteBucket_Nested2",
@@ -32,7 +137,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 696,
+        "line": 696
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-022",
       "requires_rust_status": "PASS"
@@ -42,5 +159,5 @@
     "named Rust executable evidence for TestBucket_DeleteBucket_Nested2 must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b36dcb3a634cec85c0010280df4bf21e6f6ae4bad0f09eed3633587a83624230"
+  "sha256": "sha256:a4eafe0fddf6a820df3c652a10b98b2224987c688ec10fcad25b2580bea3bfec"
 }

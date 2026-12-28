@@ -99,8 +99,9 @@ pub fn go_check(path: &std::path::Path) {
 }
 
 pub fn newest_boltdb_rlib() -> std::path::PathBuf {
-    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
-    let mut candidates: Vec<_> = std::fs::read_dir(&deps)
+    let executable = std::env::current_exe().expect("locate running test");
+    let deps = executable.parent().expect("test binary directory");
+    let mut candidates: Vec<_> = std::fs::read_dir(deps)
         .unwrap_or_else(|error| panic!("read {}: {error}", deps.display()))
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| {
@@ -123,8 +124,8 @@ pub fn assert_external_compile_fails(snippet: &str, expected_fragment: &str) {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("probe.rs");
     std::fs::write(&source, snippet).expect("write compile-fail probe");
-    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
     let rlib = newest_boltdb_rlib();
+    let deps = rlib.parent().expect("rlib directory");
     let output = std::process::Command::new("rustc")
         .args([
             "--edition=2024",

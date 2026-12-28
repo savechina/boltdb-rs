@@ -10,12 +10,77 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_MoveBucket_DiffTx",
-        "ledger_row": "bbolt-test-196",
-        "source_path": "movebucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 304
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 311
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 315
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 318
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 323
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 326
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 331
       }
     ],
+    "source_inputs": [
+      "src is RWTx and target is RTx",
+      "sb1",
+      "sb2",
+      "db1",
+      "db2",
+      "bucketToMove",
+      "src is RTx and target is RWTx",
+      "Opening source bucket in a separate Tx",
+      "Opening target bucket in a separate Tx",
+      "Moving the sub-bucket",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "movebucket_test.go",
+      "source_sha256": "8ec7015f4087f7ddcb2daa6fc766ac89903977f6caf4cb8a0f8d6eb2248450d0",
+      "entry_line": 267,
+      "body_lines": 77
+    },
     "reference": {
       "path": "movebucket_test.go",
       "entry": "TestBucket_MoveBucket_DiffTx",
@@ -32,7 +97,61 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 309
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 311
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 316
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 318
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 324
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 326
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 333
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 337
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-196",
       "requires_rust_status": "PASS"
@@ -42,5 +161,5 @@
     "named Rust executable evidence for TestBucket_MoveBucket_DiffTx must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:72401e6b11a803adc20b42faa8fdaece5df4a743678850c8d7e62f34a84ebc27"
+  "sha256": "sha256:b4348a7af4fc29be6f6408f384536e0720688031e99c5e283a6e7e878c9cfb51"
 }

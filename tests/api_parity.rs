@@ -2,9 +2,7 @@
 //! the pinned bbolt v1.4.0 `bucket`, `cursor`, `db`, `tx`, and `movebucket`
 //! tests (T111 / FR-010 / FR-013 / FR-015 / FR-018 / FR-020).
 //!
-//! Rust ownership replaces some bbolt runtime checks: a managed closure receives
-//! `&Tx`, while `commit`/`rollback` consume an owned `Tx`, so the compiler
-//! prevents a managed transaction from being manually completed.
+//! Managed transaction authority is shared across all cloned handles.
 mod common;
 
 use boltdb::{DB, Error, Options, Stats, Tx, TxStats};
@@ -339,12 +337,9 @@ fn managed_closure_tx_handles_are_not_owned_after_callback() {
     let temp = common::TempDb::new();
     let db = open_seeded(temp.path());
 
-    // This is the ownership-level replacement for bbolt's runtime
-    // ErrTxManaged checks: managed closures receive only a shared `Tx`, while
-    // completing methods consume an owned handle. The closure therefore cannot
-    // commit or rollback, and the managed wrapper remains the sole finisher.
     let probe = |tx: &Tx<'_>| {
-        let _shared_handle = tx;
+        assert!(matches!(tx.clone().commit(), Err(Error::TxManaged)));
+        assert!(matches!(tx.clone().rollback(), Err(Error::TxManaged)));
         let _ = tx.bucket(b"parity").unwrap().get(b"0000");
         Ok(())
     };

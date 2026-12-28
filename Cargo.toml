@@ -34,16 +34,21 @@ bytes = "1.10.0"
 fnv = "1.0.7"
 fs4 = "0.13.1"
 log = "0.4.20"
-memmap2 = "0.9.5"
+memmap2 = "0.9.12"
 page_size = "0.6.0"
 parking_lot = { version = "0.12.3", features = ["send_guard", "arc_lock"] }
+same-file = "1.0.6"
+tempfile = "3.10.1"
 thiserror = "1.0.57"
+
+# bbolt reserves byte u64::MAX outside the mapped database on Windows.
+[target.'cfg(all(windows, target_pointer_width = "64"))'.dependencies]
+file-guard = "0.2.0"
 
 [dev-dependencies]
 criterion = "0.5"
-env_logger = "0.11.2"
+env_logger = { version = "0.11.2", default-features = false, features = ["auto-color", "regex"] }
 proptest = "=1.11.0"
-tempfile = "3.10.1"
 allocation-counter = "0.8.1"
 serde_json = "1.0"
 shuttle = "0.9.11"

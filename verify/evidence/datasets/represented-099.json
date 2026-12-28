@@ -10,12 +10,39 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen",
-        "ledger_row": "bbolt-test-099",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 52
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 63
       }
     ],
+    "source_inputs": [
+      "expected db",
+      "0600",
+      "122"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 48,
+      "body_lines": 22
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen",
@@ -32,7 +59,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-099",
       "requires_rust_status": "PASS"
@@ -42,5 +79,5 @@
     "named Rust executable evidence for TestOpen must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:e745f40bf7157f876948fa0fbeeccc2f1b785c294036cbd4ca37ddeb9aba2e06"
+  "sha256": "sha256:b61a4d72e0c5534056ebba72d4ebe5862dbc42b5f11a9782d156c46e530b214c"
 }

@@ -10,12 +10,227 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTxStats_GetAndIncAtomically",
-        "ledger_row": "bbolt-test-277",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "stats.IncPageCount",
+        "line": 915
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 916
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 916
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "stats.GetPageCount",
+        "line": 916
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "stats.IncPageAlloc",
+        "line": 918
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 919
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 919
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "stats.GetPageAlloc",
+        "line": 919
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "stats.IncCursorCount",
+        "line": 921
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 922
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 922
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "stats.GetCursorCount",
+        "line": 922
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "stats.IncNodeCount",
+        "line": 924
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 925
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 925
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "stats.GetNodeCount",
+        "line": 925
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "stats.IncNodeDeref",
+        "line": 927
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 928
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 928
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "stats.GetNodeDeref",
+        "line": 928
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "stats.IncRebalance",
+        "line": 930
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 931
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 931
+      },
+      {
+        "sequence": 23,
+        "kind": "reference-op",
+        "call": "stats.GetRebalance",
+        "line": 931
+      },
+      {
+        "sequence": 24,
+        "kind": "reference-op",
+        "call": "stats.IncRebalanceTime",
+        "line": 933
+      },
+      {
+        "sequence": 25,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 934
+      },
+      {
+        "sequence": 26,
+        "kind": "reference-op",
+        "call": "stats.GetRebalanceTime",
+        "line": 934
+      },
+      {
+        "sequence": 27,
+        "kind": "reference-op",
+        "call": "stats.IncSplit",
+        "line": 936
+      },
+      {
+        "sequence": 28,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 937
+      },
+      {
+        "sequence": 29,
+        "kind": "reference-op",
+        "call": "int64",
+        "line": 937
+      },
+      {
+        "sequence": 30,
+        "kind": "reference-op",
+        "call": "stats.GetSplit",
+        "line": 937
+      },
+      {
+        "sequence": 31,
+        "kind": "reference-op",
+        "call": "stats.IncSpill",
+        "line": 939
       }
     ],
+    "source_inputs": [
+      "1",
+      "2",
+      "3",
+      "100",
+      "101",
+      "1000",
+      "1001",
+      "10000",
+      "10001",
+      "100000",
+      "100001"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 912,
+      "body_lines": 58
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTxStats_GetAndIncAtomically",
@@ -32,7 +247,45 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "GetCursorCount"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetNodeCount"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetNodeDeref"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetPageAlloc"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetPageCount"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetRebalance"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetRebalanceTime"
+      },
+      {
+        "kind": "statistics",
+        "counter": "GetSpill"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-277",
       "requires_rust_status": "PASS"
@@ -40,7 +293,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestTxStats_GetAndIncAtomically must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:f4e5a5cf9b5c2ab3bf38909e858ea973d30eb2a91c03801e0f77549feba247ce"
+  "sha256": "sha256:26a3113ccb3b039e19b3957eec6c2f0794b47485a7a0044f823b2da7f556b116"
 }

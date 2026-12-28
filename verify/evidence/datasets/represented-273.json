@@ -10,12 +10,102 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Rollback",
-        "ledger_row": "bbolt-test-273",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 648
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 655
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 660
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 663
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 667
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 671
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 672
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 676
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 680
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 684
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 685
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 688
       }
     ],
+    "source_inputs": [
+      "mybucket",
+      "k",
+      "v",
+      "Value for k should not have been stored",
+      "between",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 645,
+      "body_lines": 55
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_Rollback",
@@ -32,7 +122,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-273",
       "requires_rust_status": "PASS"
@@ -42,5 +142,5 @@
     "named Rust executable evidence for TestTx_Rollback must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:faa872ec98f8f7ca5eb026bbf5927926f2afedbb469e06e47bfaa67550623548"
+  "sha256": "sha256:2462202a8332eded31424ed8cf586a229c39b1f1e017dbfe84c30dc8248f6817"
 }

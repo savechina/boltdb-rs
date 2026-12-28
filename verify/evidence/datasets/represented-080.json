@@ -10,12 +10,109 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestConcurrentRepeatableRead",
-        "ledger_row": "bbolt-test-080",
-        "source_path": "concurrent_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 816
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 821
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 825
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 826
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 832
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 841
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 842
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 845
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 849
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 888
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 908
       }
     ],
+    "source_inputs": [
+      "data",
+      "mykey",
+      "randomValue",
+      "skipping test in short mode.",
+      "sync array freelist",
+      "not sync array freelist",
+      "sync map freelist",
+      "not sync map freelist",
+      "Preparing db.",
+      "Waiting for result",
+      "4096",
+      "0",
+      "1000",
+      "1024",
+      "10",
+      "5",
+      "20",
+      "1",
+      "500"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "concurrent_test.go",
+      "source_sha256": "44bb8c7305c735ef682d974ed4173b6bed17217fabb25bd350aba763a134dc7f",
+      "entry_line": 764,
+      "body_lines": 166
+    },
     "reference": {
       "path": "concurrent_test.go",
       "entry": "TestConcurrentRepeatableRead",
@@ -32,7 +129,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 838
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 851
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 893
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 912
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-080",
       "requires_rust_status": "PASS"
@@ -42,5 +169,5 @@
     "named Rust executable evidence for TestConcurrentRepeatableRead must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:1b1c6e74c546e12d70b3d5b84f7e1b868f121b484c3cfc76db00a8d15355ef51"
+  "sha256": "sha256:55f7d70c1415d0cff3b51ac400d878f396a530ca58100aa25f8acc6c7988cee4"
 }

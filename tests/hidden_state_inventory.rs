@@ -116,6 +116,7 @@ fn hidden_state_inventory_rows_are_valid() {
     );
 
     resolve_verification_citations(Path::new(env!("CARGO_MANIFEST_DIR")), &content);
+    resolve_owner_and_source_citations(Path::new(env!("CARGO_MANIFEST_DIR")), &content);
     let mut seen_ids = std::collections::HashSet::new();
 
     for (row_idx, row) in table_rows.iter().enumerate() {
@@ -312,7 +313,6 @@ fn resolve_verification_citations(root: &Path, content: &str) {
         "Meta",
         "Freelist",
         "RawTx",
-        "TxState",
         "RawDB",
         "MappingSnapshot",
         "TxPending",
@@ -404,11 +404,136 @@ fn resolve_verification_citations(root: &Path, content: &str) {
         "CurIsMax",
         "NodeArena::adopt",
         "live_handle_adopt_releases_child",
+        "TxState",
     ] {
         assert!(
             !content.contains(stale),
             "hidden-state inventory cites stale symbol {stale}"
         );
+    }
+}
+
+fn collect_source_names(root: &Path) -> std::collections::BTreeSet<String> {
+    fn walk(dir: &Path, out: &mut std::collections::BTreeSet<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                let Ok(text) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                for line in text.lines() {
+                    let trimmed = line.trim_start();
+                    let rest = trimmed
+                        .strip_prefix("pub(crate) ")
+                        .or_else(|| trimmed.strip_prefix("pub "))
+                        .unwrap_or(trimmed);
+                    let rest = rest.strip_prefix("async ").unwrap_or(rest);
+                    for keyword in [
+                        "fn ", "struct ", "enum ", "trait ", "type ", "const ", "static ", "mod ",
+                        "union ",
+                    ] {
+                        if let Some(after) = rest.strip_prefix(keyword) {
+                            let name: String = after
+                                .chars()
+                                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                                .collect();
+                            if !name.is_empty() {
+                                out.insert(name);
+                            }
+                        }
+                    }
+                    let field = trimmed
+                        .strip_prefix("pub(crate) ")
+                        .or_else(|| trimmed.strip_prefix("pub "))
+                        .unwrap_or(trimmed);
+                    if let Some(colon) = field.find(':') {
+                        let head = field[..colon].trim();
+                        if !head.is_empty()
+                            && head.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            && !head.chars().next().is_some_and(|c| c.is_ascii_digit())
+                        {
+                            out.insert(head.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut names = std::collections::BTreeSet::new();
+    walk(&root.join("src"), &mut names);
+    names
+}
+
+fn backtick_spans(text: &str) -> Vec<&str> {
+    let mut spans = Vec::new();
+    let mut parts = text.split('`');
+    let _ = parts.next();
+    while let Some(span) = parts.next() {
+        spans.push(span.trim());
+        let _ = parts.next();
+    }
+    spans
+}
+
+fn identifier_tokens(text: &str) -> Vec<&str> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|token| !token.is_empty())
+        .collect()
+}
+
+fn resolve_owner_and_source_citations(root: &Path, content: &str) {
+    let source_names = collect_source_names(root);
+    for row in extract_table_rows(content).iter() {
+        let cells = parse_table_row(row);
+        if cells.len() < 9 {
+            continue;
+        }
+        let id = cells[0].trim();
+        for span in backtick_spans(cells[2]) {
+            if span.is_empty() {
+                continue;
+            }
+            if span.starts_with("src/") {
+                assert!(
+                    root.join(span).is_file(),
+                    "row {id} owner cites missing source path {span}"
+                );
+                continue;
+            }
+            for token in identifier_tokens(span) {
+                assert!(
+                    source_names.contains(token),
+                    "row {id} owner cites nonexistent source symbol {token} from `{span}`"
+                );
+            }
+        }
+        for span in backtick_spans(cells[8]) {
+            if span.is_empty() || !span.starts_with("src/") {
+                continue;
+            }
+            if let Some((path, symbols)) = span.split_once(':') {
+                assert!(
+                    root.join(path).is_file(),
+                    "row {id} source ref cites missing file {path}"
+                );
+                for token in identifier_tokens(symbols) {
+                    assert!(
+                        source_names.contains(token),
+                        "row {id} source ref cites nonexistent source symbol {token} from `{span}`"
+                    );
+                }
+            } else {
+                assert!(
+                    root.join(span).is_file(),
+                    "row {id} source ref cites missing file {span}"
+                );
+            }
+        }
     }
 }
 

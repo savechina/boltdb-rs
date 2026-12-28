@@ -4,6 +4,16 @@
 
 **Input**: Feature specification from `docs/specs/001-bolt-foundation/spec.md`
 
+## Phase 52 recovery plan (2026-12-26)
+
+Use pinned bbolt v1.4.0 transaction semantics. Keep the wire format, synchronized single writer and mapping snapshots. Bind views to handles, keep pins for borrowed data, and separate public termination from manager authority. Restore the existing spill snapshot before undoing staged frees. Avoid an extra full freelist copy on begin. Resolve nested deletion through cached child trees before falling back to disk. No second ownership ledger.
+
+D18 snapshots the cap for a new group and takes ownership of a full group before unlocking. Avoid a second lock acquisition that can race with replacement. Exercise cap changes and concurrent senders.
+
+D17 uses the existing inline codec at all named levels. Preserving a dedicated page for a small top-level leaf changes CopyFile bytes. Check the exact threshold, transitions back to pages and both readers before accepting this correction.
+
+Red regressions precede code. Then extend BoltCommit and BoltBtree and check focused BoltRecovery, BoltNamespace and BoltBatch models sharing BoltCommon. Verify deliberately broken variants. Compare same-input observations via the Go oracle and Rust replay. Test release recovery offline. Profile only after correctness and safety checks. Refresh evidence separately on a clean committed tree per FR-069. Do not publish during verification.
+
 ## Summary
 
 Complete the Bolt-compatible embedded key/value foundation by stabilizing a Rust-idiomatic public workflow contract, preserving the pinned etcd-io/bbolt file format and transaction behavior, proving ordered-tree correctness before implementation acceptance, and retaining the simplest architecture that satisfies persistence, recovery, concurrency, bucket, cursor, statistics, and copy workflows.
@@ -1772,7 +1782,7 @@ Invariants are named one per hidden-state row, for example `OrderedLeaves`, `Sep
 1. **Small-page regimes (ERF-014).** `tests/common/regime.rs` defines three shapes with fixed parameters: *merge* (1 KiB pages, 48-byte values, 60–240 keys, range deletes and re-inserts), *deep* (1 KiB pages, 200-byte values, 120–600 keys, depth ≥ 3 and branch splits), *prepend* (R5 shape). Every regime ends with reopen and asserts that it was effective: durable `BucketStats.depth ≥ 2` and `leaf_page_n ≥ 3` at the checkpoint, so the gate cannot silently fall back to one leaf. Consumers: `tests/btree_model.rs` (10,000 operations at the merge regime), `tests/property_verification.rs` (64–256 operations per case, transactions grouped by the protocol, default `PROPERTY_CASES = 48`, integrated `1024`), and the fuzz targets (structured corpus per regime). A revert of any ERF-001 to ERF-007 fix must fail at least one of them (checked once by the slice, then by mutation testing).
 2. **Page-graph invariant checker.** `tests/common/page_graph.rs` decodes the file image independently from `contracts/file-format.md` (little-endian layout, no engine code) and checks, from the selected metadata: no page-0 or out-of-range reference; no page referenced twice; reachable pages and free pages are disjoint; every unreachable page below the high-water mark is free (skipped for the no-freelist-sync sentinel); keys strictly increase within a node; each separator equals its child's first key; child ranges are ordered and disjoint. Its core is a pure function over a byte image with its own corrupt-image tests, so it runs under Miri.
 3. **Miri scope & CI/Kani guard hardening (ERF-016, ERF-021).** The nightly `miri` job drops global `-Zmiri-disable-isolation` for pure `--lib` tests, adds `node::engine_tests`, `freelist::tests`, `common::page::tests` (including `T305` mapped binary-search unit tests), and filters `tests/page_graph.rs` to pure unit tests (`pure_`) separate from its file-I/O fixture sweep. I/O-backed cursor and transaction tests stay outside Miri and are named as such in the job. In the same CI lane (`T337`), `.github/workflows/ci.yml` updates `push: branches: [master]`, adds `scripts/check-allowlist.sh` to the `lint` job, reorders `release-gate` so integrated/fuzz verification runs before finalizing report hashes with `--require-fuzz`, and raises `verify/formal/kani/node_arena.rs::split_index_is_bounded` from `count <= 4` to `count <= 5` so Kani verifies the split threshold branch.
-4. **Mutation testing.** `cargo-mutants` runs on a schedule (weekly, and on demand) over `src/node.rs`, `src/cursor.rs`, and `src/freelist.rs` with `cargo nextest run`. Budget, recorded in the workflow and in the job summary: at least 90 % of mutants caught in the rebalance, split, spill, seek, next, and prev functions and at least 85 % overall; a timeout counts as caught; the first run establishes the baseline and the budget is enforced from the second run on. `cargo-mutants` is a CI tool, not a crate dependency.
+4. **Mutation testing.** `cargo-mutants` runs on a schedule (weekly, and on demand) over `src/node.rs`, `src/cursor.rs`, and `src/freelist.rs` with `cargo nextest run`. Budget, recorded in the workflow and in the job summary: at least 90 % of mutants caught in the rebalance, split, spill, seek, next, and prev functions and at least 85 % overall; a timeout blocks acceptance; the first run establishes the baseline and the budget is enforced from the second run on. `cargo-mutants` is a CI tool, not a crate dependency.
 
 **Alternative — regimes and checker only.** Cheaper per week; leaves ERF-016 open and keeps no measure of assertion strength.
 
@@ -2338,17 +2348,12 @@ publish/close: current_mapping.write / meta0|meta1 locks only — never meta_loc
   `publish_meta_with_mapping` (same thread later) and `close` (which never
   takes `meta_lock`); the writer holding `meta_lock.write` waits only for the
   freelist lock, which readers take after `meta_lock`.
-- Test seam (CD-1a, `cfg(any(test, debug_assertions))`, the
-  `BOLTDB_TEST_IO_FAILURE` class): `BOLTDB_TEST_PARK_BEGIN_READ=before_pin`
-  parks `begin_read` after the snapshot and metadata read until the file
-  named by `BOLTDB_TEST_PARK_BEGIN_READ_RELEASE` exists (1 ms poll, 30 s
-  bound). `tests/deterministic_simulation.rs::pending_release_waits_for_an_in_flight_reader_begin`
-  re-executes itself through the `tests/commit_order.rs` `spawn_child`
-  pattern: the child parks a reader, calls `begin_writable()` under a 2 s
-  watchdog (must not complete), creates the release file, lets the reader
-  finish, and exits 0; before the fix the writer completes inside the
-  watchdog and the child exits with the "release passed an unpinned
-  snapshot" code. `scenario_pending_release_cannot_pass_an_unpinned_snapshot`
+- Test seam (CD-1a, revised in Phase 122). The library test
+  `src/testing.rs::pending_release_waits_for_an_in_flight_reader_begin`
+  arms a thread-local gate under `cfg(test)`. The reader signals after
+  capturing the snapshot and before pinning it. The test checks the meta
+  lock directly and requires the writer to block until the reader resumes.
+  `scenario_pending_release_cannot_pass_an_unpinned_snapshot`
   (Shuttle, registered under `reader_pin_is_atomic_with_snapshot_under_writer_release`)
   seeds two generations so that `pending[txid-1]` holds pages reachable from
   the reader's snapshot, frees and reallocates them from a writer begin, and
@@ -2427,8 +2432,8 @@ bucket_stats(path)
 cargo mutants 27.1.0 --file src/node.rs --file src/cursor.rs --file src/freelist.rs --timeout 120 --output target/mutants --test-tool nextest
   → mutants.out/{outcomes.json, mutants.json, caught.txt, missed.txt, timeout.txt, unviable.txt}
   → scripts/mutation-budget.py → verify/evidence/mutation/last-run.json
-       named   : functions matching rebalance|merge|split|spill|seek|next|prev → caught+timeout ≥ 0.90
-       overall : (caught+timeout) / (total − unviable) ≥ 0.85
+       named   : functions matching rebalance|merge|split|spill|seek|next|prev → caught / named viable ≥ 0.90
+       overall : caught / (total − unviable) ≥ 0.85
        mode    : baseline (first run, exit 0) | enforced (fail below budget)
 ```
 
@@ -2771,7 +2776,7 @@ Approval readiness: PASS — D1–D8 cite the recommended defaults applied under
 
 ### Unresolved decisions
 
-None in this review. DX review findings from 2026-12-17 (average 7.1/10) remain open as follow-up work outside Phase 43 scope.
+None in this review. The six DX friction findings from the 2026-12-11 `/plan-devex-review` (scorecard average 7.25/10 across eight dimensions) were mapped to T285 and T286, both of which are completed in `tasks.md`; no untracked DX findings remain open.
 
 ### Completion summary
 
@@ -2912,6 +2917,94 @@ None in this review.
 - Outside voice: unavailable (not attempted; prior runs failed) · Parallelization: 2 lanes, contract/closure sequential
 - Lake Score: N/A
 
+## Concurrency Hardening Architecture: Test-Coverage Closure — CRF-001–CRF-009 (2026-12-20)
+
+### Architecture
+
+No engine or public API change. The concurrency model is verified sound: `RawDB.rwlock: Arc<Mutex<()>>` serializes writers; `meta_lock: RwLock<()>` mirrors bbolt `metalock` for reader/writer begin exclusion; `current_mapping: Arc<RwLock<Option<MappingSnapshot>>>` swaps immutable mmap generations; `freelist: Arc<Mutex<Freelist>>` pins reader TxIds; all public handles are `Send + Sync` by construction with zero `unsafe impl`. The documented lock order is `writer → trees → node_arena → meta → {freelist, dataref, file, stats}`.
+
+The remediation adds six integration tests that reach untested concurrent scenarios and records two documentation boundaries:
+
+1. **Shared read-lock + writer rejection** (T385/CRF-001): two read-only opens hold the `fs4` shared lock; a writer open with timeout must be rejected; after drop, writer open succeeds.
+2. **Multi-thread cursor traversal** (T386/CRF-002): 16 threads iterate `cursor()` forward and reverse on separate read Tx snapshots while a writer churns; each sweep must be internally consistent.
+3. **Close-wait and idempotent-close** (T387/CRF-003): `close_racing_in_flight_view_and_update` holds manual `begin()`/`begin_writable()` transactions while a clone closes: `close()` waits for those active transactions; late callers get `DatabaseNotOpen`; close from two clones is idempotent; no deadlock or panic. The in-flight `view`/`update`/`batch` close race is supplied separately by T392's `close_races_in_flight_view_update_batch`.
+4. **Batch + update/view mixing** and **failed writer + readers** (T388/CRF-004/CRF-005): batch coalescing never drops or duplicates writes when concurrent `update`/`view` callers interleave; a rolling-back writer never leaks partial state to concurrent readers.
+5. **Structural divergence documentation** (T389/CRF-006–CRF-009): the `Mutex<()>` vs `RWMutex` writer-lock divergence and the Go-reference concurrency-test absence are recorded in `docs/arch.md` and `parity-matrix.md`.
+
+### Test review (value cards)
+
+- T385: proves `fs4` shared/exclusive interplay — the only untested file-lock combination. Value: catches accidental lock-mode regressions.
+- T386: proves cursor snapshot reads under concurrent churn — extends `shared_read_handles_allocate_without_race` (which only covers `get`/`for_each`). Value: catches cursor stack/scratch race regressions.
+- T387: proves close-waits-for-manual-transactions and idempotent close from two clones — extends the sequential close tests. Value: catches Condvar/wait-order bugs; T392 supplies the in-flight `view`/`update`/`batch` race coverage.
+- T388: proves batch + update never lose writes when interleaved and rollback isolation under concurrent readers. Value: catches batch-coalescing vs writer-lock interaction bugs.
+- T389: prevents future reviewers from flagging the documented `Mutex` vs `RWMutex` divergence as a defect.
+
+### Failure modes
+
+- False negative risk: tests may pass even with subtle races (timing-dependent). Mitigation: bounded iterations (40 loops) + `cargo nextest` retry + Shuttle DST already covers the pin/snapshot protocol deterministically.
+- Platform variance: `fs4` lock semantics differ Windows/Unix; the shared-lock test relies on `lock_shared` which both support. CI matrix (ubuntu/macos/windows) covers this.
+
+### NOT in scope
+
+- No engine source changes (`src/` untouched).
+- No Loom or Miri thread-model coverage (Shuttle DST remains the deterministic scheduler).
+- No new public API, feature flags, or dependencies.
+- No performance benchmark changes.
+
+### Implementation Tasks
+
+Mapped to Phase 45 T385–T390 in `tasks.md`.
+
+### Completion summary
+
+- Architecture Review: 0 issues (test-only) · Code Quality: 0 · Test Review: 5 gaps, all owned (T385–T388) · Performance: 0
+- Parallelization: 5 independent lanes (T385–T389 [P]), closure sequential (T390)
+- Lake Score: N/A
+
+## Engineering Review Remediation Architecture: Script Argument Contract, Close-Race Coverage, Release Contract Tests and Recovery — ERF-024–ERF-029 (2026-12-20)
+
+### Architecture
+
+No public API, file-format, or transaction behavior change is planned. The 2026-12-20 engineering review of the branch diff (`master...HEAD` at `bc92f3e`, 40 files) accepted four findings and two factual corrections, all in developer/release tooling, tests, and documentation:
+
+1. **`scripts/verify.sh` argument contract** (T391/ERF-024): the dispatcher reads only `$1`, so trailing arguments are ignored and `scripts/verify.sh verus --help` starts `run_verus`. Fix: require exactly one argument and reject trailing arguments with exit 2 before any formal tool runs.
+2. **Close race against in-flight helpers** (T392/ERF-025): the Phase 45 close-race test holds manual `begin()`/`begin_writable()` transactions and never races `close()` against `view`/`update`/`batch` loops. The new test targets the window where `DB::view`/`DB::update` check open, `RawTx::load` registers the freelist pin in `begin_read`, and `DB::close` flips `opened` then drains `tx_active`. If the race exposes `InvalidMapping` or a retained pin, the begin/close path is fixed together with the test that proves it (the only conditional `src/` change in this phase).
+3. **Release script contract tests** (T393/ERF-026): `scripts/release.sh` is offline-testable as an orchestrator: a temporary git copy plus stubbed `cargo`/`gh`/push and a dummy token exercise help and usage exits, `--version patch|minor|major --dry-run`, the stubbed `--bump patch` flow (bump commit, evidence-refresh commit, annotated tag, notes), and complete old-version replacement in tracked docs.
+4. **Release recovery** (T394/ERF-027): the remote-tag preflight fails closed on `git ls-remote` errors before any write, and a `--finish` mode resumes from the push, publish, or GitHub release stage without redoing the bump or evidence refresh.
+5. **Documentation facts** (T395/ERF-028–ERF-029): T377 names the retired `--oracle` flag; the Phase 45 plan text says five tests while six were added.
+
+### Test review (value cards)
+
+- T391: protects `verify.sh` rejects trailing args and never starts Verus/TLA/Kani from `verus --help`; fails when `$2+` is ignored. Value: restores the documented script convention.
+- T392: protects `close()` racing in-flight `view`/`update`/`batch` leaves the DB consistent with no panic, hang, or leaked pin; fails when the check-then-act window returns `InvalidMapping` or retains a pin. Value: supplies the in-flight helper race coverage for CRF-003; T387 covers the manual transactions.
+- T393: protects the `release.sh` bump/changelog/evidence/tag/notes pipeline offline; fails when semver math, CHANGELOG roll, version replacement, or notes extraction regresses. Value: guards the irreversible release workflow in CI.
+- T394: protects the fail-closed remote-tag preflight and `--finish` resume; fails when `ls-remote` errors are swallowed or resume repeats the bump. Value: bounded recovery for partial failures.
+- T395: doc-only; no runtime test.
+
+### Failure modes
+
+- Close race consequence (`InvalidMapping` or retained freelist pin) is verified by T392's test before and after the engine fix; users get a deterministic `DatabaseNotOpen` after close.
+- Release partial failure (publish or `gh release create` fails after tag push) is detected and recovered by `--finish`, verified with stubbed failure injection in T393.
+- Offline or flaky origin preflight fails closed at `git ls-remote`; no commit or tag is written before it passes.
+
+### NOT in scope
+
+- No public API, file-format, transaction, or performance change.
+- No live crates.io or GitHub publish in tests (stubbed binaries only).
+- No product-direction change; design and CEO reviews do not apply to this developer-tooling diff.
+
+### Implementation Tasks
+
+Mapped to Phase 46 T391–T396 in `tasks.md`.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is; structure confirmed (40 files, 0 new classes/services) · Reality rows 7/7 complete
+- Architecture Review: 1 issue (ERF-027) · Code Quality: 1 issue (ERF-024) + 2 factual corrections (ERF-028, ERF-029) · Test Review: 7 gaps (ERF-025, ERF-026 critical) · Performance: 0
+- NOT in scope / What already exists: written · Failure modes: 0 critical gaps · TODOS.md: 0
+- Outside voice: unavailable (`CODEX_MODEL_POLICY: custom_provider_model_not_tier`, no Codex call; native fallback unavailable) · Parallelization: 4 lanes (T391, T392, T393 → T394, T395) then T396 closure
+- Lake Score: 4/4 = 100%
+
 ## GSTACK REVIEW REPORT
 
 **Status note (2026-12-18):** PCA-001–PCA-007 were resolved by T356–T370. PCA-008 (32 formerly excluded library symbols) is closed by Phase 43 (T371–T377), and PCA-009 (44 formerly excluded non-library entry points) is closed by Phase 44 (T378–T384). Closure gates 8–9 are ticked, the evidence bundle is bound to the committed implementation revision, and the CER-005 freshness guard passes — see `spec.md` "Remediation status (2026-12-18 — closed)".
@@ -2919,13 +3012,380 @@ None in this review.
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | mode: HOLD SCOPE, 0 critical gaps; owner-directed Phase 42 (30 symbols), Phase 43 (32 symbols, CD-12), and Phase 44 (44 non-library entry points, CD-15) |
-| Outside Review | claude-code (unavailable) | Independent 2nd opinion | 0 | unavailable | `custom_provider_requires_model` (2026-12-17); native fallback incomplete within five minutes; not attempted 2026-12-18 — missing coverage |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 15 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
+| Outside Review | claude-code (403) → codex/deepseek-v4-pro | Independent 2nd opinion | 1 | RESOLVED (findings fixed) | 2026-12-20: claude-code failed (403 access to model denied); codex via deepseek-v4-pro reviewed the Phase 48/49 working-tree diff — VERDICT: FINDINGS (2×P1, 1×P2,1×P3); all four findings fixed and re-verified (fail-closed negative matrix + full 606-test suite) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 8 | RESOLVED | 9 issues total (PCA-001–PCA-009), 0 critical gaps; PCA-001–007 resolved by Phase 41/42; PCA-008 closed by Phase 43 and PCA-009 closed by Phase 44; closure gates 8–9 ticked |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | ISSUES OPEN (follow-up) | average 7.1/10; 6 friction findings; outside Phase 41–44 scope |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | RESOLVED | scorecard average 7.25/10 (8 dimensions); 6 friction findings mapped to T285 and T286, both completed |
+| Code Review | `/review` + `/speckit-analyze` | Pre-landing diff & cross-artifact audit | 2 | RESOLVED | 2026-12-20 native runs: 0 critical; 6 findings tracked as CF-50–CF-55 → T438–T443, all remediated in Phase 49; skip-hole and marker integrity verified safe |
+| Pre-Landing Evidence Review | `/speckit-analyze` + `/review` | Evidence binding and dirty-tree integrity | 1 | RESOLVED | 2026-12-22: EVR-001/EVR-002 (EVR-D1/D2) tracked as Phase 50 T444–T447; implementation commit landed first, evidence-only commit binds the manifest, report, fuzz/Kani/performance markers, and traceability rows to it; dirty-tree writer/validator refusal probes pass |
+| Post-Closure Verification | native `/speckit-analyze` audit of the landed tree | Residual parity audit after closure | 1 | RESOLVED | 2026-12-25: evidence gates re-verified on the clean tree (`31a46f8`); two residual gaps tracked as PCV-001 (`inspect` name encoding versus Go `encoding/json`) and PCV-002 (release-contract failure diagnostics) → Phase 51 T448–T450; no file-format, transaction, or signature change. Code review of the Phase 51 commits (`4cd8c9d`, `aa9123e`): 0 defects, PCV-003–PCV-006 recorded (one style nit and a CLI-versus-library agreement probe → T451/T452, both landed; PCV-004 withdrawn on re-inspection; the Go toolchain note accepted with manifest evidence). |
 
-**OUTSIDE COVERAGE:** unavailable — no external reviewer ran for the 2026-12-17 or 2026-12-18 reviews (Claude Code requires a provider model; native fallback produced no complete report within five minutes on 2026-12-17 and was not attempted on 2026-12-18); native review only, recorded as missing coverage rather than clean.
+**OUTSIDE COVERAGE:** closed 2026-12-20 with a scope limitation — claude-code failed (403 access to model denied); codex via deepseek-v4-pro completed the review scoped to the Phase 48/49 working-tree diff (branch commits excluded: the provider rejects prompts over its 1M-character cap). VERDICT: FINDINGS (2×P1, 1×P2,1×P3); every finding was fixed and verified by the fail-closed validator negative matrix and the full 606-test suite. The 2026-12-17/18 reviews remain recorded as missing coverage.
 
-**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review findings (average 7.1/10; 6 friction items) remain open as follow-up work outside Phase 41–44 scope.
+**VERDICT:** CEO CLEARED; eng review closed — PCA-008 and PCA-009 are closed in Phase 43 (T371–T377) and Phase 44 (T378–T384), the evidence bundle is bound to the committed implementation revision, and closure gates 8–9 are ticked. DX review closed — the six 2026-12-11 friction findings (scorecard average 7.25/10) were mapped to T285 and T286, both completed; no untracked DX findings remain open. The 2026-12-20 native pre-landing review found 0 critical defects; its six follow-up findings (CF-50–CF-55) were remediated in Phase 49 (T438–T443), and the codex/deepseek outside review's four findings (2×P1, 1×P2, 1×P3) were fixed and re-verified — see spec.md "Review Findings (2026-12-20)". The 2026-12-22 pre-landing evidence review closed in Phase 50 (T444–T447): implementation and evidence-only commits are separated, evidence is bound to implementation revision `1990eb1`, and the writer/validator dirty-tree guards pass their negative probes. The 2026-12-25 post-closure verification closed two residual gaps in Phase 51 (T448–T450): `inspect` names now encode like the reference `encoding/json`, and the release skip-push contract names its failing stage. Its code review's follow-ups (PCV-003–PCV-005) land as T451/T452 before the evidence-only commit.
 
 NO UNRESOLVED DECISIONS
+
+### Phase 53
+Enforce the 0.0.2 floor at release entry, preserving the normal bump and retry protocol. Document owned copies for callers retaining data across handle mutation. Reject extending lifetimes through unsafe code. Collect observations at the Rust and Go execution boundaries and compare normalized outputs independently of suite status. Keep report generation separate from release consumption to avoid a circular dependency.
+
+The file migration smoke test builds the same client against the released tag
+and candidate sources. Alternate writes on a single file, verify nested
+sequence and overflow values on every reopen, then run the Go structural
+checker and write through bbolt before both Rust clients read again.
+
+The v0.0.1 and candidate scan probes each returned 1,000 ordered keys.
+Quick measurements flagged the mapped scan. Keep the positioning mutex and
+borrow bounds, advance within the current immutable leaf under one guard,
+and use the scratch path only for potentially destructive branch traversal.
+Keep the writable deletion protocol unchanged. Test initial positioning,
+direction changes, exhaustion and zero allocation before repeating Criterion.
+
+The leaf-step change alone left scan time above budget. A local sample found
+repeated PageHeader decoding per record. MappedPage already validates and
+owns an immutable header, so reuse its count when decoding a leaf slot.
+Keep the raw-byte entry point for checks, surgery and Kani. Both entry
+points must share index, span and flag validation. Test malformed spans
+and out-of-range slots using the existing mapped page regressions.
+
+### Phase 54 — compare callbacks and transaction outcomes
+
+The generators inferred error cases from names. This incorrectly demands
+errors for successful read-only checks and iteration. Select represented
+comparators in one shared function. Exercise callbacks on each engine
+independently. Compare observed callback order, rollback visibility,
+managed completion rejection, transaction state and check results. Only
+the exact bbolt managed panic and Rust TxManaged represent the same denied
+operation. Unrelated panics, swallowed sentinels and missing observations
+must fail. No public API or page format changes. Test classification and
+negative controls first, then run both engines and both unfiltered profiles.
+
+### Phase 55
+
+Use separate paths and independent metadata edits. Check typed errors before normalizing them. Preserve the complete rejected file for byte comparison.
+
+The 128 KiB reopen failed at the old 64 KiB probe ceiling. Match bbolt
+getPageSizeFromSecondMeta through 16 MiB and retain the 512 B extension
+and explicit size. Read only the two fixed metadata prefixes after checking
+that two complete pages fit. A full maximum-size prefix would allocate
+32 MiB even for ordinary opens. Use the validated copies for both selection
+and the cached slots to avoid a second read. Preserve error precedence,
+the highest valid txid and the high-water check. Cover a damaged primary
+with live data and verify the probe bounds with Kani.
+
+### Phase 56
+
+Keep input discovery separate from generation publication. Check cursor answers by ordered set membership independently of the leaf scan. Pin every executable configuration to its clean run and each defect to its named invariant.
+
+### Phase 57
+
+Use a Go test overlay in the pinned package and a private Rust test module. Share only operation inputs, never expected outputs. Keep production types private. Check pending IDs during reload and use checked arithmetic for reader gaps. Model both boundaries and retain regression tests. No file format or public API change.
+
+Reuse the parity build lock for readers. A shared lock guards CLI execution
+without serializing independent readers or hiding missing binaries with retries.
+
+### Phase 58
+
+Use the package overlay and private Rust tests to call the existing statistics
+methods. Bind the input vectors to the pinned cases, verify field counts and
+reject incomplete traces. No new public methods or file changes are needed.
+
+### Phase 59
+
+Use private test adapters and the pinned Go overlay for node operations.
+A round trip alone can hide a shared encoder/decoder bug, so compare the
+serialized page bytes too. No public API, storage or model change.
+
+### Phase 60
+
+Follow bbolt's safelyCall and trySolo. Move the failed closure via the existing
+per-caller channel so captured state survives. Cloning it could reset state.
+Catch unwinding only around grouped callbacks and roll back before notifying
+the submitter. Check caller identity in BoltBatch. No API or format change.
+
+### Phase 61
+
+Use independent databases per scenario and private mapping inspection.
+Observe the Rust owned mapping as one resource corresponding to bbolt's
+data pointer and backing slice. Commit the pending writer after close starts,
+since rolling it back alone would miss commit failures. No API change.
+
+### Phase 62
+
+Share deterministic inputs across private Go and Rust tests. The shorter
+durability test cannot establish the full 10,000-commit workload. Run that
+workload in the paired gate. Compare independent enumerations with the
+generated keys and with each other. Use distinct source and destination data
+to detect accidental replacement. Keep the public API and format unchanged.
+
+### Phase 63
+
+Generate temporary bbolt files and copy before observing or repairing them.
+Sharing input bytes keeps page IDs meaningful across engines. Never pass Go
+diagnostics to Rust. Select the middle leaf deterministically for row 245.
+Exercise the existing opt-in surgery feature with no public API change.
+
+### Phase 64
+
+Select physical slots explicitly when encoding exports. Reuse one page
+buffer. The live database still publishes to the inactive slot. Merely
+accepting both orders on read cannot establish byte compatibility. Compare
+full exports from identical Go inputs at two successive transactions and
+check the slot rule for both parities in the bounded model.
+
+### Phase 65
+
+Use the same two-generation database for both read-only recovery probes.
+Hold one Rust write lock and issue independent second opens in Go and Rust
+child processes. Require an explicit timeout response from each process.
+Check the released path to rule out a generally inaccessible file.
+
+### Phase 66
+Use a shared input file and separate Go and Rust processes. Keep the model
+solely in the Rust test. Hash complete framed observations by checkpoint to
+bound report size. Reject synthetic success counts and replay with one side
+missing or changed. Run smoke inputs in normal tests and full counts in pairs.
+
+### Phase 67
+Use Go overlay tests and a test-only transaction adapter. Share only the seed-42 key permutation. Inspect actual committed pages and pinned values. No API or format changes.
+
+### Phase 68
+Use disposable files, bound growth loops, and compare errors and observable thresholds. Preserve any differing results.
+
+### Phase 69
+Move consecutive prefixes out of a single owning iterator. Copying then
+shrinking each suffix still moves quadratically many entries. Keep the
+single-node fast path, existing threshold rules and parent updates. Test
+capacity and all payloads on a small split, compare full storage fixtures,
+model the partition transition, and rerun both test profiles.
+
+### Phase 70
+Use pinned gofail in a temporary module copy and existing debug-only hooks in separate Rust processes. Keep errors and recovery independent.
+
+### Phase 71
+Reproduce the short retry file with a real resize error. Change only mapping capacity on growth. Compare complete files and rerun mapping, recovery, export and storage tests.
+
+### Phase 72
+Generate shared offsets and masks. Compare each engine independently with the fixture before hashing framed recovery events.
+
+### Phase 73
+Separate the sorted multiset operation from freelist set normalization. Run an internal/common Go overlay and Rust surgery adapter. Keep corrupt headers rejected.
+
+### Phase 74
+Run independent goroutines and scoped Rust threads. Use deterministic inputs, explicit acquisition and completion, and compare actual data in worker order.
+
+### Phase 75
+Use the pinned gofail copy, a synchronous key mutation at its existing hook, and per-database Rust fault hooks. Preserve ordered IDs and error phases.
+
+### Phase 76
+Run volume cases sequentially with optimized test code, remove disposable databases after close, and report thresholds alongside local sizes. Disable data sync only for throughput workloads, never for crash tests.
+
+### Phase 77
+Test an allocation crossing a small custom threshold before changing build_mapping. Compare actual file lengths, capacity and maximum-size errors.
+
+### Phase 78
+Qualify TestMain by source path. Use a one-shot writer barrier and separate engine files for remap. A timeout alone is never successful completion.
+
+### Phase 79
+Exercise deletion across several levels, locate the surviving root and normalize it before the existing inline decision. Check the empty tree and old reader after commit.
+
+### Phase 80
+Add a Unix-only comparison on isolated files. Do not modify the reference source or infer a passing result from an upstream skip.
+
+### Phase 81
+Use a temporary pinned Go test overlay and existing Rust debug hooks.
+Use independent, path-qualified Linux TestMain runs to avoid name
+collisions. Record functional adaptations separately from native
+observations. No change to on-disk format, public API or release policy.
+
+### Phase 82
+Use a diskless guest to isolate device mapper. Drive the Rust filesystem
+operations and CLI using the pinned Go workload controller. Collect
+per-subtest observations, including errors and actual integrity checks.
+Avoid changes to production hooks or privileged operations on the host.
+
+### Phase 83
+Check the pinned Git object directly. Preserve numbered and supplemental
+identities in the CSV so a supplemental probe cannot silently fill a gap.
+
+### Phase 84
+Check the external Rust form of every provided ledger row. Reference public
+snapshot fields directly, instantiate generic methods with caller types and
+exercise both halves of paired accessors. Keep signature and behavior tests
+separate. Export the engine's existing default fill constant. Replace ambient
+drop-write controls with an explicit, in-memory test schedule on one handle.
+Check evidence provenance independently using temporary Git repositories.
+
+### Phases 85–86
+Exercise both the initial unmap fault and live-handle close, keep the
+upstream skip separate from descriptor rejection and model clean retry.
+Validate all events against fixed per-engine requirements for the two
+approved differences, with digest and type checks. Recheck the validation
+bundle with a clean implementation snapshot. Preserve historical weekly
+records under the digest format used when they ran.
+
+### Phase 87 — offline release and evidence provenance (T463–T465)
+
+A version-only bump preserves the guarded inputs. Validate before mutation,
+refresh metadata without regenerating datasets or downloading Go sources,
+then validate again. Keep the registry stub isolated. Give temporary release
+repositories read access to historical objects through Git alternates.
+Reject missing historical commits and require v2 on current fuzz evidence.
+Exercise offline bump, both resume paths, invalid digest versions and missing
+history before both full test profiles. No storage, API or format changes.
+
+### Phases 88–96 — T466–T474
+
+Replace predictable staging with exclusive same-directory creation and scoped
+cleanup. Preserve the public API and wire format. Borrow pinned mapping chunks,
+serialize the snapshot's own freelist mode and pass each source entry to the
+destination immediately. Avoid retaining a second complete source image.
+Use the same map options on growth. Keep Go runtime profiling outside Rust
+and diagnose unsupported switches. Run red regressions before each change,
+then TLC positive/negative controls and release verification. Keep the two
+Phase 86 engine-specific expectations unchanged.
+
+### Phases 97–99 — T537–T540
+
+Carry mapped traversal errors separately from exhaustion, validate element
+ranges in the checker and stream through checked iteration. Avoid a full
+source pre-copy or relying on a destination check to prove completeness.
+Add source corruption tests before changing production code. Model read
+failure independently of successful EOF, including a mutation that drops
+the unread suffix. Run the release gate on clean guarded inputs.
+
+### Phase 100 — targeted mutation controls
+
+Use a temporary local clone pinned to HEAD and an isolated Cargo target
+directory for the three Phase 100 mutations. Require named assertion
+failures, run the unmodified controls before and after, and run the guard
+in release-gate before evidence generation. The existing TLC matrix guards
+the model independently. Keep generated artifacts and normal source
+untouched. Check strict evidence and the release dry run separately.
+
+### Phase 101 — checkout-dependent mutation checks
+
+Use the pinned cargo-mutants campaign for the score. Run its weekly
+revision contract in the original checkout first, without copying Git
+metadata to mutable scratch workers. Exercise baseline failures with a
+disposable runner fixture and verify one real shard. Use a separate Gamma
+entry point for instrumented analysis and check a known cursor mutation.
+
+### Phase 102 — baseline timing and complete results
+
+Supersede the CD-5 fixed 120-second limit for normal campaigns. Measure
+the unmutated suite first. Set the per-mutant timeout to twice the measured
+duration with a 120-second floor. Keep the fixed limit available for
+historical comparisons. Reject failed baselines and partial results before
+scoring. Exercise generation and replay separately from the stored corpus.
+
+### Phase 103 — controlled experiments
+
+Reproduce reported mutation survivors first. Run the same mutation sites
+against small Rust tests in the library binary, measure cold and warm
+runs, and check the actual selected population. Use a separate report
+directory per module. Merge completed scheduling hints without replacing
+other modules. Keep the pinned cargo-mutants budgets and release suite.
+
+### Phase 104 — executable equivalence review
+
+Use executable domain checks with source fingerprints for the reviewed
+assumptions. Keep Gamma reports intact and write the classification beside
+them. Reject stale source, altered operations and failed checks before
+promoting hints. No changes to storage, API or production error handling.
+
+### Phase 105 — targeted storage checks
+
+Reuse existing Rust unit and transaction integration tests with bounded
+Gamma workers. Check exact operator locations and killing tests before
+publishing hints. Measure separately from the original feedback loop.
+No production or format changes.
+
+### Phase 106 — measure build cost separately
+
+Compare a small shard using the full test selection against historical
+per-phase timings. Use isolated output. Strip debug symbols in test builds
+without disabling assertions. Keep checkout preflight and budget intact.
+
+### Phase 107 — read-only progress and constructor controls
+
+Reuse assignment and baseline checks for the live JSON snapshot. Defer
+cross-file and completeness checks to final validation. Use a disposable
+copy for constructor probes. Never merge its outcomes into release evidence.
+
+### Phase 108 — opposite backend control
+
+A single production default would make one replacement equivalent and
+silently choose a backend. In a temporary source copy only, supply a test
+Default selecting the opposite constructor per run. Require the exact
+cargo-mutants replacement, clean baseline and named assertion failure.
+
+### Phases 109–118 — CI and production qualification
+
+Keep quick local feedback and separate expensive work by event. Require
+an explicit candidate decision before publication because independent
+jobs may fail after a release job succeeds. Retain raw results and the
+existing report schema. No change to storage, API or version.
+
+| Event | Required scope (target design) |
+|---|---|
+| Local | Format, lint, relevant tests and focused mutation |
+| PR | Existing platform matrix and integrated checks, traceability, changed-module mutation, paired-output and workflow contracts |
+| Merge | PR scope plus full compatibility, proofs and Miri |
+| Nightly | Extended DST, replay, faults, sanitizers and fuzz |
+| Weekly | Complete mutation campaigns, extended fuzz and sustained workloads |
+| Candidate dispatch | All release checks, pinned oracle, complete mutation budget, Miri, ASan, extended fuzz and validated evidence for the candidate |
+| Tag | Verify previously approved candidate identity and rerun release checks |
+| Production | Candidate PASS plus target workload, migration, restore and canary evidence |
+
+Use explicit dependencies or verified candidate-bound results for each
+required job. Test the event graph for skipped dependencies, failed matrix
+legs, cancellation and absent artifacts. A job name found in YAML cannot
+prove execution. Require a successful platform-specific replacement for
+any unsupported test. Preserve Windows coverage of copy, locking and
+backup isolation. Run negative controls before wiring each new guard.
+Treat the existing weekly schedule as weekly only. Distinguish integrated
+short fuzz from standalone extended jobs. Keep incremental selections out
+of full campaign scores. See tasks.md for implementation status.
+
+### Phase 119 — Cargo artifact checks
+
+Add a PR and candidate crate job before the release decision. Build a
+verified archive in a fresh target directory. Resolve the extracted
+package from a separate Cargo project with no workspace inheritance.
+Exercise both feature sets and compare public APIs to the published
+baseline. Recheck the exact clean candidate with Cargo dry-run. Keep
+deployment canaries downstream of package qualification.
+
+T568 uses the Windows-only safe file-guard range API on 64-bit targets.
+Lock lifetime follows the OS file handle including snapshot leases.
+Avoid direct Win32 calls and retain the four audited boundaries. Keep
+the failing Windows tests enabled and run them unchanged on Windows CI.
+
+#### Interpreting the Phase 111 witnesses
+
+Each invariants.csv model name selects verify/specs/Bolt<model>.tla
+and its matching .cfg. The configuration and the finite domains in the
+model are the authoritative bounds. For example, Commit and Btree have
+four pages, two readers, two keys and transaction IDs through three.
+The defect is expected to violate the specific invariant in outcomes.json.
+Check the positive TLC run and the injected violation, then inspect both
+Rust test outcomes and the independent pinned case in the release report.
+INV-10 uses separate engine assertions for remapping. The Rust-specific
+lifetime requirement is covered by snapshot reads after a remap.
+
+These observations assume the documented OS lock, mapping and durability
+contracts. They cannot establish physical device behavior, allocator
+safety under arbitrary inputs or every concurrent schedule. Use the Linux
+guest controls for ext4 and XFS, the platform CI legs for lock and mapping
+behavior, and Kani, Verus, Miri, ASan and extended fuzz for their respective
+scopes. Trace replay currently links only managed-clone commit and rollback
+to concrete operations. Other defect cases provide model evidence only.
+
+### Phase 120
+
+Use Python standard-library gzip for portable, deterministic storage.
+Git LFS would require a separate service and client. Keep ordinary JSON
+for run-local tooling and a stdout reader for external consumers. Test
+byte identity, reproducibility, interrupted publication, corrupt input,
+refresh, ledger reconciliation and release resume from a fresh checkout.

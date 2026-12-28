@@ -10,12 +10,99 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_Restart",
-        "ledger_row": "bbolt-test-090",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 548
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 549
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 553
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 556
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 564
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 568
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 568
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 570
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 573
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 577
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 580
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 584
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "bar",
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 545,
+      "body_lines": 45
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_Restart",
@@ -32,7 +119,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 570,
+        "line": 570
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 570,
+        "line": 573
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 577,
+        "line": 577
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 577,
+        "line": 580
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-090",
       "requires_rust_status": "PASS"
@@ -42,5 +159,5 @@
     "named Rust executable evidence for TestCursor_Restart must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c0103ba3abecbcab0ef489180dcd1c72440e73054f1b6487f2ad368178cb604d"
+  "sha256": "sha256:a3476f1653ea243093f0fded5d38e04a88a841ae45333f288adc90ea76c6e944"
 }

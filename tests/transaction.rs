@@ -442,6 +442,26 @@ fn copy_file_and_same_file_rejection() {
 }
 
 #[test]
+fn copy_file_rejects_hard_link_to_source() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"k", b"v")?;
+        Ok(())
+    })
+    .unwrap();
+    let link = t.dir().join("source-hard-link.db");
+    std::fs::hard_link(t.path(), &link).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(
+        matches!(tx.copy_file(&link), Err(Error::Invalid)),
+        "copy_file must reject a hard link to the source database by file identity"
+    );
+    tx.rollback().unwrap();
+    db.close().unwrap();
+}
+
+#[test]
 fn move_bucket_between_namespaces() {
     let t = common::TempDb::new();
     let db = DB::open_with(t.path(), opts()).unwrap();
@@ -805,7 +825,8 @@ fn writable_bucket_stats_include_staged_edits() {
     let db = DB::open_with(t.path(), opts()).unwrap();
     db.update(|tx| {
         let b = tx.create_bucket(b"stats")?;
-        b.put(b"one", b"1")?;
+        // Exercise physical leaf accounting even with top-level inlining.
+        b.put(b"one", &[1; 2048])?;
         b.put(b"two", b"22")?;
         Ok(())
     })
@@ -2447,6 +2468,61 @@ fn page_returns_none_beyond_high_water_mark() {
 }
 
 #[test]
+fn check_installs_lazily_loaded_freelist_for_page_and_stats() {
+    let t = common::TempDb::new();
+    {
+        let db = DB::open_with(t.path(), opts()).unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"data")?;
+            for index in 0..80_u32 {
+                b.put(
+                    format!("k{index:04}").as_bytes(),
+                    vec![b'x'; 1024].as_slice(),
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.update(|tx| {
+            let b = tx.bucket(b"data").ok_or(Error::BucketNotFound)?;
+            for index in 0..64_u32 {
+                b.delete(format!("k{index:04}").as_bytes())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        // A third commit releases the previous transaction's pending frees.
+        db.update(|tx| {
+            tx.bucket(b"data")
+                .ok_or(Error::BucketNotFound)?
+                .put(b"tail", b"value")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let db = DB::open_with(t.path(), opts().read_only(true)).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(
+        matches!(tx.page(3), Err(Error::FreePagesNotLoaded)),
+        "fresh read-only no-preload tx must not have a freelist"
+    );
+    let errors = tx.check(boltdb::CheckOptions::default());
+    assert!(errors.is_empty(), "check failed: {errors:?}");
+    let info = tx
+        .page(3)
+        .expect("post-check Tx::page must see the lazily loaded freelist")
+        .expect("page 3 is below the high-water mark");
+    assert_eq!(info.id, 3);
+    tx.rollback().unwrap();
+    let stats = db.stats();
+    assert!(
+        stats.free_page_n + stats.pending_page_n > 0,
+        "post-check DB::stats must see lazily loaded freelist entries: {stats:?}"
+    );
+    db.close().unwrap();
+}
+
+#[test]
 fn page_requires_loaded_freelist_in_read_only_without_preload() {
     let t = common::TempDb::new();
     {
@@ -2815,7 +2891,8 @@ fn strict_mode_strict_commit_child() {
     let result = db.update(|tx| {
         let bucket = tx.bucket(b"b").unwrap();
         bucket.put(b"new", b"value")?;
-        bucket.put(b"second", b"value")?;
+        // The corruption hook operates on a physical leaf.
+        bucket.put(b"second", &[1; 2048])?;
         Ok(())
     });
     match &result {
@@ -3256,4 +3333,259 @@ fn write_flag_platform_parity() {
     assert!(!copy.is_empty());
     tx.rollback().unwrap();
     db.close().unwrap();
+}
+
+#[test]
+fn backup_isolation_preserves_unowned_siblings() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("source.db");
+    let db = DB::open(&src).unwrap();
+    let sibling = dir.path().join("copy.bolttmp");
+    let dest = dir.path().join("copy.db");
+    std::fs::write(&sibling, b"unrelated").unwrap();
+    db.view(|tx| tx.copy_file(&dest)).unwrap();
+    assert_eq!(std::fs::read(&sibling).unwrap(), b"unrelated");
+    std::fs::remove_file(&sibling).unwrap();
+    std::fs::hard_link(&src, &sibling).unwrap();
+    let before = std::fs::read(&src).unwrap();
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| db.view(|tx| tx.copy_file(&dest)).unwrap());
+        }
+    });
+    assert_eq!(std::fs::read(&src).unwrap(), before);
+    assert!(same_file::is_same_file(&src, &sibling).unwrap());
+    DB::open(&dest).unwrap();
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+}
+
+#[test]
+fn backup_readonly_freelist_matrix() {
+    for size in [4096, 8192, 16384, 65536] {
+        for backend in [boltdb::FreelistType::Array, boltdb::FreelistType::HashMap] {
+            for absent in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let src = dir.path().join("db");
+                let copy = dir.path().join("backup.bolttmp");
+                let options = Options::default().page_size(size).freelist_type(backend);
+                DB::open_with(&src, options.clone().no_freelist_sync(absent))
+                    .unwrap()
+                    .update(|tx| tx.create_bucket(b"b")?.put(b"k", b"value"))
+                    .unwrap();
+                for preload in [false, true] {
+                    let db = DB::open_with(
+                        &src,
+                        options.clone().read_only(true).pre_load_freelist(preload),
+                    )
+                    .unwrap();
+                    db.view(|tx| {
+                        let mut bytes = Vec::new();
+                        tx.write_to(&mut bytes)?;
+                        tx.copy_file(&copy)?;
+                        assert_eq!(std::fs::read(&copy)?, bytes);
+                        DB::open_with(&copy, options.clone().read_only(true))?.view(|r| {
+                            assert_eq!(r.bucket(b"b").unwrap().get(b"k"), Some(&b"value"[..]));
+                            Ok(())
+                        })
+                    })
+                    .unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn backup_and_compact_bound_heap() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = DB::open(dir.path().join("src")).unwrap();
+    let dst = DB::open(dir.path().join("dst")).unwrap();
+    src.update(|tx| {
+        let b = tx.create_bucket(b"b")?;
+        for i in 0u32..128 {
+            b.put(&i.to_be_bytes(), &[7; 16384])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let export =
+        allocation_counter::measure(|| src.view(|tx| tx.write_to(std::io::sink())).unwrap());
+    let compact = allocation_counter::measure(|| boltdb::compact(&dst, &src, 65536).unwrap());
+    assert!(
+        export.bytes_max < 256 * 1024 && compact.bytes_max < 2 * 1024 * 1024,
+        "{export:?} {compact:?}"
+    );
+}
+
+#[test]
+fn compact_failure_retains_only_committed_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = DB::open(dir.path().join("src")).unwrap();
+    src.update(|tx| {
+        for name in [b"a", b"b", b"c"] {
+            tx.create_bucket(name)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    for limit in [0, 2] {
+        let dst = DB::open(dir.path().join(limit.to_string())).unwrap();
+        dst.update(|tx| tx.create_bucket(b"c")?.put(b"k", b"existing"))
+            .unwrap();
+        assert!(matches!(
+            boltdb::compact(&dst, &src, limit),
+            Err(Error::BucketExists)
+        ));
+        dst.view(|tx| {
+            for name in [b"a", b"b"] {
+                assert_eq!(tx.bucket(name).is_some(), limit == 2);
+            }
+            assert_eq!(tx.bucket(b"c").unwrap().get(b"k"), Some(&b"existing"[..]));
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn damaged_scan_never_commits_a_successful_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.update(|tx| {
+        let b = tx.create_bucket(b"data")?;
+        for i in 0u32..120 {
+            b.put(&i.to_be_bytes(), &[i as u8; 128])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let root = db.begin().unwrap().bucket(b"data").unwrap().root();
+    db.close().unwrap();
+    let image = std::fs::read(&path).unwrap();
+    let leaf = branch_children(&image, root, 4096)[1] as usize * 4096;
+    assert_eq!(read_u16_at(&image, leaf + 8), 2);
+    let mut failures = Vec::new();
+    for case in ["valid", "value", "id", "key", "cycle", "two_page_cycle"] {
+        let mut bytes = image.clone();
+        match case {
+            "two_page_cycle" => {
+                // Redirect the second leaf through a branch back to its parent.
+                bytes[leaf + 8..leaf + 10].copy_from_slice(&1u16.to_le_bytes());
+                bytes[leaf + 10..leaf + 12].copy_from_slice(&1u16.to_le_bytes());
+                bytes[leaf + 16..leaf + 20].copy_from_slice(&16u32.to_le_bytes());
+                bytes[leaf + 20..leaf + 24].copy_from_slice(&4u32.to_le_bytes());
+                bytes[leaf + 24..leaf + 32].copy_from_slice(&root.to_le_bytes());
+                let key = image[leaf + 16..leaf + 20].try_into().unwrap();
+                let pos = leaf + 16 + u32::from_le_bytes(key) as usize;
+                bytes[leaf + 32..leaf + 36].copy_from_slice(&image[pos..pos + 4]);
+            }
+            "cycle" => {
+                let child = root as usize * 4096 + 16 + 16 + 8;
+                bytes[child..child + 8].copy_from_slice(&root.to_le_bytes());
+            }
+            "value" => bytes[leaf + 44..leaf + 48].fill(0xff),
+            "id" => bytes[leaf..leaf + 8].fill(0),
+            "key" => bytes[leaf + 24..leaf + 28].fill(0xff),
+            _ => {}
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let src = DB::open_with(&path, opts().read_only(true).pre_load_freelist(true)).unwrap();
+        let tx = src.begin().unwrap();
+        let b = tx.bucket(b"data").unwrap();
+        let mut seen = 0;
+        let scan = b.for_each(|_, _| {
+            seen += 1;
+            Ok(())
+        });
+        let children = b.for_each_bucket(|_, _| Ok(()));
+        let errors = tx.check(Default::default());
+        let valid = case == "valid";
+        if scan.is_ok() != valid || children.is_ok() != valid || errors.is_empty() != valid {
+            failures.push(format!(
+                "{case} scan={scan:?} seen={seen} children={children:?} check={errors:?}"
+            ));
+        }
+        for limit in [0, 512] {
+            let dst = DB::open_with(dir.path().join(format!("{case}-{limit}")), opts()).unwrap();
+            let result = boltdb::compact(&dst, &src, limit);
+            let copy = dst.begin().unwrap();
+            let data = copy.bucket(b"data");
+            // Three 132-byte records fit each 512-byte batch. Only starting
+            // the next batch commits the previous one.
+            let expected = if valid {
+                assert_eq!(seen, 120);
+                120
+            } else if limit == 0 {
+                0
+            } else {
+                assert!(seen > 3 && seen < 120);
+                (seen - 1) / 3 * 3
+            };
+            for i in 0u32..120 {
+                let value = [i as u8; 128];
+                assert_eq!(
+                    data.as_ref().and_then(|b| b.get(&i.to_be_bytes())),
+                    (i < expected).then_some(value.as_slice()),
+                    "{case} limit={limit} record={i}"
+                );
+            }
+            if result.is_ok() != valid || (!valid && limit == 0 && data.is_some()) {
+                failures.push(format!(
+                    "{case} limit={limit} result={result:?} expected={expected}/120"
+                ));
+            }
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn damaged_inline_value_fails_check_and_compaction() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.update(|tx| tx.create_bucket(b"tiny")?.put(b"k", b"v"))
+        .unwrap();
+    let root = db.begin().unwrap().cursor().bucket().root() as usize * 4096;
+    db.close().unwrap();
+    assert!(root >= 8192);
+    let image = std::fs::read(&path).unwrap();
+    let slot = root + 16;
+    let inline = slot + read_u32_at(&image, slot + 4) as usize + 4 + 16;
+    assert_eq!(read_u16_at(&image, inline + 8), 2);
+    let offset = inline + 28;
+    let mut bytes = image.clone();
+    bytes[offset..offset + 4].fill(0xff);
+    std::fs::write(&path, bytes).unwrap();
+    let db = DB::open_with(&path, opts().read_only(true)).unwrap();
+    let tx = db.begin().unwrap();
+    assert!(!tx.check(Default::default()).is_empty());
+    let dst = DB::open(dir.path().join(format!("{offset}"))).unwrap();
+    assert!(boltdb::compact(&dst, &db, 0).is_err());
+}
+
+#[test]
+fn damaged_top_level_leaf_aborts_transaction_iteration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let db = DB::open_with(&path, opts()).unwrap();
+    db.update(|tx| {
+        for i in 0u32..160 {
+            tx.create_bucket(&i.to_be_bytes())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let root = db.begin().unwrap().cursor().bucket().root();
+    db.close().unwrap();
+    let mut image = std::fs::read(&path).unwrap();
+    let leaf = branch_children(&image, root, 4096)[1] as usize * 4096;
+    image[leaf..leaf + 8].fill(0);
+    std::fs::write(&path, image).unwrap();
+    let db = DB::open_with(&path, opts().read_only(true)).unwrap();
+    let dst = DB::open(dir.path().join("dst")).unwrap();
+    assert!(db.view(|tx| tx.for_each(|_, _| Ok(()))).is_err());
+    assert!(boltdb::compact(&dst, &db, 0).is_err());
 }

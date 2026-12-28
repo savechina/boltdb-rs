@@ -10,12 +10,69 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_MoveBucket",
-        "ledger_row": "bbolt-test-194",
-        "source_path": "movebucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 152
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 165
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 170
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 179
       }
     ],
+    "source_inputs": [
+      "bar",
+      "normal case",
+      "sb1",
+      "sb2",
+      "db1",
+      "db2",
+      "bucketToMove",
+      "grandparent",
+      "bucketToMove is a top level bucket",
+      "convert bucketToMove to a top level bucket",
+      "bucketToMove not exist in source bucket",
+      "bucketToMove exist in target bucket",
+      "incompatible key exist in source bucket",
+      "incompatible key exist in target bucket",
+      "the source and target are the same bucket",
+      "both the source and target are the root bucket",
+      "dbBeforeMove",
+      "dbAfterMove",
+      "Creating sample db and populate some data",
+      "Moving bucket",
+      "4096"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "movebucket_test.go",
+      "source_sha256": "8ec7015f4087f7ddcb2daa6fc766ac89903977f6caf4cb8a0f8d6eb2248450d0",
+      "entry_line": 17,
+      "body_lines": 202
+    },
     "reference": {
       "path": "movebucket_test.go",
       "entry": "TestTx_MoveBucket",
@@ -32,7 +89,73 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 166
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 171
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 176
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 187
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 191
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 197
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 202
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 211
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 213
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 214
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-194",
       "requires_rust_status": "PASS"
@@ -42,5 +165,5 @@
     "named Rust executable evidence for TestTx_MoveBucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:25149839a14269c5db24b70e514b4cf2102013d73d7be7b271c58c1b6a2a0a92"
+  "sha256": "sha256:b403ba354cb061d0bb8580c0ed223395dca9bf13793805d446805ef041486270"
 }

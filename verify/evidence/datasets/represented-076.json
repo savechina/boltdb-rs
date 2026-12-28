@@ -10,12 +10,122 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBenchCommand_Run",
-        "ledger_row": "bbolt-test-076",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 478
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "NewMain",
+        "line": 480
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "m.Run",
+        "line": 482
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "t.Fatal",
+        "line": 483
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Stderr.String",
+        "line": 486
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Stdout.String",
+        "line": 487
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "strings.Contains",
+        "line": 488
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatal",
+        "line": 489
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "fmt.Errorf",
+        "line": 489
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "strings.Contains",
+        "line": 492
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "t.Fatal",
+        "line": 493
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "fmt.Errorf",
+        "line": 493
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "strings.Contains",
+        "line": 496
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "t.Fatal",
+        "line": 497
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "fmt.Errorf",
+        "line": 497
       }
     ],
+    "source_inputs": [
+      "no-args",
+      "100k count",
+      "-count",
+      "100000",
+      "bench",
+      "starting write benchmark.",
+      "starting read benchmark.",
+      "iter mismatch"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 469,
+      "body_lines": 39
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestBenchCommand_Run",
@@ -32,7 +142,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-076",
       "requires_rust_status": "PASS"
@@ -42,5 +162,5 @@
     "named Rust executable evidence for TestBenchCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:fcafce3ea4b6e528df30f0bb96567f85fec67b891d1c4fb9dc65a94c3d74a254"
+  "sha256": "sha256:38cf226c7b71886536ed232b13196baf9928ea3fd9b8d75d27728755cfbc3b12"
 }

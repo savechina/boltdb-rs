@@ -10,12 +10,68 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Stats_Small",
-        "ledger_row": "bbolt-test-042",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1410
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1412
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1416
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1427
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1428
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 1429
       }
     ],
+    "source_inputs": [
+      "whozawhats",
+      "foo",
+      "bar",
+      "0",
+      "1",
+      "4096",
+      "16",
+      "6"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1407,
+      "body_lines": 63
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Stats_Small",
@@ -32,7 +88,45 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "BranchAlloc"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchInuse"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchOverflowN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchPageN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BucketN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "Depth"
+      },
+      {
+        "kind": "statistics",
+        "counter": "InlineBucketInuse"
+      },
+      {
+        "kind": "statistics",
+        "counter": "InlineBucketN"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-042",
       "requires_rust_status": "PASS"
@@ -40,7 +134,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestBucket_Stats_Small must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:8c94b08fda7a7802cca04883f022685d8dcacc0a46b98dfbfc64f57f259bd60a"
+  "sha256": "sha256:a5a5767e3d421c4b982d9bd7cdf84df6a5bb934ab2793bd3183442245817258c"
 }

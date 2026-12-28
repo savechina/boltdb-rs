@@ -10,12 +10,57 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_DeleteBucket_IncompatibleValue",
-        "ledger_row": "bbolt-test-026",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 800
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 801
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 805
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 808
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 808
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 797,
+      "body_lines": 21
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_DeleteBucket_IncompatibleValue",
@@ -32,7 +77,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-026",
       "requires_rust_status": "PASS"
@@ -42,5 +97,5 @@
     "named Rust executable evidence for TestBucket_DeleteBucket_IncompatibleValue must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:9dff8f6ba907cd2c9c825030bd3c3771a9aefb7e37817e0dc19804fe9bad50f3"
+  "sha256": "sha256:582f311fbb733ea45f44700bc52868860f33f3436fb54e7bfd809589e59fd720"
 }

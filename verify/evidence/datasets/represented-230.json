@@ -10,12 +10,59 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMain",
-        "ledger_row": "bbolt-test-230",
-        "source_path": "tests/dmflakey/dmflakey_test.go"
+        "kind": "reference-op",
+        "call": "flag.Parse",
+        "line": 23
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "testutils.RequiresRoot",
+        "line": 24
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "os.Exit",
+        "line": 25
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "m.Run",
+        "line": 25
       }
     ],
+    "source_inputs": [
+      "TestMain",
+      "m",
+      "testing",
+      "M",
+      "flag",
+      "Parse",
+      "testutils",
+      "RequiresRoot",
+      "os",
+      "Exit",
+      "Run"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/dmflakey/dmflakey_test.go",
+      "source_sha256": "3dd6413a54fa9d048ad7afea8c6c5ddd3b4eee27dc905f66061329a168db7bc5",
+      "entry_line": 22,
+      "body_lines": 6
+    },
     "reference": {
       "path": "tests/dmflakey/dmflakey_test.go",
       "entry": "TestMain",
@@ -32,7 +79,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-230",
       "requires_rust_status": "PASS"
@@ -42,5 +99,5 @@
     "named Rust executable evidence for TestMain must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:9e6f99342998254caa97956afc01e1b27e58a0faa398dcb46be71c7c9a801d94"
+  "sha256": "sha256:07c7a18b2e5d1465c63444f87fb63dbeecfe6937098f3c360bb530daae64fe66"
 }

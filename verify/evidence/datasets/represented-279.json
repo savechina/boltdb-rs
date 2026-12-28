@@ -10,12 +10,53 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_TruncateBeforeWrite",
-        "ledger_row": "bbolt-test-279",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 1032
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 1034
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1036
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 1038
       }
     ],
+    "source_inputs": [
+      "bucket",
+      "windows",
+      "100",
+      "0",
+      "2"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 1017,
+      "body_lines": 40
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_TruncateBeforeWrite",
@@ -32,7 +73,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1033
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1035
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1037
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1039
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-279",
       "requires_rust_status": "PASS"
@@ -42,5 +113,5 @@
     "named Rust executable evidence for TestTx_TruncateBeforeWrite must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:91a54ef5fceb45ce0f9bc3e675577e52314d2c440d42a6d9937c3a7366f83cf0"
+  "sha256": "sha256:71a8f56956ec7f717b9a5eb99ff3f0ea6bf0d9d82c01cc2524fd5909fa712f68"
 }

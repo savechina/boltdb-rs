@@ -10,12 +10,42 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_BeginRW_Closed",
-        "ledger_row": "bbolt-test-121",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 765
       }
     ],
+    "source_inputs": [
+      "TestDB_BeginRW_Closed",
+      "testing",
+      "T",
+      "bolt",
+      "DB",
+      "_",
+      "Begin",
+      "berrors",
+      "ErrDatabaseNotOpen",
+      "Fatalf",
+      "unexpected",
+      "error"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 763,
+      "body_lines": 7
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_BeginRW_Closed",
@@ -32,7 +62,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-121",
       "requires_rust_status": "PASS"
@@ -42,5 +82,5 @@
     "named Rust executable evidence for TestDB_BeginRW_Closed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:3e4d075804ce1101650ea36c776613da88238c245ade65f41534f5b731cfcb2c"
+  "sha256": "sha256:5d16c32102d62fa5a77e86b7c082af1e86e81b1ddadce9a1ec13e1daee9433ee"
 }

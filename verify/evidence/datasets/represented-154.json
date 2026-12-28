@@ -10,12 +10,56 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestInvalidArrayAllocation",
-        "ledger_row": "bbolt-test-154",
-        "source_path": "internal/freelist/array_test.go"
+        "kind": "reference-op",
+        "call": "NewArrayFreelist",
+        "line": 57
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 60
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "require.Panics",
+        "line": 61
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 62
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 62
       }
     ],
+    "source_inputs": [
+      "0",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/array_test.go",
+      "source_sha256": "489fe92b4a6f17b3856f632ac6e9a3705727a64e13dcbe43414aa0d99b683baa",
+      "entry_line": 56,
+      "body_lines": 10
+    },
     "reference": {
       "path": "internal/freelist/array_test.go",
       "entry": "TestInvalidArrayAllocation",
@@ -32,7 +76,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Panics",
+        "line": 61
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-154",
       "requires_rust_status": "PASS"
@@ -42,5 +98,5 @@
     "named Rust executable evidence for TestInvalidArrayAllocation must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:527578e5de75c5d9af3e0be464420f12142dab16efd5dbdb0e57053df2e6c4c4"
+  "sha256": "sha256:ae4632ab73fc63d44e94f4aba000589ddbd90a963320412f5e223725a402c551"
 }

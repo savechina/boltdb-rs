@@ -10,12 +10,106 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMain",
-        "ledger_row": "bbolt-test-203",
-        "source_path": "quick_test.go"
+        "kind": "reference-op",
+        "call": "flag.IntVar",
+        "line": 28
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "flag.IntVar",
+        "line": 29
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "time.Now",
+        "line": 29
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "UnixNano",
+        "line": 29
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "flag.IntVar",
+        "line": 30
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "flag.IntVar",
+        "line": 31
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "flag.IntVar",
+        "line": 32
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "flag.Parse",
+        "line": 33
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "fmt.Fprintln",
+        "line": 34
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "fmt.Fprintf",
+        "line": 35
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "os.Exit",
+        "line": 37
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "m.Run",
+        "line": 37
       }
     ],
+    "source_inputs": [
+      "quick.count",
+      "quick.seed",
+      "quick.maxitems",
+      "quick.maxksize",
+      "quick.maxvsize",
+      "seed:",
+      "5",
+      "100000",
+      "1000",
+      "1024"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "quick_test.go",
+      "source_sha256": "409982f49a1dfe0090326ea965eccc95bbae635605afe19cb1a8bbaae743166a",
+      "entry_line": 27,
+      "body_lines": 13
+    },
     "reference": {
       "path": "quick_test.go",
       "entry": "TestMain",
@@ -32,7 +126,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-203",
       "requires_rust_status": "PASS"
@@ -42,5 +146,5 @@
     "named Rust executable evidence for TestMain must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:33b2ffa4d5dc50542b56a8219a8ce7fa2a5e22cc44db969386b9c1bd0a23583b"
+  "sha256": "sha256:cad2ed8e6d9672ed7e26999ba368002a3cee393a782d2726d031b05e1d716526"
 }

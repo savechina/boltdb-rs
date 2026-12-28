@@ -22,8 +22,8 @@ impl NodeSource for KaniSource {
 struct KaniSink;
 
 impl SpillSink for KaniSink {
-    fn allocate(&mut self, _count: usize) -> PgId {
-        0
+    fn allocate(&mut self, _count: usize) -> crate::Result<PgId> {
+        Ok(0)
     }
 
     fn write(&mut self, _pgid: PgId, _data: &NodeData) -> crate::Result<()> {
@@ -54,7 +54,7 @@ fn split_index_is_bounded() {
         inodes,
         ..Default::default()
     };
-    let split = split_node_index(&node, threshold);
+    let split = split_node_index(&node.inodes, node.page_element_size(), threshold);
     assert!(split <= node.inodes.len().saturating_sub(MIN_KEYS_PER_PAGE));
 }
 

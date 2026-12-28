@@ -38,7 +38,8 @@ library MSRV separately.
 
 ## Documentation
 
-- [mdBook guide](https://renyan.org/boltdb/rs/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, diagnostics/hooks/repair ([diagnostics chapter](docs/src/diagnostics.md)), and troubleshooting. Read it locally with `mdbook serve docs`.
+- [Manual documentation](https://renyan.org/projects/boltdb/) — project handbook and documentation portal.
+- [mdBook guide](https://renyan.org/projects/boltdb/) ([source](docs/src/introduction.md)) — tutorial-first guide with a public API map, runnable examples, prefix/range scans, backups, compatibility, diagnostics/hooks/repair ([diagnostics chapter](docs/src/diagnostics.md)), and troubleshooting. Read it locally with `mdbook serve docs`.
 - [Global architecture design record](docs/arch.md) — primary design decisions (ADR), rejected alternatives, superseded directions, storage engine, transaction lifecycle, lock ordering, and verification boundaries.
 - [Single-page quick reference](docs/getting-started.md) — condensed quick start, API patterns, caveats, and the complete 10 direct + 4 grouped example catalog.
 - [Project layout](docs/project-layout.md) — source tree and generated-state rules.
@@ -124,6 +125,22 @@ releases, or unreleased API. All 241 exported bbolt v1.4.0 library symbols are
 provided, and every one of the 282 reference entry points in the parity matrix
 has a Rust mapping.
 
+The v1.4.0 verification report covers 282 reference entries and 17 additional
+workflows and boundary checks. Of these 299 comparisons, 297 have equal
+outputs. Two use separate expectations for each engine.
+
+- **Freelist reset** (TestFreeList_init). Both report zero free pages after
+  reset. Go's hashmap cache retains IDs 5, 6 and 8. Rust clears the cache
+  so membership reflects the reset state.
+- **Reader/writer remapping**. Go waits for the old reader. Rust retains the
+  old mapping so the writer can finish while that reader still sees its
+  snapshot. A new reader must see the published 1 MiB value.
+
+**Upstream skip** (TestOpen_MetaInitWriteError, row 111). The original Go
+test skips. One of the 297 equal comparisons uses a separate descriptor
+fault on both engines. It checks EBADF on the first write, an empty file
+and successful retry. It does not count as a pass of the skipped Go test.
+
 The library includes inspection (`Tx::inspect`/`Bucket::inspect`), consistency
 checks (`Tx::check`), strict mode, page information (`Tx::page`), per-bucket fill
 percent, `Info`, `Bucket::root`/`move_bucket`, deprecated `Tx::copy`,
@@ -175,13 +192,27 @@ Related examples are also grouped into complete workflows:
 (`cargo run --example foundation`); it is not one of the ten bbolt mappings or
 part of the conversion-ledger inventory.
 
+## Development
+
+```sh
+cargo build     # zero-prerequisite build
+cargo test      # quick local gate
+make help       # all development tasks (tests, lint, formal gates, verification)
+just --list     # same facade via just (optional; cargo install just)
+make release VERSION=0.0.2  # changelog roll, bump, evidence, tag, push, publish crates.io + GitHub release (or VERSION=patch)
+```
+
+The full script index — prerequisites, cost, and tracked-evidence side effects
+for every `scripts/` entry — lives in [`scripts/README.md`](scripts/README.md).
+The optional `justfile` delegates to the Makefile, so both facades stay in sync.
+
 ## Verification ladder
 
 ```sh
 scripts/run-integrated-verification.sh  # formal + wide property/DST + fuzz + contract (one gate)
 scripts/verify.sh verus                 # Verus proofs of the page/bucket format codecs
 scripts/verify.sh tla                   # TLA+ commit-protocol model check (TLC)
-scripts/verify.sh kani                  # fail-closed Kani gate (29 harnesses; release fails when absent/mismatched)
+scripts/verify.sh kani                  # fail-closed Kani gate (30 harnesses; release fails when absent/mismatched)
 scripts/run-fuzz.sh                     # 10 structured public-API fuzz targets (including regime_model)
 scripts/run-fuzz.sh cov kv_model           # coverage after run-fuzz seeds fuzz/corpus/
 DIFF_CASES=16 cargo nextest run --test differential_replay --test differential_corpus  # replay differential + corpus
@@ -199,9 +230,11 @@ of `.github/workflows/ci.yml`.
 The `verify/formal/` crate proves, for all inputs, that the little-endian
 page-header and bucket-header codecs round-trip and reject short/malformed
 images; the in-crate `formal_pin` tests mount the same mirrors and pin them
-byte-for-byte to the production codecs. `verify/formal/kani/` holds optional
-Kani harnesses and `verify/specs/` defines a TLA+ model of the commit protocol;
-the whole layout is validated from the `tests/` integration crate. The inline
+byte-for-byte to the production codecs. `verify/formal/kani/` holds the required
+registered Kani harnesses, gated fail-closed on release/integrated runs, and
+`verify/specs/` defines the coupled `BoltCommon`/`BoltCommit`/`BoltBtree` TLA+
+models of the commit protocol and B+tree state; the whole layout is validated
+from the `tests/` integration crate. The inline
 `cargo test` gate also includes a 512-schedule Shuttle smoke and a
 10,000-operation B+tree model comparison; `scripts/run-integrated-verification.sh`
 widens those same `tests/` targets in place to 1,024 property cases and 4,096
@@ -239,3 +272,17 @@ optional zero-copy cargo feature and no file-read fallback.
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+### Backup and compaction limits
+
+Use an application-controlled destination directory for `Tx::copy_file`.
+Concurrent backups use independent temporary files. The last successful
+replacement wins. Unix directory sync errors can occur after publication.
+Default export streams from the pinned mapping. Compaction keeps one source
+snapshot and commits destination batches by key and value bytes. Previously
+committed batches survive a later error. A zero budget uses one transaction.
+
+The example benchmark supports sequential and random reads with flat or
+nested writes. It reserves a new database path and rejects Go runtime
+profiling switches. Linux MAP_POPULATE applies on open and growth. Other raw
+mapping flags are best-effort ignored.

@@ -10,12 +10,88 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_QuickCheck_BucketsOnly",
-        "ledger_row": "bbolt-test-095",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 800
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 801
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 805
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 808
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 811
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 819
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 821
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 821
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 822
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 822
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "baz"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 797,
+      "body_lines": 41
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_QuickCheck_BucketsOnly",
@@ -32,7 +108,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-095",
       "requires_rust_status": "PASS"
@@ -42,5 +128,5 @@
     "named Rust executable evidence for TestCursor_QuickCheck_BucketsOnly must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:358619596bbc5c0530e8078411e92f2274bef1c6a805eb22a3ce5a41a9ae0113"
+  "sha256": "sha256:b5268955a985279e86144a7d85c7bb92e9947f2edac5a529ca3766a653db8184"
 }

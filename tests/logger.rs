@@ -122,7 +122,7 @@ fn logger_is_send_and_sync() {
 #[test]
 fn default_logger_header_and_debug_gating() {
     let writer = CapturedWriter::default();
-    let logger = DefaultLogger::with_writer(Box::new(writer.clone()));
+    let logger = DefaultLogger::with_writer(writer.clone());
     logger.info(format_args!("x"));
     logger.warning(format_args!("w"));
     logger.error(format_args!("e"));
@@ -650,4 +650,296 @@ fn open_failure_log_lines_are_go_equal() {
         .map(|line| normalize_line(line, &[&rust_missing_text, &rust_path_text]))
         .collect();
     assert_eq!(rust_norm, go_norm);
+}
+
+fn run_additional_case(case: &str, path: Option<&std::path::Path>, envs: &[(&str, &str)]) {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "--exact",
+            "engine_additional_failpoint_sites_child",
+            "--nocapture",
+        ])
+        .env("BOLTDB_LOGGER_CASE", case);
+    if let Some(path) = path {
+        command.env("BOLTDB_LOGGER_PATH", path);
+    }
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    let output = command.output().expect("spawn logger child");
+    assert!(
+        output.status.success(),
+        "child case {case} failed:\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn additional_catalog_sites_record_reference_text() {
+    // Both meta slots invalid.
+    let invalid = common::TempDb::new();
+    {
+        let db = DB::open_with(invalid.path(), Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"b")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
+    let mut bytes = std::fs::read(invalid.path()).unwrap();
+    bytes[..8192].fill(0);
+    std::fs::write(invalid.path(), bytes).unwrap();
+    let logger = RecordingLogger::new();
+    assert!(
+        DB::open_with(
+            invalid.path(),
+            Options::default()
+                .page_size(4096)
+                .logger(Arc::new(logger.clone()))
+        )
+        .is_err()
+    );
+    let lines = logger.lines().join("\n");
+    assert!(
+        lines.contains(
+            "both meta pages are invalid, meta0: invalid database, meta1: invalid database"
+        ),
+        "{lines}"
+    );
+
+    // Seeds for cases that mutate an existing database.
+    let seed = common::TempDb::new();
+    {
+        let db = DB::open_with(seed.path(), Options::default().page_size(4096)).unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"data")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
+    for (case, extra) in [
+        (
+            "page_write_enospc",
+            vec![("BOLTDB_TEST_IO_FAILURE", "enospc")],
+        ),
+        ("fdatasync", vec![("BOLTDB_TEST_IO_FAILURE", "fsync")]),
+        ("meta_write", vec![("BOLTDB_TEST_IO_FAILURE", "meta_write")]),
+    ] {
+        run_additional_case(case, Some(seed.path().as_path()), &extra);
+    }
+
+    let no_fl_sync = common::TempDb::new();
+    {
+        let db = DB::open_with(
+            no_fl_sync.path(),
+            Options::default().page_size(4096).no_freelist_sync(true),
+        )
+        .unwrap();
+        db.update(|tx| {
+            tx.create_bucket(b"data")?.put(b"k", b"v")?;
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
+    run_additional_case(
+        "starting_rw",
+        Some(no_fl_sync.path().as_path()),
+        &[("BOLTDB_TEST_IO_FAILURE", "meta_write")],
+    );
+
+    run_additional_case(
+        "map_size",
+        None,
+        &[("BOLTDB_TEST_MAP_SIZE_FAILURE", "commit")],
+    );
+    run_additional_case("unmap", None, &[("BOLTDB_TEST_IO_FAILURE", "unmap")]);
+    run_additional_case("alloc", None, &[("BOLTDB_TEST_ALLOC_FAILURE", "1")]);
+    run_additional_case("map_open", None, &[("BOLTDB_TEST_MAPPING_FAILURE", "open")]);
+    run_additional_case("mlock_open", None, &[("BOLTDB_TEST_MLOCK_FAILURE", "open")]);
+    run_additional_case(
+        "mlock_remap",
+        None,
+        &[("BOLTDB_TEST_MLOCK_FAILURE", "remap")],
+    );
+    run_additional_case("init_write", None, &[]);
+    run_additional_case("init_sync", None, &[("BOLTDB_TEST_INIT_SYNC_FAILURE", "1")]);
+}
+
+#[test]
+fn engine_additional_failpoint_sites_child() {
+    let Ok(case) = std::env::var("BOLTDB_LOGGER_CASE") else {
+        return;
+    };
+    let logger = RecordingLogger::new();
+    let attach = |options: Options| options.logger(Arc::new(logger.clone()));
+    let seed_path = std::env::var_os("BOLTDB_LOGGER_PATH").map(std::path::PathBuf::from);
+    let grow = |db: &DB| {
+        db.update(|tx| {
+            let bucket = tx.create_bucket(b"growth")?;
+            for index in 0..300u32 {
+                bucket.put(
+                    format!("key-{index:04}").as_bytes(),
+                    vec![9u8; 512].as_slice(),
+                )?;
+            }
+            Ok(())
+        })
+    };
+    match case.as_str() {
+        "map_size" => {
+            let t = common::TempDb::new();
+            let db = DB::open_with(t.path(), attach(Options::default().page_size(4096))).unwrap();
+            assert!(grow(&db).is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("getting map size failed: "), "{lines}");
+            assert!(lines.contains("growing db size failed, pgid: "), "{lines}");
+        }
+        "unmap" => {
+            let t = common::TempDb::new();
+            let db = DB::open_with(t.path(), attach(Options::default().page_size(4096))).unwrap();
+            db.update(|tx| {
+                tx.create_bucket(b"b")?.put(b"k", b"v")?;
+                Ok(())
+            })
+            .unwrap();
+            assert!(db.close().is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("munlock failed, fileSize: "), "{lines}");
+        }
+        "alloc" => {
+            let t = common::TempDb::new();
+            let db = DB::open_with(t.path(), attach(Options::default().page_size(4096))).unwrap();
+            let result = db.update(|tx| {
+                tx.create_bucket(b"b")?.put(b"k", b"v")?;
+                Ok(())
+            });
+            assert!(result.is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("allocating failed, txid: "), "{lines}");
+            assert!(
+                lines.contains("spilling data onto dirty pages failed: "),
+                "{lines}"
+            );
+            assert!(lines.contains("Committing transaction failed: "), "{lines}");
+        }
+        "map_open" => {
+            let t = common::TempDb::new();
+            assert!(DB::open_with(t.path(), attach(Options::default().page_size(4096))).is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("failed to map db file ("), "{lines}");
+        }
+        "mlock_open" => {
+            let t = common::TempDb::new();
+            assert!(
+                DB::open_with(
+                    t.path(),
+                    attach(Options::default().page_size(4096).mlock(true))
+                )
+                .is_err()
+            );
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("mlock failed, fileSize: "), "{lines}");
+        }
+        "mlock_remap" => {
+            let t = common::TempDb::new();
+            let db = DB::open_with(
+                t.path(),
+                attach(Options::default().page_size(4096).mlock(true)),
+            )
+            .unwrap();
+            assert!(grow(&db).is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("mlock failed, fileSize: "), "{lines}");
+        }
+        "starting_rw" => {
+            let path = seed_path.expect("starting_rw path");
+            assert!(DB::open_with(&path, attach(Options::default().page_size(4096))).is_err());
+            let lines = logger.lines().join("\n");
+            assert!(
+                lines.contains("starting readwrite transaction failed: "),
+                "{lines}"
+            );
+        }
+        "page_write_enospc" => {
+            let path = seed_path.expect("enospc path");
+            let db = DB::open_with(&path, attach(Options::default().page_size(4096))).unwrap();
+            let result = db.update(|tx| {
+                tx.bucket(b"data")
+                    .ok_or(Error::BucketNotFound)?
+                    .put(b"new", b"value")?;
+                Ok(())
+            });
+            assert!(result.is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("writeAt failed, offset: "), "{lines}");
+            assert!(lines.contains(": no space left on device"), "{lines}");
+            let _ = db.close();
+        }
+        "fdatasync" => {
+            let path = seed_path.expect("fdatasync path");
+            let db = DB::open_with(&path, attach(Options::default().page_size(4096))).unwrap();
+            let result = db.update(|tx| {
+                tx.bucket(b"data")
+                    .ok_or(Error::BucketNotFound)?
+                    .put(b"sync", b"value")?;
+                Ok(())
+            });
+            assert!(result.is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("fdatasync failed: "), "{lines}");
+            assert!(lines.contains("writing data failed: "), "{lines}");
+            let _ = db.close();
+        }
+        "meta_write" => {
+            let path = seed_path.expect("meta_write path");
+            let db = DB::open_with(&path, attach(Options::default().page_size(4096))).unwrap();
+            let result = db.update(|tx| {
+                tx.bucket(b"data")
+                    .ok_or(Error::BucketNotFound)?
+                    .put(b"meta", b"value")?;
+                Ok(())
+            });
+            assert!(result.is_err());
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("writeMeta failed: "), "{lines}");
+            let _ = db.close();
+        }
+        "init_write" => {
+            let t = common::TempDb::new();
+            std::fs::write(t.path(), b"").unwrap();
+            let hook: boltdb::OpenFileHook =
+                Arc::new(|path, _flags, _mode| std::fs::File::open(path));
+            assert!(
+                DB::open_with(
+                    t.path(),
+                    attach(Options::default().page_size(4096).open_file(hook))
+                )
+                .is_err()
+            );
+            let lines = logger.lines().join("\n");
+            assert!(lines.contains("writeAt failed: "), "{lines}");
+            assert!(lines.contains("failed to initialize db file ("), "{lines}");
+        }
+        "init_sync" => {
+            let t = common::TempDb::new();
+            assert!(DB::open_with(t.path(), attach(Options::default().page_size(4096))).is_err());
+            let lines = logger.lines().join("\n");
+            assert!(
+                lines.contains("fdatasync failed: injected fdatasync failure"),
+                "{lines}"
+            );
+            assert!(lines.contains("failed to initialize db file ("), "{lines}");
+        }
+        other => panic!("unknown logger case {other}"),
+    }
+    let lines = logger.lines().join("\n");
+    assert!(
+        lines.contains("ERROR: "),
+        "child must capture error lines through the installed logger: {lines}"
+    );
 }

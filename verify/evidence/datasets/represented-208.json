@@ -10,12 +10,33 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSimulateNoFreeListSync_10000op_1p",
-        "ledger_row": "bbolt-test-208",
-        "source_path": "simulation_no_freelist_sync_test.go"
+        "kind": "reference-op",
+        "call": "testSimulate",
+        "line": 22
       }
     ],
+    "source_inputs": [
+      "8",
+      "10000",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "simulation_no_freelist_sync_test.go",
+      "source_sha256": "09f94b48deb3c9a8c92ae655ca58711f31ec101f471a2ca0d525f62c0b86e17a",
+      "entry_line": 21,
+      "body_lines": 3
+    },
     "reference": {
       "path": "simulation_no_freelist_sync_test.go",
       "entry": "TestSimulateNoFreeListSync_10000op_1p",
@@ -32,7 +53,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-208",
       "requires_rust_status": "PASS"
@@ -42,5 +73,5 @@
     "named Rust executable evidence for TestSimulateNoFreeListSync_10000op_1p must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:94cd15a719278077859c7ea5e2fbd3421f4aa21af4d424422abb3b02cacaf67e"
+  "sha256": "sha256:478148eb26f199505fe37944d9eabe599a73f58ccffda899f467a09330b33fc0"
 }

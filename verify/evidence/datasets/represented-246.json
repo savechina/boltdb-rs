@@ -10,12 +10,74 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Check_WithNestBucket",
-        "ledger_row": "bbolt-test-246",
-        "source_path": "tx_check_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 69
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 70
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 78
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 84
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 91
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 104
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 107
       }
     ],
+    "source_inputs": [
+      "parentBucket",
+      "nestedBucket",
+      "Creating db file.",
+      "All check passed",
+      "4096",
+      "0",
+      "10",
+      "2000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_check_test.go",
+      "source_sha256": "e1c67be541cdba4e58b925b61fcf65644e68684dc56e718c576beb4ec22afd10",
+      "entry_line": 63,
+      "body_lines": 61
+    },
     "reference": {
       "path": "tx_check_test.go",
       "entry": "TestTx_Check_WithNestBucket",
@@ -32,7 +94,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 98
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 111
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 115
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-246",
       "requires_rust_status": "PASS"
@@ -42,5 +128,5 @@
     "named Rust executable evidence for TestTx_Check_WithNestBucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:f11cdbec4c73ac0420ad58f34b5041ecfd1c927bce702aef0d007ebbd6791400"
+  "sha256": "sha256:0019ff258573306ec8b55d7ebf058fa161564ee0d2d8ef8f88541182c2c4e6a1"
 }

@@ -35,6 +35,10 @@
           "exclusion": {"type": "object", "properties": {"requirement": {"const": "FR-010"}, "reason": {"type": "string"}}},
           "rust_artifacts": {"type": "array", "items": {"type": "string"}},
           "rust_targets": {"type": "array", "items": {"type": "string"}},
+          "assertion_class": {
+            "enum": ["error-kind", "return-shape", "committed-state"],
+            "description": "The reference assertion class the cited Rust artifact exercises (FR-058). Constant-only or adjacent mappings do not qualify."
+          },
           "comparator": {
             "type": "object",
             "required": ["mode", "schema"],
@@ -60,7 +64,7 @@
         },
         "allOf": [
           {"if": {"properties": {"coverage": {"const": "excluded"}}}, "then": {"required": ["exclusion"]}},
-          {"if": {"not": {"properties": {"coverage": {"const": "excluded"}}}}, "then": {"required": ["inputs"]}}
+          {"if": {"not": {"properties": {"coverage": {"const": "excluded"}}}}, "then": {"required": ["inputs", "assertion_class"]}}
         ]
       }
     }

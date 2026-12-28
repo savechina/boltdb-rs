@@ -10,12 +10,51 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Get_FromNode",
-        "ledger_row": "bbolt-test-003",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 46
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 47
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 51
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 54
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 43,
+      "body_lines": 21
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Get_FromNode",
@@ -32,7 +71,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 54,
+        "line": 54
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-003",
       "requires_rust_status": "PASS"
@@ -42,5 +93,5 @@
     "named Rust executable evidence for TestBucket_Get_FromNode must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6adde09834e82ff587fc59bb7e7e55c8f321ccc3210d1fc594bbefe78d194098"
+  "sha256": "sha256:dfa925aa9fd7cf79163c48c61c336a7dac56376c71523afb0d19d509f8bb5ad2"
 }

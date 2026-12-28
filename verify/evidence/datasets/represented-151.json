@@ -10,12 +10,76 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPgids_merge",
-        "ledger_row": "bbolt-test-151",
-        "source_path": "internal/common/page_test.go"
+        "kind": "reference-op",
+        "call": "a.Merge",
+        "line": 37
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 38
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "t.Errorf",
+        "line": 39
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "a.Merge",
+        "line": 44
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "reflect.DeepEqual",
+        "line": 45
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "t.Errorf",
+        "line": 46
       }
     ],
+    "source_inputs": [
+      "4",
+      "5",
+      "6",
+      "10",
+      "11",
+      "12",
+      "13",
+      "27",
+      "1",
+      "3",
+      "8",
+      "9",
+      "25",
+      "30",
+      "35",
+      "36"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/common/page_test.go",
+      "source_sha256": "4c9844bad7960ee6dda5491e744aa0c2e7832d291587ed3c20f7021a180a9159",
+      "entry_line": 34,
+      "body_lines": 16
+    },
     "reference": {
       "path": "internal/common/page_test.go",
       "entry": "TestPgids_merge",
@@ -32,7 +96,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-151",
       "requires_rust_status": "PASS"
@@ -42,5 +116,5 @@
     "named Rust executable evidence for TestPgids_merge must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c98e32adee446793db8dc2fd359f625102d9c24313a8957f1b6d4592d73bebac"
+  "sha256": "sha256:eb489278eaa1f2a769819848980df675becd1484ee693b1d9427290ca1055582"
 }

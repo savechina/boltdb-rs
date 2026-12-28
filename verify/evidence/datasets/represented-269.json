@@ -10,12 +10,41 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_OnCommit_Rollback",
-        "ledger_row": "bbolt-test-269",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 508
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 511
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "rollback this commit",
+      "1",
+      "2",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 504,
+      "body_lines": 19
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_OnCommit_Rollback",
@@ -32,7 +61,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-269",
       "requires_rust_status": "PASS"
@@ -42,5 +81,5 @@
     "named Rust executable evidence for TestTx_OnCommit_Rollback must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:76740eb0d3fe12457114a4f5f37f179946dfc2bc2feb7eccaaaa01256eb42be4"
+  "sha256": "sha256:89df777b2fc155559e7feaef38cc5086f7a35cefe11164c4c3d454e52ae597ad"
 }

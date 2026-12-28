@@ -10,12 +10,62 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFindPathsToKey_Bucket",
-        "ledger_row": "bbolt-test-190",
-        "source_path": "internal/surgeon/xray_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 47
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 48
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 48
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 50
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 54
       }
     ],
+    "source_inputs": [
+      "data",
+      "0451A",
+      "foo",
+      "bar",
+      "1",
+      "500",
+      "100",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/surgeon/xray_test.go",
+      "source_sha256": "c36428085d70e69397083258dbf50a7511df517b91c121c6ad4beb9d4755603f",
+      "entry_line": 37,
+      "body_lines": 30
+    },
     "reference": {
       "path": "internal/surgeon/xray_test.go",
       "entry": "TestFindPathsToKey_Bucket",
@@ -32,7 +82,73 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 42
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 47
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 49
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 50
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 54
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 58
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NotEmpty",
+        "line": 59
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 63
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "GreaterOrEqual",
+        "line": 64
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "LessOrEqual",
+        "line": 65
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-190",
       "requires_rust_status": "PASS"
@@ -42,5 +158,5 @@
     "named Rust executable evidence for TestFindPathsToKey_Bucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:1c93269c180bfbf63310729637af0b09fb0140f04e01373ce6d789efa3e30239"
+  "sha256": "sha256:77a27a23cd1c66f4b64b5cc10280b0d74697be6400988afc35b8db241adcf457"
 }

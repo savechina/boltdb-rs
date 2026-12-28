@@ -10,12 +10,178 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_CopyPage",
-        "ledger_row": "bbolt-test-061",
-        "source_path": "cmd/bbolt/command_surgery_test.go"
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDBWithOption",
+        "line": 66
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "db.Path",
+        "line": 67
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "t.Log",
+        "line": 70
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "db.Fill",
+        "line": 71
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 72
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 75
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "requireDBNoChange",
+        "line": 77
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "dbData",
+        "line": 77
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "t.Log",
+        "line": 80
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "main.NewRootCommand",
+        "line": 81
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 82
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "t.TempDir",
+        "line": 82
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "rootCmd.SetArgs",
+        "line": 83
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "rootCmd.Execute",
+        "line": 89
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 90
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "t.Log",
+        "line": 93
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "readPage",
+        "line": 94
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "readPage",
+        "line": 95
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "readPage",
+        "line": 96
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 98
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "assert.Equal",
+        "line": 99
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "pageDataWithoutPageId",
+        "line": 99
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "TODO",
+        "line": 102
       }
     ],
+    "source_inputs": [
+      "data",
+      "Insert some sample data",
+      "copy page 3 to page 2",
+      "dstdb",
+      "surgery",
+      "copy-page",
+      "--output",
+      "--from-page",
+      "3",
+      "--to-page",
+      "2",
+      "Verify result",
+      "4096",
+      "1",
+      "20",
+      "10"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_test.go",
+      "source_sha256": "7c088139ef7d16bf0f9d0ece9c1b439792c47019a1f3b1bd2678e6ff726234d9",
+      "entry_line": 64,
+      "body_lines": 40
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_test.go",
       "entry": "TestSurgery_CopyPage",
@@ -32,7 +198,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 75
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 90
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 98
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 99
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-061",
       "requires_rust_status": "PASS"
@@ -42,5 +238,5 @@
     "named Rust executable evidence for TestSurgery_CopyPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:5d91c1396773b58579140c862d6015879e9ba678f26f49f40a09901be4c24854"
+  "sha256": "sha256:eff96a33638b2bf7a18c02d6681e95dc020faa57b0d479f634d299692c142e95"
 }

@@ -3,16 +3,19 @@ use crate::tx::{TxStats, checked_mapped_page_span};
 #[kani::proof]
 fn mapped_page_span_is_checked() {
     let pgid: u64 = kani::any();
-    let page_size: u64 = kani::any();
+    let page_size = u64::from(kani::any::<u32>());
     let overflow: u32 = kani::any();
-    kani::assume(page_size > 0 && page_size <= 4096);
+    kani::assume(page_size != 0);
 
-    if let Ok((start, end)) = checked_mapped_page_span(pgid, page_size, overflow) {
-        assert!(start <= end);
-        let pages = overflow as u64 + 1;
-        if let Some(length) = pages.checked_mul(page_size) {
-            assert_eq!(end - start, length);
+    // The largest start and length here fit in 96 and 64 bits respectively.
+    let start = u128::from(pgid) * u128::from(page_size);
+    let end = start + (u128::from(overflow) + 1) * u128::from(page_size);
+    match checked_mapped_page_span(pgid, page_size, overflow) {
+        Ok((actual_start, actual_end)) => {
+            assert_eq!(u128::from(actual_start), start);
+            assert_eq!(u128::from(actual_end), end);
         }
+        Err(_) => assert!(end > u128::from(u64::MAX)),
     }
 }
 

@@ -12,7 +12,7 @@
 - [X] Establish the Rust test corpus: API/file-format contracts, recovery,
       B+tree engine and model tests, zero-copy snapshot tests, interop fixtures,
       and concurrency suites.
-- [X] Add eight public-API structured fuzz targets and the Shuttle DST gate.
+- [X] Add ten public-API structured fuzz targets and the Shuttle DST gate.
 - [X] Add Criterion point-read, scan, commit, remap-churn, and reader/writer
       benchmarks with the release budget workflow.
 - [X] Publish ten direct bbolt example mappings and four grouped workflows.
@@ -29,7 +29,7 @@
 - [X] `scripts/run-examples.sh`
 - [X] `cargo bench --bench foundation -- --quick`
 - [X] `tests/property_verification.rs` (stable-toolchain Proptest + independent model)
-- [X] `verify/formal/kani/page_format.rs` + `scripts/verify.sh kani` (bounded page-format proof)
+- [X] `verify/formal/kani/` (29 harnesses across 7 feature modules) + `scripts/verify.sh kani` (fail-closed bounded proof gate)
 - [X] Pinned bbolt Go reference suite
 - [X] `scripts/run-verification.sh --profile release`
 

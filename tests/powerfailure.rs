@@ -6,7 +6,7 @@ use boltdb::{CheckOptions, DB, Error, Options};
 
 mod common;
 
-use common::powerfailure::{drop_writes, error_writes, with_faulty_file};
+use common::powerfailure::{drop_writes, error_writes, short_writes, with_faulty_file};
 
 const PAGE_SIZE: usize = 4096;
 const CHILD_DB: &str = "BOLTDB_POWERFAIL_DB";
@@ -72,16 +72,16 @@ fn assert_one_committed_generation(path: &Path) {
             let key = format!("base-{index}");
             assert_eq!(bucket.get(key.as_bytes()), Some(b"base".as_slice()));
         }
-        let has_new = bucket.get(b"new-0").is_some();
-        let missing = (0..20)
-            .filter(|index| {
-                let key = format!("new-{index}");
-                bucket.get(key.as_bytes()).is_none()
-            })
-            .count();
+        let mut present = 0;
+        for index in 0..20 {
+            if let Some(value) = bucket.get(format!("new-{index}").as_bytes()) {
+                assert_eq!(value, &[9u8; 100]);
+                present += 1;
+            }
+        }
         assert!(
-            has_new == (missing == 0),
-            "partially durable generation: has_new={has_new}, missing={missing}"
+            matches!(present, 0 | 20),
+            "partially durable generation: {present} keys"
         );
         Ok(())
     })
@@ -114,18 +114,31 @@ fn grow_attempt(db: &DB) -> boltdb::Result<()> {
 }
 
 #[test]
+#[should_panic(expected = "partially durable generation")]
+fn missing_first_key_cannot_hide_a_partial_generation() {
+    let t = common::TempDb::new();
+    seed(&t.path());
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| tx.bucket(b"data").unwrap().put(b"new-1", &[9u8; 100]))
+        .unwrap();
+    db.close().unwrap();
+    assert_one_committed_generation(&t.path());
+}
+
+#[test]
 fn basic_reopens_after_faults() {
     let t = common::TempDb::new();
     let path = t.path();
-    with_faulty_file(&path, drop_writes(0), |db| {
+    {
+        let db = DB::open_with(&path, opts()).unwrap();
         db.update(|tx| {
             let bucket = tx.create_bucket(b"data")?;
             bucket.put(b"hello", b"world")?;
             Ok(())
-        })?;
-        Ok(())
-    })
-    .unwrap();
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
     let db = DB::open_with(&path, opts()).unwrap();
     db.view(|tx| {
         let bucket = tx.bucket(b"data").ok_or(Error::BucketNotFound)?;
@@ -140,47 +153,40 @@ fn basic_reopens_after_faults() {
 
 #[test]
 fn drop_writes_schedule_preserves_committed_state() {
-    for after_writes in [0usize, 1, 2] {
+    for after_writes in [0usize, 1, 2, 3] {
         let t = common::TempDb::new();
         let source = t.dir().join("seed.db");
         seed(&source);
         let path = t.path();
         std::fs::copy(&source, &path).unwrap();
-        let schedule = drop_writes(after_writes);
-        let (key, value) = schedule.env();
-        run_child("powerfailure_drop_child", &path, &[(key, value)]);
+        let result = with_faulty_file(&path, drop_writes(after_writes), write_new_keys);
+        assert!(result.is_ok(), "drop schedule {after_writes}: {result:?}");
         assert_one_committed_generation(&path);
     }
 }
 
 #[test]
-fn powerfailure_drop_child() {
-    let Ok(path) = std::env::var(CHILD_DB) else {
-        return;
-    };
-    let db = DB::open_with(path, opts()).unwrap();
-    let result = write_new_keys(&db);
-    assert!(result.is_ok(), "{result:?}");
-    let _ = db.close();
+fn short_writes_schedule_preserves_committed_state() {
+    for (after_writes, bytes) in [(0usize, 1usize), (0, 7), (1, 16), (2, 128)] {
+        let t = common::TempDb::new();
+        let source = t.dir().join("seed.db");
+        seed(&source);
+        let path = t.path();
+        std::fs::copy(&source, &path).unwrap();
+        let result = with_faulty_file(&path, short_writes(after_writes, bytes), write_new_keys);
+        assert!(
+            result.is_ok(),
+            "short schedule after={after_writes} bytes={bytes}: {result:?}"
+        );
+        assert_one_committed_generation(&path);
+    }
 }
 
 #[test]
 fn error_writes_schedule_preserves_committed_state() {
     let t = common::TempDb::new();
     seed(&t.path());
-    let (key, value) = error_writes().env();
-    run_child("powerfailure_error_child", &t.path(), &[(key, value)]);
-    verify_base(&t.path());
-    common::go_check(&t.path());
-}
-
-#[test]
-fn powerfailure_error_child() {
-    let Ok(path) = std::env::var(CHILD_DB) else {
-        return;
-    };
-    let db = DB::open_with(path, opts()).unwrap();
-    let result = write_new_keys(&db);
+    let result = with_faulty_file(t.path(), error_writes(), write_new_keys);
     match result {
         Err(Error::Io(error)) => {
             if error.kind() != ErrorKind::Other {
@@ -189,6 +195,8 @@ fn powerfailure_error_child() {
         }
         other => panic!("expected injected error, got {other:?}"),
     }
+    verify_base(&t.path());
+    common::go_check(&t.path());
 }
 
 #[test]
@@ -265,5 +273,28 @@ fn powerfailure_stage_child() {
     match result {
         Err(Error::Io(_)) => {}
         other => panic!("expected injected error, got {other:?}"),
+    }
+}
+
+#[path = "reference/power.rs"]
+mod power;
+
+#[test]
+fn ordinary_open_ignores_neighboring_fault_files() {
+    for contents in ["drop 0", "unrelated"] {
+        let t = common::TempDb::new();
+        let path = t.path();
+        let mut neighbor = path.as_os_str().to_owned();
+        neighbor.push(".powerfail");
+        std::fs::write(&neighbor, contents).unwrap();
+        seed(&path);
+        assert_eq!(std::fs::read_to_string(&neighbor).unwrap(), contents);
+        let db = DB::open_with(&path, opts()).unwrap();
+        db.view(|tx| {
+            assert!(tx.bucket(b"data").is_some());
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
     }
 }

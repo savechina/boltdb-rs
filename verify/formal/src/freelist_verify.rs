@@ -135,16 +135,16 @@ pub proof fn lemma_init_no_overlap(ids: Set<int>)
         no_overlap(init_state(ids)),
 {
     let s = init_state(ids);
-    assert forall|p: int| #[trigger] s.free.contains(p) ==> !s.pending.contains(p)
+    assert forall|p: int| #[trigger] s.free.contains(p) implies !s.pending.contains(p)
         && !s.allocated.contains(p) by {
         assert(!s.pending.contains(p));
         assert(!s.allocated.contains(p));
     }
-    assert forall|p: int| #[trigger] s.pending.contains(p) ==> !s.free.contains(p)
+    assert forall|p: int| #[trigger] s.pending.contains(p) implies !s.free.contains(p)
         && !s.allocated.contains(p) by {
         assert(!s.pending.contains(p));
     }
-    assert forall|p: int| #[trigger] s.allocated.contains(p) ==> !s.free.contains(p)
+    assert forall|p: int| #[trigger] s.allocated.contains(p) implies !s.free.contains(p)
         && !s.pending.contains(p) by {
         assert(!s.allocated.contains(p));
     }
@@ -295,7 +295,7 @@ pub proof fn lemma_no_readers_releases(freed_at: int)
     ensures
         released_by_primary(freed_at, Set::empty()),
 {
-    assert forall|r: int| #[trigger] Set::<int>::empty().contains(r) ==> freed_at < r by {
+    assert forall|r: int| #[trigger] Set::<int>::empty().contains(r) implies freed_at < r by {
         assert(!Set::<int>::empty().contains(r));
     }
 }

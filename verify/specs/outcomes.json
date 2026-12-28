@@ -20,7 +20,51 @@
     "PagesDroppedOnRemove",
     "FreeFromStaleSnapshot",
     "NoDataSync",
-    "PinAfterSnapshot"
+    "PinAfterSnapshot",
+    "CloneCommit",
+    "CloneRollback",
+    "EarlyPublish",
+    "DoubleFinish",
+    "LeavePending",
+    "StaleCache",
+    "RootOnlyPin",
+    "StaleChild",
+    "ZeroChild",
+    "DeleteMoved",
+    "PageTopLevel",
+    "ReplaceFullBatch",
+    "WrongRetryOwner",
+    "SmallProbeLimit",
+    "HeaderOnly",
+    "PreferLower",
+    "ExportByParity",
+    "StopAtLeafEnd",
+    "StopAtEmpty",
+    "PublishByParity",
+    "ReloadPinned",
+    "WrapReader",
+    "ReleaseAcrossReader",
+    "KeepEmptyCache",
+    "RetainSuffix",
+    "NoSparePage",
+    "RoundChunk",
+    "SkipMovedSubtree",
+    "LeakOpenLock",
+    "DirtyRejectedWrite",
+    "PublishFailedOpen",
+    "TempAliasesSource",
+    "DeleteUnownedTemporaryFile",
+    "SharedTemporaryFile",
+    "TempAliasesDestination",
+    "PublishBeforeSync",
+    "RemoveDestinationOnFailure",
+    "IgnoreBudget",
+    "DiscardPrefix",
+    "ReadErrorAsEof",
+    "RejectSentinel",
+    "WholeImage",
+    "UnmapPinned",
+    "LeakGeneration"
   ],
   "runs": [
     {
@@ -194,6 +238,513 @@
       "erf": [
         "ERF-009"
       ]
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "CloneCommit"
+      ],
+      "expect": "violation",
+      "invariant": "ManagerOnly",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "CloneRollback"
+      ],
+      "expect": "violation",
+      "invariant": "ManagerOnly",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "EarlyPublish"
+      ],
+      "expect": "violation",
+      "invariant": "PublishAfterSync",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "DoubleFinish"
+      ],
+      "expect": "violation",
+      "invariant": "Once",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "LeavePending"
+      ],
+      "expect": "violation",
+      "invariant": "AbortRestores",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "StaleCache"
+      ],
+      "expect": "violation",
+      "invariant": "CacheExact",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "RootOnlyPin"
+      ],
+      "expect": "violation",
+      "invariant": "PinnedGeneration",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "StaleChild"
+      ],
+      "expect": "violation",
+      "invariant": "PersistedChild",
+      "erf": []
+    },
+    {
+      "model": "BoltRecovery",
+      "defects": [
+        "ZeroChild"
+      ],
+      "expect": "violation",
+      "invariant": "PersistedChild",
+      "erf": []
+    },
+    {
+      "model": "BoltNamespace",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltNamespace",
+      "defects": [
+        "DeleteMoved"
+      ],
+      "expect": "violation",
+      "invariant": "LiveOwned",
+      "erf": []
+    },
+    {
+      "model": "BoltNamespace",
+      "defects": [
+        "PageTopLevel"
+      ],
+      "expect": "violation",
+      "invariant": "InlineLayout",
+      "erf": []
+    },
+    {
+      "model": "BoltBatch",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltBatch",
+      "defects": [
+        "ReplaceFullBatch"
+      ],
+      "expect": "violation",
+      "invariant": "CallerOwnership",
+      "erf": []
+    },
+    {
+      "model": "BoltBatch",
+      "defects": [
+        "WrongRetryOwner"
+      ],
+      "expect": "violation",
+      "invariant": "RetryOwnership",
+      "erf": []
+    },
+    {
+      "model": "BoltProbe",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltProbe",
+      "defects": [
+        "SmallProbeLimit"
+      ],
+      "expect": "violation",
+      "invariant": "RecoverAvailable",
+      "erf": []
+    },
+    {
+      "model": "BoltProbe",
+      "defects": [
+        "HeaderOnly"
+      ],
+      "expect": "violation",
+      "invariant": "FullSlots",
+      "erf": []
+    },
+    {
+      "model": "BoltProbe",
+      "defects": [
+        "PreferLower"
+      ],
+      "expect": "violation",
+      "invariant": "NewestGeneration",
+      "erf": []
+    },
+    {
+      "model": "BoltProbe",
+      "defects": [
+        "ExportByParity"
+      ],
+      "expect": "violation",
+      "invariant": "SnapshotOrder",
+      "erf": []
+    },
+    {
+      "model": "BoltCursor",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltCursor",
+      "defects": [
+        "StopAtLeafEnd"
+      ],
+      "expect": "violation",
+      "invariant": "SeekLowerBound",
+      "erf": [
+        "ERF-005"
+      ]
+    },
+    {
+      "model": "BoltCursor",
+      "defects": [
+        "StopAtEmpty"
+      ],
+      "expect": "violation",
+      "invariant": "OrderedTraversal",
+      "erf": [
+        "ERF-006"
+      ]
+    },
+    {
+      "model": "BoltCommit",
+      "defects": [
+        "PublishByParity"
+      ],
+      "expect": "violation",
+      "invariant": "AlternatePublication",
+      "erf": []
+    },
+    {
+      "model": "BoltBtree",
+      "defects": [
+        "PublishByParity"
+      ],
+      "expect": "violation",
+      "invariant": "AlternatePublication",
+      "erf": []
+    },
+    {
+      "model": "BoltFreelist",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltFreelist",
+      "defects": [
+        "ReloadPinned"
+      ],
+      "expect": "violation",
+      "invariant": "ReloadDisjoint",
+      "erf": []
+    },
+    {
+      "model": "BoltFreelist",
+      "defects": [
+        "WrapReader"
+      ],
+      "expect": "violation",
+      "invariant": "ExactRelease",
+      "erf": []
+    },
+    {
+      "model": "BoltFreelist",
+      "defects": [
+        "ReleaseAcrossReader"
+      ],
+      "expect": "violation",
+      "invariant": "ExactRelease",
+      "erf": []
+    },
+    {
+      "model": "BoltFreelist",
+      "defects": [
+        "KeepEmptyCache"
+      ],
+      "expect": "violation",
+      "invariant": "CacheMembership",
+      "erf": []
+    },
+    {
+      "model": "BoltSplit",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltSplit",
+      "defects": [
+        "RetainSuffix"
+      ],
+      "expect": "violation",
+      "invariant": "LinearSlots",
+      "erf": []
+    },
+    {
+      "model": "BoltGrowth",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltGrowth",
+      "defects": [
+        "NoSparePage"
+      ],
+      "expect": "violation",
+      "invariant": "Reserved",
+      "erf": []
+    },
+    {
+      "model": "BoltGrowth",
+      "defects": [
+        "RoundChunk"
+      ],
+      "expect": "violation",
+      "invariant": "ChunkBound",
+      "erf": []
+    },
+    {
+      "model": "BoltRebalance",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltRebalance",
+      "defects": [
+        "SkipMovedSubtree"
+      ],
+      "expect": "violation",
+      "invariant": "InlineAfterDrain",
+      "erf": []
+    },
+    {
+      "model": "BoltOpen",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltOpen",
+      "defects": [
+        "LeakOpenLock"
+      ],
+      "expect": "violation",
+      "invariant": "RetryEnabled",
+      "erf": []
+    },
+    {
+      "model": "BoltOpen",
+      "defects": [
+        "DirtyRejectedWrite"
+      ],
+      "expect": "violation",
+      "invariant": "NoPartialInit",
+      "erf": []
+    },
+    {
+      "model": "BoltOpen",
+      "defects": [
+        "PublishFailedOpen"
+      ],
+      "expect": "violation",
+      "invariant": "NoFailedHandle",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "TempAliasesSource"
+      ],
+      "expect": "violation",
+      "invariant": "Owned",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "DeleteUnownedTemporaryFile"
+      ],
+      "expect": "violation",
+      "invariant": "Owned",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "SharedTemporaryFile"
+      ],
+      "expect": "violation",
+      "invariant": "Separate",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "TempAliasesDestination"
+      ],
+      "expect": "violation",
+      "invariant": "Atomic",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "PublishBeforeSync"
+      ],
+      "expect": "violation",
+      "invariant": "Atomic",
+      "erf": []
+    },
+    {
+      "model": "BoltBackup",
+      "defects": [
+        "RemoveDestinationOnFailure"
+      ],
+      "expect": "violation",
+      "invariant": "Atomic",
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [
+        "IgnoreBudget"
+      ],
+      "expect": "violation",
+      "invariant": "Budget",
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [
+        "DiscardPrefix"
+      ],
+      "expect": "violation",
+      "invariant": "Prefix",
+      "erf": []
+    },
+    {
+      "model": "BoltCompact",
+      "defects": [
+        "ReadErrorAsEof"
+      ],
+      "expect": "violation",
+      "invariant": "Complete",
+      "erf": []
+    },
+    {
+      "model": "BoltSnapshotExport",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltSnapshotExport",
+      "defects": [
+        "RejectSentinel"
+      ],
+      "expect": "violation",
+      "invariant": "Readable",
+      "erf": []
+    },
+    {
+      "model": "BoltSnapshotExport",
+      "defects": [
+        "WholeImage"
+      ],
+      "expect": "violation",
+      "invariant": "ChunkBound",
+      "erf": []
+    },
+    {
+      "model": "BoltMappingLifetime",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltMappingLifetime",
+      "defects": [
+        "UnmapPinned"
+      ],
+      "expect": "violation",
+      "invariant": "Pinned",
+      "erf": []
+    },
+    {
+      "model": "BoltMappingLifetime",
+      "defects": [
+        "LeakGeneration"
+      ],
+      "expect": "violation",
+      "invariant": "Reclaimed",
+      "erf": []
     }
   ],
   "findings": {
@@ -219,21 +770,21 @@
       "defect": "PagesDroppedOnRemove",
       "model": "BoltBtree",
       "invariant": "FreedExactlyOnce",
-      "regression": "tests/btree_rebalance.rs + tests/bucket_namespace.rs: removed_node_pages_are_returned_once, delete_child_then_parent_frees_each_page_once"
+      "regression": "tests/bucket_namespace.rs: delete_child_then_parent_frees_each_page_once + src/node.rs: merge_survivor_is_marked_for_rewrite_and_removed_page_returned_once"
     },
     "ERF-005": {
-      "defect": null,
-      "model": null,
-      "invariant": null,
+      "defect": "StopAtLeafEnd",
+      "model": "BoltCursor",
+      "invariant": "SeekLowerBound",
       "regression": "tests/cursor_contract.rs: seek_at_leaf_end_continues_to_next_leaf",
-      "note": "cursor seek defect: not expressible in the page/commit models; owned by the named dynamic regression (T304)"
+      "note": "Bounded cursor answers across three ordered leaves, including empty leaves."
     },
     "ERF-006": {
-      "defect": null,
-      "model": null,
-      "invariant": null,
+      "defect": "StopAtEmpty",
+      "model": "BoltCursor",
+      "invariant": "OrderedTraversal",
       "regression": "tests/cursor_contract.rs: traversal_skips_leaves_emptied_in_the_transaction",
-      "note": "cursor traversal defect: not expressible in the page/commit models; owned by the named dynamic regression (T304)"
+      "note": "Bounded cursor answers across three ordered leaves, including empty leaves."
     },
     "ERF-007": {
       "defect": "FreeFromStaleSnapshot",

@@ -10,12 +10,64 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_View_Panic",
-        "ledger_row": "bbolt-test-132",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1032
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1033
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1049
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1050
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1060
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1061
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "recover: view",
+      "expected bucket",
+      "omg"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1029,
+      "body_lines": 42
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_View_Panic",
@@ -32,7 +84,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-132",
       "requires_rust_status": "PASS"
@@ -42,5 +104,5 @@
     "named Rust executable evidence for TestDB_View_Panic must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b11ec070145e934a2ada320a1d185d17a214388a8cc695faa76324c5c67af17e"
+  "sha256": "sha256:fce487e91efd7d6f53a8002c7745dc87b3197128c5df8203d4e45b67c31616fe"
 }

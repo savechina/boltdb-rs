@@ -10,12 +10,92 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_ForEach",
-        "ledger_row": "bbolt-test-032",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "ForEach",
+        "line": 996
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1004
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1005
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1008
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1009
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1010
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1011
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1019
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1020
       }
     ],
+    "source_inputs": [
+      "bar",
+      "0002",
+      "baz",
+      "0001",
+      "csubbucket",
+      "foo",
+      "0000",
+      "widgets",
+      "b.ForEach failed",
+      "bucket creation failed",
+      "creation of subbucket failed",
+      "db.Update failed",
+      "bucket opening failed",
+      "db.View failed"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 979,
+      "body_lines": 49
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_ForEach",
@@ -32,7 +112,73 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoErrorf",
+        "line": 1000
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 1001
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1006
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1008
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1009
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1010
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1012
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1018
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NotNil",
+        "line": 1021
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoErrorf",
+        "line": 1025
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-032",
       "requires_rust_status": "PASS"
@@ -42,5 +188,5 @@
     "named Rust executable evidence for TestBucket_ForEach must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:27738424eb007af9885749e20eb2e4c8618d1220a38c55566365434733ca2d24"
+  "sha256": "sha256:dac9257c4fbd4c9df88c3552b163b75f0fda7f068bb66e24f75eaf62324674dd"
 }

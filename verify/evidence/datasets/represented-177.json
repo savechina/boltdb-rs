@@ -10,12 +10,31 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "Benchmark_FreelistRelease10K",
-        "ledger_row": "bbolt-benchmark-177",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "benchmark_FreelistRelease",
+        "line": 568
       }
     ],
+    "source_inputs": [
+      "10000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 568,
+      "body_lines": 1
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "Benchmark_FreelistRelease10K",
@@ -32,7 +51,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-benchmark-177",
       "requires_rust_status": "PASS"
@@ -42,5 +71,5 @@
     "named Rust executable evidence for Benchmark_FreelistRelease10K must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4cd77fc28a81ed344c3f958949c71d0a774f7b1e6f62e5ed0c671df90aa5aa7b"
+  "sha256": "sha256:cd991c022d08f1c780ba1ea6ae6d0aaf502a86090ee41ae0f9792f66bdc8d145"
 }

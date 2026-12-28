@@ -10,12 +10,53 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Get_NotFound",
-        "ledger_row": "bbolt-test-256",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 213
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 214
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 219
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 222
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "no_such_key",
+      "expected nil value"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 211,
+      "body_lines": 21
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_Get_NotFound",
@@ -32,7 +73,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-256",
       "requires_rust_status": "PASS"
@@ -42,5 +93,5 @@
     "named Rust executable evidence for TestTx_Get_NotFound must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:f50d22d6606c4524162a18f3dbffa08eebb12fc6e840ecce60c2d3842629bda4"
+  "sha256": "sha256:ff633bb10bbc711c9f8a172fa84c52b2367d892fa9fd1f546c2e28dd43e6dfdc"
 }

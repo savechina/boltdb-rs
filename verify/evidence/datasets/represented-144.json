@@ -10,12 +10,60 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "BenchmarkDBBatchAutomatic",
-        "ledger_row": "bbolt-benchmark-144",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1521
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1522
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1546
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1547
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Batch",
+        "line": 1549
       }
     ],
+    "source_inputs": [
+      "bench",
+      "filler",
+      "0",
+      "1000",
+      "1",
+      "4"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1518,
+      "body_lines": 45
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "BenchmarkDBBatchAutomatic",
@@ -32,7 +80,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-benchmark-144",
       "requires_rust_status": "PASS"
@@ -42,5 +100,5 @@
     "named Rust executable evidence for BenchmarkDBBatchAutomatic must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:de793dba3501c51110906cb15f1e46c93e81a68e7d21bd8f9d62c8e6f3d4dda0"
+  "sha256": "sha256:bb75fdfa44dd9e3d53170d09df5c4f65cf2177c5670957b1bc1b6052688b2040"
 }

@@ -10,12 +10,43 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CreateBucket_ErrTxClosed",
-        "ledger_row": "bbolt-test-254",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 181
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 185
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 189
       }
     ],
+    "source_inputs": [
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 179,
+      "body_lines": 16
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CreateBucket_ErrTxClosed",
@@ -32,7 +63,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-254",
       "requires_rust_status": "PASS"
@@ -42,5 +83,5 @@
     "named Rust executable evidence for TestTx_CreateBucket_ErrTxClosed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2e4fa0a186f8883e9483db1889b7da76a4c6e4c51e8c993e11898998290b57ab"
+  "sha256": "sha256:4f9f38a44206e72ad75a73dc319e7bd9c9aebe0a375a9092cc7669f47b22f85b"
 }

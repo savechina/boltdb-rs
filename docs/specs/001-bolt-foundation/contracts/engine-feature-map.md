@@ -172,7 +172,7 @@ authoritative machine-readable evidence.
 |---|---|---|---|---|
 | Single writer / many readers | `src/db.rs`, `src/tx.rs` | FR-006 | `tests/concurrency.rs` | ✅ |
 | Reader mapping snapshots, non-blocking remap | `src/db.rs` | FR-007, FR-043 | `tests/zero_copy_read.rs`, TLA+ `Remap` | ✅ |
-| `RawDB.meta_lock` (bbolt `metalock`) | `src/db.rs` | FR-007, FR-043, FR-055 | `tests/deterministic_simulation.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, TLA+ `PinWithSnapshot` | ✅ |
+| `RawDB.meta_lock` (bbolt `metalock`) | `src/db.rs` | FR-007, FR-043, FR-055 | `src/testing.rs:pending_release_waits_for_an_in_flight_reader_begin`, `tests/deterministic_simulation.rs:reader_pin_is_atomic_with_snapshot_under_writer_release`, TLA+ `PinWithSnapshot` | ✅ |
 | Fixed lock order | `src/db.rs`, `src/tx.rs` | FR-032 | `tests/concurrency.rs`, TLA+ `FixedLockOrder` | ✅ |
 | Batch coalescing/retry | `src/db.rs` | FR-037 | `tests/batch.rs` | ✅ |
 | Cross-process file lock + timeout | `src/db.rs`, `src/os.rs` | FR-014 | `tests/concurrency.rs:cross_process_lock_is_real` | ✅ child-process flock test (T261) |
@@ -223,18 +223,39 @@ outcome matrix (ERF-001–ERF-009) enforced by `scripts/verify.sh tla`.
 | `BeginRead`, `EndRead`, `PinWithSnapshot` | Reader snapshot and atomic pin | ✅ |
 | `CommitSuccess`, `CommitFailure`, `CommitResizeFailure`, `Rollback` | Atomic commit, torn meta, resize failure, rollback | ✅ |
 | `MetaNeverAheadOfData`, `DataSyncLost`, `NoDataSync` | Pre-meta data sync ordering | ✅ |
-| `SelectionHighestValid`, `MetaSlotFollowsParity`, `NoReuseOfPinned` | Highest valid meta, non-active slot, freelist pinning | ✅ |
+| `SelectionHighestValid`, `AlternatePublication`, `NoReuseOfPinned` | Highest valid meta, non-active slot, freelist pinning | ✅ |
 | `Remap`, `ReleasePending`, `BatchQueue`, `BatchCommit`, `BatchRetry` | Remap, pending release, batch retry | ✅ |
 | `FixedLockOrder`, `HandlePinned`, `ClosedHandlesDisabled`, `CloseRequiresIdle` | Lock order, handles, close/reopen | ✅ |
-| `PutKey`, `DeleteKey`, `SplitNode`, `MergeNodes`, `RemoveEmptyNode`, `CollapseRoot`, `SpillNode`, `PublishTree` | Coupled B+tree mutation and publication | ✅ bounded (≤6 keys, ≤12 pages, 2 levels) |
+| `PutKey`, `DeleteKey`, `SplitNode`, `MergeNodes`, `RemoveEmptyNode`, `CollapseRoot`, `SpillNode`, `PublishTree` | Coupled B+tree mutation and publication | bounded (2 keys, 4 pages, 3 nodes, 2 levels) |
 | `OrderedLeaves`, `SeparatorIsFirstChild`, `ReachableEqualsStaged`, `NoPageZeroReference`, `LiveFreeDisjoint`, `FreedExactlyOnce`, `MergedPairAdjacent` | Tree ordering, reachability, page freeing | ✅ |
-| Defect matrix (`SiblingByAccessOrder`, `SurvivorNotRewritten`, `PlaceholderSeparator`, `PagesDroppedOnRemove`, `FreeFromStaleSnapshot`, `NoDataSync`, `PinAfterSnapshot`) | Non-vacuity for ERF-001–ERF-009 | ✅ `outcomes.json` |
+| Defect matrix (`SiblingByAccessOrder`, `SurvivorNotRewritten`, `PlaceholderSeparator`, `PagesDroppedOnRemove`, `FreeFromStaleSnapshot`, `NoDataSync`, `PinAfterSnapshot`) | Negative controls for ERF-001–004 and ERF-007–009 | ✅ `outcomes.json` |
+| `BoltRecovery` | One managed write, abort, persisted child and pinned generation | bounded |
+| `BoltNamespace` | Move a grandchild to root before ancestor deletion | bounded |
+| `BoltBatch` | Admission, queue detachment, solo retry ownership and notification across capacity changes | 4 callers, capacities 1 and 2 |
+| `BoltGrowth` | Commit capacity, spare page and chunk bound | 18 pages, 8-page chunk |
+| `BoltRebalance` | Moved descendants must finish before inline decision | Four leaves, two siblings |
+| `BoltSplit` | Bulk partition order and retained slots | 12 entries, all prefix sizes with two entries per side |
+| `BoltProbe` | Page discovery, truncation, generation choice and exported metadata order | 16 power-of-two sizes, 7 length classes, 3 ranks per slot |
+| `BoltCursor` | ERF-005 and ERF-006, seek and bidirectional traversal across empty leaves | 3 leaves, all subsets of 6 keys, 14 targets |
+| `BoltFreelist` | Reload excludes pending pages and release excludes reader pins | All subsets of txids 0–3, two page IDs |
+| `AlternatePublication` in both core models | A publication must preserve the previous valid slot regardless of the initial physical slot | `PublishByParity` exposes the two-slot counterexample |
 
-**Not modeled** (owned by other layers): cross-process lock timeout, sequence
-wrap, nested-bucket hierarchy and `move_bucket`, inline↔page bucket
-transitions, cursor traversal, txid wrap, `no_sync`/`no_grow_sync` durability
-boundaries, and statistics accounting. These are covered by
-integration/fuzz/DST/Kani/Verus and the named Phase 38 regressions.
+### Coverage limits
+
+The core bounds are 10 steps for commits and 12 for the tree, with two
+readers, one handle and a maximum txid of 3. The models store key sets.
+They cannot represent duplicate byte records inside one leaf, torn values,
+arbitrary tree depth or all bucket moves. The namespace check covers one
+path and three inline sizes. The cursor check models one move on a fixed
+layout. The probe check assumes decoded validity and one true page size.
+Rust tests and the Go replay independently exercise the codecs and real files.
+
+`FixedLockOrder` checks a prefix of three abstract locks. It cannot establish
+deadlock freedom of Rust threads or fairness. `Remap` leaves reader state
+unchanged by construction. Real mmap lifetimes, cross-process lock timeout,
+sequence and txid wrap, no-sync durability, filesystem faults and statistics
+need separate checks. There is no refinement proof from Rust to these models.
+See [the model guide](../../../../verify/specs/README.md) for controls and bounds.
 
 ## 13. Performance approach for the compatibility API
 
@@ -326,3 +347,23 @@ instead of a panic, `Info::mapped_bytes`, function-pointer stringers, a
 `Vec<CheckError>` result, `f64` fill percent); pluggable logging,
 `Tx.WriteFlag`, and `OpenFile` are provided by Phase 43 (FR-067, CD-12/CD-13);
 the CLI and surgery are ported outside the library surface; no CLI product is shipped (Phase 44, FR-068).
+
+### Capability and evidence qualifiers (Phase 94)
+
+Provided in the symbol ledger means a public counterpart exists. Read its
+mapping with the following qualifiers. Exact applies only to observations
+compared byte-for-byte. Other mappings are Rust equivalents unless qualified
+below. Derived describes how a scenario is exercised and is independent of
+the capability classification.
+
+| Surface | Class | Boundary |
+|---|---|---|
+| Tx.WriteTo, Tx.Copy | Adapted | Result without count, bounded snapshot chunks by default |
+| Tx.CopyFile | Adapted | Atomic replacement, source permissions, no mode argument |
+| Info.Data | Adapted | Mapped length, no raw pointer |
+| Options.MmapFlags, DB.MmapFlags | Partial | Linux MAP_POPULATE at open and growth, other raw flags ignored |
+| DB.FreelistType, DB.Mlock, DB.NoGrowSync | Adapted | Open-time settings |
+| CLI bench workloads | Rust equivalent | Structural comparison, host-dependent timing and random keys |
+| CLI Go runtime profile switches | Unsupported | Explicit diagnostic before file creation |
+| TestOpen_MetaInitWriteError | Derived | Descriptor fault, upstream skip retained |
+| Freelist reset and reader remap | Adapted | Phase 86 per-engine assertions |

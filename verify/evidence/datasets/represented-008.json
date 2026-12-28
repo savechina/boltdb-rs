@@ -10,12 +10,66 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Put_Large",
-        "ledger_row": "bbolt-test-008",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 177
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 178
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 183
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 192
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 193
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 195
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "0",
+      "X",
+      "100",
+      "200",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 173,
+      "body_lines": 34
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Put_Large",
@@ -32,7 +86,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 195,
+        "line": 196
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-008",
       "requires_rust_status": "PASS"
@@ -42,5 +108,5 @@
     "named Rust executable evidence for TestBucket_Put_Large must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:bca740824389c1a3ac150fe9a6b5734489a191d357aa2bd6ba061c4e4a61a3ea"
+  "sha256": "sha256:d8141f16d2af8b456467a3220e438c65e1b0bb457a1f1508624b63e59551a4e7"
 }

@@ -84,14 +84,15 @@
       "proofs": [
         "array_freelist_page_roundtrip",
         "freelist_decode_is_panic_free",
-        "freelist_overflow_marker_boundary"
+        "freelist_overflow_marker_boundary",
+        "freelist_reader_gap_membership"
       ],
       "requirements": [
         "FR-004",
         "FR-048",
         "FR-062"
       ],
-      "bounds": "<= 4 free ids; 128-byte pages; u16::MAX sentinel boundary; short/truncated decode rejection",
+      "bounds": "<= 4 free ids; 128-byte pages; u16::MAX sentinel boundary; short/truncated decode rejection; arbitrary u64 reader endpoints and candidate ID",
       "owner": "format"
     },
     {
@@ -125,7 +126,7 @@
         "FR-048",
         "FR-062"
       ],
-      "bounds": "page size 1..4096; arbitrary pgid/overflow; i16 stat inputs",
+      "bounds": "nonzero u32 page size; arbitrary pgid/overflow; i16 stat inputs",
       "owner": "tx"
     }
   ]

@@ -10,12 +10,92 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_QuickCheck_Reverse",
-        "ledger_row": "bbolt-test-094",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 746
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 750
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 755
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 759
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 768
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 772
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 772
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Last",
+        "line": 773
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Prev",
+        "line": 773
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 785
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 791
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 740,
+      "body_lines": 57
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_QuickCheck_Reverse",
@@ -32,7 +112,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "items",
+        "nearest_read_line": 773,
+        "line": 774
+      },
+      {
+        "kind": "equality",
+        "expect": "items",
+        "nearest_read_line": 773,
+        "line": 776
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-094",
       "requires_rust_status": "PASS"
@@ -42,5 +140,5 @@
     "named Rust executable evidence for TestCursor_QuickCheck_Reverse must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:6d460fb0db942ddc2f7d4a914ba4a63b0772cf6c5fb9bf9d32fe18e183f4eb1f"
+  "sha256": "sha256:2ad8191704646fce79792cdf59c1c221eadc80da5b6f88996b12e1ddc0357621"
 }

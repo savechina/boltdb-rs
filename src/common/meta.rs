@@ -132,6 +132,9 @@ impl Meta {
     /// `freelist_sync` is true for databases that persist a freelist page.
     /// Those databases must never publish the no-freelist sentinel; only a
     /// `no_freelist_sync` commit may do so.
+    // INVARIANT(indexing): see the comment on the span writes below — every
+    // offset is a compile-time constant pinned by the module const asserts.
+    #[allow(clippy::indexing_slicing)]
     pub(crate) fn write_to_buffer(&mut self, buffer: &mut [u8], freelist_sync: bool) -> Result<()> {
         if freelist_sync && self.freelist == PGID_NO_FREELIST {
             return Err(Error::Invalid);
@@ -143,6 +146,10 @@ impl Meta {
         let bytes = buffer
             .get_mut(..META_PAGE_SIZE + PAGE_HEADER_SIZE)
             .ok_or(Error::Invalid)?;
+        // INVARIANT(indexing): every span below lies inside the
+        // `META_PAGE_SIZE + PAGE_HEADER_SIZE` prefix checked above; the
+        // offsets are compile-time constants pinned by the const asserts at
+        // the top of this module.
         bytes[PAGE_ID_OFFSET..PAGE_ID_OFFSET + U64_SIZE].copy_from_slice(&page_id.to_le_bytes());
         bytes[PAGE_FLAGS_OFFSET..PAGE_FLAGS_OFFSET + U16_SIZE]
             .copy_from_slice(&PageFlags::META_PAGE.bits().to_le_bytes());
@@ -179,6 +186,10 @@ impl Meta {
     // Sum64 generates the checksum for the meta with bbolt's FNV-1a 64-bit
     // hash. Keeping the loop local (instead of a hasher object) makes the
     // checksum total and bounded for Kani and avoids a hash-state abstraction.
+    // INVARIANT(indexing): every offset below is a compile-time constant
+    // against the fixed `[u8; META_CHECKSUM_PAYLOAD_SIZE]` payload, pinned by
+    // the module const asserts.
+    #[allow(clippy::indexing_slicing)]
     pub fn sum64(&self) -> u64 {
         let mut payload = [0_u8; META_CHECKSUM_PAYLOAD_SIZE];
         payload[META_MAGIC_OFFSET..META_VERSION_OFFSET].copy_from_slice(&self.magic.to_le_bytes());
@@ -456,14 +467,23 @@ impl Meta {
 /// empty root leaf (page 3). Matches bbolt `DB.init`.
 pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     let mut buf = vec![0u8; page_size * INITIAL_PAGE_COUNT];
-    for i in 0..META_SLOT_COUNT {
+    let meta_slot = |buf: &mut [u8], i: usize| -> Result<()> {
         let mut m = Meta::new_init(page_size, i as TxId);
-        m.write_to_buffer(&mut buf[i * page_size..(i + 1) * page_size], true)?;
+        let span = buf
+            .get_mut(i * page_size..(i + 1) * page_size)
+            .ok_or(Error::Invalid)?;
+        m.write_to_buffer(span, true)
+    };
+    for i in 0..META_SLOT_COUNT {
+        meta_slot(&mut buf, i)?;
     }
     {
         PageHeader::write_to_buffer(
-            &mut buf[INITIAL_FREELIST_PGID as usize * page_size
-                ..(INITIAL_FREELIST_PGID as usize + 1) * page_size],
+            buf.get_mut(
+                INITIAL_FREELIST_PGID as usize * page_size
+                    ..(INITIAL_FREELIST_PGID as usize + 1) * page_size,
+            )
+            .ok_or(Error::Invalid)?,
             INITIAL_FREELIST_PGID,
             PageFlags::FREELIST_PAGE,
             0,
@@ -472,8 +492,11 @@ pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     }
     {
         PageHeader::write_to_buffer(
-            &mut buf[INITIAL_ROOT_PGID as usize * page_size
-                ..(INITIAL_ROOT_PGID as usize + 1) * page_size],
+            buf.get_mut(
+                INITIAL_ROOT_PGID as usize * page_size
+                    ..(INITIAL_ROOT_PGID as usize + 1) * page_size,
+            )
+            .ok_or(Error::Invalid)?,
             INITIAL_ROOT_PGID,
             PageFlags::LEAF_PAGE,
             0,
@@ -483,55 +506,56 @@ pub(crate) fn init_buffer(page_size: usize) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-/// Select the highest-txid valid meta from a file image (bbolt `DB.meta`),
-/// checking page identity, magic, version, and checksum. Returns `Err(Invalid)`
-/// when both copies are invalid (no panic).
+/// Prefix sufficient for validating one page without reading its padding.
+pub(crate) const META_PREFIX: usize = PAGE_HEADER_SIZE + META_PAGE_SIZE;
+
+/// Require two complete physical pages even when only their prefixes are read.
+pub(crate) fn slots_fit(len: usize, page_size: usize) -> bool {
+    page_size >= META_PREFIX && page_size <= len / META_SLOT_COUNT
+}
+
+/// Keep the exact validated copies used for recovery and subsequent commits.
+pub(crate) struct RecoveredMeta {
+    /// Highest valid transaction, preferring the lower slot on a tie.
+    pub active: Meta,
+    /// Valid metadata from physical page zero.
+    pub lower: Option<Meta>,
+    /// Valid metadata from physical page one.
+    pub upper: Option<Meta>,
+}
+
+/// Decode each slot independently so a corrupt generation cannot hide its peer.
+pub(crate) fn recover_meta(lower: &[u8], upper: &[u8], page_size: usize) -> Result<RecoveredMeta> {
+    let mut invalid_reason = Error::Invalid;
+    let mut decode = |slot: &[u8]| match decode_meta_slot(slot, page_size) {
+        Ok(meta) => Some(meta),
+        Err(error) => {
+            if meta_error_rank(&error) > meta_error_rank(&invalid_reason) {
+                invalid_reason = error;
+            }
+            None
+        }
+    };
+    let lower = decode(lower);
+    let upper = decode(upper);
+    Ok(RecoveredMeta {
+        active: select_highest_valid_slot(lower, upper, invalid_reason)?,
+        lower,
+        upper,
+    })
+}
+
+/// Exercise the same length guard and recovery on an in-memory file image.
+#[cfg(any(test, kani))]
 pub(crate) fn select_meta(buf: &[u8], page_size: usize) -> Result<Meta> {
-    let total = page_size
-        .checked_mul(META_SLOT_COUNT)
-        .ok_or(Error::Invalid)?;
-    if buf.len() < total {
+    if !slots_fit(buf.len(), page_size) {
         return Err(Error::Invalid);
     }
-    // Decode each fixed slot independently. A malformed slot must not
-    // short-circuit recovery from the other (FR-003).
-    let mut invalid_reason = Error::Invalid;
-    let lower = match decode_meta_slot(buf.get(..page_size).ok_or(Error::Invalid)?, page_size) {
-        Ok(meta) => Some(meta),
-        Err(error) => {
-            invalid_reason = retain_specific_meta_error(invalid_reason, error);
-            None
-        }
-    };
-    let upper = match decode_meta_slot(buf.get(page_size..total).ok_or(Error::Invalid)?, page_size)
-    {
-        Ok(meta) => Some(meta),
-        Err(error) => {
-            invalid_reason = retain_specific_meta_error(invalid_reason, error);
-            None
-        }
-    };
-    select_highest_valid_slot(lower, upper, invalid_reason)
+    let (lower, upper) = buf.split_at(page_size);
+    Ok(recover_meta(lower, upper, page_size)?.active)
 }
 
-/// Decode both fixed meta slots independently so recovery can cache every
-/// valid on-disk copy even when a transaction id does not match its physical
-/// slot (ERF-020).
-pub(crate) fn decode_meta_slots(buf: &[u8], page_size: usize) -> (Option<Meta>, Option<Meta>) {
-    let total = match page_size.checked_mul(META_SLOT_COUNT) {
-        Some(total) => total,
-        None => return (None, None),
-    };
-    let lower = buf
-        .get(..page_size)
-        .and_then(|slot| decode_meta_slot(slot, page_size).ok());
-    let upper = buf
-        .get(page_size..total)
-        .and_then(|slot| decode_meta_slot(slot, page_size).ok());
-    (lower, upper)
-}
-
-fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
+pub(crate) fn decode_meta_slot(buffer: &[u8], page_size: usize) -> Result<Meta> {
     let meta = Meta::from_page_body(buffer)?;
     if meta.page_size() != page_size as u32 {
         return Err(Error::Invalid);
@@ -558,16 +582,6 @@ pub(crate) fn select_highest_valid_slot(
         (Some(lower), None) => Ok(lower),
         (None, Some(upper)) => Ok(upper),
         (None, None) => Err(invalid_reason),
-    }
-}
-
-/// Keep the most reference-specific validation failure when both metadata
-/// generations are rejected. Identity/decode failures remain `Invalid`.
-fn retain_specific_meta_error(current: Error, next: Error) -> Error {
-    if meta_error_rank(&next) > meta_error_rank(&current) {
-        next
-    } else {
-        current
     }
 }
 

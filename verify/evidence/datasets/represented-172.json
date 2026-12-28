@@ -10,12 +10,49 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_E2E_Rollbacks",
-        "ledger_row": "bbolt-test-172",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 425
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 433
       }
     ],
+    "source_inputs": [
+      "2",
+      "5",
+      "0",
+      "1",
+      "8",
+      "6",
+      "4",
+      "13",
+      "3",
+      "14",
+      "15",
+      "16",
+      "1337"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 419,
+      "body_lines": 18
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_E2E_Rollbacks",
@@ -32,7 +69,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-172",
       "requires_rust_status": "PASS"
@@ -42,5 +89,5 @@
     "named Rust executable evidence for TestFreelist_E2E_Rollbacks must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:53e8a97c46425d2becc9296bb069f73646de5c9508500f8cd9cb591a2d50ba22"
+  "sha256": "sha256:7d60933109ac2bad08e15c0f1fb804dadb5d7cf19941d24018028044d539f8d9"
 }

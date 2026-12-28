@@ -10,12 +10,99 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Stats_Nested",
-        "ledger_row": "bbolt-test-044",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1532
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1533
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1538
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1543
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1548
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1553
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1558
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1570
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1571
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 1572
       }
     ],
+    "source_inputs": [
+      "foo",
+      "bar",
+      "baz",
+      "0",
+      "100",
+      "10",
+      "2",
+      "122",
+      "3",
+      "16",
+      "101",
+      "11",
+      "4096",
+      "8192",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1529,
+      "body_lines": 100
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Stats_Nested",
@@ -32,7 +119,45 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "BranchAlloc"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchInuse"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchOverflowN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchPageN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BucketN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "Depth"
+      },
+      {
+        "kind": "statistics",
+        "counter": "InlineBucketInuse"
+      },
+      {
+        "kind": "statistics",
+        "counter": "InlineBucketN"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-044",
       "requires_rust_status": "PASS"
@@ -40,7 +165,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestBucket_Stats_Nested must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:7f340e2e286bea62bdea161d8af372487689adeb8be6d555ad26799b84d4c4ff"
+  "sha256": "sha256:f9fc7f3d1e48d79803c743224be0fdf3756b01d479e48311801cabdd58989cf0"
 }

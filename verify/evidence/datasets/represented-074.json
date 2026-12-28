@@ -10,12 +10,63 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestGetCommand_Run",
-        "ledger_row": "bbolt-test-074",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 403
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 404
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 410
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 414
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 422
       }
     ],
+    "source_inputs": [
+      "printable data",
+      "foo",
+      "foo-1",
+      "non printable data",
+      "bar",
+      "100001",
+      "get",
+      "pages",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 375,
+      "body_lines": 63
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestGetCommand_Run",
@@ -32,7 +83,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 432
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-074",
       "requires_rust_status": "PASS"
@@ -42,5 +105,5 @@
     "named Rust executable evidence for TestGetCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:808f782adcfaf1525f1c3abe07da4622da559114df10c7db5e33503a5973d5d8"
+  "sha256": "sha256:bf84e48b9d429a39dc78e75e68ec9279777623e2777e1b5ddc2927b98a99fb95"
 }

@@ -10,12 +10,89 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_RecoverFreeList",
-        "ledger_row": "bbolt-test-117",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 593
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 600
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 604
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 608
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 613
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 618
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 622
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 626
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 633
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 644
       }
     ],
+    "source_inputs": [
+      "no free pages on NoFreelistSync reopen",
+      "8192",
+      "0",
+      "100",
+      "50"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 589,
+      "body_lines": 61
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_RecoverFreeList",
@@ -32,7 +109,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-117",
       "requires_rust_status": "PASS"
@@ -42,5 +129,5 @@
     "named Rust executable evidence for TestOpen_RecoverFreeList must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:640627c1871b9f3f1d9d8730618dcca8b8fc8042f05610e3f160ad66daa0f42b"
+  "sha256": "sha256:6c79624883b173f26934969b6a65d52cb268e9b53bd3628341514d957c1dce24"
 }

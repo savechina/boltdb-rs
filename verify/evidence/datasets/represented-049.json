@@ -10,12 +10,99 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Delete_Quick",
-        "ledger_row": "bbolt-test-049",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 1940
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1945
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1946
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1954
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1955
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1957
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1968
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1969
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 1969
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1976
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1977
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "ForEach",
+        "line": 1977
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "skipping test in short mode.",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1935,
+      "body_lines": 59
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Delete_Quick",
@@ -32,7 +119,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-049",
       "requires_rust_status": "PASS"
@@ -42,5 +139,5 @@
     "named Rust executable evidence for TestBucket_Delete_Quick must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4f691593511cfae80c29dc1ce27f9892359d0cefb74322d29671ed4dfe1ad6f7"
+  "sha256": "sha256:bd42baa9363084e15e4feee7bc2815796cdb380ce5550d043994439db399da2a"
 }

@@ -104,3 +104,105 @@ impl TestDb {
         })
     }
 }
+
+/// Thread-local measurements for the single-threaded performance probe.
+pub(crate) mod timing {
+    use std::cell::Cell;
+    use std::time::Instant;
+
+    thread_local! {
+        static SAMPLE: Cell<(u64,u64)> = const { Cell::new((0,0)) };
+        static WRITER: Cell<Option<Held>> = const { Cell::new(None) };
+    }
+
+    /// Start an independent operation sample.
+    pub(crate) fn reset() {
+        SAMPLE.set((0, 0));
+    }
+
+    /// Return total acquisition and hold durations in nanoseconds.
+    pub(crate) fn sample() -> (u64, u64) {
+        SAMPLE.get()
+    }
+
+    /// Ends immediately before its corresponding lock guard drops.
+    pub(crate) struct Held(Instant);
+
+    impl Held {
+        /// Record acquisition latency and start the critical section.
+        pub(crate) fn acquired(start: Instant) -> Self {
+            let now = Instant::now();
+            let (wait, hold) = sample();
+            SAMPLE.set((wait + (now - start).as_nanos() as u64, hold));
+            Self(now)
+        }
+    }
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            let (wait, hold) = sample();
+            SAMPLE.set((wait, hold + self.0.elapsed().as_nanos() as u64));
+        }
+    }
+
+    /// Track the writer across begin and close in a synchronous update.
+    pub(crate) fn writer(timer: Option<Held>) {
+        WRITER.set(timer);
+    }
+}
+
+type PinGate = (std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+thread_local! {
+    static PIN_GATE: std::cell::Cell<Option<PinGate>> = const { std::cell::Cell::new(None) };
+}
+
+/// Only the reader armed by the test pauses, exactly once under the meta lock.
+pub(crate) fn before_reader_pin() {
+    if let Some((entered, resume)) = PIN_GATE.take() {
+        entered.send(()).unwrap();
+        resume
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+    }
+}
+
+#[test]
+fn pending_release_waits_for_an_in_flight_reader_begin() {
+    use std::{sync::mpsc, thread, time::Duration};
+    let dir = tempfile::tempdir().unwrap();
+    let db = DB::open_with(
+        dir.path().join("pin.db"),
+        Options::default().page_size(1024),
+    )
+    .unwrap();
+    db.update(|tx| tx.create_bucket(b"b")?.put(b"k", b"old"))
+        .unwrap();
+    let (entered, paused) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let (started, starting) = mpsc::channel();
+    let (done, finished) = mpsc::channel();
+    let timeout = Duration::from_secs(3);
+    let reader_db = db.clone();
+    let reader = thread::spawn(move || {
+        PIN_GATE.set(Some((entered, resume)));
+        let tx = reader_db.begin().unwrap();
+        assert_eq!(tx.bucket(b"b").unwrap().get(b"k"), Some(b"old".as_slice()));
+        tx.rollback().unwrap();
+    });
+    paused.recv_timeout(timeout).unwrap();
+    assert!(db.0.meta_lock.try_write().is_none());
+    let writer = thread::spawn(move || {
+        started.send(()).unwrap();
+        db.begin_writable().unwrap().rollback().unwrap();
+        done.send(()).unwrap();
+    });
+    starting.recv_timeout(timeout).unwrap();
+    assert_eq!(
+        finished.recv_timeout(Duration::from_secs(2)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    release.send(()).unwrap();
+    finished.recv_timeout(timeout).unwrap();
+    reader.join().unwrap();
+    writer.join().unwrap();
+}

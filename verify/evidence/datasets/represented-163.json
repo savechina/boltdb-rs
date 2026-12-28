@@ -10,12 +10,139 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_releaseRange",
-        "ledger_row": "bbolt-test-163",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 211
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 212
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "uint64",
+        "line": 215
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "common.Pgid",
+        "line": 216
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "uint64",
+        "line": 216
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 219
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 221
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 225
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 225
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "uint32",
+        "line": 225
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "f.releaseRange",
+        "line": 229
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 232
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "common.Pgids",
+        "line": 232
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "f.freePageIds",
+        "line": 232
       }
     ],
+    "source_inputs": [
+      "Single pending in range",
+      "Single pending with minimum end range",
+      "Single pending outsize minimum end range",
+      "Single pending with minimum begin range",
+      "Single pending outside minimum begin range",
+      "Single pending in minimum range",
+      "Single pending and read transaction at 199",
+      "Out of order ranges",
+      "3",
+      "1",
+      "100",
+      "200",
+      "300",
+      "199",
+      "101",
+      "198",
+      "4",
+      "201",
+      "150",
+      "125",
+      "5",
+      "6",
+      "175",
+      "7",
+      "2",
+      "9",
+      "50",
+      "149",
+      "151",
+      "10",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 109,
+      "body_lines": 128
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_releaseRange",
@@ -32,7 +159,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 232
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-163",
       "requires_rust_status": "PASS"
@@ -42,5 +181,5 @@
     "named Rust executable evidence for TestFreelist_releaseRange must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:9d4ac536509a3321a1d4baca86e4527f81192df2bf13fd1a39eae141537efb10"
+  "sha256": "sha256:01e86cbe3da8beecb9b377e19874b50d0e14e458878cf0ee0707ec9cc4615e3b"
 }

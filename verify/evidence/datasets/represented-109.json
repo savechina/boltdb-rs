@@ -10,12 +10,88 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_Size_Large",
-        "ledger_row": "bbolt-test-109",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 343
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 344
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 346
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 358
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 369
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 373
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 374
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 374
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 378
       }
     ],
+    "source_inputs": [
+      "data",
+      "short mode",
+      "0",
+      "10000",
+      "1000",
+      "50",
+      "1",
+      "30",
+      "0600",
+      "5"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 329,
+      "body_lines": 66
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_Size_Large",
@@ -32,7 +108,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-109",
       "requires_rust_status": "PASS"
@@ -42,5 +128,5 @@
     "named Rust executable evidence for TestOpen_Size_Large must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:fea6dc3c0315be37fb5b55f2709f805d9a379dac6c8e0e2e318d22f6a2efb8f1"
+  "sha256": "sha256:d7cc5bdf7d20c03bb4410d31a8bd73d9cf2a6ce55deff61255ee6f15e7877f01"
 }

@@ -381,3 +381,154 @@ fn batch_failed_callback_does_not_publish_partial_effects() {
     })
     .unwrap();
 }
+
+#[test]
+fn batch_mixes_with_concurrent_update_and_view() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.update(|tx| {
+        tx.create_bucket(b"b")?.put(b"seed", b"stable")?;
+        Ok(())
+    })
+    .unwrap();
+
+    let barrier = Arc::new(Barrier::new(12));
+    let mut handles = Vec::new();
+    for i in 0..4u32 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || -> Result<(), boltdb::Error> {
+            barrier.wait();
+            db.batch(move |tx| {
+                let bucket = tx.bucket(b"b").unwrap();
+                bucket.put(format!("batch-{i}-a").as_bytes(), b"v")?;
+                bucket.put(format!("batch-{i}-b").as_bytes(), b"v")?;
+                Ok(())
+            })
+        }));
+    }
+    for i in 0..4u32 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || -> Result<(), boltdb::Error> {
+            barrier.wait();
+            db.update(|tx| {
+                let bucket = tx.bucket(b"b").unwrap();
+                bucket.put(format!("update-{i}-a").as_bytes(), b"v")?;
+                bucket.put(format!("update-{i}-b").as_bytes(), b"v")?;
+                Ok(())
+            })
+        }));
+    }
+    for _ in 0..4 {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        handles.push(thread::spawn(move || -> Result<(), boltdb::Error> {
+            barrier.wait();
+            for _ in 0..25 {
+                db.view(|tx| {
+                    let bucket = tx.bucket(b"b").unwrap();
+                    assert_eq!(bucket.get(b"seed"), Some(b"stable".as_slice()));
+                    for i in 0..4u32 {
+                        for prefix in ["batch", "update"] {
+                            let a = bucket
+                                .get(format!("{prefix}-{i}-a").as_bytes())
+                                .map(|value| value == b"v");
+                            let b = bucket
+                                .get(format!("{prefix}-{i}-b").as_bytes())
+                                .map(|value| value == b"v");
+                            assert_eq!(a, b, "partial snapshot while observing {prefix}-{i}");
+                            assert!(
+                                a.is_none_or(|present| present),
+                                "unexpected value for {prefix}-{i}"
+                            );
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+            Ok(())
+        }));
+    }
+
+    for (caller, handle) in handles.into_iter().enumerate() {
+        let result = handle.join().expect("caller thread panicked");
+        assert!(result.is_ok(), "caller {caller} failed");
+    }
+
+    db.view(|tx| {
+        let bucket = tx.bucket(b"b").unwrap();
+        assert_eq!(bucket.get(b"seed"), Some(b"stable".as_slice()));
+        for i in 0..4u32 {
+            for prefix in ["batch", "update"] {
+                assert_eq!(
+                    bucket.get(format!("{prefix}-{i}-a").as_bytes()),
+                    Some(b"v".as_slice())
+                );
+                assert_eq!(
+                    bucket.get(format!("{prefix}-{i}-b").as_bytes()),
+                    Some(b"v".as_slice())
+                );
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn batch_returns_the_solo_error_and_preserves_callback_state() {
+    let t = common::TempDb::new();
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    let mut first = true;
+    let result = db.batch(move |_| {
+        if std::mem::take(&mut first) {
+            Err(boltdb::Error::Invalid)
+        } else {
+            Err(boltdb::Error::BucketNotFound)
+        }
+    });
+    assert!(matches!(result, Err(boltdb::Error::BucketNotFound)));
+}
+
+#[test]
+fn batch_panic_retries_on_submitter_without_losing_peer() {
+    let t = common::TempDb::new();
+    let db = Arc::new(DB::open_with(t.path(), opts()).unwrap());
+    db.set_max_batch_size(2).unwrap();
+    db.set_max_batch_delay(Duration::from_secs(1)).unwrap();
+    let start = Arc::new(Barrier::new(2));
+    let peer = {
+        let db = db.clone();
+        let start = start.clone();
+        thread::spawn(move || {
+            start.wait();
+            db.batch(|tx| tx.create_bucket(b"peer").map(|_| ()))
+        })
+    };
+    let owner = thread::current().id();
+    let mut first = true;
+    start.wait();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        db.batch(move |tx| {
+            if std::mem::take(&mut first) {
+                tx.create_bucket(b"discard")?;
+                panic!("group attempt");
+            }
+            assert_eq!(thread::current().id(), owner);
+            assert!(tx.bucket(b"discard").is_none());
+            panic!("solo attempt");
+        })
+    }));
+    peer.join().unwrap().unwrap();
+    assert_eq!(
+        result.unwrap_err().downcast_ref::<&str>(),
+        Some(&"solo attempt")
+    );
+    db.view(|tx| {
+        assert!(tx.bucket(b"peer").is_some());
+        assert!(tx.bucket(b"discard").is_none());
+        Ok(())
+    })
+    .unwrap();
+}

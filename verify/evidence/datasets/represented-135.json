@@ -10,12 +10,59 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDBStats_Sub",
-        "ledger_row": "bbolt-test-135",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "b.Sub",
+        "line": 1164
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "TxStats.GetPageCount",
+        "line": 1165
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 1166
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "TxStats.GetPageCount",
+        "line": 1166
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 1171
       }
     ],
+    "source_inputs": [
+      "3",
+      "4",
+      "10",
+      "14",
+      "7"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1158,
+      "body_lines": 18
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDBStats_Sub",
@@ -32,7 +79,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-135",
       "requires_rust_status": "PASS"
@@ -42,5 +99,5 @@
     "named Rust executable evidence for TestDBStats_Sub must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:879601ed2e5d2b11300ee70206011aa28578aea4ff1385ac3296e8a06541ecfd"
+  "sha256": "sha256:65ce2d1e23f9beb092731b5eb9c4a78403a5cbcb1cf65f388447e0cb59dffe6d"
 }

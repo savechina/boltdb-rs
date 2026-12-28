@@ -10,12 +10,77 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_ForEachBucket_NoBuckets",
-        "ledger_row": "bbolt-test-034",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "ForEachBucket",
+        "line": 1077
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1085
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1086
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1089
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1091
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1100
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1101
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "0000",
+      "baz",
+      "0001",
+      "b.ForEach failed",
+      "bucket creation failed",
+      "creation of subbucket failed",
+      "db.Update failed",
+      "bucket opening failed",
+      "db.View failed"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1072,
+      "body_lines": 38
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_ForEachBucket_NoBuckets",
@@ -32,7 +97,73 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoErrorf",
+        "line": 1081
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Emptyf",
+        "line": 1082
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1087
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1089
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1090
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1091
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1092
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoErrorf",
+        "line": 1098
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NotNil",
+        "line": 1102
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoErrorf",
+        "line": 1106
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-034",
       "requires_rust_status": "PASS"
@@ -42,5 +173,5 @@
     "named Rust executable evidence for TestBucket_ForEachBucket_NoBuckets must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:367b2d9dbfa054a47b43d3a90323114661dc350aa20e450b7430a9a2ca135c17"
+  "sha256": "sha256:cb735aee81aac7c05cc60555eb8dcc9878cb99d2c5c24f3ebec3d9efd0cf5884"
 }

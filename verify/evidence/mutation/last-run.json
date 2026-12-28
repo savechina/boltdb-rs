@@ -1,0 +1,69 @@
+{
+  "schema_version": "1",
+  "generated_date": "2026-12-28",
+  "tool": {
+    "cargo_mutants": "27.1.0",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "scope": [
+    "src/cursor.rs",
+    "src/freelist.rs",
+    "src/node.rs"
+  ],
+  "budget": {
+    "named_ratio": 0.9,
+    "overall_ratio": 0.85
+  },
+  "summary": {
+    "total": 470,
+    "caught": 431,
+    "missed": 2,
+    "timeout": 0,
+    "unviable": 37
+  },
+  "named": {
+    "functions": [
+      "Cursor<'tx>::next",
+      "Cursor<'tx>::prev",
+      "Cursor<'tx>::seek",
+      "Freelist::merge_spans",
+      "NodeArena::merge_into",
+      "NodeArena::rebalance",
+      "NodeArena::rebalance_all",
+      "NodeArena::spill",
+      "NodeArena::spill_node",
+      "NodeArena::split_node_id",
+      "NodeArena::split_with_hook",
+      "NodeArena::split_with_sink",
+      "RawCursor<'tx>::mapped_seek",
+      "RawCursor<'tx>::next",
+      "RawCursor<'tx>::prev",
+      "RawCursor<'tx>::seek",
+      "merge_page_ids",
+      "split_node_index"
+    ],
+    "caught": 93,
+    "total": 95,
+    "ratio": 0.978947
+  },
+  "overall": {
+    "caught": 431,
+    "total": 433,
+    "ratio": 0.995381
+  },
+  "missed": [
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::split_node_id",
+      "name": "src/node.rs:444:47: replace * with + in NodeArena::split_node_id",
+      "line": 444
+    },
+    {
+      "file": "src/node.rs",
+      "function": "NodeArena::rebalance",
+      "name": "src/node.rs:600:30: replace && with || in NodeArena::rebalance",
+      "line": 600
+    }
+  ],
+  "mode": "enforced"
+}

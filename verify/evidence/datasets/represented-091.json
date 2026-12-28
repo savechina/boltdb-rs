@@ -10,12 +10,83 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_First_EmptyPages",
-        "ledger_row": "bbolt-test-091",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 594
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 595
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 601
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 612
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 613
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 615
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 620
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 622
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 622
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "1000",
+      "0",
+      "600",
+      "400"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 590,
+      "body_lines": 46
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_First_EmptyPages",
@@ -32,7 +103,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-091",
       "requires_rust_status": "PASS"
@@ -42,5 +123,5 @@
     "named Rust executable evidence for TestCursor_First_EmptyPages must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:02cf541760a195db4b5ca759ee90081e850953f316e081c70d6474245f9fd7d5"
+  "sha256": "sha256:457310edceb3bead80e7f35b8de39d10c9afbded3bd3075c7e97839a1ba03f5d"
 }

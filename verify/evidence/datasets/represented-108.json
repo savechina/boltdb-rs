@@ -10,12 +10,55 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestOpen_Size",
-        "ledger_row": "bbolt-test-108",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 304
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 305
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 305
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 312
       }
     ],
+    "source_inputs": [
+      "data",
+      "1",
+      "10000",
+      "1000",
+      "0",
+      "5",
+      "303"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 280,
+      "body_lines": 49
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestOpen_Size",
@@ -32,7 +75,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-108",
       "requires_rust_status": "PASS"
@@ -42,5 +95,5 @@
     "named Rust executable evidence for TestOpen_Size must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:688c6dae0be4367d0ad9a965c4faa50d8c88e3b82b2cae534bc4cabf5b35476c"
+  "sha256": "sha256:1ee2823ac12a795425baebe5cca4661f9ffc440becea3f7e189218dd7e60431e"
 }

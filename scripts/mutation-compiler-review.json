@@ -1,0 +1,54 @@
+{
+  "src/freelist.rs": {
+    "sha256": "4e9a7e553ccc8351431dd91410d25586d2a5b6c8d80e4d2b18b5383b7361e15f",
+    "replacements": {
+      "src/freelist.rs:193:9: replace Freelist::new_array -> Self with Default::default()": "Freelist",
+      "src/freelist.rs:203:9: replace Freelist::new_hashmap -> Self with Default::default()": "Freelist",
+      "src/freelist.rs:435:9: replace Freelist::snapshot -> FreelistSnapshot with Default::default()": "FreelistSnapshot"
+    }
+  },
+  "src/node.rs": {
+    "sha256": "70cdfd6a0d27bb87f098a73dd54fa76307f0b20554626c67c550c9edb9070c27",
+    "replacements": {
+      "src/node.rs:42:9: replace NodeId::from_parts -> Self with Default::default()": "NodeId",
+      "src/node.rs:211:9: replace NodeArena::alloc -> NodeId with Default::default()": "NodeId",
+      "src/node.rs:222:9: replace NodeArena::insert -> NodeId with Default::default()": "NodeId",
+      "src/node.rs:365:9: replace Node::child_at -> Option<NodeId> with Some(Default::default())": "NodeId",
+      "src/node.rs:390:9: replace NodeArena::child_at -> crate::Result<Option<NodeId>> with Ok(Some(Default::default()))": "NodeId",
+      "src/node.rs:437:9: replace NodeArena::split_node_id -> (NodeId, Option<NodeId>) with (Default::default(), None)": "NodeId",
+      "src/node.rs:437:9: replace NodeArena::split_node_id -> (NodeId, Option<NodeId>) with (Default::default(), Some(Default::default()))": "NodeId",
+      "src/node.rs:547:9: replace NodeArena::split_with_hook -> Vec<NodeId> with vec![Default::default()]": "NodeId",
+      "src/node.rs:571:9: replace NodeArena::split_with_sink -> Vec<NodeId> with vec![Default::default()]": "NodeId",
+      "src/node.rs:771:9: replace NodeArena::parent_map -> HashMap<NodeId, NodeId> with HashMap::from_iter([(Default::default(), Default::default())])": "NodeId",
+      "src/node.rs:968:9: replace NodeArena::build_tree -> NodeId with Default::default()": "NodeId",
+      "src/node.rs:249:9: replace NodeArena::slot -> Option<&NodeSlot> with Some(Box::leak(Box::new(Default::default())))": "NodeSlot"
+    }
+  },
+  "src/cursor.rs": {
+    "sha256": "784250d571e4a3619ffd25147e5887c8edc3f5785fecdf6fc4147b5420156d0e",
+    "replacements": {
+      "src/cursor.rs:55:9: replace <impl Clone for Cursor<'tx>>::clone -> Self with Default::default()": "Cursor<'tx>",
+      "src/cursor.rs:87:9: replace <impl Clone for RawCursor<'tx>>::clone -> Self with Default::default()": "RawCursor<'tx>",
+      "src/cursor.rs:114:9: replace Cursor<'tx>::bucket -> Bucket<'tx> with Default::default()": "Bucket<'tx>",
+      "src/cursor.rs:182:9: replace RawCursor<'tx>::bucket -> Bucket<'tx> with Default::default()": "Bucket<'tx>",
+      "src/cursor.rs:140:9: replace Cursor<'tx>::first -> Option<Entry<'_>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:145:9: replace Cursor<'tx>::last -> Option<Entry<'_>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:150:9: replace Cursor<'tx>::next -> Option<Entry<'_>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:155:9: replace Cursor<'tx>::prev -> Option<Entry<'_>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:160:9: replace Cursor<'tx>::seek -> Option<Entry<'_>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:257:9: replace RawCursor<'tx>::inode_at -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:275:9: replace RawCursor<'tx>::first -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:291:9: replace RawCursor<'tx>::last -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:307:9: replace RawCursor<'tx>::next -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:358:9: replace RawCursor<'tx>::prev -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:401:9: replace RawCursor<'tx>::seek -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:529:9: replace RawCursor<'tx>::mapped_edge -> crate::Result<Option<Entry<'tx>>> with Ok(Some(Default::default()))": "Entry<'_>",
+      "src/cursor.rs:543:9: replace RawCursor<'tx>::mapped_advance -> crate::Result<Option<Entry<'tx>>> with Ok(Some(Default::default()))": "Entry<'_>",
+      "src/cursor.rs:623:9: replace RawCursor<'tx>::mapped_seek -> Option<Entry<'tx>> with Some(Default::default())": "Entry<'_>",
+      "src/cursor.rs:660:9: replace RawCursor<'tx>::mapped_inode_at -> crate::Result<Option<Entry<'tx>>> with Ok(Some(Default::default()))": "Entry<'_>",
+      "src/cursor.rs:489:9: replace RawCursor<'tx>::mapped_root -> Option<MappedPage<'tx>> with Some(Default::default())": "MappedPage<'_>",
+      "src/cursor.rs:194:9: replace RawCursor<'tx>::with_root -> Option<T> with Some(Default::default())": "T",
+      "src/cursor.rs:211:9: replace RawCursor<'tx>::materialize_child -> Option<NodeId> with Some(Default::default())": "NodeId"
+    }
+  }
+}

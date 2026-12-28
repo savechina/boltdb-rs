@@ -10,12 +10,70 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Delete_NonExisting",
-        "ledger_row": "bbolt-test-016",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 442
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 443
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 448
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 456
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 457
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 458
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 461
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "nested",
+      "foo",
+      "nested bucket has been deleted"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 439,
+      "body_lines": 32
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Delete_NonExisting",
@@ -32,7 +90,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-016",
       "requires_rust_status": "PASS"
@@ -42,5 +110,5 @@
     "named Rust executable evidence for TestBucket_Delete_NonExisting must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c6157caefc6ce134c7024573f91520cad57fc9a9dd6af13dd940a839c1e29e39"
+  "sha256": "sha256:1f37dd6f4ec8971f269ff77af182280cdf730ea592af43d390e00e345a874731"
 }

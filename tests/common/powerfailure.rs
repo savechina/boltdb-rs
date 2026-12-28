@@ -5,9 +5,11 @@ use boltdb::{DB, OpenFileHook, Options, open_flags};
 
 pub const PAGE_SIZE: usize = 4096;
 
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Schedule {
     DropWrites { after_writes: usize },
+    ShortWrites { after_writes: usize, bytes: usize },
     ErrorWrites,
 }
 
@@ -15,19 +17,15 @@ pub fn drop_writes(after_writes: usize) -> Schedule {
     Schedule::DropWrites { after_writes }
 }
 
-pub fn error_writes() -> Schedule {
-    Schedule::ErrorWrites
+pub fn short_writes(after_writes: usize, bytes: usize) -> Schedule {
+    Schedule::ShortWrites {
+        after_writes,
+        bytes,
+    }
 }
 
-impl Schedule {
-    pub fn env(self) -> (&'static str, String) {
-        match self {
-            Schedule::DropWrites { after_writes } => {
-                ("BOLTDB_TEST_DROP_WRITES_AFTER", after_writes.to_string())
-            }
-            Schedule::ErrorWrites => ("BOLTDB_TEST_IO_FAILURE", "enospc".to_string()),
-        }
-    }
+pub fn error_writes() -> Schedule {
+    Schedule::ErrorWrites
 }
 
 pub struct FaultyFile {
@@ -87,6 +85,20 @@ where
     let options = Options::default()
         .page_size(PAGE_SIZE)
         .open_file(faulty.hook());
+    #[cfg(debug_assertions)]
+    let options = options.test_write_fault(match faulty.schedule() {
+        Schedule::DropWrites { after_writes } => boltdb::PowerFailSchedule::Drop {
+            after: after_writes,
+        },
+        Schedule::ShortWrites {
+            after_writes,
+            bytes,
+        } => boltdb::PowerFailSchedule::Short {
+            after: after_writes,
+            bytes,
+        },
+        Schedule::ErrorWrites => boltdb::PowerFailSchedule::Error { after: 0 },
+    });
     let db = DB::open_with(path, options)?;
     let result = f(&db);
     let close_result = db.close();

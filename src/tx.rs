@@ -1,10 +1,10 @@
 //! Transaction layer: `Tx` handle, shared `RawTx`, and managed `update`/`view`.
 //!
-//! Ownership: the `update`/`view` scope owns a `bumpalo::Bump` arena and a
-//! `RawTx`; `Tx<'tx>`/`Bucket<'tx>`/`Cursor<'tx>` borrow them for `'tx`. Keys
-//! and values are copied into the arena (append-only, heap-stable), so reads
-//! return `&'tx [u8]` soundly — references point into the arena (alive for `'tx`),
-//! never into a lock guard. Mutation is serialized by `Mutex`.
+//! Transaction, bucket and cursor handles share an `Arc<RawTx>`. Committed
+//! reads borrow the pinned mapping. Writable reads use an append-only arena.
+//! Public views borrow the bucket or cursor that keeps this storage alive,
+//! even if another handle closes the transaction. Only the manager may
+//! finish a callback's transaction.
 
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
@@ -17,10 +17,10 @@ use bumpalo::Bump;
 use crate::bucket::{Bucket, BucketStats};
 use crate::common::bucket::{BUCKET_HEADER_SIZE, InBucket};
 use crate::common::inode::Inode;
-use crate::common::meta::{META_SLOT_COUNT, Meta, meta_page_id};
+use crate::common::meta::{META_SLOT_COUNT, Meta};
 use crate::common::page::{
     BRANCH_PAGE_ELEMENT_SIZE, BUCKET_LEAF_FLAG, LEAF_PAGE_ELEMENT_SIZE, MappedLeafElement,
-    MappedPage, PAGE_HEADER_SIZE, checked_page_offset,
+    MappedPage, PAGE_HEADER_SIZE, PAGE_ID_OFFSET, checked_page_offset, put_u64,
 };
 use crate::common::types::{
     FIRST_DATA_PGID, INLINE_BUCKET_THRESHOLD_DIVISOR, SharedBytes, go_quote_bytes,
@@ -61,8 +61,9 @@ where
     let mut remaining = data_len;
     while remaining > 0 {
         let want = remaining.min(chunk_size);
-        reader.read_exact(&mut buffer[..want])?;
-        writer.write_all(&buffer[..want])?;
+        let chunk = buffer.get_mut(..want).ok_or(Error::Invalid)?;
+        reader.read_exact(chunk)?;
+        writer.write_all(chunk)?;
         remaining -= want;
     }
     Ok(())
@@ -157,7 +158,7 @@ impl NodeSource for TxNodeSource<'_, '_> {
 }
 
 impl<'a, 'tx> SpillSink for TxSpillSink<'a, 'tx> {
-    fn allocate(&mut self, count: usize) -> PgId {
+    fn allocate(&mut self, count: usize) -> crate::Result<PgId> {
         self.tx.alloc(self.meta, count)
     }
 
@@ -174,7 +175,7 @@ impl<'a, 'tx> SpillSink for TxSpillSink<'a, 'tx> {
     }
 
     fn free(&mut self, pgid: PgId) -> crate::Result<()> {
-        let Some(fl) = &self.tx.db.freelist else {
+        let Some(fl) = self.tx.db.freelist.get() else {
             return Ok(());
         };
         let overflow = self.tx.page_overflow(pgid)?;
@@ -207,6 +208,8 @@ pub struct RawTx<'tx> {
     /// Atomic closed flag set on commit/rollback/drop; further operations
     /// return `TxClosed`.
     closed: AtomicBool,
+    /// Manager owns completion authority, including through cloned handles.
+    managed: bool,
     /// Raw transaction-local re-open flag used by [`Tx::write_to`] when
     /// non-zero (reference `Tx.WriteFlag`).
     write_flag: AtomicI32,
@@ -216,10 +219,10 @@ pub struct RawTx<'tx> {
     /// Callbacks registered through `on_commit`, guarded by a mutex and
     /// drained after a successful commit.
     commit_handlers: Mutex<Vec<Box<dyn FnOnce() + Send + 'tx>>>,
-    /// Read-tx freelist pin (bbolt `AddReadonlyTXID`); removed at close.
+    /// Read-tx freelist pin (bbolt `AddReadonlyTXID`); removed when the last handle drops.
     pin: Option<TxId>,
     /// Immutable mapping generation captured at begin (FR-033/FR-043).
-    mapping_snapshot: Option<MappingSnapshot>,
+    pub(crate) mapping_snapshot: Option<MappingSnapshot>,
     /// Live per-tx counters, snapshotted by `Tx::stats` (T074).
     stats: TxCounters,
 }
@@ -228,7 +231,14 @@ impl<'tx> Drop for RawTx<'tx> {
     fn drop(&mut self) {
         // FR-039: dropping the last handle of an unclosed tx rolls it back
         // (releases the writer lock and the reader pin; discards live nodes).
-        self.close();
+        if !self.closed.load(Ordering::Acquire) {
+            let _ = self.rollback();
+        }
+        // Views borrow a bucket/cursor, which retains this owner even if a
+        // different handle closed the transaction. Only now may pages be reused.
+        if let Some(tid) = self.pin {
+            self.db.end_read(tid);
+        }
     }
 }
 
@@ -419,18 +429,15 @@ impl<'tx> RawTx<'tx> {
             } else {
                 db.begin_read()?
             };
-            db.tx_opened(writable)?;
-            let top_level =
-                match Self::load_root_headers(&db, Some(&mapping_snapshot), &meta, &stats) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        if let Some(tid) = pin {
-                            db.end_read(tid);
-                        }
-                        db.tx_closed(writable);
-                        return Err(e);
-                    }
-                };
+            db.tx_opened(writable).inspect_err(|_| {
+                if let Some(tid) = pin {
+                    db.end_read(tid);
+                }
+            })?;
+            // FR-033 lazy begin: only the root namespace is registered and its
+            // root page materialized (O(1) page reads); top-level bucket
+            // headers resolve on demand through `ensure_tree`. Materializing
+            // the root page keeps corrupt-root rejection at begin (FR-002).
             let mut trees = HashMap::new();
             trees.insert(
                 Vec::new(),
@@ -439,22 +446,29 @@ impl<'tx> RawTx<'tx> {
                     ..RawBucket::default()
                 },
             );
-            trees.extend(top_level);
-            Ok(Self {
-                db,
+            let state = Self {
+                db: db.clone(),
                 writable,
                 meta: Mutex::new(meta),
                 byte_arena: parking_lot::Mutex::new(byte_arena),
                 node_arena: NodeArena::new().into(),
                 trees: parking_lot::Mutex::new(trees),
                 closed: AtomicBool::new(false),
+                managed: false,
                 write_flag: AtomicI32::new(0),
                 writer_guard: Mutex::new(None),
                 commit_handlers: Mutex::new(Vec::new()),
                 pin,
                 mapping_snapshot: Some(mapping_snapshot),
                 stats,
-            })
+            };
+            let root_materialized = {
+                let mut trees = state.trees.lock();
+                let mut arena = state.node_arena.lock();
+                state.ensure_tree(&mut arena, &mut trees, &[])
+            };
+            root_materialized?;
+            Ok(state)
         })();
         match &result {
             Ok(_) => {
@@ -481,65 +495,17 @@ impl<'tx> RawTx<'tx> {
         result
     }
 
-    /// Scan only top-level bucket headers. Records and nested namespaces are
-    /// materialized through the live-node tree on demand.
-    fn load_root_headers(
-        db: &RawDB,
-        snapshot: Option<&MappingSnapshot>,
-        meta: &Meta,
-        stats: &TxCounters,
-    ) -> crate::Result<HashMap<Vec<Vec<u8>>, RawBucket>> {
-        fn walk(
-            db: &RawDB,
-            snapshot: Option<&MappingSnapshot>,
-            pgid: PgId,
-            stats: &TxCounters,
-            buckets: &mut HashMap<Vec<Vec<u8>>, RawBucket>,
-        ) -> crate::Result<()> {
-            let node = db.load_node_from(snapshot, pgid)?;
-            stats.node_count.fetch_add(1, Ordering::Relaxed);
-            if node.is_leaf {
-                for entry in &node.inodes {
-                    if entry.flags() & BUCKET_LEAF_FLAG != 0 {
-                        let header = InBucket::from_value(entry.value())?;
-                        buckets.insert(
-                            vec![entry.key().clone()],
-                            RawBucket {
-                                root: header.root_page(),
-                                sequence: header.in_sequence(),
-                                inline_page: (header.root_page() == 0)
-                                    .then(|| SharedBytes::copy_from_slice(entry.value())),
-                                ..RawBucket::default()
-                            },
-                        );
-                    }
-                }
-            } else {
-                for e in &node.inodes {
-                    walk(db, snapshot, e.pgid(), stats, buckets)?;
-                }
-            }
-            stats.node_deref.fetch_add(1, Ordering::Relaxed);
-            Ok(())
-        }
-        let mut buckets = HashMap::new();
-        let root_pgid = meta.root_bucket().root_page();
-        if root_pgid != 0 {
-            walk(db, snapshot, root_pgid, stats, &mut buckets)?;
-        }
-        Ok(buckets)
-    }
-
-    /// Idempotent close: unpin, merge stats, account, release the writer lock.
+    /// Idempotent close: merge stats, account, release the writer lock.
     fn close(&self) {
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
         }
-        if let Some(tid) = self.pin {
-            self.db.end_read(tid);
-        }
         self.db.merge_tx_stats(&self.stats.snapshot());
         self.db.tx_closed(self.writable);
+        #[cfg(test)]
+        if self.writable {
+            crate::testing::timing::writer(None);
+        }
         *self.writer_guard.lock() = None;
     }
 
@@ -603,27 +569,14 @@ impl<'tx> RawTx<'tx> {
         Ok(output)
     }
 
-    pub(crate) fn bucket_names(&self) -> Vec<Vec<u8>> {
-        if self.check_open().is_err() {
-            return Vec::new();
-        }
-        self.bucket_inodes(&[])
-            .unwrap_or_default()
+    pub(crate) fn child_names(&self, path: &[Vec<u8>]) -> crate::Result<Vec<Vec<u8>>> {
+        self.check_open()?;
+        Ok(self
+            .bucket_inodes(path)?
             .into_iter()
             .filter(|inode| inode.flags() & BUCKET_LEAF_FLAG != 0)
             .map(|inode| inode.key().clone())
-            .collect()
-    }
-    pub(crate) fn child_names(&self, path: &[Vec<u8>]) -> Vec<Vec<u8>> {
-        if self.check_open().is_err() {
-            return Vec::new();
-        }
-        self.bucket_inodes(path)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|inode| inode.flags() & BUCKET_LEAF_FLAG != 0)
-            .map(|inode| inode.key().clone())
-            .collect()
+            .collect())
     }
 
     fn log_bucket_start(&self, action: &str, key: &[u8]) {
@@ -806,7 +759,14 @@ impl<'tx> RawTx<'tx> {
             (removed, trees.get(&path).and_then(|tree| tree.root_node))
         };
         let txid = self.meta.lock().txid();
-        self.free_bucket_tree(&arena, root_node, removed_root, txid)?;
+        // Nested headers in the mapping predate moves and deletions. Resolve
+        // persisted child roots through the live transaction before disk.
+        let roots: HashMap<_, _> = trees
+            .iter()
+            .filter(|(key, tree)| key.starts_with(&path) && tree.root >= FIRST_DATA_PGID)
+            .filter_map(|(_, tree)| Some((tree.root, tree.root_node?)))
+            .collect();
+        self.free_bucket_tree(&arena, root_node, removed_root, txid, &roots)?;
         trees.retain(|cached_path, _| !cached_path.starts_with(&path));
         Ok(())
     }
@@ -921,7 +881,7 @@ impl<'tx> RawTx<'tx> {
     /// Resolve a bucket path using only immutable mapped pages. Inline buckets
     /// are pages embedded in the parent leaf value; durable buckets have their
     /// own root page. Returns `None` for missing/wrong-kind paths.
-    fn mapped_bucket_page(&self, path: &[Vec<u8>]) -> Option<MappedPage<'tx>> {
+    pub(crate) fn mapped_bucket_page(&self, path: &[Vec<u8>]) -> Option<MappedPage<'tx>> {
         let root_pgid = self.meta.lock().root_bucket().root_page();
         let mut page = self.mapped_page(root_pgid).ok()?;
         for name in path {
@@ -1058,12 +1018,15 @@ impl<'tx> RawTx<'tx> {
         let mut index = node
             .inodes
             .partition_point(|inode| inode.key().as_slice() < name);
-        let exact = index < node.inodes.len() && node.inodes[index].key().as_slice() == name;
+        let exact = node
+            .inodes
+            .get(index)
+            .is_some_and(|inode| inode.key().as_slice() == name);
         if !exact {
             index = index.saturating_sub(1);
         }
         let index = index.min(node.inodes.len().saturating_sub(1));
-        let child_pgid = node.inodes[index].pgid();
+        let child_pgid = node.inodes.get(index).ok_or(Error::Invalid)?.pgid();
         let cache = &mut trees
             .get_mut(parent_path)
             .ok_or(Error::BucketNotFound)?
@@ -1081,6 +1044,7 @@ impl<'tx> RawTx<'tx> {
     ) -> crate::Result<NodeId> {
         if let Some(&id) = cache.get(&pgid) {
             if arena.contains(id) {
+                self.stats.node_deref.fetch_add(1, Ordering::Relaxed);
                 return Ok(id);
             }
             cache.remove(&pgid);
@@ -1114,6 +1078,7 @@ impl<'tx> RawTx<'tx> {
             }
         }
         cache.insert(pgid, id);
+        self.stats.node_count.fetch_add(1, Ordering::Relaxed);
         Ok(id)
     }
 
@@ -1137,12 +1102,15 @@ impl<'tx> RawTx<'tx> {
                 .partition_point(|inode| inode.key().as_slice() < key);
             // bbolt's non-exact branch search selects the previous separator;
             // an exact separator selects the child whose first key matches.
-            let exact = index < node.inodes.len() && node.inodes[index].key().as_slice() == key;
+            let exact = node
+                .inodes
+                .get(index)
+                .is_some_and(|inode| inode.key().as_slice() == key);
             if !exact {
                 index = index.saturating_sub(1);
             }
             let index = index.min(node.inodes.len().saturating_sub(1));
-            let child_pgid = node.inodes[index].pgid();
+            let child_pgid = node.inodes.get(index).ok_or(Error::Invalid)?.pgid();
             let parent = current;
             current = self.materialize(arena, cache, child_pgid, Some(parent))?;
         }
@@ -1235,7 +1203,7 @@ impl<'tx> RawTx<'tx> {
         if !self.writable {
             return self.mapped_bucket_stats(path);
         }
-        let (dirty, fill_percent) = {
+        let (dirty, fill_percent, was_inline) = {
             let mut trees = self.trees.lock();
             let mut arena = self.node_arena.lock();
             self.ensure_tree(&mut arena, &mut trees, path)?;
@@ -1244,6 +1212,7 @@ impl<'tx> RawTx<'tx> {
                 tree.map(|tree| tree.dirty).unwrap_or(false),
                 tree.map(|tree| tree.fill_percent)
                     .unwrap_or(DEFAULT_FILL_PERCENT),
+                tree.is_some_and(|tree| tree.root == 0 && tree.inline_page.is_some()),
             )
         };
         if !dirty {
@@ -1255,6 +1224,16 @@ impl<'tx> RawTx<'tx> {
         let bucket_payload = self.bucket_inodes(path)?;
         let mut stats =
             Self::local_bucket_stats(&bucket_payload, self.db.page_size(), fill_percent);
+        // Account the staged leaf, not the bytes of the pre-edit snapshot.
+        // Convert before adding children so their page counts survive.
+        if was_inline && Self::inlineable_bucket(&bucket_payload, self.db.page_size()) {
+            stats.inline_bucket_n = 1;
+            stats.inline_bucket_inuse = stats.leaf_inuse;
+            stats.leaf_page_n = 0;
+            stats.leaf_overflow_n = 0;
+            stats.leaf_alloc = 0;
+            stats.leaf_inuse = 0;
+        }
         let mut child_depth = 0;
         for inode in &bucket_payload {
             if inode.flags() & BUCKET_LEAF_FLAG != 0 {
@@ -1267,27 +1246,6 @@ impl<'tx> RawTx<'tx> {
         }
         // A nested child adds its height below this bucket's local height.
         stats.depth += child_depth;
-        // A durable root-zero namespace is represented by an inline page.
-        {
-            let mut trees = self.trees.lock();
-            let mut arena = self.node_arena.lock();
-            self.ensure_tree(&mut arena, &mut trees, path)?;
-            if let Some(tree) = trees.get(path) {
-                if tree.root == 0 {
-                    if let Some(inline_page) = &tree.inline_page {
-                        stats.inline_bucket_n = 1;
-                        stats.inline_bucket_inuse =
-                            inline_page.len().saturating_sub(BUCKET_HEADER_SIZE) as i64;
-                        // bbolt counts an inline namespace's payload in the
-                        // parent leaf's inline accounting, not as a physical page.
-                        stats.leaf_page_n = 0;
-                        stats.leaf_overflow_n = 0;
-                        stats.leaf_alloc = 0;
-                        stats.leaf_inuse = 0;
-                    }
-                }
-            }
-        }
         Ok(stats)
     }
 
@@ -1497,9 +1455,15 @@ impl<'tx> RawTx<'tx> {
     }
 
     pub(crate) fn check_free_ids(&self, meta: &Meta) -> crate::Result<Vec<PgId>> {
-        if let Some(freelist) = &self.db.freelist {
+        if let Some(freelist) = self.db.freelist.get() {
             return Ok(freelist.lock().copy_all());
         }
+        self.load_free_ids(meta)
+    }
+
+    /// Read the persisted freelist page, falling back to the reachability scan
+    /// bbolt uses when no synced freelist is available (T077).
+    fn load_free_ids(&self, meta: &Meta) -> crate::Result<Vec<PgId>> {
         let page_size = self.db.page_size();
         let freelist_pgid = meta.freelist();
         if freelist_pgid >= FIRST_DATA_PGID
@@ -1546,6 +1510,17 @@ impl<'tx> RawTx<'tx> {
         options: CheckOptions,
         override_meta: Option<&Meta>,
     ) -> Vec<CheckError> {
+        // bbolt `Tx.check` loads the freelist for a read-only database opened
+        // without preloading (`loadFreelist`), so post-check `Tx.Page` and
+        // `DB.Stats` observe the same freelist state as the reference.
+        let meta = self.check_meta(override_meta);
+        if self.db.freelist.get().is_none() {
+            if let Ok(ids) = self.load_free_ids(&meta) {
+                let mut freelist = crate::freelist::Freelist::new(self.db.freelist_type);
+                freelist.init(ids);
+                let _ = self.db.freelist.set(Arc::new(Mutex::new(freelist)));
+            }
+        }
         crate::check::run(self, options, override_meta)
     }
 
@@ -1555,7 +1530,7 @@ impl<'tx> RawTx<'tx> {
         if id >= high_water {
             return Ok(None);
         }
-        let Some(freelist) = &self.db.freelist else {
+        let Some(freelist) = self.db.freelist.get() else {
             return Err(Error::FreePagesNotLoaded);
         };
         let page_size = self.db.page_size();
@@ -1568,7 +1543,7 @@ impl<'tx> RawTx<'tx> {
             r#type: if is_free {
                 "free".to_owned()
             } else {
-                header.typ().to_owned()
+                header.type_label()
             },
             count: header.count() as usize,
             overflow_count: header.overflow(),
@@ -1725,7 +1700,9 @@ impl<'tx> RawTx<'tx> {
         let mut moved_trees = HashMap::new();
         for (path, tree) in trees.drain() {
             if path.starts_with(&source_child) {
-                let suffix = &path[source_child.len()..];
+                let suffix = path
+                    .get(source_child.len()..)
+                    .ok_or(Error::BucketNotFound)?;
                 moved_trees.insert(
                     dest_child
                         .iter()
@@ -1758,12 +1735,13 @@ impl<'tx> RawTx<'tx> {
         root_node: Option<NodeId>,
         root_pgid: PgId,
         txid: TxId,
+        roots: &HashMap<PgId, NodeId>,
     ) -> crate::Result<()> {
         if let Some(root_node) = root_node {
             let mut visited = HashSet::new();
-            self.free_live_node_pages(arena, root_node, txid, &mut visited)
+            self.free_live_node_pages(arena, root_node, txid, &mut visited, roots)
         } else {
-            self.free_on_disk_tree(self.mapping_snapshot.as_ref(), txid, root_pgid)
+            self.free_on_disk_tree(arena, txid, root_pgid, roots)
         }
     }
 
@@ -1773,6 +1751,7 @@ impl<'tx> RawTx<'tx> {
         id: NodeId,
         txid: TxId,
         visited: &mut HashSet<NodeId>,
+        roots: &HashMap<PgId, NodeId>,
     ) -> crate::Result<()> {
         if !visited.insert(id) {
             return Ok(());
@@ -1781,7 +1760,7 @@ impl<'tx> RawTx<'tx> {
             return Ok(());
         };
         if node.pgid >= FIRST_DATA_PGID {
-            if let Some(fl) = &self.db.freelist {
+            if let Some(fl) = self.db.freelist.get() {
                 let overflow = self.page_overflow(node.pgid)?;
                 fl.lock().free(txid, node.pgid, overflow)?;
             }
@@ -1791,11 +1770,7 @@ impl<'tx> RawTx<'tx> {
                 if inode.flags() & BUCKET_LEAF_FLAG != 0 {
                     let header = InBucket::from_value(inode.value())?;
                     if header.root_page() >= FIRST_DATA_PGID {
-                        self.free_on_disk_tree(
-                            self.mapping_snapshot.as_ref(),
-                            txid,
-                            header.root_page(),
-                        )?;
+                        self.free_on_disk_tree(arena, txid, header.root_page(), roots)?;
                     }
                 }
             }
@@ -1808,9 +1783,9 @@ impl<'tx> RawTx<'tx> {
                     .is_some_and(|child_node| child_node.key.as_slice() == inode.key())
             });
             if let Some(child) = materialized {
-                self.free_live_node_pages(arena, child, txid, visited)?;
+                self.free_live_node_pages(arena, child, txid, visited, roots)?;
             } else if inode.pgid() >= FIRST_DATA_PGID {
-                self.free_on_disk_tree(self.mapping_snapshot.as_ref(), txid, inode.pgid())?;
+                self.free_on_disk_tree(arena, txid, inode.pgid(), roots)?;
             }
         }
         Ok(())
@@ -1818,47 +1793,65 @@ impl<'tx> RawTx<'tx> {
 
     fn free_on_disk_tree(
         &self,
-        snapshot: Option<&MappingSnapshot>,
+        arena: &NodeArena,
         txid: TxId,
         pgid: PgId,
+        roots: &HashMap<PgId, NodeId>,
     ) -> crate::Result<()> {
         if pgid < FIRST_DATA_PGID || pgid == crate::common::types::PGID_NO_FREELIST {
             return Ok(());
         }
+        if let Some(&id) = roots.get(&pgid) {
+            return self.free_live_node_pages(arena, id, txid, &mut HashSet::new(), roots);
+        }
+        let snapshot = self.mapping_snapshot.as_ref();
         let node = self.db.load_node_from(snapshot, pgid)?;
         let ps = self.db.page_size();
         let overflow = {
             let header = self.db.read_range_from(snapshot, pgid * ps as u64, ps)?;
             crate::common::page::PageHeader::from_bytes(&header)?.overflow()
         };
-        if let Some(fl) = &self.db.freelist {
+        if let Some(fl) = self.db.freelist.get() {
             fl.lock().free(txid, pgid, overflow)?;
         }
         if node.is_leaf {
             for inode in &node.inodes {
                 if inode.flags() & BUCKET_LEAF_FLAG != 0 {
                     let header = InBucket::from_value(inode.value())?;
-                    self.free_on_disk_tree(snapshot, txid, header.root_page())?;
+                    self.free_on_disk_tree(arena, txid, header.root_page(), roots)?;
                 }
             }
         } else {
             for inode in &node.inodes {
-                self.free_on_disk_tree(snapshot, txid, inode.pgid())?;
+                self.free_on_disk_tree(arena, txid, inode.pgid(), roots)?;
             }
         }
         Ok(())
     }
 
     /// Allocate `count` pages and account them in the tx stats (T074).
-    fn alloc(&self, meta: &mut Meta, count: usize) -> PgId {
-        let pid = self.db.alloc_pgid(meta, count);
+    fn alloc(&self, meta: &mut Meta, count: usize) -> crate::Result<PgId> {
+        let pid = match self.db.alloc_pgid(meta, count) {
+            Ok(pid) => pid,
+            Err(error) => {
+                self.db.log(
+                    Level::Error,
+                    format_args!(
+                        "allocating failed, txid: {}, count: {}, error: {error}",
+                        meta.txid(),
+                        count
+                    ),
+                );
+                return Err(error);
+            }
+        };
         self.stats
             .page_count
             .fetch_add(count as i64, Ordering::Relaxed);
         self.stats
             .page_alloc
             .fetch_add((count * self.db.page_size()) as i64, Ordering::Relaxed);
-        pid
+        Ok(pid)
     }
 
     /// Write one node, counting a spill and a timed physical write (T074).
@@ -1870,12 +1863,17 @@ impl<'tx> RawTx<'tx> {
             && node.inodes.len() >= 2
             && !self.db.strict_corrupt_fired.swap(true, Ordering::AcqRel))
         .then(|| {
+            // INVARIANT(indexing): guarded by the `inodes.len() >= 2` condition
+            // above; a debug-only strict-mode corruption hook.
             let mut copy = node.clone();
-            let mut key = copy.inodes[1].key().clone();
+            let Some(inode) = copy.inodes.get_mut(1) else {
+                return copy;
+            };
+            let mut key = inode.key().clone();
             if let Some(first) = key.first_mut() {
                 *first = 0;
             }
-            copy.inodes[1].set_key(key);
+            inode.set_key(key);
             copy
         });
         #[cfg(any(test, debug_assertions))]
@@ -1917,23 +1915,27 @@ impl<'tx> RawTx<'tx> {
             inodes: sorted,
         };
         let mut value = vec![0_u8; BUCKET_HEADER_SIZE + data.serialized_size()];
-        value[..BUCKET_HEADER_SIZE].copy_from_slice(&InBucket::new(0, sequence).to_value());
-        data.write_to_buffer(&mut value[BUCKET_HEADER_SIZE..], 0, 0)?;
+        let header_bytes = value.get_mut(..BUCKET_HEADER_SIZE).ok_or(Error::Invalid)?;
+        header_bytes.copy_from_slice(&InBucket::new(0, sequence).to_value());
+        let payload = value.get_mut(BUCKET_HEADER_SIZE..).ok_or(Error::Invalid)?;
+        data.write_to_buffer(payload, 0, 0)?;
         Ok(value)
     }
 
     fn dirty_bucket_paths(&self) -> Vec<Vec<Vec<u8>>> {
         let trees = self.trees.lock();
         let mut paths = HashSet::new();
-        for (path, tree) in trees.iter() {
-            if !tree.dirty {
-                continue;
-            }
-            for len in 0..=path.len() {
-                paths.insert(path[..len].to_vec());
+        for (path, _) in trees.iter().filter(|(_, tree)| tree.dirty) {
+            // A visited prefix already has all its ancestors in the set.
+            let mut prefix = path.as_slice();
+            while let Some((_, parent)) = prefix.split_last() {
+                if !paths.insert(prefix) {
+                    break;
+                }
+                prefix = parent;
             }
         }
-        let mut paths: Vec<_> = paths.into_iter().filter(|path| !path.is_empty()).collect();
+        let mut paths: Vec<_> = paths.into_iter().map(<[_]>::to_vec).collect();
         paths.sort_by_key(|path| std::cmp::Reverse(path.len()));
         paths
     }
@@ -2101,11 +2103,14 @@ impl<'tx> RawTx<'tx> {
                 *meta,
             )
         };
-        let pre = self.db.freelist.as_ref().map(|f| f.lock().snapshot());
+        let pre = self.db.freelist.get().map(|f| f.lock().snapshot());
         let r = self.write_committed(&mut meta, txid, old_root, old_fl);
         if r.is_err() {
-            if let (Some(fl), Some(snap)) = (&self.db.freelist, pre) {
-                fl.lock().restore(snap);
+            if let (Some(fl), Some(snap)) = (self.db.freelist.get(), pre) {
+                let mut fl = fl.lock();
+                fl.restore(snap);
+                // Bucket deletions were staged before the spill snapshot.
+                fl.rollback(txid);
             }
         } else {
             *self.meta.lock() = meta;
@@ -2122,23 +2127,19 @@ impl<'tx> RawTx<'tx> {
     ) -> crate::Result<(usize, Option<crate::db::MappingSnapshot>)> {
         let db = &self.db;
         let ps = db.page_size();
+        let original_pgid = meta.pgid();
         let spill_start = std::time::Instant::now();
         if old_fl >= FIRST_DATA_PGID && old_fl != crate::common::types::PGID_NO_FREELIST {
             let overflow = self.page_overflow(old_fl)?;
-            if let Some(fl) = &db.freelist {
+            if let Some(fl) = db.freelist.get() {
                 fl.lock().free(txid, old_fl, overflow)?;
             }
         }
         let spill_result = (|| -> crate::Result<()> {
             for path in self.dirty_bucket_paths() {
-                if path.len() > 1 {
-                    self.rebalance_bucket_live(&path, meta)?;
-                }
-                let inline = if path.len() > 1 {
-                    self.inlineable_bucket_live(&path)?
-                } else {
-                    None
-                };
+                // bbolt evaluates every child of the database root too.
+                self.rebalance_bucket_live(&path, meta)?;
+                let inline = self.inlineable_bucket_live(&path)?;
                 let (name, parent) = path.split_last().ok_or(Error::Invalid)?;
                 if let Some((inodes, sequence)) = inline {
                     let root_node = self.trees.lock().get(&path).and_then(|tree| tree.root_node);
@@ -2146,7 +2147,13 @@ impl<'tx> RawTx<'tx> {
                         let trees = self.trees.lock();
                         let arena = self.node_arena.lock();
                         let mut visited = HashSet::new();
-                        self.free_live_node_pages(&arena, root_node, txid, &mut visited)?;
+                        self.free_live_node_pages(
+                            &arena,
+                            root_node,
+                            txid,
+                            &mut visited,
+                            &HashMap::new(),
+                        )?;
                         drop(arena);
                         drop(trees);
                     }
@@ -2187,9 +2194,9 @@ impl<'tx> RawTx<'tx> {
         let freelist_result = (|| -> crate::Result<()> {
             if db.no_freelist_sync {
                 meta.set_freelist(crate::common::types::PGID_NO_FREELIST);
-            } else if let Some(fl_arc) = &db.freelist {
+            } else if let Some(fl_arc) = db.freelist.get() {
                 let count = fl_arc.lock().estimated_write_page_size().div_ceil(ps);
-                let fl_pgid = self.alloc(meta, count);
+                let fl_pgid = self.alloc(meta, count)?;
                 let mut owned = crate::common::page::OwnedPage::new(count * ps);
                 {
                     let fl = fl_arc.lock();
@@ -2232,8 +2239,16 @@ impl<'tx> RawTx<'tx> {
                 .map(crate::db::MappingSnapshot::len)
                 .unwrap_or(0)
         };
-        let replacement = if current_len < need {
-            match db.build_mapping(need) {
+        // bbolt reserves one page beyond a rising high-water mark. An
+        // interrupted spill can already have extended the file to exactly
+        // `need`. Keep the logical snapshot and published data length unchanged.
+        let capacity = if meta.pgid() > original_pgid {
+            need.checked_add(ps).ok_or(Error::Invalid)?
+        } else {
+            need
+        };
+        let replacement = if current_len < capacity {
+            match db.build_mapping(capacity) {
                 Ok(mapping) => Some(mapping),
                 Err(error) => {
                     db.log(
@@ -2274,7 +2289,7 @@ impl<'tx> RawTx<'tx> {
             return Err(Error::TxClosed);
         }
         if self.writable {
-            if let Some(fl) = &self.db.freelist {
+            if let Some(fl) = self.db.freelist.get() {
                 let txid = self.meta.lock().txid();
                 fl.lock().rollback(txid);
             }
@@ -2356,16 +2371,11 @@ impl<'tx> Tx<'tx> {
         self.state.delete_bucket(&[name.to_vec()])
     }
     /// Visit every top-level bucket in key order, passing its name and handle.
-    pub fn for_each<F>(&self, mut f: F) -> crate::Result<()>
+    pub fn for_each<F>(&self, f: F) -> crate::Result<()>
     where
         F: FnMut(&[u8], &Bucket<'tx>) -> crate::Result<()>,
     {
-        self.state.check_open()?;
-        for name in self.state.bucket_names() {
-            let b = Bucket::new(self.state.clone(), vec![name.clone()]);
-            f(&name, &b)?;
-        }
-        Ok(())
+        Bucket::new(self.state.clone(), Vec::new()).for_each_bucket(f)
     }
     /// Move a child bucket between namespaces (`None` = root). The only public
     /// bucket-move operation (FR-035).
@@ -2383,7 +2393,8 @@ impl<'tx> Tx<'tx> {
     }
 
     /// Run consistency checks and return every finding in encounter order.
-    /// Messages are byte-equal to the pinned Go `Tx.Check` output; the default
+    /// Shared findings follow Go `Tx.Check`. Rust also reports malformed element
+    /// spans that cannot safely be traversed. The default
     /// [`CheckOptions`] checks the whole database from the root with hex
     /// key/value rendering.
     pub fn check(&self, options: CheckOptions) -> Vec<CheckError> {
@@ -2426,33 +2437,36 @@ impl<'tx> Tx<'tx> {
         let size = self.size();
         let ps = self.state.db.page_size();
         let mut meta = *self.state.meta.lock();
-        let mut current = vec![0u8; ps];
-        let mut previous = vec![0u8; ps];
-        {
-            meta.write_to_buffer(&mut current, !self.state.db.no_freelist_sync)?;
-            // write_to_buffer encodes txid parity into page id 0/1.
-        }
-        meta.set_txid(meta.txid().saturating_sub(1));
-        {
-            meta.write_to_buffer(&mut previous, !self.state.db.no_freelist_sync)?;
-        }
-        // write_to_buffer identifies the alternate slot by txid parity. Emit
-        // the two buffers in physical page order so an odd current txid writes
-        // page 1's image after page 0's image rather than overwriting slot 0.
-        if meta_page_id(meta.txid()) == 0 {
-            w.write_all(&previous)?;
-            w.write_all(&current)?;
-        } else {
-            w.write_all(&current)?;
-            w.write_all(&previous)?;
+        // bbolt exports the current snapshot in slot zero for either parity.
+        // The physical page ID is outside the checksummed metadata body.
+        let mut page = vec![0u8; ps];
+        let current = meta.txid();
+        for (slot, generation) in [(0, current), (1, current.saturating_sub(1))] {
+            meta.set_txid(generation);
+            // The snapshot may predate the current open options, especially
+            // on a read-only reopen of a NoFreelistSync file.
+            let synced = meta.freelist() != crate::common::types::PGID_NO_FREELIST;
+            meta.write_to_buffer(&mut page, synced)?;
+            put_u64(&mut page, PAGE_ID_OFFSET, slot)?;
+            w.write_all(&page)?;
         }
         let meta_bytes = checked_page_offset(META_SLOT_COUNT as PgId, ps)?;
         let data_len = size.saturating_sub(meta_bytes) as usize;
         if data_len > 0 {
             let flag = self.write_flag();
             if flag == 0 {
-                let data = self.state.read_range(meta_bytes, data_len)?;
-                w.write_all(&data)?;
+                let snapshot = self
+                    .state
+                    .mapping_snapshot
+                    .as_ref()
+                    .ok_or(Error::InvalidMapping)?;
+                let end = usize::try_from(size).map_err(|_| Error::InvalidMapping)?;
+                for chunk in snapshot
+                    .slice(meta_bytes as usize, end)?
+                    .chunks(WRITE_FLAG_BUFFER_LEN)
+                {
+                    w.write_all(chunk)?;
+                }
             } else {
                 let chunk_size = ps.min(WRITE_FLAG_BUFFER_LEN);
                 #[cfg(not(windows))]
@@ -2491,17 +2505,19 @@ impl<'tx> Tx<'tx> {
     /// Copy the snapshot to `path` (FR-036): rejects the source file and a
     /// symlink at the final destination component, writes a complete temp
     /// file, flushes it, preserves Unix source mode, and atomically replaces
-    /// the destination. Partial failure removes the temp and preserves the
-    /// prior destination.
+    /// the destination. Before publication, errors preserve the prior destination.
+    /// On Unix, directory sync can fail after the new file becomes visible.
+    /// As with database creation, use an application-controlled directory.
     pub fn copy_file<P: AsRef<std::path::Path>>(&self, path: P) -> crate::Result<()> {
         self.state.check_open()?;
         let path = path.as_ref();
         let src = self.state.db.path();
-        let same = std::fs::canonicalize(path)
-            .ok()
-            .zip(std::fs::canonicalize(&src).ok())
-            .map(|(a, b)| a == b)
-            .unwrap_or(false);
+        let same = same_file::is_same_file(&src, path).unwrap_or(false)
+            || std::fs::canonicalize(path)
+                .ok()
+                .zip(std::fs::canonicalize(&src).ok())
+                .map(|(a, b)| a == b)
+                .unwrap_or(false);
         if same || path == src {
             return Err(Error::Invalid);
         }
@@ -2512,24 +2528,20 @@ impl<'tx> Tx<'tx> {
                 return Err(Error::Invalid);
             }
         }
-        let tmp = path.with_extension("bolttmp");
-        let result = (|| -> crate::Result<()> {
-            let mut f = std::fs::File::create(&tmp)?;
-            self.write_to(&mut f)?;
-            f.sync_all()?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let mode = std::fs::metadata(&src)?.permissions().mode();
-                f.set_permissions(std::fs::Permissions::from_mode(mode))?;
-            }
-            std::fs::rename(&tmp, path)?;
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        result
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+        self.write_to(tmp.as_file_mut())?;
+        #[cfg(unix)]
+        tmp.as_file()
+            .set_permissions(std::fs::metadata(&src)?.permissions())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(path).map_err(|e| e.error)?;
+        #[cfg(unix)]
+        std::fs::File::open(parent)?.sync_all()?;
+        Ok(())
     }
 
     /// Register a handler run after a successful commit.
@@ -2540,11 +2552,19 @@ impl<'tx> Tx<'tx> {
     /// Commit the transaction, making all changes durable atomically. Consumes
     /// the handle; live bucket/cursor handles become stale (`TxClosed`).
     pub fn commit(self) -> crate::Result<()> {
+        self.state.check_open()?;
+        if self.state.managed {
+            return Err(Error::TxManaged);
+        }
         self.state.commit()
     }
     /// Roll back the transaction, releasing its writer/reader resources.
     /// Returns [`crate::Error::TxClosed`] if the state was already closed.
     pub fn rollback(self) -> crate::Result<()> {
+        self.state.check_open()?;
+        if self.state.managed {
+            return Err(Error::TxManaged);
+        }
         self.state.rollback()
     }
 }
@@ -2554,17 +2574,23 @@ fn load_writable<'tx>(db: Arc<RawDB>) -> crate::Result<RawTx<'tx>> {
     if db.read_only {
         return Err(Error::DatabaseReadOnly);
     }
+    #[cfg(test)]
+    let waiting = std::time::Instant::now();
     let guard = db.rwlock.clone().lock_arc();
+    #[cfg(test)]
+    let _held = crate::testing::timing::Held::acquired(waiting);
     // Release pending pages no open reader can still reference (bbolt
     // beginRWTx) while excluding a reader's snapshot-to-pin section. The
     // meta_lock write guard is held across release and transaction load and
     // dropped before the transaction is returned.
     let meta_guard = db.meta_lock.write();
-    if let Some(fl) = &db.freelist {
+    if let Some(fl) = db.freelist.get() {
         fl.lock().release_pending_pages();
     }
     let state = RawTx::load(db.clone(), true)?;
     drop(meta_guard);
+    #[cfg(test)]
+    crate::testing::timing::writer(Some(_held));
     *state.writer_guard.lock() = Some(guard);
     Ok(state)
 }
@@ -2574,7 +2600,9 @@ pub(crate) fn update<F>(db: Arc<RawDB>, f: F) -> crate::Result<()>
 where
     F: FnOnce(&Tx<'_>) -> crate::Result<()>,
 {
-    let state = Arc::new(load_writable(db)?);
+    let mut raw = load_writable(db)?;
+    raw.managed = true;
+    let state = Arc::new(raw);
     let tx = Tx::from_state(state.clone());
     match f(&tx) {
         Ok(()) => state.commit(),
@@ -2590,7 +2618,9 @@ pub(crate) fn view<F>(db: Arc<RawDB>, f: F) -> crate::Result<()>
 where
     F: FnOnce(&Tx<'_>) -> crate::Result<()>,
 {
-    let state = Arc::new(RawTx::load(db, false)?);
+    let mut raw = RawTx::load(db, false)?;
+    raw.managed = true;
+    let state = Arc::new(raw);
     let tx = Tx::from_state(state.clone());
     let r = f(&tx);
     let _ = state.rollback();
@@ -2753,3 +2783,11 @@ mod tests {
         assert_eq!(acc.page_count, 14);
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../tests/reference/storage.rs"]
+mod storage_observations;
+
+#[cfg(test)]
+#[path = "../tests/reference/mutation_guards.rs"]
+mod mutation_guards;

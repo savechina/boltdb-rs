@@ -229,8 +229,8 @@ fn external_compiles(snippet: &str) {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("probe.rs");
     std::fs::write(&source, snippet).expect("write compile probe");
-    let deps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/deps");
     let rlib = common::newest_boltdb_rlib();
+    let deps = rlib.parent().expect("rlib directory");
     let output = Command::new("rustc")
         .args([
             "--edition=2024",
@@ -241,6 +241,8 @@ fn external_compiles(snippet: &str) {
             "--extern",
             &format!("boltdb={}", rlib.display()),
         ])
+        .arg("--out-dir")
+        .arg(dir.path())
         .arg(&source)
         .output()
         .expect("run rustc compile probe");
@@ -289,11 +291,81 @@ fn ledger_check_runs_against_oracle_when_configured() {
         .args([
             "scripts/build-reference-symbol-ledger.py",
             "--check",
-            "--oracle",
+            "--bbolt-dir",
             &oracle,
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .status()
         .expect("run build-reference-symbol-ledger.py --check");
     assert!(status.success(), "live reference ledger check failed");
+}
+
+/// Resolve every provided ledger entry in a downstream crate. Use field access
+/// for value snapshots and concrete callback types for generic methods.
+#[test]
+fn provided_forms_are_reachable_by_callers() {
+    let rows = parse_rows(LEDGER).unwrap();
+    assert_eq!(rows.len(), EXPECTED_ROWS);
+    let mut probe = String::from("#![allow(deprecated)]\nuse boltdb::*;\nfn main() {\n");
+    for row in rows {
+        assert_eq!(row.class, "Provided");
+        let tokens = backticked_tokens(&row.form);
+        let first = tokens[0];
+        let mut paths = vec![first];
+        if row.form.contains("` / `") {
+            paths.push(tokens[1]);
+        }
+        for token in paths {
+            let path = token.split('(').next().unwrap();
+            let code = match path {
+                "Debug" | "Display" | "core::fmt::Debug" => {
+                    let ty = tokens[1];
+                    let bound = path.rsplit("::").next().unwrap();
+                    format!("{{ fn check<T: std::fmt::{bound}>() {{}} check::<{ty}>(); }}")
+                }
+                "Logger" => "let _: Option<&dyn Logger> = None;".into(),
+                "fn" => "let _: fn(&[u8]) -> String = hex_kv_stringer();".into(),
+                "value_to_string" => "let _ = |o: CheckOptions| o.value_to_string;".into(),
+                "DB::open" | "DB::open_with" | "Tx::copy_file" => {
+                    format!("let _ = {path}::<&str>;")
+                }
+                "DB::view" | "DB::update" | "DB::batch" => {
+                    format!("let _ = {path}::<fn(&Tx<'_>) -> Result<()>>;")
+                }
+                "Tx::on_commit" => "let _ = Tx::on_commit::<fn()>;".into(),
+                "Tx::copy" | "Tx::write_to" => format!("let _ = {path}::<Vec<u8>>;"),
+                "Tx::for_each" | "Bucket::for_each_bucket" => {
+                    format!("let _ = {path}::<fn(&[u8], &Bucket<'_>) -> Result<()>>;")
+                }
+                "Bucket::for_each" => {
+                    "let _ = Bucket::for_each::<fn(&[u8], Option<&[u8]>) -> Result<()>>;".into()
+                }
+                _ if row.kind == "type" => {
+                    format!("let _: Option<{}> = None;", path.replace("'tx", "'_"))
+                }
+                _ if row.symbol.starts_with("TxStats.Inc") => {
+                    format!("let _ = |s: &mut TxStats| s.{path} += 1;")
+                }
+                _ if path.starts_with("Logger::") => {
+                    format!("let _ = <dyn Logger>::{};", &path[8..])
+                }
+                _ if path.starts_with("Err") && !path.contains("::") => {
+                    format!("let _ = {};", tokens[1])
+                }
+                _ => match path.split_once("::") {
+                    Some((
+                        ty @ ("Stats" | "Info" | "BucketStats" | "BucketStructure" | "TxStats"
+                        | "CheckOptions"),
+                        field,
+                    )) if !matches!(field, "difference" | "add") => {
+                        format!("let _ = |s: &{ty}| {{ let _ = &s.{field}; }};")
+                    }
+                    _ => format!("let _ = {path};"),
+                },
+            };
+            probe.push_str(&format!("{code} // {}\n", row.symbol));
+        }
+    }
+    probe.push('}');
+    external_compiles(&probe);
 }

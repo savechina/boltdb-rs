@@ -187,3 +187,187 @@ fn small_nested_bucket_is_written_inline() {
     })
     .unwrap();
 }
+
+fn read_u16_le(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes(
+        bytes
+            .get(offset..offset + 2)
+            .expect("u16 span")
+            .try_into()
+            .expect("u16 width"),
+    )
+}
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(
+        bytes
+            .get(offset..offset + 4)
+            .expect("u32 span")
+            .try_into()
+            .expect("u32 width"),
+    )
+}
+
+fn read_u64_le(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes(
+        bytes
+            .get(offset..offset + 8)
+            .expect("u64 span")
+            .try_into()
+            .expect("u64 width"),
+    )
+}
+
+fn find_bucket_root(image: &[u8], page_size: usize, page_id: u64, name: &[u8]) -> Option<u64> {
+    let start = usize::try_from(page_id).ok()?.checked_mul(page_size)?;
+    let page = image.get(start..start + page_size)?;
+    let flags = read_u16_le(page, 8);
+    let count = read_u16_le(page, 10) as usize;
+    if flags & 0x01 != 0 {
+        for index in 0..count {
+            let child = read_u64_le(page, 16 + index * 16 + 8);
+            if let Some(root) = find_bucket_root(image, page_size, child, name) {
+                return Some(root);
+            }
+        }
+        return None;
+    }
+    if flags & 0x02 != 0 {
+        for index in 0..count {
+            let element = 16 + index * 16;
+            let leaf_flags = read_u32_le(page, element);
+            let pos = read_u32_le(page, element + 4) as usize;
+            let ksize = read_u32_le(page, element + 8) as usize;
+            let vsize = read_u32_le(page, element + 12) as usize;
+            let key_start = element.checked_add(pos)?;
+            let key = page.get(key_start..key_start + ksize)?;
+            if leaf_flags & 0x01 != 0 && key == name {
+                let value_start = key_start.checked_add(ksize)?;
+                let value = page.get(value_start..value_start + vsize)?;
+                return Some(read_u64_le(value, 0));
+            }
+        }
+    }
+    None
+}
+
+#[derive(Default)]
+struct BranchShape {
+    branch_pages: usize,
+    max_elements: usize,
+    min_elements: usize,
+}
+
+fn inspect_branch_shape(
+    image: &[u8],
+    page_size: usize,
+    page_id: u64,
+    shape: &mut BranchShape,
+) -> usize {
+    let start = usize::try_from(page_id)
+        .expect("page id")
+        .checked_mul(page_size)
+        .expect("page offset");
+    let page = image.get(start..start + page_size).expect("page in image");
+    assert_eq!(read_u64_le(page, 0), page_id, "page header id");
+    let flags = read_u16_le(page, 8);
+    let count = read_u16_le(page, 10) as usize;
+    if flags & 0x02 != 0 {
+        return 1;
+    }
+    assert_eq!(flags & 0x01, 0x01, "expected branch or leaf page");
+    assert_eq!(read_u32_le(page, 12), 0, "branch page should not overflow");
+    shape.branch_pages += 1;
+    shape.max_elements = shape.max_elements.max(count);
+    if shape.min_elements == 0 {
+        shape.min_elements = count;
+    } else {
+        shape.min_elements = shape.min_elements.min(count);
+    }
+    let mut child_height = 1usize;
+    for index in 0..count {
+        let element = 16 + index * 16;
+        let child_page = read_u64_le(page, element + 8);
+        child_height = child_height.max(inspect_branch_shape(image, page_size, child_page, shape));
+    }
+    1 + child_height
+}
+
+#[test]
+fn deep_tree_branch_elements_stay_within_branch_capacity() {
+    let temp = common::TempDb::new();
+    let page_size = 512usize;
+    let count = 10_000u32;
+    {
+        let db = DB::open_with(temp.path(), Options::default().page_size(page_size)).unwrap();
+        db.update(|tx| {
+            let bucket = tx.create_bucket(b"deep-shape")?;
+            for key in 0..count {
+                bucket.put(
+                    format!("{key:08}").as_bytes(),
+                    format!("v{key:08}").as_bytes(),
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let db = DB::open_with(temp.path(), Options::default().page_size(page_size)).unwrap();
+    let mut depth = 0i64;
+    db.view(|tx| {
+        let bucket = tx.bucket(b"deep-shape").ok_or(Error::BucketNotFound)?;
+        assert_eq!(bucket.stats().key_n, i64::from(count));
+        depth = bucket.stats().depth;
+        Ok(())
+    })
+    .unwrap();
+    assert!(depth > 2, "expected depth > 2, got {depth}");
+    db.close().unwrap();
+
+    let image = std::fs::read(temp.path()).unwrap();
+    let mut selected: Option<(u64, u64)> = None; // (txid, root page id)
+    for slot in 0..2usize {
+        let base = slot * page_size;
+        let meta = &image[base + 16..base + 16 + 64];
+        if read_u32_le(meta, 0) == 0xED0C_DAED && read_u32_le(meta, 4) == 2 {
+            let meta_page_size = read_u32_le(meta, 8) as usize;
+            assert_eq!(meta_page_size, page_size);
+            let txid = read_u64_le(meta, 48);
+            let root = read_u64_le(meta, 16);
+            if selected.is_none_or(|(best, _)| txid > best) {
+                selected = Some((txid, root));
+            }
+        }
+    }
+    let (_, root_namespace) = selected.expect("one checksum-valid meta page");
+    let root = find_bucket_root(&image, page_size, root_namespace, b"deep-shape")
+        .expect("deep-shape bucket root page");
+    let mut shape = BranchShape::default();
+    let measured_height = inspect_branch_shape(&image, page_size, root, &mut shape);
+    assert_eq!(
+        measured_height as i64, depth,
+        "raw page shape must match reported depth"
+    );
+    assert!(measured_height > 2, "branch inspection must show depth > 2");
+    assert!(shape.branch_pages > 0, "expected branch pages");
+    // A branch page is split only once its serialized size exceeds the full
+    // page, then split near the fill threshold. Its bound is therefore the
+    // page-sized branch capacity for 8-byte keys (16-byte element header plus
+    // key bytes), matching the configured page size and element size (FR-026).
+    let branch_capacity = (page_size - 16) / (16 + 8);
+    assert_eq!(branch_capacity, 20);
+    assert!(
+        shape.max_elements <= branch_capacity,
+        "branch page has {} elements, exceeding page-sized branch capacity {branch_capacity}",
+        shape.max_elements
+    );
+    assert!(
+        shape.branch_pages > 1,
+        "expected a multi-level branch population"
+    );
+    assert!(
+        shape.min_elements >= 2,
+        "branch fanout unexpectedly collapsed"
+    );
+}

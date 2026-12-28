@@ -7,6 +7,7 @@ on:
     tags: ['v*']
   schedule:
     - cron: '17 4 * * 1'
+    - cron: '17 4 * * 0,2-6'
   workflow_dispatch:
 
 permissions:
@@ -20,6 +21,7 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   FUZZ_SEED: 20261208
+  SHUTTLE_RANDOM_SEED: 20261208
   BBOLT_REVISION: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
 
 jobs:
@@ -52,11 +54,34 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: scripts/check-allowlist.sh
       - run: scripts/check-panic-allowlist.sh
       - run: scripts/check-doc-comments.sh
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
+      - name: Audit crate and fuzz dependencies against RustSec
+        run: |
+          cargo audit --deny unsound --file Cargo.lock
+          cargo audit --deny unsound --file fuzz/Cargo.lock
+      - run: cargo test --locked --manifest-path fuzz/Cargo.toml --test storage_mutations
+      - name: Verify packaged crate and downstream consumer
+        run: scripts/check-crate.sh
+      - name: Check verification and mutation runner contracts
+        run: |
+          python3 scripts/test_guarded_runs.py
+          python3 scripts/test_paired_outputs.py
+          python3 scripts/test_qualification.py
+          python3 scripts/test_verification_report.py
+          python3 scripts/test_production_gate.py
+          python3 scripts/qualification.py --reference "$GITHUB_WORKSPACE/bbolt-oracle"
       - name: Check reference symbol ledger
-        run: python3 scripts/build-reference-symbol-ledger.py --check --oracle "$GITHUB_WORKSPACE/bbolt-oracle"
+        run: python3 scripts/build-reference-symbol-ledger.py --check --bbolt-dir "$GITHUB_WORKSPACE/bbolt-oracle"
+      - name: Check public Rust names and feature boundaries
+        run: |
+          rustup toolchain install nightly-2026-08-21 --profile minimal
+          python3 scripts/check-rust-surface.py
       - name: unused dependencies
         run: |
           cargo install cargo-machete --version 0.7.0 --locked
@@ -72,7 +97,8 @@ jobs:
         with:
           toolchain: 1.85.0
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --lib --all-features
+      - run: cargo check --lib --locked
+      - run: cargo check --lib --all-features --locked
 
   test:
     name: tests (${{ matrix.os }})
@@ -94,11 +120,23 @@ jobs:
           toolchain: 1.95.0
       - uses: taiki-e/install-action@nextest
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v4
+        if: runner.os != 'Windows'
+        with:
+          repository: etcd-io/bbolt
+          ref: 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb
+          path: bbolt-oracle
       - name: Run tests
         if: runner.os != 'Windows'
+        env:
+          BBOLT_ROOT: ${{ github.workspace }}/bbolt-oracle
+          DST_ITERATIONS: "1024"
         run: cargo nextest run
       - name: Run tests with surgery feature
         if: runner.os != 'Windows'
+        env:
+          BBOLT_ROOT: ${{ github.workspace }}/bbolt-oracle
+          DST_ITERATIONS: "1024"
         run: cargo nextest run --features surgery
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
@@ -107,8 +145,11 @@ jobs:
         # it, enforces mandatory locks on open databases, does not support mlock,
         # and emits backslash paths in cargo package listings. Those checks run
         # on Linux/macOS and in lint.
-        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not binary_id(=boltdb-rs::documentation_contract)'
+        env:
+          DST_ITERATIONS: "1024"
+        run: cargo nextest run --no-fail-fast -j 1 -E 'not test(unsafe_audit_matches_fr045_allowlist) and not test(meta_slots_follow_commit_parity) and not test(mlock_growth_and_remap_remain_resource_safe) and not test(crate_manifest_metadata_and_package_include_are_complete) and not test(additional_catalog_sites_record_reference_text) and not test(verify_dispatcher_rejects_trailing_arguments) and not binary_id(=boltdb-rs::documentation_contract)'
       - run: cargo test --doc
+      - run: cargo test --doc --features surgery
 
   doc:
     name: rustdoc
@@ -123,6 +164,9 @@ jobs:
       - run: cargo doc --no-deps
         env:
           RUSTDOCFLAGS: "-D warnings"
+      - run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: "-D warnings"
 
   examples:
     name: examples
@@ -135,6 +179,70 @@ jobs:
           toolchain: 1.95.0
       - uses: Swatinem/rust-cache@v2
       - run: scripts/run-examples.sh
+
+  weekly-workload:
+    if: github.event.schedule == '17 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Repeat nested reopen and concurrent snapshot workloads for 30 minutes
+        shell: bash
+        run: |
+          set -eo pipefail
+          echo "CI workload $GITHUB_SHA $GITHUB_RUN_ID" > weekly-workload.log
+          cargo test --locked --release --test foundation_workload --test concurrency --no-run 2>&1 | tee -a weekly-workload.log
+          deadline=$((SECONDS + 1800))
+          while (( SECONDS < deadline )); do
+            cargo test --locked --release --test foundation_workload --test concurrency 2>&1 | tee -a weekly-workload.log
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-workload-${{ github.run_id }}-${{ github.run_attempt }}
+          path: weekly-workload.log
+          if-no-files-found: error
+          retention-days: 30
+
+  nightly-recovery:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      DST_ITERATIONS: 8192
+      DIFF_CASES: 64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          cargo test --locked --lib pending_release_waits_for_an_in_flight_reader_begin
+          cargo test --locked --release --lib pending_release_waits_for_an_in_flight_reader_begin
+          cargo test --locked --test deterministic_simulation --test commit_order --test powerfailure
+          cargo test --locked --test differential_replay differential_replay_matches_go_and_writes_corpus_on_mismatch -- --exact
+
+  focused-mutation:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-mutants --version 27.1.0 --locked
+      - run: python3 scripts/mutation-modules.py mutants all
 
   integrated-verification:
     name: integrated-verification
@@ -168,9 +276,14 @@ jobs:
         with:
           toolchain: nightly
       - uses: taiki-e/install-action@cargo-fuzz
-      - run: |
-          FUZZ_RUNS="${{ github.event_name == 'schedule' && 200000 || 50000 }}" \
-            scripts/run-fuzz.sh
+      - name: Run differential fuzz
+        env:
+          FUZZ_RUN_KIND: ${{ github.event.schedule == '17 4 * * 1' && 'weekly_extended' || 'ci' }}
+          FUZZ_RUNS: ${{ (github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch') && '200000' || '50000' }}
+          FUZZ_SEED: ${{ github.event.schedule == '17 4 * * 1' && '20261215' || '20261208' }}
+          FUZZ_EVIDENCE_PATH: ${{ github.event.schedule == '17 4 * * 1' && 'verify/evidence/fuzz/weekly-last-run.json' || 'verify/evidence/fuzz/last-run.json' }}
+          FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/run-fuzz.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -179,11 +292,13 @@ jobs:
             fuzz/artifacts
             fuzz/corpus
             fuzz/coverage
+            verify/evidence/fuzz/last-run.json
+            verify/evidence/fuzz/weekly-last-run.json
           if-no-files-found: warn
 
   miri:
     name: miri
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    if: github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -217,10 +332,14 @@ jobs:
       - run: scripts/run-fuzz.sh
 
   mutation:
-    name: mutation
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: mutation (${{ matrix.shard }})
+    if: github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -232,35 +351,128 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: install cargo-mutants
         run: cargo install cargo-mutants --version 27.1.0 --locked
-      - name: run mutation budget
-        run: scripts/run-mutation-budget.sh
-      - name: record mutation evidence
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - run: python3 scripts/qualification.py --shard start "${{ matrix.shard }}" "$GITHUB_SHA"
+      - name: run mutation shard
+        run: scripts/run-mutation-budget.sh --shard "${{ matrix.shard }}" --no-budget
+      - run: python3 scripts/qualification.py --shard finish "${{ matrix.shard }}" "$GITHUB_SHA"
+      - name: verify shard outcomes are complete
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          out = pathlib.Path("target/mutants/mutants.out")
+          outcomes = json.loads((out / "outcomes.json").read_text())["outcomes"]
+          assigned = json.loads((out / "mutants.json").read_text())
+          tested = [o for o in outcomes if isinstance(o.get("scenario"), dict)]
+          if not assigned or len(tested) != len(assigned):
+              sys.exit(f"mutation shard incomplete: {len(tested)} tested for {len(assigned)} assigned mutants")
+          print(f"mutation shard complete: {len(tested)} mutants tested")
+          PY
+      - name: record mutation shard
         if: always()
         run: |
-          echo "## Mutation budget" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Budget: >=90% caught in rebalance/split/spill/seek/next/prev; >=85% overall; timeouts count as caught." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Evidence: verify/evidence/mutation/last-run.json" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Results directory: target/mutants" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Mutation shard ${{ matrix.shard }}"
+            echo "- Scope: src/node.rs, src/cursor.rs, src/freelist.rs"
+            echo "- Budget: >=90% caught in rebalance/merge/split/spill/seek/next/prev; >=85% overall; timeouts block acceptance."
+            echo "- Results directory: target/mutants"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mutation-results
-          path: target/mutants
+          name: mutation-shard-${{ strategy.job-index }}
+          path: target/mutants/mutants.out
+          if-no-files-found: warn
+
+  mutation-budget:
+    permissions:
+      contents: read
+      pull-requests: read
+    name: mutation budget
+    needs: mutation
+    if: github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-shard-*
+          path: target/shards
+      - name: verify all shard outcomes are complete
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          dirs = sorted(pathlib.Path("target/shards").rglob("mutants.json"))
+          if len(dirs) != 8:
+              sys.exit(f"expected 8 mutation shard artifacts, found {len(dirs)}")
+          total = 0
+          for mutants_path in dirs:
+              shard = mutants_path.parent
+              assigned = json.loads(mutants_path.read_text())
+              outcomes = json.loads((shard / "outcomes.json").read_text())["outcomes"]
+              tested = [o for o in outcomes if isinstance(o.get("scenario"), dict)]
+              if not assigned or len(tested) != len(assigned):
+                  sys.exit(f"incomplete mutation shard {shard}: {len(tested)} tested for {len(assigned)} assigned")
+              total += len(tested)
+          print(f"all mutation shard outcomes complete: {total} mutants tested")
+          PY
+      - name: merge shards and enforce the budget
+        run: |
+          python3 scripts/merge-mutation-shards.py --expected-shards 8 --output target/mutants/mutants.out target/shards
+          set -o pipefail
+          python3 scripts/mutation-budget.py target/mutants/mutants.out | tee target/mutation-budget.txt
+      - uses: dtolnay/rust-toolchain@master
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          toolchain: 1.95.0
+      - name: Validate complete production mutation assignment
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cargo install cargo-mutants --version 27.1.0 --locked
+      - name: Check independent mutation decisions
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/qualification.py --mutations target/shards
+      - name: record mutation evidence
+        if: always()
+        run: |
+          {
+            echo "## Mutation budget"
+            echo "- Budget: >=90% caught in rebalance/merge/split/spill/seek/next/prev; >=85% overall; timeouts block acceptance."
+            echo "- Evidence: verify/evidence/mutation/last-run.json"
+            cat target/mutation-budget.txt 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-evidence
+          path: verify/evidence/mutation/last-run.json
           if-no-files-found: warn
 
   release-gate:
     name: release-gate
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     needs: [format, lint, msrv, test, doc, examples]
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Verify approved pre-bump dispatch on tag pushes
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/qualification.py --release "$GITHUB_REF_NAME"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
+          components: clippy
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
@@ -275,16 +487,108 @@ jobs:
         run: |
           git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
           git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks@0.52.0
+      - name: Compare public APIs and run a disposable migration
+        run: |
+          python3 scripts/check-api.py
+          python3 scripts/check-migration.py
+      - name: surgery feature lint and docs gates
+        run: |
+          cargo clippy --all-targets --all-features -- -D warnings
+          cargo test --doc --features surgery
+          RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+      - name: verify silent omission regressions catch faulty implementations
+        run: python3 scripts/check-scan-guards.py
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
+      - name: Replay TLC recovery counterexamples on managed transactions
+        run: python3 scripts/check-recovery-traces.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-formal-evidence
+          path: |
+            verify/evidence/kani/last-run.json
+            verify/evidence/fuzz/last-run.json
+            target/verification
+          if-no-files-found: error
+
+  native-release:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    needs: release-gate
+    runs-on: ${{ vars.BOLTDB_NATIVE_RUNNER || 'macos-latest' }}
+    environment: native-release
+    timeout-minutes: 120
+    steps:
+      - name: Require Apple Silicon virtualization and the local guest image
+        run: |
+          test "$(uname -sm)" = "Darwin arm64"
+          test "$(sysctl -n kern.hv_support)" = 1
+          docker image inspect rust:1.85-bookworm > /dev/null
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: taiki-e/install-action@nextest
+      - name: Prepare pinned guest inputs
+        run: |
+          cargo fetch --locked --target aarch64-unknown-linux-gnu
+          git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
+          git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
       - name: external release verification
+        env:
+          BOLTDB_NATIVE_VM: "1"
+          BBOLT_SRC_DIR: ${{ runner.temp }}/bbolt
+          # Job-level env rejects the runner context; the release-profile
+          # nextest suite fails closed without the pinned bbolt checkout.
+          BBOLT_ROOT: ${{ runner.temp }}/bbolt
         run: scripts/run-verification.sh --bbolt-dir "$RUNNER_TEMP/bbolt" --profile release
+      - name: Check invariant witnesses in both suites and the TLC defect matrix
+        run: python3 scripts/check-invariants.py target/verification
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: release-verification-evidence
           path: |
-            verify/evidence/verification-report.json
+            verify/evidence/verification-report.json.gz
             verify/evidence/conversion-ledger.json
+            verify/evidence/fuzz/last-run.json
+            verify/evidence/performance/last-run.json
+            verify/evidence/kani/last-run.json
             target/verification
           if-no-files-found: error
+
+  candidate-qualification:
+    name: candidate-qualification
+    if: always() && github.event_name == 'workflow_dispatch'
+    needs: [release-gate, native-release, mutation-budget, fuzz, miri, sanitizers]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every candidate dependency to finish successfully
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ["RESULTS"])
+          required = {"release-gate", "native-release", "mutation-budget", "fuzz", "miri", "sanitizers"}
+          states = {job: results.get(job, {}).get("result") for job in required}
+          if "failure" in states.values():
+              print("FAIL", states)
+              raise SystemExit(1)
+          if set(results) != required or set(states.values()) != {"success"}:
+              print("BLOCKED", states)
+              raise SystemExit(2)
+          PY

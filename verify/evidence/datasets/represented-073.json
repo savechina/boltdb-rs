@@ -10,12 +10,69 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestKeysCommand_Run",
-        "ledger_row": "bbolt-test-073",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 334
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 336
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 345
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 352
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 360
       }
     ],
+    "source_inputs": [
+      "printable keys",
+      "foo",
+      "non printable keys",
+      "bar",
+      "running Keys cmd",
+      "keys",
+      "get",
+      "0",
+      "1",
+      "2",
+      "100001",
+      "100002",
+      "100003",
+      "3",
+      "100004"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 308,
+      "body_lines": 67
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestKeysCommand_Run",
@@ -32,7 +89,31 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 359
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 367
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 369
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-073",
       "requires_rust_status": "PASS"
@@ -42,5 +123,5 @@
     "named Rust executable evidence for TestKeysCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:5ea7f0da9baac4c64678ea6be8c89f2fe488a890e9946823f166dd37b80a2810"
+  "sha256": "sha256:c3fb3aa638501e10f42f2a7234bdec21b61ae78a174b671f4487f9b0b388f23c"
 }

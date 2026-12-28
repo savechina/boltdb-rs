@@ -10,12 +10,137 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestNode_write_LeafPage",
-        "ledger_row": "bbolt-test-199",
-        "source_path": "node_test.go"
+        "kind": "reference-op",
+        "call": "m.SetPgid",
+        "line": 79
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 81
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 82
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 83
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "unsafe.Pointer",
+        "line": 87
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "n.write",
+        "line": 88
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "n2.read",
+        "line": 92
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 96
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Key",
+        "line": 98
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Value",
+        "line": 98
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 99
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Key",
+        "line": 101
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Value",
+        "line": 101
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 102
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "Key",
+        "line": 104
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "Value",
+        "line": 104
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 105
       }
     ],
+    "source_inputs": [
+      "susy",
+      "que",
+      "ricki",
+      "lake",
+      "john",
+      "johnson",
+      "1",
+      "0",
+      "4096",
+      "3",
+      "2"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "node_test.go",
+      "source_sha256": "0b21dea4f07d0706f03c4071db5c25f5d0d9daac56dd6bcdbb66850b042331b9",
+      "entry_line": 76,
+      "body_lines": 34
+    },
     "reference": {
       "path": "node_test.go",
       "entry": "TestNode_write_LeafPage",
@@ -32,7 +157,49 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "john",
+        "nearest_read_line": null,
+        "line": 98
+      },
+      {
+        "kind": "equality",
+        "expect": "johnson",
+        "nearest_read_line": null,
+        "line": 98
+      },
+      {
+        "kind": "equality",
+        "expect": "ricki",
+        "nearest_read_line": null,
+        "line": 101
+      },
+      {
+        "kind": "equality",
+        "expect": "lake",
+        "nearest_read_line": null,
+        "line": 101
+      },
+      {
+        "kind": "equality",
+        "expect": "susy",
+        "nearest_read_line": null,
+        "line": 104
+      },
+      {
+        "kind": "equality",
+        "expect": "que",
+        "nearest_read_line": null,
+        "line": 104
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-199",
       "requires_rust_status": "PASS"
@@ -42,5 +209,5 @@
     "named Rust executable evidence for TestNode_write_LeafPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:a04f8774ef244304749a44f6b2269be646f2acbf20dd76cd70531955ac39f9f7"
+  "sha256": "sha256:18f584caf8ac971e1f189e04ed9069554d082163a6be7397ab1ffc6afc1c3f84"
 }

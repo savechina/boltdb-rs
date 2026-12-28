@@ -10,12 +10,47 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestMlock_DbCanGrow_Small",
-        "ledger_row": "bbolt-test-281",
-        "source_path": "unix_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 29
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 30
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 37
       }
     ],
+    "source_inputs": [
+      "bucket",
+      "key",
+      "value",
+      "32",
+      "1024"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "unix_test.go",
+      "source_sha256": "b1d6f1d141c9e8c73776076637cdb08615cefa9aa151d0c354ae95ce55e5a0b9",
+      "entry_line": 23,
+      "body_lines": 26
+    },
     "reference": {
       "path": "unix_test.go",
       "entry": "TestMlock_DbCanGrow_Small",
@@ -32,7 +67,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-281",
       "requires_rust_status": "PASS"
@@ -42,5 +87,5 @@
     "named Rust executable evidence for TestMlock_DbCanGrow_Small must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d3d56868957316ff3096b5f44bfaf42548aa23587f41520e5241a95ccf07ffac"
+  "sha256": "sha256:b9650c1bf67c9e926ba400778c45f8f73a37434f7d0b67d296dd9f66cf23aab7"
 }

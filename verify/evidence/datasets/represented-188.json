@@ -10,12 +10,130 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestRevertMetaPage",
-        "ledger_row": "bbolt-test-188",
-        "source_path": "internal/surgeon/surgeon_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 22
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 24
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 25
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 26
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 27
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 32
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 34
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 35
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 36
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 37
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 41
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 49
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 51
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 52
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 53
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 54
       }
     ],
+    "source_inputs": [
+      "data",
+      "0123",
+      "new Value for 123",
+      "1234b",
+      "additional object",
+      "0246",
+      "1",
+      "500",
+      "100",
+      "123"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/surgeon/surgeon_test.go",
+      "source_sha256": "ead5955c4738485bb219c2c4c7e505194e6ba481197cc4dd04ec92ab5d9924f6",
+      "entry_line": 14,
+      "body_lines": 44
+    },
     "reference": {
       "path": "internal/surgeon/surgeon_test.go",
       "entry": "TestRevertMetaPage",
@@ -32,7 +150,97 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 16
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 21
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 25
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 26
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 27
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 31
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 35
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 36
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Nil",
+        "line": 37
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 44
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 48
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 52
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Nil",
+        "line": 53
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 54
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-188",
       "requires_rust_status": "PASS"
@@ -42,5 +250,5 @@
     "named Rust executable evidence for TestRevertMetaPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:2c7e2dc77618a3b773fb84d8f2cb1ed8e0d08caafa951ea5e4c65cc06e85612b"
+  "sha256": "sha256:8eabaa05f7c693033afb6b449ae110bb0d4d0d586dfcb307c00e3e6f8f039068"
 }

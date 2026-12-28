@@ -279,3 +279,110 @@ fn issue72() {
     db.close().unwrap();
     common::go_check(&t.path());
 }
+
+fn fault_fill(db: &DB) -> boltdb::Result<()> {
+    db.update(|tx| {
+        let bucket = tx.create_bucket_if_not_exists(b"data")?;
+        for i in 0..10000 {
+            bucket.put(format!("{i:04}").as_bytes(), &[0; 100])?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn paired_fault_child() {
+    let Ok(name) = std::env::var("BOLTDB_FAULT_NAME") else {
+        return;
+    };
+    let path = std::env::var(CHILD_DB).unwrap();
+    let open = || {
+        DB::open_with(
+            &path,
+            opts().mlock(matches!(name.as_str(), "lock" | "remap")),
+        )
+    };
+    let error = match name.as_str() {
+        "map" | "lock" => open().err().unwrap(),
+        "space" => open()
+            .unwrap()
+            .begin_writable()
+            .unwrap()
+            .commit()
+            .unwrap_err(),
+        "remap" | "resize" => fault_fill(&open().unwrap()).unwrap_err(),
+        _ => panic!("unexpected fault"),
+    };
+    let io = matches!(error, Error::Io(_));
+    assert!(io, "{error}");
+    if name == "space" {
+        assert!(matches!(error,Error::Io(ref e) if e.kind()==ErrorKind::StorageFull));
+    }
+    if std::env::var_os("BOLTDB_FAULT_DIR").is_some() {
+        std::fs::write(format!("{path}.failed"), serde_json::to_vec(&io).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn paired_faults() {
+    let Ok(dir) = std::env::var("BOLTDB_FAULT_DIR") else {
+        return;
+    };
+    let dir = Path::new(&dir);
+    for (name, var, value) in [
+        ("map", "BOLTDB_TEST_MAPPING_FAILURE", "open"),
+        ("lock", "BOLTDB_TEST_MLOCK_FAILURE", "open"),
+        ("remap", "BOLTDB_TEST_MLOCK_FAILURE", "remap"),
+        ("resize", "BOLTDB_TEST_IO_FAILURE", "resize"),
+        ("space", "BOLTDB_TEST_IO_FAILURE", "enospc"),
+    ] {
+        let path = dir.join(format!("{name}.rust.db"));
+        run_child(
+            "paired_fault_child",
+            &path,
+            &[(var, value), ("BOLTDB_FAULT_NAME", name)],
+        );
+        let failed: bool = serde_json::from_slice(
+            &std::fs::read(dir.join(format!("{name}.rust.db.failed"))).unwrap(),
+        )
+        .unwrap();
+
+        let db = DB::open_with(&path, opts().mlock(matches!(name, "lock" | "remap"))).unwrap();
+        let result = match name {
+            "remap" | "resize" => {
+                fault_fill(&db).unwrap();
+                db.begin().unwrap().bucket(b"data").unwrap().stats().key_n as u64
+            }
+            "space" => {
+                db.begin_writable().unwrap().commit().unwrap();
+                db.begin().unwrap().id()
+            }
+            _ => db.info().page_size as u64,
+        };
+        db.close().unwrap();
+        std::fs::write(
+            dir.join(format!("{name}.rust.json")),
+            serde_json::to_vec(&(failed, result)).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn resize_retry_reserves_beyond_the_logical_end() {
+    let t = common::TempDb::new();
+    run_child(
+        "paired_fault_child",
+        &t.path(),
+        &[
+            ("BOLTDB_TEST_IO_FAILURE", "resize"),
+            ("BOLTDB_FAULT_NAME", "resize"),
+        ],
+    );
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    fault_fill(&db).unwrap();
+    let logical = db.begin().unwrap().size();
+    db.close().unwrap();
+    let physical = std::fs::metadata(t.path()).unwrap().len();
+    assert_eq!(physical, (logical + PAGE_SIZE as u64).next_power_of_two());
+}

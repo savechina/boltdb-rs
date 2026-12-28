@@ -2,7 +2,7 @@
 //! single-copy recovery, no-mutation-on-reject, panic-free errors, defaults.
 mod common;
 
-use boltdb::{DB, Error, Options};
+use boltdb::{CheckOptions, DB, Error, Options};
 use std::process::Command;
 
 fn opts() -> Options {
@@ -177,6 +177,48 @@ fn checksum_valid_root_above_high_water_is_rejected_without_panic() {
     ));
 }
 
+fn rewritten_meta_database(t: &common::TempDb, rewrite: impl Fn(&mut [u8], usize)) -> Vec<u8> {
+    let mut buf = std::fs::read(t.path()).unwrap();
+    for slot in 0..2 {
+        rewrite(&mut buf, slot * PAGE_SIZE + META_BODY_OFFSET);
+    }
+    refresh_meta_checksums(&mut buf);
+    std::fs::write(t.path(), &buf).unwrap();
+    buf
+}
+
+#[test]
+fn checksum_valid_root_in_reserved_meta_region_is_rejected_without_panic() {
+    for reserved in [0_u64, 1] {
+        let t = common::TempDb::new();
+        write_two_commit_database(&t);
+        rewritten_meta_database(&t, |buf, base| {
+            buf[base + META_ROOT_OFFSET..base + META_ROOT_OFFSET + 8]
+                .copy_from_slice(&reserved.to_le_bytes());
+        });
+        assert!(
+            matches!(DB::open_with(t.path(), opts()), Err(Error::Invalid)),
+            "checksum-valid root page id {reserved} inside the reserved meta region must be rejected"
+        );
+    }
+}
+
+#[test]
+fn checksum_valid_freelist_in_reserved_meta_region_is_rejected_without_panic() {
+    for reserved in [0_u64, 1] {
+        let t = common::TempDb::new();
+        write_two_commit_database(&t);
+        rewritten_meta_database(&t, |buf, base| {
+            buf[base + META_FREELIST_OFFSET..base + META_FREELIST_OFFSET + 8]
+                .copy_from_slice(&reserved.to_le_bytes());
+        });
+        assert!(
+            matches!(DB::open_with(t.path(), opts()), Err(Error::Invalid)),
+            "checksum-valid freelist page id {reserved} inside the reserved meta region must be rejected"
+        );
+    }
+}
+
 #[test]
 fn one_valid_meta_recovers() {
     let t = common::TempDb::new();
@@ -214,39 +256,31 @@ fn one_valid_meta_recovers() {
 
 #[test]
 fn corrupt_higher_meta_recovers_from_valid_lower_meta() {
-    let t = common::TempDb::new();
-    {
+    for bad_slot in [0, 1] {
+        let t = common::TempDb::new();
+        write_two_commit_database(&t);
+        let mut image = std::fs::read(t.path()).unwrap();
+        let base = bad_slot * PAGE_SIZE + META_BODY_OFFSET;
+        let txid = base + META_TXID_OFFSET;
+        assert_eq!(
+            u64::from_le_bytes(image[txid..txid + 8].try_into().unwrap()),
+            2 + bad_slot as u64
+        );
+        let high_water = base + META_PGID_OFFSET;
+        image[high_water..high_water + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+        image[base + META_CHECKSUM_OFFSET] ^= 1;
+        std::fs::write(t.path(), image).unwrap();
+
         let db = DB::open_with(t.path(), opts()).unwrap();
-        db.update(|tx| {
-            tx.create_bucket(b"b")?.put(b"k", b"v")?;
-            Ok(())
-        })
-        .unwrap();
-        db.update(|tx| {
-            tx.bucket(b"b").unwrap().put(b"k2", b"v2")?;
+        db.view(|tx| {
+            let b = tx.bucket(b"b").unwrap();
+            assert_eq!(b.get(b"k"), Some(b"v".as_slice()));
+            // Only txid 3 (slot 1) contains the second write.
+            assert_eq!(b.get(b"k2"), (bad_slot == 0).then_some(b"v2".as_slice()));
             Ok(())
         })
         .unwrap();
     }
-
-    let mut buf = std::fs::read(t.path()).unwrap();
-    // Two commits leave txid 2 on page 0; make both its stored high-water mark
-    // and checksum invalid. Selection must fall back to page 1 before using
-    // any high-water state.
-    let high_water = 16 + 44;
-    buf[high_water..high_water + 8].copy_from_slice(&u64::MAX.to_le_bytes());
-    let checksum = 16 + 56;
-    buf[checksum..checksum + 8].copy_from_slice(&0u64.to_le_bytes());
-    std::fs::write(t.path(), &buf).unwrap();
-
-    let db = DB::open_with(t.path(), opts()).unwrap();
-    db.view(|tx| {
-        let b = tx.bucket(b"b").unwrap();
-        assert_eq!(b.get(b"k"), Some(b"v".as_slice()));
-        assert_eq!(b.get(b"k2"), Some(b"v2".as_slice()));
-        Ok(())
-    })
-    .unwrap();
 }
 
 #[test]
@@ -311,6 +345,53 @@ fn corrupt_meta_header_recovers_from_the_other_meta_payload() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn commit_after_single_meta_recovery_is_visible_and_consistent() {
+    let t = common::TempDb::new();
+    write_two_commit_database(&t);
+    let mut buf = std::fs::read(t.path()).unwrap();
+    // The newest generation is in slot 0 (txid 2); zero it so open recovers
+    // from slot 1 (txid 1). The next commit publishes back into slot 0 and
+    // must become the in-memory active generation immediately.
+    buf[..PAGE_SIZE].fill(0);
+    std::fs::write(t.path(), &buf).unwrap();
+
+    let db = DB::open_with(t.path(), opts()).unwrap();
+    db.update(|tx| {
+        tx.bucket(b"b")
+            .ok_or(Error::BucketNotFound)?
+            .put(b"after-recovery", b"visible")?;
+        Ok(())
+    })
+    .unwrap();
+    db.view(|tx| {
+        assert_eq!(
+            tx.bucket(b"b").unwrap().get(b"after-recovery"),
+            Some(b"visible".as_slice()),
+            "commit after single-meta recovery must be immediately visible"
+        );
+        let findings = tx.check(CheckOptions::default());
+        assert!(
+            findings.is_empty(),
+            "commit after single-meta recovery left structural findings: {findings:?}"
+        );
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+
+    let reopened = DB::open_with(t.path(), opts()).unwrap();
+    reopened
+        .view(|tx| {
+            assert_eq!(
+                tx.bucket(b"b").unwrap().get(b"after-recovery"),
+                Some(b"visible".as_slice())
+            );
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

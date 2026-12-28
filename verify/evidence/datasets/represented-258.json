@@ -10,12 +10,56 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CreateBucketIfNotExists",
-        "ledger_row": "bbolt-test-258",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 262
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 264
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 271
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 283
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 284
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "expected bucket"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 260,
+      "body_lines": 34
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CreateBucketIfNotExists",
@@ -32,7 +76,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-258",
       "requires_rust_status": "PASS"
@@ -42,5 +96,5 @@
     "named Rust executable evidence for TestTx_CreateBucketIfNotExists must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:420ae2c599f66a8cc2ebffbcdfe7580a7856fd995b759f788bbc14aee3f9beda"
+  "sha256": "sha256:494d49d1c0d500b1ee642be4e8621f860ff44f0f2fe990856f0fea632084f7ac"
 }

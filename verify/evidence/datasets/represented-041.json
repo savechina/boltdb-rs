@@ -10,12 +10,76 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Stats_RandomFill",
-        "ledger_row": "bbolt-test-041",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1354
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 1355
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1362
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1375
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1376
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 1376
       }
     ],
+    "source_inputs": [
+      "woojits",
+      "0000000000",
+      "skipping test in short mode.",
+      "invalid page size for test",
+      "4096",
+      "42",
+      "1000",
+      "0",
+      "9",
+      "100",
+      "10000",
+      "100000",
+      "98",
+      "130984",
+      "401408",
+      "3412"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1340,
+      "body_lines": 67
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Stats_RandomFill",
@@ -32,7 +96,45 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "BranchAlloc"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchInuse"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchOverflowN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "BranchPageN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "KeyN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "LeafAlloc"
+      },
+      {
+        "kind": "statistics",
+        "counter": "LeafInuse"
+      },
+      {
+        "kind": "statistics",
+        "counter": "LeafOverflowN"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-041",
       "requires_rust_status": "PASS"
@@ -40,7 +142,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestBucket_Stats_RandomFill must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:cb092cc1678d7248560bd846709a5496a8890410be01feaed39f65e1afcd8ed2"
+  "sha256": "sha256:068f7873b24872b42c3531cdc3817dcdc0b7ff6596472921ba25dc69a5878c9f"
 }

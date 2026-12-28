@@ -10,12 +10,82 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_DeleteBucket",
-        "ledger_row": "bbolt-test-262",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 354
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 355
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 359
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 368
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 369
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 372
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 380
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 382
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 386
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "unexpected bucket"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 350,
+      "body_lines": 46
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_DeleteBucket",
@@ -32,7 +102,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-262",
       "requires_rust_status": "PASS"
@@ -42,5 +122,5 @@
     "named Rust executable evidence for TestTx_DeleteBucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:28de7f123c3af775368e797d2198916d087db564036facf6f0fad4eaf852ce6a"
+  "sha256": "sha256:d3b7809469531f1325642d21261fbd9041d24c3887eb3fb9305065fe7221c446"
 }

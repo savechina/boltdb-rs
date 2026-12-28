@@ -10,12 +10,123 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_Delete",
-        "ledger_row": "bbolt-test-084",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 245
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 246
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 253
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 257
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 265
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 266
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 266
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 269
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 269
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 270
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Seek",
+        "line": 275
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 276
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 285
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 286
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 286
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "sub",
+      "1000",
+      "0",
+      "1",
+      "8",
+      "100",
+      "2",
+      "187"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 239,
+      "body_lines": 62
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_Delete",
@@ -32,7 +143,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "KeyN"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-084",
       "requires_rust_status": "PASS"
@@ -40,7 +161,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestCursor_Delete must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:331db0e4809c47d50ea81fd20df347717d3e11dc4a794a43a92e659de8f39849"
+  "sha256": "sha256:7b223bf362c73bead1671c12516f3d5dec90da42a99b2674668e94ad79760c70"
 }

@@ -10,12 +10,61 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CopyFile_Error_Meta",
-        "ledger_row": "bbolt-test-271",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 595
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 596
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 600
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 603
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 611
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "baz",
+      "bat",
+      "meta 0 copy: error injected for tests",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 593,
+      "body_lines": 26
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CopyFile_Error_Meta",
@@ -32,7 +81,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-271",
       "requires_rust_status": "PASS"
@@ -42,5 +101,5 @@
     "named Rust executable evidence for TestTx_CopyFile_Error_Meta must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b31457d17c8a73ab030a299df28d0c8db6fca1c6e2193d8d8b3de452bb3da7e6"
+  "sha256": "sha256:6f91befa8c79a302d6f2fe45f985621557f8d7bb4a5a0cb8014ff8455fc66caf"
 }

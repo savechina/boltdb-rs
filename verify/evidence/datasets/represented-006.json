@@ -10,12 +10,57 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Put",
-        "ledger_row": "bbolt-test-006",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 128
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 129
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 133
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 137
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 137
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 126,
+      "body_lines": 22
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Put",
@@ -32,7 +77,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "v",
+        "nearest_read_line": 137,
+        "line": 138
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-006",
       "requires_rust_status": "PASS"
@@ -42,5 +99,5 @@
     "named Rust executable evidence for TestBucket_Put must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:01b6662c36d79db8f7bd0d07a887f5ffb2a7a77af0b2fcabc79560c378974a03"
+  "sha256": "sha256:d579455c693af0e583e4e8260e83d3ab00da3c69ba9c47af30b0b4775a8bac08"
 }

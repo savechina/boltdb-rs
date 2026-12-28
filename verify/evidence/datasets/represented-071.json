@@ -10,12 +10,93 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestStatsCommand_Run",
-        "ledger_row": "bbolt-test-071",
-        "source_path": "cmd/bbolt/main_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 208
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 210
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 215
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 221
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 226
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 232
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 236
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 244
       }
     ],
+    "source_inputs": [
+      "foo",
+      "bar",
+      "baz",
+      "key",
+      "value",
+      "system does not use 4KB page size",
+      "stats",
+      "buckets",
+      "4096",
+      "0",
+      "10",
+      "100",
+      "3",
+      "1",
+      "111",
+      "1996",
+      "48",
+      "2",
+      "66",
+      "236",
+      "11"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/main_test.go",
+      "source_sha256": "6e8bd17a430d1169fb901d15a99d18984dffe90a7e09ef62ec232bd779210901",
+      "entry_line": 200,
+      "body_lines": 78
+    },
     "reference": {
       "path": "cmd/bbolt/main_test.go",
       "entry": "TestStatsCommand_Run",
@@ -32,7 +113,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-071",
       "requires_rust_status": "PASS"
@@ -42,5 +133,5 @@
     "named Rust executable evidence for TestStatsCommand_Run must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d78256fb939a1bea1c61afa13820ab85934ae7f76d8db8c145e304613b8955af"
+  "sha256": "sha256:2a67792e9f1277a98e27e37a5c2e02fd2d1441f0f6bfec4e66e12f636531f305"
 }

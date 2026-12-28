@@ -101,7 +101,7 @@ pub(crate) struct NodeArena {
 /// allocator, freelist, and durable-page writer so the tree layer remains
 /// independent of transaction/storage state.
 pub(crate) trait SpillSink {
-    fn allocate(&mut self, count: usize) -> PgId;
+    fn allocate(&mut self, count: usize) -> crate::Result<PgId>;
     fn write(&mut self, pgid: PgId, data: &NodeData) -> crate::Result<()>;
     fn free(&mut self, pgid: PgId) -> crate::Result<()>;
     /// Account one split into a right sibling (default no-op for test sinks).
@@ -156,13 +156,13 @@ pub(crate) struct RecordingSink {
 
 #[cfg(test)]
 impl SpillSink for RecordingSink {
-    fn allocate(&mut self, count: usize) -> PgId {
+    fn allocate(&mut self, count: usize) -> crate::Result<PgId> {
         if self.next == 0 {
             self.next = 100;
         }
         let pgid = self.next;
         self.next += count as PgId;
-        pgid
+        Ok(pgid)
     }
 
     fn write(&mut self, pgid: PgId, _data: &NodeData) -> crate::Result<()> {
@@ -220,6 +220,9 @@ impl NodeArena {
 
     fn insert(&mut self, node: Node) -> NodeId {
         if let Some(index) = self.free.pop() {
+            // INVARIANT(indexing): the free list only ever holds indexes
+            // released through `release`, which verified `index` in range.
+            #[allow(clippy::indexing_slicing)]
             let node_slot = &mut self.node_slots[index];
             let generation = node_slot.generation;
             node_slot.node = Some(node);
@@ -253,22 +256,21 @@ impl NodeArena {
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        let generation = self.node_slots.get(id.index)?.generation;
-        if generation != id.generation {
+        let slot = self.node_slots.get_mut(id.index)?;
+        if slot.generation != id.generation {
             return None;
         }
-        self.node_slots[id.index].node.as_mut()
+        slot.node.as_mut()
     }
 
     /// Clear a node's slot and invalidate every previously returned handle.
     pub(crate) fn release(&mut self, id: NodeId) -> Option<Node> {
-        let generation = self.node_slots.get(id.index)?.generation;
-        if generation != id.generation {
+        let slot = self.node_slots.get_mut(id.index)?;
+        if slot.generation != id.generation {
             return None;
         }
-        let node_slot = &mut self.node_slots[id.index];
-        let node = node_slot.node.take()?;
-        node_slot.generation = node_slot.generation.wrapping_add(1);
+        let node = slot.node.take()?;
+        slot.generation = slot.generation.wrapping_add(1);
         self.free.push(id.index);
         Some(node)
     }
@@ -297,9 +299,9 @@ impl Node {
 
     /// bbolt's short-circuit size test: `false` as soon as the serialized
     /// node reaches `limit`, avoiding a full calculation for large nodes.
-    pub(crate) fn size_less_than(&self, limit: usize) -> bool {
+    fn size_less_than(&self, entries: &[Inode], limit: usize) -> bool {
         let mut size = PAGE_HEADER_SIZE;
-        for inode in &self.inodes {
+        for inode in entries {
             size += self.page_element_size() + inode.key().len() + inode.value().len();
             if size >= limit {
                 return false;
@@ -321,11 +323,16 @@ impl Node {
             .inodes
             .binary_search_by(|inode| inode.key().as_slice().cmp(old_key))
             .unwrap_or_else(|index| index);
-        let exact = index < self.inodes.len() && self.inodes[index].key().as_slice() == old_key;
+        let exact = self
+            .inodes
+            .get(index)
+            .is_some_and(|inode| inode.key().as_slice() == old_key);
         if !exact {
             self.inodes.insert(index, Inode::default());
         }
-        let inode = &mut self.inodes[index];
+        let Some(inode) = self.inodes.get_mut(index) else {
+            return;
+        };
         inode.set_flags(flags);
         inode.set_key(new_key.to_vec());
         inode.set_value(value.to_vec());
@@ -350,7 +357,7 @@ impl Node {
         self.inodes
             .binary_search_by(|inode| inode.key().as_slice().cmp(key))
             .ok()
-            .map(|index| &self.inodes[index])
+            .and_then(|index| self.inodes.get(index))
     }
 
     #[allow(dead_code)]
@@ -424,20 +431,27 @@ impl NodeArena {
         id: NodeId,
         page_size: usize,
         fill_percent: f64,
+        remaining: &mut Option<std::vec::IntoIter<Inode>>,
         on_split: &mut impl FnMut(),
     ) -> (NodeId, Option<NodeId>) {
         let node = self
             .node(id)
             // INVARIANT: `split_node_id` only receives live arena handles (PANIC-ALLOW).
             .unwrap_or_else(|| panic!("split: stale node handle {id:?}"));
-        if node.inodes.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(page_size) {
+        let entries = remaining
+            .as_ref()
+            .map_or(node.inodes.as_slice(), |it| it.as_slice());
+        if entries.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(entries, page_size) {
+            if let Some(tail) = remaining.take() {
+                self.node_mut(id).expect("split: stale node").inodes = tail.collect();
+            }
             return (id, None);
         }
 
         let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
         let threshold = (page_size as f64 * fill) as usize;
-        let inode_count = node.inodes.len();
-        let split_index = split_node_index(node, threshold);
+        let inode_count = entries.len();
+        let split_index = split_node_index(entries, node.page_element_size(), threshold);
         let split_index = split_index.clamp(
             MIN_KEYS_PER_PAGE,
             inode_count.saturating_sub(MIN_KEYS_PER_PAGE),
@@ -460,12 +474,13 @@ impl NodeArena {
 
         let is_leaf = self.node(id).expect("split: stale node").is_leaf;
         let next = self.alloc(is_leaf, 0, Vec::new(), Some(parent));
-        let next_inodes = self
-            .node_mut(id)
-            .expect("split: stale node")
-            .inodes
-            .split_off(split_index);
-        let next_key = next_inodes
+        // Consume each prefix once. Repeated split_off retains a suffix-sized
+        // allocation on every completed page, quadratic in a bulk insert.
+        let left = &mut self.node_mut(id).expect("split: stale node").inodes;
+        let tail = remaining.get_or_insert_with(|| std::mem::take(left).into_iter());
+        *left = tail.by_ref().take(split_index).collect();
+        let next_key = tail
+            .as_slice()
             .first()
             .map(|inode| inode.key().clone())
             .unwrap_or_default();
@@ -495,7 +510,6 @@ impl NodeArena {
             moved
         };
         if let Some(next_node) = self.node_mut(next) {
-            next_node.inodes = next_inodes;
             next_node.key = next_key;
             next_node.spilled = true;
         }
@@ -514,9 +528,9 @@ impl NodeArena {
             let position = parent_node
                 .children
                 .iter()
-                .position(|candidate| *candidate == id)
-                .unwrap_or(parent_node.children.len());
-            parent_node.children.insert(position + 1, next);
+                .rposition(|candidate| *candidate == id)
+                .map_or(parent_node.children.len(), |i| i + 1);
+            parent_node.children.insert(position, next);
             parent_node.spilled = true;
         }
         on_split();
@@ -532,8 +546,10 @@ impl NodeArena {
     ) -> Vec<NodeId> {
         let mut nodes = Vec::new();
         let mut current = Some(id);
+        let mut remaining = None;
         while let Some(node_id) = current {
-            let (left, right) = self.split_node_id(node_id, page_size, fill_percent, on_split);
+            let (left, right) =
+                self.split_node_id(node_id, page_size, fill_percent, &mut remaining, on_split);
             nodes.push(left);
             current = right;
         }
@@ -699,7 +715,12 @@ impl NodeArena {
         if root_node.is_leaf || root_node.inodes.len() != 1 {
             return Ok(());
         }
-        let child_pgid = root_node.inodes[0].pgid();
+        // INVARIANT(indexing): the `len() != 1` guard above proves exactly one
+        // element exists; `first()` is used to stay panic-free.
+        let Some(only_child) = root_node.inodes.first() else {
+            return Ok(());
+        };
+        let child_pgid = only_child.pgid();
         let existing = root_node
             .children
             .iter()
@@ -707,7 +728,7 @@ impl NodeArena {
             .find(|candidate| self.contains(*candidate))
             .filter(|candidate| {
                 self.node(*candidate)
-                    .is_some_and(|node| root_node.inodes[0].key() == node.key.as_slice())
+                    .is_some_and(|node| only_child.key() == node.key.as_slice())
             });
         let child = match existing {
             Some(child) => child,
@@ -812,7 +833,7 @@ impl NodeArena {
         if old_pgid != 0 {
             sink.free(old_pgid)?;
         }
-        let new_pgid = sink.allocate(data.page_count(page_size));
+        let new_pgid = sink.allocate(data.page_count(page_size))?;
         data.pgid = new_pgid;
         if let Some(node) = self.node_mut(id) {
             node.pgid = new_pgid;
@@ -865,17 +886,21 @@ impl NodeArena {
         source: &mut impl NodeSource,
         sink: &mut impl SpillSink,
     ) -> crate::Result<()> {
-        let children = match self.node(id) {
-            Some(node) => node.children.clone(),
-            None => return Ok(()),
-        };
-        for child in children {
-            if self.node(child).is_some() {
-                self.rebalance_all(child, page_size, fill_percent, source, sink)?;
+        // A merge can move an unvisited subtree into a sibling that was
+        // already visited. Snapshot live handles before mutating ownership.
+        // Generation checks discard handles released by earlier merges.
+        let mut pending = vec![id];
+        let mut order = Vec::new();
+        while let Some(current) = pending.pop() {
+            if let Some(node) = self.node(current) {
+                order.push(current);
+                pending.extend(node.children.iter().copied());
             }
         }
-        if self.node(id).is_some() {
-            self.rebalance(id, page_size, fill_percent, source, sink)?;
+        for current in order.into_iter().rev() {
+            if self.contains(current) {
+                self.rebalance(current, page_size, fill_percent, source, sink)?;
+            }
         }
         Ok(())
     }
@@ -970,6 +995,9 @@ impl NodeArena {
                     }
                 }
                 if let Some(parent_node) = self.node_mut(parent) {
+                    if let Some(first) = first_keys.first() {
+                        parent_node.key.clone_from(first);
+                    }
                     parent_node.children = children.to_vec();
                     for key in first_keys {
                         parent_node.put(&key, &key, &[], 0, 0);
@@ -990,13 +1018,14 @@ pub(crate) fn branch_capacity(page_size: usize, fill_percent: f64) -> usize {
     (threshold.saturating_sub(PAGE_HEADER_SIZE) / BRANCH_PAGE_ELEMENT_SIZE).max(MIN_KEYS_PER_PAGE)
 }
 
-pub(crate) fn split_node_index(node: &Node, threshold: usize) -> usize {
+pub(crate) fn split_node_index(entries: &[Inode], element_size: usize, threshold: usize) -> usize {
     let mut index = 0;
     let mut size = PAGE_HEADER_SIZE;
-    let element_size = node.page_element_size();
-    for position in 0..node.inodes.len().saturating_sub(MIN_KEYS_PER_PAGE) {
+    for position in 0..entries.len().saturating_sub(MIN_KEYS_PER_PAGE) {
         index = position;
-        let inode = &node.inodes[position];
+        let Some(inode) = entries.get(position) else {
+            break;
+        };
         let element = element_size + inode.key().len() + inode.value().len();
         if position >= MIN_KEYS_PER_PAGE && size + element > threshold {
             break;
@@ -1060,11 +1089,16 @@ impl NodeData {
             .inodes
             .binary_search_by(|i| i.key().as_slice().cmp(old_key))
             .unwrap_or_else(|e| e);
-        let exact = index < self.inodes.len() && self.inodes[index].key().as_slice() == old_key;
+        let exact = self
+            .inodes
+            .get(index)
+            .is_some_and(|inode| inode.key().as_slice() == old_key);
         if !exact {
             self.inodes.insert(index, Inode::default());
         }
-        let inode = &mut self.inodes[index];
+        let Some(inode) = self.inodes.get_mut(index) else {
+            return;
+        };
         inode.set_flags(flags);
         inode.set_key(new_key.to_vec());
         inode.set_value(value.to_vec());
@@ -1088,7 +1122,7 @@ impl NodeData {
         self.inodes
             .binary_search_by(|i| i.key().as_slice().cmp(key))
             .ok()
-            .map(|i| &self.inodes[i])
+            .and_then(|i| self.inodes.get(i))
     }
 
     /// Checked, alignment-safe decoder for every page read from a database
@@ -1120,31 +1154,30 @@ impl NodeData {
         let mut cursor = PAGE_HEADER_SIZE
             .checked_add(count.checked_mul(element_size).ok_or(Error::Invalid)?)
             .ok_or(Error::Invalid)?;
+        // Check the entire element table before reserving decoded entries.
+        let table = buffer.get(PAGE_HEADER_SIZE..cursor).ok_or(Error::Invalid)?;
         let mut inodes = Vec::with_capacity(count);
 
-        for index in 0..count {
+        for (index, fields) in table.chunks_exact(element_size).enumerate() {
             let base = PAGE_HEADER_SIZE
                 .checked_add(index.checked_mul(element_size).ok_or(Error::Invalid)?)
                 .ok_or(Error::Invalid)?;
-            let element_end = base.checked_add(element_size).ok_or(Error::Invalid)?;
-            if element_end > buffer.len() {
-                return Err(Error::Invalid);
-            }
             // Leaf layout is {flags,pos,ksize,vsize}; branch layout is
             // {pos,ksize,pgid}, so the first two field offsets differ.
             let (pos, ksize) = if is_leaf {
                 (
-                    read_u32(buffer, base + LEAF_ELEM_POS_OFFSET)? as usize,
-                    read_u32(buffer, base + LEAF_ELEM_KSIZE_OFFSET)? as usize,
+                    read_u32(fields, LEAF_ELEM_POS_OFFSET)? as usize,
+                    read_u32(fields, LEAF_ELEM_KSIZE_OFFSET)? as usize,
                 )
             } else {
                 (
-                    read_u32(buffer, base + BRANCH_ELEM_POS_OFFSET)? as usize,
-                    read_u32(buffer, base + BRANCH_ELEM_KSIZE_OFFSET)? as usize,
+                    read_u32(fields, BRANCH_ELEM_POS_OFFSET)? as usize,
+                    read_u32(fields, BRANCH_ELEM_KSIZE_OFFSET)? as usize,
                 )
             };
             let data_start = base.checked_add(pos).ok_or(Error::Invalid)?;
-            if data_start < cursor || data_start < element_end {
+            // The cursor starts after all elements and advances past each record.
+            if data_start < cursor {
                 return Err(Error::Invalid);
             }
             let key_end = data_start.checked_add(ksize).ok_or(Error::Invalid)?;
@@ -1153,8 +1186,8 @@ impl NodeData {
             }
 
             if is_leaf {
-                let flags = read_u32(buffer, base)?;
-                let vsize = read_u32(buffer, base + LEAF_ELEM_VSIZE_OFFSET)? as usize;
+                let flags = read_u32(fields, LEAF_ELEM_FLAGS_OFFSET)?;
+                let vsize = read_u32(fields, LEAF_ELEM_VSIZE_OFFSET)? as usize;
                 if flags & !BUCKET_LEAF_FLAG != 0 {
                     return Err(Error::Invalid);
                 }
@@ -1176,7 +1209,7 @@ impl NodeData {
                 ));
                 cursor = value_end;
             } else {
-                let pgid = read_u64(buffer, base + BRANCH_ELEM_PGID_OFFSET)?;
+                let pgid = read_u64(fields, BRANCH_ELEM_PGID_OFFSET)?;
                 if pgid == 0 {
                     return Err(Error::Invalid);
                 }
@@ -1204,7 +1237,7 @@ impl NodeData {
     /// page with page id zero).
     pub(crate) fn from_inline_page(value: &[u8]) -> Result<NodeData> {
         let header = crate::common::bucket::InBucket::from_value(value)?;
-        if value.len() < BUCKET_HEADER_SIZE || header.root_page() != 0 {
+        if header.root_page() != 0 {
             return Err(Error::Invalid);
         }
         // bbolt writes an empty inline bucket as the bucket header only; there
@@ -1216,7 +1249,8 @@ impl NodeData {
                 inodes: Vec::new(),
             });
         }
-        let data = Self::from_page_bytes(&value[BUCKET_HEADER_SIZE..], Some(0))?;
+        let payload = value.get(BUCKET_HEADER_SIZE..).ok_or(Error::Invalid)?;
+        let data = Self::from_page_bytes(payload, Some(0))?;
         if !data.is_leaf {
             return Err(Error::Invalid);
         }
@@ -1241,12 +1275,8 @@ impl NodeData {
 
     /// Number of physical pages needed (1 + overflow).
     pub(crate) fn page_count(&self, page_size: usize) -> usize {
-        let size = self.serialized_size();
-        if size > page_size {
-            size.div_ceil(page_size)
-        } else {
-            1
-        }
+        // Even an empty node includes a page header.
+        self.serialized_size().div_ceil(page_size)
     }
 
     /// Encode a complete page image with checked bounds (bbolt `node.write`).
@@ -1289,30 +1319,29 @@ impl NodeData {
                 .ok_or(Error::Invalid)?;
             let pos = u32::try_from(off.checked_sub(base).ok_or(Error::Invalid)?)
                 .map_err(|_| Error::Invalid)?;
-            if base.checked_add(elemsize).ok_or(Error::Invalid)? > buffer.len() {
-                return Err(Error::Invalid);
-            }
+            let end = base.checked_add(elemsize).ok_or(Error::Invalid)?;
+            let fields = buffer.get_mut(base..end).ok_or(Error::Invalid)?;
             if self.is_leaf {
-                put_u32(buffer, base + LEAF_ELEM_FLAGS_OFFSET, item.flags())?;
-                put_u32(buffer, base + LEAF_ELEM_POS_OFFSET, pos)?;
+                put_u32(fields, LEAF_ELEM_FLAGS_OFFSET, item.flags())?;
+                put_u32(fields, LEAF_ELEM_POS_OFFSET, pos)?;
                 put_u32(
-                    buffer,
-                    base + LEAF_ELEM_KSIZE_OFFSET,
+                    fields,
+                    LEAF_ELEM_KSIZE_OFFSET,
                     u32::try_from(item.key().len()).map_err(|_| Error::Invalid)?,
                 )?;
                 put_u32(
-                    buffer,
-                    base + LEAF_ELEM_VSIZE_OFFSET,
+                    fields,
+                    LEAF_ELEM_VSIZE_OFFSET,
                     u32::try_from(item.value().len()).map_err(|_| Error::Invalid)?,
                 )?;
             } else {
-                put_u32(buffer, base + BRANCH_ELEM_POS_OFFSET, pos)?;
+                put_u32(fields, BRANCH_ELEM_POS_OFFSET, pos)?;
                 put_u32(
-                    buffer,
-                    base + BRANCH_ELEM_KSIZE_OFFSET,
+                    fields,
+                    BRANCH_ELEM_KSIZE_OFFSET,
                     u32::try_from(item.key().len()).map_err(|_| Error::Invalid)?,
                 )?;
-                put_u64(buffer, base + BRANCH_ELEM_PGID_OFFSET, item.pgid())?;
+                put_u64(fields, BRANCH_ELEM_PGID_OFFSET, item.pgid())?;
             }
             let data_off = off;
             let key_end = data_off
@@ -1537,6 +1566,69 @@ mod engine_tests {
         assert_eq!(node.key, b"apple");
         assert_eq!(node.get(b"banana").expect("banana").value(), b"yellow");
     }
+
+    #[test]
+    fn arena_state_queries_and_parent_map_track_live_nodes() {
+        let mut arena = NodeArena::new();
+        assert!(arena.is_empty());
+        assert_eq!(arena.len(), 0);
+        let root = arena.alloc(false, 0, Vec::new(), None);
+        let leaf_a = arena.alloc(true, 0, b"a".to_vec(), Some(root));
+        let leaf_b = arena.alloc(true, 0, b"b".to_vec(), Some(root));
+        assert_eq!(arena.len(), 3);
+        assert!(!arena.is_empty());
+        let parents = arena.parent_map();
+        assert_eq!(parents.get(&leaf_a), Some(&root));
+        assert_eq!(parents.get(&leaf_b), Some(&root));
+        assert!(!parents.contains_key(&root));
+        assert_eq!(arena.first_key(leaf_a), b"a".to_vec());
+        if let Some(node) = arena.node_mut(leaf_a) {
+            node.inodes = vec![inode(b"k1", b"v1"), inode(b"k2", b"v2")];
+        }
+        assert_eq!(arena.first_key(leaf_a), b"k1".to_vec());
+        arena.clear();
+        assert!(arena.is_empty());
+        assert_eq!(arena.len(), 0);
+        assert!(arena.parent_map().is_empty());
+        assert!(arena.node(root).is_none());
+    }
+
+    #[test]
+    fn node_geometry_helpers_follow_the_node_kind_and_children() {
+        let leaf = Node {
+            is_leaf: true,
+            inodes: vec![inode(b"a", b"1"), inode(b"b", b"2")],
+            ..Node::default()
+        };
+        assert_eq!(leaf.min_keys(), 1);
+        assert_eq!(leaf.num_children(), 2);
+        let branch = Node {
+            is_leaf: false,
+            inodes: vec![inode(b"a", b""), inode(b"b", b""), inode(b"c", b"")],
+            ..Node::default()
+        };
+        assert_eq!(branch.min_keys(), MIN_KEYS_PER_PAGE);
+        assert_eq!(branch.num_children(), 3);
+        let children = vec![
+            NodeId::from_parts(0, 0),
+            NodeId::from_parts(1, 0),
+            NodeId::from_parts(2, 0),
+        ];
+        assert_eq!(leaf.child_at(&children, 0), None);
+        assert_eq!(branch.child_at(&children, 1), Some(children[1]));
+        assert_eq!(branch.child_at(&children, 3), None);
+    }
+
+    #[test]
+    fn branch_capacity_and_leaf_groups_use_exact_page_budgets() {
+        assert_eq!(branch_capacity(4096, 0.5), 127);
+        assert_eq!(branch_capacity(4096, 1.0), 255);
+        let inodes = vec![inode(b"k", b"v"); 4];
+        let groups = NodeData::leaf_groups(&inodes, 64);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].len(), 2);
+        assert_eq!(groups[1].len(), 2);
+    }
 }
 
 #[cfg(test)]
@@ -1659,6 +1751,39 @@ mod remediation_tests {
         assert_eq!(sink.freed, vec![31]);
         assert!(!source.map.contains_key(&31));
         assert!(!arena.contains(child));
+    }
+
+    #[test]
+    fn split_retains_linear_inode_capacity_and_order() {
+        let mut arena = NodeArena::new();
+        let id = arena.alloc(true, 7, Vec::new(), None);
+        let n = 1024u32;
+        arena.node_mut(id).unwrap().inodes = (0..n)
+            .map(|i| Inode::new(0, 0, i.to_be_bytes().to_vec(), vec![i as u8; 500]))
+            .collect();
+        let mut splits = 0;
+        let parts = arena.split_with_hook(id, 4096, 0.5, &mut || splits += 1);
+        assert_eq!(parts[0], id);
+        assert_eq!(splits + 1, parts.len());
+        let parent = arena.node(id).unwrap().parent.unwrap();
+        assert_eq!(arena.node(parent).unwrap().children, parts);
+        let mut slots = 0;
+        let mut index = 0u32;
+        for part in parts {
+            let node = arena.node(part).unwrap();
+            assert_eq!(node.parent, Some(parent));
+            if part != id {
+                assert_eq!(node.key, index.to_be_bytes());
+            }
+            slots += node.inodes.capacity();
+            for inode in &node.inodes {
+                assert_eq!(inode.key().as_slice(), index.to_be_bytes());
+                assert_eq!(inode.value().as_slice(), [index as u8; 500]);
+                index += 1;
+            }
+        }
+        assert_eq!(index, n);
+        assert!(slots <= 2 * n as usize, "{slots} slots for {n} entries");
     }
 
     #[test]
@@ -1805,3 +1930,7 @@ mod nodedata_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/reference/node.rs"]
+mod node_observations;

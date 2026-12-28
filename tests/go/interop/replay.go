@@ -42,6 +42,8 @@ func replayErrorClass(err error) string {
 		return "IncompatibleValue"
 	case strings.Contains(lower, "bucket name required"):
 		return "BucketNameRequired"
+	case strings.Contains(lower, "key too large"):
+		return "KeyTooLarge"
 	case strings.Contains(lower, "key required"):
 		return "KeyRequired"
 	case strings.Contains(lower, "tx not writable"):
@@ -222,6 +224,39 @@ func runReplay(path, opsPath string) {
 		committed := false
 		var outcome map[string]interface{}
 		switch op.Kind {
+		case "managed_put":
+			if tx != nil {
+				panic("managed update during write")
+			}
+			key, err := hex.DecodeString(op.Key)
+			must(err)
+			value, err := hex.DecodeString(op.Value)
+			must(err)
+			err = db.Update(func(w *bolt.Tx) error {
+				if err := replayCreateBucket(w, op.Path, true); err != nil {
+					return err
+				}
+				b, err := replayResolveBucket(w, op.Path)
+				if err != nil {
+					return err
+				}
+				return b.Put(key, value)
+			})
+			if err != nil {
+				outcome = replayErrOutcome(err)
+			} else {
+				outcome = map[string]interface{}{"status": "ok"}
+				committed = true
+			}
+		case "copy_snapshot":
+			dest := path + ".copy"
+			must(db.View(func(read *bolt.Tx) error { return read.CopyFile(dest, 0600) }))
+			copied, err := bolt.Open(dest, 0600, &bolt.Options{ReadOnly: true})
+			must(err)
+			snap, err := dumpSnapshot(copied)
+			must(err)
+			must(copied.Close())
+			outcome = map[string]interface{}{"snapshot": snap}
 		case "begin_write":
 			if tx != nil {
 				outcome = replayErrOutcome(fmt.Errorf("tx closed"))

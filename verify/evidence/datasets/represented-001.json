@@ -10,12 +10,40 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_allocatePageStats",
-        "ledger_row": "bbolt-test-001",
-        "source_path": "allocate_test.go"
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 25
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 33
       }
     ],
+    "source_inputs": [
+      "hashmap",
+      "array",
+      "2",
+      "3"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "allocate_test.go",
+      "source_sha256": "073a009729f6a492fab993eab656b27fef1599fa87b6ebc55d7d98e451560b29",
+      "entry_line": 10,
+      "body_lines": 30
+    },
     "reference": {
       "path": "allocate_test.go",
       "entry": "TestTx_allocatePageStats",
@@ -32,7 +60,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-001",
       "requires_rust_status": "PASS"
@@ -42,5 +80,5 @@
     "named Rust executable evidence for TestTx_allocatePageStats must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:36bd05e3e84bf0d884618eaff3fa0ec24ce3b450d4a55de8ef8ad4229251439f"
+  "sha256": "sha256:33462c8a193cb978aa47a5bbdeac2cc19d3e46e11cb9eead17ab69c9c12c20c0"
 }

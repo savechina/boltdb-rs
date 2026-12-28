@@ -10,12 +10,57 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Delete",
-        "ledger_row": "bbolt-test-013",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 309
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 310
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 314
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 317
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 320
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 306,
+      "body_lines": 24
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Delete",
@@ -32,7 +77,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-013",
       "requires_rust_status": "PASS"
@@ -42,5 +97,5 @@
     "named Rust executable evidence for TestBucket_Delete must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:d2d19a4ea6364dc9f02df82ac2b506d4458d313a71061e67367737a13b3d638c"
+  "sha256": "sha256:9f627c3d4ca4a1b3cb0af48c0121e1059037615ccfef68773083eab909e891bc"
 }

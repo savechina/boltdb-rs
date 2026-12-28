@@ -18,10 +18,8 @@ fn main() -> Result<()> {
 
     let db = DB::open_with(&path, Options::default().page_size(4096))?;
     db.view(|tx| {
-        let theme = tx
-            .bucket(b"settings")
-            .expect("settings bucket")
-            .get(b"theme");
+        let owner = tx.bucket(b"settings").expect("settings bucket");
+        let theme = owner.get(b"theme");
         assert_eq!(theme, Some(b"dark".as_slice()));
         println!("settings/theme = dark");
         Ok(())

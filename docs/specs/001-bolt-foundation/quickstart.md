@@ -173,7 +173,7 @@ cargo run --example grouped_tx_durability_workflow
 python3 scripts/make-verification-datasets.py
 cargo nextest run --test examples_contract
 scripts/run-verification.sh --bbolt-dir /path/to/bbolt-v1.4.0 --output-dir target/verification --profile smoke
-jq -e '.verdict == "PASS" and ([.rows[] | select(.scope == "release" and .status != "PASS" and .status != "EXCLUDED")] | length == 0)' target/verify/evidence/verification-report.json
+jq -e '.verdict == "PASS" and ([.rows[] | select(.scope == "release" and .status != "PASS" and .status != "EXCLUDED")] | length == 0)' target/verification/verification-report.json
 ```
 
 - Expect: the ledger has no duplicate/unmapped in-scope row, every artifact/comparator exists, all dataset hashes match, latest runs are not pending, and the report pins both bbolt and boltdb-rs revisions.
@@ -319,10 +319,11 @@ Validates `plan.md` "Remediation Architecture: 2026-12-15 Convergence and Releas
 ### 31. Reader pin excludes the writer's pending release (CER-001; slice 39.1; CD-1)
 
 ```sh
+cargo test --lib pending_release_waits_for_an_in_flight_reader_begin
 cargo nextest run --test deterministic_simulation --test hidden_state_inventory
 ```
 
-- Expect: the child-process schedule `pending_release_waits_for_an_in_flight_reader_begin` parks a reader between its snapshot and its pin (`BOLTDB_TEST_PARK_BEGIN_READ=before_pin`), observes that `begin_writable()` does not complete within the watchdog, creates the release file, and then sees the writer proceed and the reader read its snapshot; the Shuttle scenario `scenario_pending_release_cannot_pass_an_unpinned_snapshot` keeps the reader's records intact over `DST_ITERATIONS` schedules while a writer frees and reallocates pages of an unpinned snapshot; `tests/hidden_state_inventory.rs` names the `meta_lock` row and `docs/arch.md` §7a lists the lock order `rwlock → meta_lock → current_mapping → meta0/meta1 → freelist`.
+- Expect: the library test `pending_release_waits_for_an_in_flight_reader_begin` uses channels to pause a reader between snapshot and pin, verifies writer exclusion, resumes the reader and verifies writer progress. The Shuttle scenario `scenario_pending_release_cannot_pass_an_unpinned_snapshot` keeps the reader's records intact over `DST_ITERATIONS` schedules while a writer frees and reallocates pages of an unpinned snapshot; `tests/hidden_state_inventory.rs` names the `meta_lock` row and `docs/arch.md` §7a lists the lock order `rwlock → meta_lock → current_mapping → meta0/meta1 → freelist`.
 - Failure expectation before the fix: the child observes `begin_writable()` completing while the reader is parked and exits with the "release passed an unpinned snapshot" code.
 
 ### 32. Reference-equivalent bucket statistics (CER-002, CER-003; slice 39.2; CD-2)
@@ -427,7 +428,7 @@ grep -n 'pub fn mode' src/db.rs
 ### 42. Reference surface ledger (PCA-002, PCA-006; slice 41.3; CD-8)
 
 ```sh
-python3 scripts/build-reference-symbol-ledger.py --oracle "$BBOLT_ROOT" --check
+python3 scripts/build-reference-symbol-ledger.py --bbolt-dir "$BBOLT_ROOT" --check
 cargo nextest run --test reference_surface
 ```
 

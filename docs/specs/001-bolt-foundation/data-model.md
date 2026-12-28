@@ -214,14 +214,14 @@ Arena allocation and node mutation are serialized by their mutexes after `trees`
 4. **Begin write**: acquire serialized writer; write-path page reads may use the current snapshot but mutable tree state is owned.
 5. **Commit success**: rebalance/spill → write pages/freelist → build replacement mapping → publish metadata → atomically swap `current_mapping` → release writer. Old readers keep old `Arc`. Building before metadata publication means mapping failure cannot strand a new metadata generation.
 6. **Commit remap failure**: roll back transactional metadata/freelist changes and release writer; do not publish new metadata or replace current mapping; old readers remain valid.
-7. **Teardown**: drop read transaction → drop its snapshot; mapping memory releases when the last owner drops. Close releases DB resources only after cooperative close semantics.
+7. **Teardown**: dropping the last read-transaction/handle owner drops its snapshot (`RawTx::close` marks the transaction closed but keeps `mapping_snapshot` alive for `'tx` borrows); mapping memory releases when the last owner drops. Close releases DB resources only after cooperative close semantics.
 
 ### Validation
 
 - A read transaction spanning growth/remap observes only pages covered by its snapshot; a page ID outside it is `Invalid`, never an out-of-bounds read.
 - Failed open leaves no database handle; failed remap leaves the previous mapping generation and selected metadata unchanged.
 - Old-reader key/value/cursor views match the pre-commit snapshot after concurrent writers complete.
-- Dropping the last reader snapshot releases old mapping storage; close/release tests detect leaks.
+- Old mapping storage is released when the last transaction/handle owner drops its `Arc<MappingSnapshot>` (not earlier at `RawTx::close`, because stale handles may still borrow `'tx` slices); `old_mapping_generation_drops_with_last_transaction_owner` proves the previous generation survives a replacement commit only while that owner lives and is unmapped after the last owner drops.
 - No crate-owned `unsafe` appears in any target; malformed pages return errors without panic.
 
 ## ElemRef lifecycle (cursor stack frames)
@@ -245,8 +245,11 @@ pub(crate) enum ElemRef<'tx> {
    Nested bucket entries have `value = None`.
 3. **Lifetime**: `ElemRef::Mapped` borrows from the transaction's
    `MappingSnapshot` for `'tx`. `ElemRef::Node` borrows the arena via `NodeId`.
-4. **Clearing**: Transaction close clears the cursor stack. Stale cursors return
-   `TxClosed`.
+4. **Clearing**: Transaction close does not clear the cursor stack.
+   `RawTx::close` only marks the shared transaction closed; stale cursor
+   operations fail closed (`TxClosed` on `delete`, `None` from
+   `Option`-returning movement methods). The stack is replaced only by cursor
+   movement or `Clone`.
 
 ### Invariants
 

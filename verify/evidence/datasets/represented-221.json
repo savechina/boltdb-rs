@@ -10,12 +10,32 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSimulate_10000op_1p",
-        "ledger_row": "bbolt-test-221",
-        "source_path": "simulation_test.go"
+        "kind": "reference-op",
+        "call": "testSimulate",
+        "line": 19
       }
     ],
+    "source_inputs": [
+      "1",
+      "10000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "simulation_test.go",
+      "source_sha256": "d4bf1a7c156de8e3faac61cda5f749d01b94137e8915fe84fa23a3a547946592",
+      "entry_line": 19,
+      "body_lines": 2
+    },
     "reference": {
       "path": "simulation_test.go",
       "entry": "TestSimulate_10000op_1p",
@@ -32,7 +52,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-221",
       "requires_rust_status": "PASS"
@@ -42,5 +72,5 @@
     "named Rust executable evidence for TestSimulate_10000op_1p must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b60a35e656a139c9f009af508186b0982b59ea2c03e1dbf126ecb90a3fc07663"
+  "sha256": "sha256:3cee80f7b7de93b65e475a57f3d99424f988c5bd857bf5694766c68615ab20f0"
 }

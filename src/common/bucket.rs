@@ -50,6 +50,8 @@ impl InBucket {
     /// Serialize the 16-byte bucket header (root pgid + sequence, little-endian)
     /// without allocating. Hot checksum/page-write paths use this form.
     pub(crate) fn to_array(self) -> [u8; BUCKET_HEADER_SIZE] {
+        // INVARIANT(indexing): fixed-size array with compile-time spans pinned
+        // by the module const asserts.
         let mut bytes = [0_u8; BUCKET_HEADER_SIZE];
         bytes[BUCKET_ROOT_OFFSET..BUCKET_SEQ_OFFSET].copy_from_slice(&self.root.to_le_bytes());
         bytes[BUCKET_SEQ_OFFSET..BUCKET_HEADER_SIZE].copy_from_slice(&self.sequence.to_le_bytes());

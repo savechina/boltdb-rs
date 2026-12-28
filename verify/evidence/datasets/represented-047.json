@@ -10,12 +10,82 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Put_Single",
-        "ledger_row": "bbolt-test-047",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Check",
+        "line": 1830
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1836
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1837
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1846
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1847
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1847
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1857
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1860
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Get",
+        "line": 1860
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "skipping test in short mode.",
+      "put error: ",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1824,
+      "body_lines": 58
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Put_Single",
@@ -32,7 +102,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "v",
+        "nearest_read_line": 1860,
+        "line": 1861
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-047",
       "requires_rust_status": "PASS"
@@ -42,5 +124,5 @@
     "named Rust executable evidence for TestBucket_Put_Single must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:103d0c55f3dcf62f11adb175ad71d265843b8b795a5c8e21bf26912831d83f5c"
+  "sha256": "sha256:a261a4f8a0ada845c159a7353b6ccd3f0f4594c573afac4e4ef61226a89d5a4f"
 }

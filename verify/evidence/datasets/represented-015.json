@@ -10,12 +10,114 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Delete_FreelistOverflow",
-        "ledger_row": "bbolt-test-015",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 386
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 387
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 395
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 407
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 408
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 409
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "First",
+        "line": 410
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Next",
+        "line": 410
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 411
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 421
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 430
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 431
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 433
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 434
       }
     ],
+    "source_inputs": [
+      "0",
+      "skipping test in short mode.",
+      "16",
+      "2",
+      "1000",
+      "8"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 376,
+      "body_lines": 63
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Delete_FreelistOverflow",
@@ -32,7 +134,21 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "FreePageN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "PendingPageN"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-015",
       "requires_rust_status": "PASS"
@@ -40,7 +156,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestBucket_Delete_FreelistOverflow must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:64756f636cb4e7a32d825397be923f2cb4d7972a11bf54d9b3dd6363f3517145"
+  "sha256": "sha256:746ef64c1a15b6505554623241257a596eb3027bf3ee1c825b6c10fe096f1211"
 }

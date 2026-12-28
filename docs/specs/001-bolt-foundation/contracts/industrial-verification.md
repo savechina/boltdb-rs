@@ -98,7 +98,7 @@ scripts/run-fuzz.sh
 cargo bench --bench foundation -- --quick
 ```
 
-Release/integrated verification MUST run the canonical Kani harness set and MUST fail when Kani is absent or does not match `verify/formal/kani/kani.json`. A local developer may skip Kani with an explicit reason, but that skip is not release evidence and must not appear as a passing ledger/report row. The canonical manifest and enforcement rules are in [kani-coverage.md](kani-coverage.md).
+Release/integrated verification MUST run the canonical Kani harness set and MUST fail when Kani is absent or does not match `verify/formal/kani/kani.json`. A local developer may skip Kani with `BOLTDB_KANI_ALLOW_SKIP=1`, but that skip is not release evidence and must not appear as a passing ledger/report row. The canonical manifest and enforcement rules are in [kani-coverage.md](kani-coverage.md).
 
 `run-fuzz.sh` owns ten structured public-API targets and uses `cargo fuzz`
 (the count follows `fuzz/fuzz_targets/`; CER-013 corrected the former "eight"):
@@ -168,12 +168,22 @@ reference harness, not the whole Kani scope: the inventory also covers meta,
 inode/`NodeData`, bucket-header, freelist, node-arena, and pure transaction
 bounds. Every feature harness is also the canonical sample; there is no separate
 `samples/` tree. `tests/verification_contract.rs` rejects missing, unregistered,
-duplicate, or retired harnesses and MUST NOT hardcode a proof count.
-`verify/specs/Bolt.tla` is a TLA+ model of the commit protocol (meta-page
-parity, copy-on-write allocation, atomic publication, freelist no-reuse of
-reader-pinned pages). These layers complement—not replace—the Verus proofs,
-property testing, fuzzing, DST, and the Go differential suite. Run `Bolt.tla`
-with `scripts/verify.sh tla` (TLC); it skips when Java or the TLA+ jar is absent.
+duplicate, or retired harnesses and MUST NOT hardcode a proof count. The
+release/integrated gate runs every registered harness and fails closed when
+Kani is absent, mismatched, or unregistered; only a local developer run may set
+`BOLTDB_KANI_ALLOW_SKIP=1`, and that skip is not release evidence.
+
+`verify/specs/BoltCommon.tla`, `BoltCommit.tla`/`BoltCommit.cfg`, and
+`BoltBtree.tla`/`BoltBtree.cfg` are coupled TLA+ models of the commit protocol
+and B+tree state (meta-page selection without physical-slot parity, copy-on-write
+allocation, atomic publication, freelist no-reuse of reader-pinned pages, fixed
+lock order, stale handles/close, and split/merge/rebalance/spill). Run them with
+`scripts/verify.sh tla` (TLC); it verifies Java and the pinned `tla2tools.json`
+jar checksum, evaluates the declared defect matrix in
+`verify/specs/outcomes.json`, and fails closed when Java or the pinned jar is
+absent, unfetchable, or mismatched (no silent skip). These layers complement—not
+replace—the Verus proofs, property testing, fuzzing, DST, and the Go
+differential suite.
 
 `cargo bench --bench foundation -- --quick` is a bounded Criterion smoke; timing
 alone is never correctness evidence and FR-044 controls release baselines.

@@ -10,12 +10,49 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Commit_ErrTxClosed",
-        "ledger_row": "bbolt-test-249",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 75
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 80
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 84
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 88
       }
     ],
+    "source_inputs": [
+      "foo"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 73,
+      "body_lines": 21
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_Commit_ErrTxClosed",
@@ -32,7 +69,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-249",
       "requires_rust_status": "PASS"
@@ -42,5 +89,5 @@
     "named Rust executable evidence for TestTx_Commit_ErrTxClosed must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:724ff2322740866cf541f6e39e151ba8890293c91e2bb6573300fefbec008613"
+  "sha256": "sha256:3e2a73aa36d2ae87257120f40f9722a9bed67af422aa358edaeaffad3dc9507d"
 }

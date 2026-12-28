@@ -10,12 +10,43 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgery_RevertMetaPage",
-        "ledger_row": "bbolt-test-060",
-        "source_path": "cmd/bbolt/command_surgery_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 26
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 28
       }
     ],
+    "source_inputs": [
+      "db",
+      "surgery",
+      "revert-meta-page",
+      "--output",
+      "4096",
+      "0",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_test.go",
+      "source_sha256": "7c088139ef7d16bf0f9d0ece9c1b439792c47019a1f3b1bd2678e6ff726234d9",
+      "entry_line": 19,
+      "body_lines": 45
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_test.go",
       "entry": "TestSurgery_RevertMetaPage",
@@ -32,7 +63,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 27
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 53
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 60
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "Equal",
+        "line": 61
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-060",
       "requires_rust_status": "PASS"
@@ -42,5 +103,5 @@
     "named Rust executable evidence for TestSurgery_RevertMetaPage must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b3036c8328cdd5eec5eb1c52a99e6f074623da8461080fb22d809ccff32ae677"
+  "sha256": "sha256:8dc2a3e413d7bc7df63661b4542b8fc74df2b2a5ecb158b27cf3eceefefdecc0"
 }

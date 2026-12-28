@@ -10,12 +10,89 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Rollback_Freelist",
-        "ledger_row": "bbolt-test-241",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 280
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 281
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 294
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 303
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 304
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Delete",
+        "line": 306
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 330
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 331
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 338
       }
     ],
+    "source_inputs": [
+      "data",
+      "beforeWriteMetaError",
+      "writeMeta somehow failed",
+      "Simulate TXN rollback",
+      "4096",
+      "5",
+      "0",
+      "10",
+      "1500",
+      "3",
+      "6"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 273,
+      "body_lines": 79
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestTx_Rollback_Freelist",
@@ -32,7 +109,67 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 300
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 312
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 319
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 322
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 326
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Greater",
+        "line": 327
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 344
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 347
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 349
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-241",
       "requires_rust_status": "PASS"
@@ -42,5 +179,5 @@
     "named Rust executable evidence for TestTx_Rollback_Freelist must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:5a448ce24050119579556ef593bad76a262cf896a16a1fd6ec6d76652a6e7acc"
+  "sha256": "sha256:ebfa4d9ea55ae517a16bdb012d45eb0132e25a86720901a9205f2cad27c9d7b5"
 }

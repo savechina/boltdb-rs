@@ -1,0 +1,21 @@
+feature,contract,witness,names
+default,FR-066b,api_contract:db_debug_is_nameable_and_bucket_name_is_stable,Bucket::name DB::is_open
+default,FR-066f,transaction:check_detects_misplaced_page_and_corrupted_leaf_with_go_messages,CheckError CheckError::message CheckError::page_id
+default,FR-067,logger:default_logger_header_and_debug_gating,DefaultLogger::new DefaultLogger::with_writer Logger::is_discard
+default,FR-010,cursor_contract:cursor_bucket_clone_and_entry_lifetimes,Entry Entry::key Entry::value
+default,FR-010,transaction_safety:managed_clones_cannot_finish,Error Error::TxManaged
+default,FR-010,options:open_file_hook_injects_open_failure,Error::Io
+default,FR-010,error_contract:every_public_error_variant_has_an_actionable_message,Error::UnsupportedPlatform
+default,FR-010,options:open_file_hook_receives_reference_flags_and_mode,OpenFileHook open_flags open_flags::O_CREAT open_flags::O_RDONLY open_flags::O_RDWR
+default,FR-066e,transaction:page_info_classifies_meta_leaf_branch_freelist_and_free_pages,PageInfo PageInfo::count PageInfo::id PageInfo::overflow_count PageInfo::type
+surgery,FR-068b,surgery:clear_page,surgery surgery::clear_page
+surgery,FR-068b,surgery:clear_page_elements_with_overflow,surgery::clear_page_elements
+surgery,FR-068b,surgery:copy_page,surgery::copy_page
+surgery,FR-068b,surgery:freelist_abandon,surgery::freelist_abandon
+surgery,FR-068b,surgery:freelist_rebuild,surgery::freelist_rebuild
+surgery,FR-068b,surgery:meta_update,surgery::meta_update
+surgery,FR-068b,surgery:meta_validate,surgery::meta_validate surgery::meta_validate_reasons
+surgery,FR-068b,surgery:revert_meta_page,surgery::revert_meta_page
+surgery,FR-068b,surgery:dump_page_matches_reference_table,surgery::xray surgery::xray::dump_page
+surgery,FR-068b,surgery:find_paths_to_key,surgery::xray::find_paths_to_key
+surgery,FR-068b,surgery:find_paths_to_key_bucket,surgery::xray::find_paths_to_key_bucket

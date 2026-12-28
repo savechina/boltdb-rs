@@ -715,6 +715,18 @@ fn rust_reads_go_no_freelist_sync_file() {
         .output()
         .unwrap();
     assert!(out.status.success(), "go write_no_freelist_sync: {:?}", out);
+    for preload in [false, true] {
+        let db = DB::open_with(
+            t.path(),
+            Options::default()
+                .read_only(true)
+                .pre_load_freelist(preload),
+        )
+        .unwrap();
+        let copy = t.dir().join("go-sentinel-copy.db");
+        db.view(|tx| tx.copy_file(&copy)).unwrap();
+        go_check(&copy);
+    }
     let db = DB::open_with(
         t.path(),
         Options::default().page_size(4096).no_freelist_sync(true),
@@ -1177,3 +1189,9 @@ fn seed_13_delete_recreate_parent_then_child_reopens() {
     })
     .unwrap();
 }
+
+#[path = "reference/boundaries.rs"]
+mod boundaries;
+
+#[path = "reference/seeded.rs"]
+mod seeded;

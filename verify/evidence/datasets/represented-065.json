@@ -10,12 +10,170 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestSurgeryRequiredFlags",
-        "ledger_row": "bbolt-test-065",
-        "source_path": "cmd/bbolt/command_surgery_test.go"
+        "kind": "reference-op",
+        "call": "flag",
+        "line": 555
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 565
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 570
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 575
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 580
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 585
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 590
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 596
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 601
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 607
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 613
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 618
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 623
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 629
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "main.NewRootCommand",
+        "line": 630
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "rootCmd.SetArgs",
+        "line": 631
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "rootCmd.Execute",
+        "line": 632
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "require.ErrorContains",
+        "line": 633
       }
     ],
+    "source_inputs": [
+      "no output flag for revert-meta-page",
+      "surgery",
+      "revert-meta-page",
+      "db",
+      "output",
+      "no output flag for copy-page",
+      "copy-page",
+      "--from-page",
+      "3",
+      "--to-page",
+      "2",
+      "no output flag for clear-page",
+      "clear-page",
+      "--pageId",
+      "no output flag for clear-page-element",
+      "clear-page-elements",
+      "4",
+      "--from-index",
+      "--to-index",
+      "5",
+      "no output flag for freelist abandon",
+      "freelist",
+      "abandon",
+      "no output flag for freelist rebuild",
+      "rebuild",
+      "no from-page flag for copy-page",
+      "--output",
+      "from-page",
+      "no to-page flag for copy-page",
+      "to-page",
+      "no pageId flag for clear-page",
+      "pageId",
+      "no pageId flag for clear-page-element",
+      "newdb",
+      "no from-index flag for clear-page-element",
+      "from-index",
+      "no to-index flag for clear-page-element",
+      "to-index"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cmd/bbolt/command_surgery_test.go",
+      "source_sha256": "7c088139ef7d16bf0f9d0ece9c1b439792c47019a1f3b1bd2678e6ff726234d9",
+      "entry_line": 554,
+      "body_lines": 83
+    },
     "reference": {
       "path": "cmd/bbolt/command_surgery_test.go",
       "entry": "TestSurgeryRequiredFlags",
@@ -32,7 +190,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 633
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-065",
       "requires_rust_status": "PASS"
@@ -42,5 +212,5 @@
     "named Rust executable evidence for TestSurgeryRequiredFlags must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:e181fdd3aa3c459718e0a459fcabd3a4abbd9ebd89b8ffa2b59bce032175d5e9"
+  "sha256": "sha256:9332c328733bf58ea9c0cd25742965d6bb1c4900517be2dd4b2a3f5a7761f68e"
 }

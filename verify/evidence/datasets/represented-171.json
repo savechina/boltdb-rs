@@ -10,12 +10,206 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFreelist_E2E_MultiSpanOverflows",
-        "ledger_row": "bbolt-test-171",
-        "source_path": "internal/freelist/freelist_test.go"
+        "kind": "reference-op",
+        "call": "newTestFreelist",
+        "line": 395
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "f.Init",
+        "line": 396
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 397
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 397
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 397
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 398
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 398
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 398
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 399
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 399
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 399
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 400
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 400
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 400
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "f.Free",
+        "line": 401
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 401
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "common.NewPage",
+        "line": 401
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "requirePages",
+        "line": 402
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "f.ReleasePendingPages",
+        "line": 403
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "requirePages",
+        "line": 404
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "f.Allocate",
+        "line": 410
+      },
+      {
+        "sequence": 21,
+        "kind": "reference-op",
+        "call": "common.Txid",
+        "line": 410
+      },
+      {
+        "sequence": 22,
+        "kind": "reference-op",
+        "call": "require.Equal",
+        "line": 411
+      },
+      {
+        "sequence": 23,
+        "kind": "reference-op",
+        "call": "require.False",
+        "line": 414
+      },
+      {
+        "sequence": 24,
+        "kind": "reference-op",
+        "call": "f.Freed",
+        "line": 414
+      },
+      {
+        "sequence": 25,
+        "kind": "reference-op",
+        "call": "common.Pgid",
+        "line": 414
       }
     ],
+    "source_inputs": [
+      "10",
+      "20",
+      "0",
+      "1",
+      "25",
+      "2",
+      "35",
+      "3",
+      "39",
+      "45",
+      "4",
+      "21",
+      "26",
+      "27",
+      "36",
+      "37",
+      "38",
+      "40",
+      "41",
+      "46",
+      "47",
+      "48",
+      "49",
+      "7",
+      "5",
+      "11"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/freelist/freelist_test.go",
+      "source_sha256": "c19701e1f1b75665fd67ddebfe6cfc1f0cae581a1f7a2d7a8f5c7b68d19a885c",
+      "entry_line": 394,
+      "body_lines": 25
+    },
     "reference": {
       "path": "internal/freelist/freelist_test.go",
       "entry": "TestFreelist_E2E_MultiSpanOverflows",
@@ -32,7 +226,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Equal",
+        "line": 411
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "False",
+        "line": 414
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-171",
       "requires_rust_status": "PASS"
@@ -42,5 +254,5 @@
     "named Rust executable evidence for TestFreelist_E2E_MultiSpanOverflows must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:af2a9d4c7d87664e61024e92bf41b4a15974bbf286a585c3c6a4cee162a99e04"
+  "sha256": "sha256:59dc6ada144080d374b97677a88fb5aba69b81cee9c89fa5e348c513834188b6"
 }

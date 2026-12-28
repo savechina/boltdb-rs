@@ -10,12 +10,54 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_Commit_ErrTxNotWritable",
-        "ledger_row": "bbolt-test-251",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 113
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "Commit",
+        "line": 117
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 121
       }
     ],
+    "source_inputs": [
+      "TestTx_Commit_ErrTxNotWritable",
+      "testing",
+      "T",
+      "btesting",
+      "MustCreateDB",
+      "Begin",
+      "Fatal",
+      "Commit",
+      "berrors",
+      "ErrTxNotWritable",
+      "Close",
+      "the"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 111,
+      "body_lines": 17
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_Commit_ErrTxNotWritable",
@@ -32,7 +74,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-251",
       "requires_rust_status": "PASS"
@@ -42,5 +94,5 @@
     "named Rust executable evidence for TestTx_Commit_ErrTxNotWritable must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:361a579c4353542bd8b8e3a3f8d49e9cbb5927110ccbddaa69b553b451624947"
+  "sha256": "sha256:29bbc3acdae41a048d47ed838ff72c8e3cdb3b15173557626db1ce1caf6f33f3"
 }

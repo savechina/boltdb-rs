@@ -6,17 +6,17 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::Error;
 use crate::bucket::Bucket;
 use crate::common::PgId;
-use crate::common::bucket::BUCKET_HEADER_SIZE;
 use crate::common::page::MappedPage;
 use crate::node::{NodeArena, NodeId};
 use crate::tx::RawTx;
 
 /// A cursor result pairing a key with an optional value; nested-bucket entries
-/// carry `None` as their value. Borrowed bytes remain valid only for the
-/// transaction lifetime `'tx`, matching bbolt cursor result semantics
-/// (`cursor.go`).
+/// carry `None` as their value. The lifetime `'tx` here is bounded by
+/// the cursor borrow. Keep the cursor alive while using the bytes, or
+/// copy them to retain them independently.
 pub struct Entry<'tx> {
     /// Key bytes borrowed from the transaction arena/mapping for `'tx`.
     key: &'tx [u8],
@@ -25,7 +25,7 @@ pub struct Entry<'tx> {
 }
 
 impl<'tx> Entry<'tx> {
-    /// The entry key, bounded by the transaction lifetime (api-contract §6).
+    /// The entry key, bounded by the cursor borrow (api-contract §6).
     pub fn key(&self) -> &'tx [u8] {
         self.key
     }
@@ -38,7 +38,7 @@ impl<'tx> Entry<'tx> {
 /// An iterator that traverses all key/value pairs in a bucket in
 /// lexicographical order. Cursors see nested buckets with value `None`, can be
 /// obtained from a transaction or bucket, and are valid while the transaction
-/// is open; returned keys and values live only for that transaction lifetime.
+/// is open. Returned keys and values borrow the cursor.
 /// Changing data while traversing may invalidate a cursor or yield unexpected
 /// entries, so reposition after mutating data. This contract corresponds to
 /// bbolt v1.4.0 `Cursor` (`cursor.go`).
@@ -114,28 +114,49 @@ impl<'tx> Cursor<'tx> {
         self.state.bucket()
     }
 
+    /// Fallible traversal of a pinned read snapshot. Only exhaustion is EOF.
+    /// Keep the legacy Option adapter outside bulk reads and compaction.
+    pub(crate) fn scan_mapped(
+        &self,
+        mut visit: impl FnMut(&[u8], Option<&[u8]>) -> crate::Result<()>,
+    ) -> crate::Result<()> {
+        self.state.state.check_open()?;
+        let mut entry = self.state.mapped_edge(false)?;
+        let mut previous = None;
+        while let Some(item) = entry {
+            if previous.is_some_and(|key| key >= item.key) {
+                return Err(Error::Invalid);
+            }
+            previous = Some(item.key);
+            visit(item.key, item.value)?;
+            self.state.state.check_open()?;
+            entry = self.state.mapped_advance(false)?;
+        }
+        Ok(())
+    }
+
     /// Move to the first entry in byte order.
-    pub fn first(&self) -> Option<Entry<'tx>> {
+    pub fn first(&self) -> Option<Entry<'_>> {
         self.state.first()
     }
 
     /// Move to the last entry in byte order.
-    pub fn last(&self) -> Option<Entry<'tx>> {
+    pub fn last(&self) -> Option<Entry<'_>> {
         self.state.last()
     }
 
     /// Move to the next entry, or return `None` at the end.
-    pub fn next(&self) -> Option<Entry<'tx>> {
+    pub fn next(&self) -> Option<Entry<'_>> {
         self.state.next()
     }
 
     /// Move to the previous entry, or return `None` before the start.
-    pub fn prev(&self) -> Option<Entry<'tx>> {
+    pub fn prev(&self) -> Option<Entry<'_>> {
         self.state.prev()
     }
 
     /// Seek to the nearest key greater than or equal to `key`.
-    pub fn seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+    pub fn seek(&self, key: &[u8]) -> Option<Entry<'_>> {
         self.state.seek(key)
     }
 
@@ -254,7 +275,7 @@ impl<'tx> RawCursor<'tx> {
         self.state.check_open().ok()?;
         self.deleted.store(false, Ordering::Release);
         if !self.state.is_writable() {
-            return self.mapped_first();
+            return self.mapped_edge(false).ok().flatten();
         }
         let stack = self.with_root(|arena, cache, root| {
             let mut stack = Vec::new();
@@ -270,7 +291,7 @@ impl<'tx> RawCursor<'tx> {
         self.state.check_open().ok()?;
         self.deleted.store(false, Ordering::Release);
         if !self.state.is_writable() {
-            return self.mapped_last();
+            return self.mapped_edge(true).ok().flatten();
         }
         let stack = self.with_root(|arena, cache, root| {
             let mut stack = Vec::new();
@@ -284,10 +305,10 @@ impl<'tx> RawCursor<'tx> {
 
     pub(crate) fn next(&self) -> Option<Entry<'tx>> {
         self.state.check_open().ok()?;
-        let deleted = self.deleted.swap(false, Ordering::AcqRel);
         if !self.state.is_writable() {
-            return self.mapped_next(deleted);
+            return self.mapped_advance(false).ok().flatten();
         }
+        let deleted = self.deleted.swap(false, Ordering::AcqRel);
         if self.stack.lock().is_none() {
             return self.first();
         }
@@ -311,7 +332,7 @@ impl<'tx> RawCursor<'tx> {
                     if arena.node(*node)?.is_leaf {
                         return Some(stack);
                     }
-                    let pgid = arena.node(*node)?.inodes[*index].pgid();
+                    let pgid = arena.node(*node)?.inodes.get(*index)?.pgid();
                     let parent = *node;
                     let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
                     Self::descend_edge(arena, cache, &self.state, &mut stack, child, false)?;
@@ -335,10 +356,10 @@ impl<'tx> RawCursor<'tx> {
 
     pub(crate) fn prev(&self) -> Option<Entry<'tx>> {
         self.state.check_open().ok()?;
-        self.deleted.store(false, Ordering::Release);
         if !self.state.is_writable() {
-            return self.mapped_prev();
+            return self.mapped_advance(true).ok().flatten();
         }
+        self.deleted.store(false, Ordering::Release);
         if self.stack.lock().is_none() {
             return self.last();
         }
@@ -354,7 +375,7 @@ impl<'tx> RawCursor<'tx> {
                     if arena.node(*node)?.is_leaf {
                         return Some(stack);
                     }
-                    let pgid = arena.node(*node)?.inodes[*index].pgid();
+                    let pgid = arena.node(*node)?.inodes.get(*index)?.pgid();
                     let parent = *node;
                     let child = Self::materialize_child(arena, cache, &self.state, parent, pgid)?;
                     Self::descend_edge(arena, cache, &self.state, &mut stack, child, true)?;
@@ -391,13 +412,15 @@ impl<'tx> RawCursor<'tx> {
                     .inodes
                     .partition_point(|inode| inode.key().as_slice() < key);
                 if !node.is_leaf {
-                    let exact =
-                        index < node.inodes.len() && node.inodes[index].key().as_slice() == key;
+                    let exact = node
+                        .inodes
+                        .get(index)
+                        .is_some_and(|inode| inode.key().as_slice() == key);
                     if !exact {
                         index = index.saturating_sub(1);
                     }
                     index = index.min(node.inodes.len().saturating_sub(1));
-                    let pgid = node.inodes[index].pgid();
+                    let pgid = node.inodes.get(index)?.pgid();
                     stack.push(ElemRef::Node {
                         node: current,
                         index,
@@ -458,36 +481,23 @@ impl<'tx> RawCursor<'tx> {
         result
     }
 
-    /// Resolve this bucket's mapped read root without touching the record path.
-    /// Inline roots reuse the transaction-owned payload already staged at begin;
-    /// durable roots decode directly from the transaction's mapping snapshot.
+    /// Resolve this bucket's mapped read root without touching the record path
+    /// or the arena. Buckets decode directly from the transaction's mapping
+    /// snapshot: durable roots map their page, inline buckets borrow the
+    /// payload slice in place (FR-033 zero-copy, no per-root allocation).
     fn mapped_root(&self) -> Option<MappedPage<'tx>> {
         if self.state.is_writable() {
             return None;
         }
-        let mut trees = self.state.trees.lock();
-        let mut arena = self.state.node_arena.lock();
-        let root = self
-            .state
-            .ensure_tree(&mut arena, &mut trees, &self.path)
-            .ok()?;
-        let tree = trees.get(&self.path)?;
-        if tree.root == 0 {
-            let inline_page = tree.inline_page.as_ref()?;
-            let bytes = self
-                .state
-                .alloc_bytes(inline_page.get(BUCKET_HEADER_SIZE..)?);
-            MappedPage::from_node_bytes(bytes, 0).ok()
-        } else {
-            let _ = root;
-            self.state.mapped_page(tree.root).ok()
-        }
+        self.state.mapped_bucket_page(&self.path)
     }
 
-    fn mapped_child(page: &MappedPage<'tx>, index: usize) -> Option<PgId> {
-        page.branch_element(index)
-            .ok()
-            .map(|element| element.pgid())
+    fn mapped_child(page: &MappedPage<'tx>, index: usize) -> crate::Result<PgId> {
+        let element = page.branch_element(index)?;
+        if element.key()?.is_empty() {
+            return Err(Error::Invalid);
+        }
+        Ok(element.pgid())
     }
 
     fn mapped_descend_edge(
@@ -495,57 +505,68 @@ impl<'tx> RawCursor<'tx> {
         mut current: MappedPage<'tx>,
         last: bool,
         stack: &mut Vec<ElemRef<'tx>>,
-    ) -> Option<()> {
+    ) -> crate::Result<()> {
         loop {
-            let count = current.header().count() as usize;
-            let index = if count == 0 {
-                0
-            } else if last {
-                count - 1
-            } else {
-                0
-            };
+            if stack.iter().any(|frame| matches!(frame, ElemRef::Mapped { page, .. } if page.header().id() == current.header().id())) {
+                return Err(Error::Invalid);
+            }
+            let count = usize::from(current.header().count());
+            let index = if last { count.saturating_sub(1) } else { 0 };
             stack.push(ElemRef::Mapped {
                 page: current,
                 index,
             });
             if current.header().is_leaf_page() {
-                return Some(());
+                return Ok(());
             }
-            let pgid = Self::mapped_child(&current, index)?;
-            current = self.state.mapped_page(pgid).ok()?;
+            current = self
+                .state
+                .mapped_page(Self::mapped_child(&current, index)?)?;
         }
     }
 
-    fn mapped_first(&self) -> Option<Entry<'tx>> {
-        let root = self.mapped_root()?;
-        let mut stack = Vec::new();
-        self.mapped_descend_edge(root, false, &mut stack)?;
-        let entry = self.mapped_inode_at(&stack);
-        *self.stack.lock() = Some(stack);
-        if entry.is_none() {
-            self.mapped_advance(false)
-        } else {
-            entry
-        }
-    }
-
-    fn mapped_last(&self) -> Option<Entry<'tx>> {
-        let root = self.mapped_root()?;
-        let mut stack = Vec::new();
-        self.mapped_descend_edge(root, true, &mut stack)?;
-        let entry = self.mapped_inode_at(&stack);
-        *self.stack.lock() = Some(stack);
-        if entry.is_none() {
-            self.mapped_advance(true)
-        } else {
-            entry
-        }
-    }
-
-    fn mapped_advance(&self, last: bool) -> Option<Entry<'tx>> {
+    fn mapped_edge(&self, last: bool) -> crate::Result<Option<Entry<'tx>>> {
         let mut guard = self.stack.lock();
-        let stack = guard.as_mut()?;
+        let stack = guard.get_or_insert_with(|| Vec::with_capacity(8));
+        stack.clear();
+        let root = self.mapped_root().ok_or(Error::Invalid)?;
+        self.mapped_descend_edge(root, last, stack)?;
+        let entry = self.mapped_inode_at(stack)?;
+        if entry.is_none() {
+            drop(guard);
+            return self.mapped_advance(last);
+        }
+        Ok(entry)
+    }
+
+    fn mapped_advance(&self, last: bool) -> crate::Result<Option<Entry<'tx>>> {
+        #[cfg(test)]
+        let waiting = std::time::Instant::now();
+        let mut guard = self.stack.lock();
+        #[cfg(test)]
+        let _held = crate::testing::timing::Held::acquired(waiting);
+        let Some(stack) = guard.as_mut() else {
+            drop(guard);
+            #[cfg(test)]
+            drop(_held);
+            return self.mapped_edge(last);
+        };
+        // A leaf-local step cannot exhaust the tree. Only crossing a page
+        // boundary can pop frames that need restoring at the end of a scan.
+        if let Some(ElemRef::Mapped { page, index }) = stack.last_mut() {
+            let header = page.header();
+            if header.is_leaf_page() {
+                let adjacent = if last {
+                    index.checked_sub(1)
+                } else {
+                    (*index + 1 < usize::from(header.count())).then_some(*index + 1)
+                };
+                if let Some(next) = adjacent {
+                    *index = next;
+                    return self.mapped_inode_at(stack);
+                }
+            }
+        }
         let mut scratch = self.scratch.lock();
         scratch.clear();
         scratch.extend_from_slice(stack);
@@ -553,10 +574,10 @@ impl<'tx> RawCursor<'tx> {
             let Some(top) = stack.last_mut() else {
                 stack.clear();
                 stack.extend_from_slice(&scratch);
-                return None;
+                return Ok(None);
             };
             let ElemRef::Mapped { page, index } = top else {
-                return None;
+                return Err(Error::Invalid);
             };
             let count = page.header().count() as usize;
             if !last && *index + 1 < count {
@@ -565,7 +586,7 @@ impl<'tx> RawCursor<'tx> {
                     break;
                 }
                 let pgid = Self::mapped_child(page, *index)?;
-                let child = self.state.mapped_page(pgid).ok()?;
+                let child = self.state.mapped_page(pgid)?;
                 self.mapped_descend_edge(child, false, stack)?;
                 if stack.last().is_some_and(
                     |top| matches!(top, ElemRef::Mapped { page, .. } if page.header().count() > 0),
@@ -580,7 +601,7 @@ impl<'tx> RawCursor<'tx> {
                     break;
                 }
                 let pgid = Self::mapped_child(page, *index)?;
-                let child = self.state.mapped_page(pgid).ok()?;
+                let child = self.state.mapped_page(pgid)?;
                 self.mapped_descend_edge(child, true, stack)?;
                 if stack.last().is_some_and(
                     |top| matches!(top, ElemRef::Mapped { page, .. } if page.header().count() > 0),
@@ -596,30 +617,13 @@ impl<'tx> RawCursor<'tx> {
         entry
     }
 
-    fn mapped_next(&self, deleted: bool) -> Option<Entry<'tx>> {
-        if self.stack.lock().is_none() {
-            return self.mapped_first();
-        }
-        if deleted {
-            let stack = self.stack.lock().clone()?;
-            if let Some(entry) = self.mapped_inode_at(&stack) {
-                *self.stack.lock() = Some(stack);
-                return Some(entry);
-            }
-        }
-        self.mapped_advance(false)
-    }
-
-    fn mapped_prev(&self) -> Option<Entry<'tx>> {
-        if self.stack.lock().is_none() {
-            return self.mapped_last();
-        }
-        self.mapped_advance(true)
-    }
-
     fn mapped_seek(&self, key: &[u8]) -> Option<Entry<'tx>> {
+        // Reuse the stored descent stack so positioned reads allocate nothing
+        // after the first frame buffer exists (FR-033 zero-copy read path).
+        let mut guard = self.stack.lock();
+        let stack = guard.get_or_insert_with(|| Vec::with_capacity(8));
+        stack.clear();
         let mut current = self.mapped_root()?;
-        let mut stack = Vec::new();
         loop {
             let count = current.header().count() as usize;
             if current.header().is_branch_page() {
@@ -629,7 +633,7 @@ impl<'tx> RawCursor<'tx> {
                     index = index.saturating_sub(1);
                 }
                 index = index.min(count.saturating_sub(1));
-                let pgid = Self::mapped_child(&current, index)?;
+                let pgid = Self::mapped_child(&current, index).ok()?;
                 stack.push(ElemRef::Mapped {
                     page: current,
                     index,
@@ -644,26 +648,111 @@ impl<'tx> RawCursor<'tx> {
                 break;
             }
         }
-        let entry = self.mapped_inode_at(&stack);
-        *self.stack.lock() = Some(stack);
+        let entry = self.mapped_inode_at(stack).ok()?;
         if entry.is_none() {
-            self.mapped_advance(false)
-        } else {
-            entry
+            drop(guard);
+            return self.mapped_advance(false).ok().flatten();
         }
+        entry
     }
 
-    fn mapped_inode_at(&self, stack: &[ElemRef<'tx>]) -> Option<Entry<'tx>> {
-        let ElemRef::Mapped { page, index } = stack.last()? else {
-            return None;
+    fn mapped_inode_at(&self, stack: &[ElemRef<'tx>]) -> crate::Result<Option<Entry<'tx>>> {
+        let Some(ElemRef::Mapped { page, index }) = stack.last() else {
+            return Err(Error::Invalid);
         };
-        let element = page.leaf_element(*index).ok()?;
-        let key = element.key().ok()?;
+        if *index == usize::from(page.header().count()) {
+            return Ok(None);
+        }
+        let element = page.leaf_element(*index)?;
+        let key = element.key()?;
+        if key.is_empty() {
+            return Err(Error::Invalid);
+        }
+        let bytes = element.value()?;
         let value = if element.is_bucket() {
+            crate::common::bucket::InBucket::from_value(bytes)?;
             None
         } else {
-            Some(element.value().ok()?)
+            Some(bytes)
         };
-        Some(Entry { key, value })
+        Ok(Some(Entry { key, value }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn mapped_leaf_steps_preserve_path_without_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::DB::open(dir.path().join("steps.db")).unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"b")?;
+            for key in [b"a", b"b", b"c"] {
+                b.put(key, key)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.view(|tx| {
+            let bucket = tx.bucket(b"b").unwrap();
+            let c = bucket.cursor();
+            assert_eq!(c.next().unwrap().key(), b"a");
+            assert_eq!(c.next().unwrap().key(), b"b");
+            assert_eq!(c.prev().unwrap().key(), b"a");
+            assert!(c.state.scratch.lock().is_empty());
+            assert!(c.prev().is_none());
+            assert_eq!(c.next().unwrap().key(), b"b");
+            let reverse = bucket.cursor();
+            assert_eq!(reverse.prev().unwrap().key(), b"c");
+            assert!(reverse.next().is_none());
+            assert_eq!(reverse.prev().unwrap().key(), b"b");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn mutation_guard_cursor_adjacent_keys_make_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::DB::open_with(
+            dir.path().join("steps"),
+            crate::Options::default().page_size(4096),
+        )
+        .unwrap();
+        db.update(|tx| {
+            let b = tx.create_bucket(b"data")?;
+            for key in 0..64u8 {
+                b.put(&[key], &[key; 256])?;
+            }
+            let cursor = b.cursor();
+            assert_eq!(cursor.first().unwrap().key(), &[0]);
+            assert_eq!(cursor.next().unwrap().key(), &[1]);
+            Ok(())
+        })
+        .unwrap();
+        db.view(|tx| {
+            let b = tx.bucket(b"data").unwrap();
+            let cursor = b.cursor();
+            // Exact separators descend directly, without backing up a previous leaf.
+            assert!(
+                cursor
+                    .state
+                    .mapped_root()
+                    .unwrap()
+                    .header()
+                    .is_branch_page()
+            );
+            for key in 0..64u8 {
+                assert_eq!(cursor.seek(&[key]).unwrap().key(), &[key]);
+                assert!(cursor.state.scratch.lock().is_empty());
+            }
+            assert_eq!(cursor.last().unwrap().key(), &[63]);
+            for key in (0..63u8).rev() {
+                assert_eq!(cursor.prev().unwrap().key(), &[key]);
+            }
+            assert!(cursor.seek(&[64]).is_none());
+            Ok(())
+        })
+        .unwrap();
     }
 }

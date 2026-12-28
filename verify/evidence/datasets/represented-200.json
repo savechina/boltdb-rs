@@ -10,12 +10,95 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestNode_split",
-        "ledger_row": "bbolt-test-200",
-        "source_path": "node_test.go"
+        "kind": "reference-op",
+        "call": "m.SetPgid",
+        "line": 113
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 115
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 116
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 117
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 118
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "n.put",
+        "line": 119
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "n.split",
+        "line": 122
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 126
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 129
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 132
       }
     ],
+    "source_inputs": [
+      "00000001",
+      "0123456701234567",
+      "00000002",
+      "00000003",
+      "00000004",
+      "00000005",
+      "1",
+      "0",
+      "2",
+      "3",
+      "100"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "node_test.go",
+      "source_sha256": "0b21dea4f07d0706f03c4071db5c25f5d0d9daac56dd6bcdbb66850b042331b9",
+      "entry_line": 110,
+      "body_lines": 27
+    },
     "reference": {
       "path": "node_test.go",
       "entry": "TestNode_split",
@@ -32,7 +115,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-200",
       "requires_rust_status": "PASS"
@@ -42,5 +135,5 @@
     "named Rust executable evidence for TestNode_split must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:b431a687c95aef3469bdf83b26af91aa55515146079e88ed7b1e55d5097a8db7"
+  "sha256": "sha256:a4edc3aa7edb88108d2dc864b5c8e28791acdcbc429dd55d030f9a20de105352"
 }

@@ -10,12 +10,67 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestRestartFromPowerFailureXFS",
-        "ledger_row": "bbolt-test-244",
-        "source_path": "tests/robustness/powerfailure_test.go"
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 108
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 134
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "t.Logf",
+        "line": 135
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "t.Logf",
+        "line": 136
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "doPowerFailure",
+        "line": 137
       }
     ],
+    "source_inputs": [
+      "xfs_no_opts",
+      "lazy-log",
+      "odd-allocsize",
+      "nolargeio",
+      "odd-alignment",
+      "noalign",
+      "openshift-sno-options",
+      "1",
+      "4096",
+      "5",
+      "1024",
+      "0",
+      "8"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/robustness/powerfailure_test.go",
+      "source_sha256": "0b976425f5fe51d39d3b998511dc09065d3be4dae3a4d36a89ddb90f72ed8109",
+      "entry_line": 86,
+      "body_lines": 56
+    },
     "reference": {
       "path": "tests/robustness/powerfailure_test.go",
       "entry": "TestRestartFromPowerFailureXFS",
@@ -32,7 +87,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-244",
       "requires_rust_status": "PASS"
@@ -42,5 +107,5 @@
     "named Rust executable evidence for TestRestartFromPowerFailureXFS must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:510612d67ba5261d58cc2ad4ff2a25dd05e0d55495398c413b78c3d77270eeb0"
+  "sha256": "sha256:7bdf35a79bd1cbdc74253800f1364594f25cd38da7c3b7fc0d224f522159aa96"
 }

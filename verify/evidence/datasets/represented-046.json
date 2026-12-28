@@ -10,12 +10,81 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_Stats_Large",
-        "ledger_row": "bbolt-test-046",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1745
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucketIfNotExists",
+        "line": 1746
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 1751
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 1809
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 1810
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 1810
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "skipping test in short mode.",
+      "stats differs from expectations",
+      "0",
+      "100",
+      "1000",
+      "4096",
+      "13",
+      "1196",
+      "100000",
+      "3",
+      "53248",
+      "25257",
+      "1",
+      "16384",
+      "292",
+      "2",
+      "6094",
+      "65536",
+      "73",
+      "1534"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 1735,
+      "body_lines": 89
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_Stats_Large",
@@ -32,7 +101,19 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "EqualValues",
+        "line": 1813
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-046",
       "requires_rust_status": "PASS"
@@ -42,5 +123,5 @@
     "named Rust executable evidence for TestBucket_Stats_Large must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:c0f1ec9946f57589e298921e9e49564e4524f22ef01f4736602e578ef9a896a3"
+  "sha256": "sha256:106fe201c787ea6a896196c069769d7df194a1dbe71f9b58e7d4fa733a61cf09"
 }

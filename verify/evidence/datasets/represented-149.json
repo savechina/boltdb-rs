@@ -10,12 +10,89 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestPage_typ",
-        "ledger_row": "bbolt-test-149",
-        "source_path": "internal/common/page_test.go"
+        "kind": "reference-op",
+        "call": "Typ",
+        "line": 12
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 13
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Typ",
+        "line": 15
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 16
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Typ",
+        "line": 18
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 19
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Typ",
+        "line": 21
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 22
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Typ",
+        "line": 24
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "t.Fatalf",
+        "line": 25
       }
     ],
+    "source_inputs": [
+      "branch",
+      "leaf",
+      "meta",
+      "freelist",
+      "20000"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/common/page_test.go",
+      "source_sha256": "4c9844bad7960ee6dda5491e744aa0c2e7832d291587ed3c20f7021a180a9159",
+      "entry_line": 11,
+      "body_lines": 19
+    },
     "reference": {
       "path": "internal/common/page_test.go",
       "entry": "TestPage_typ",
@@ -32,7 +109,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-149",
       "requires_rust_status": "PASS"
@@ -42,5 +129,5 @@
     "named Rust executable evidence for TestPage_typ must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:a47791c1c7f144855bc2ea99976f6aaed9a63692a7ca312641d7e778776af478"
+  "sha256": "sha256:63126b4fb96ab5755801a5a6644254f575a671888a05ac2c86b80fd853cb5c35"
 }

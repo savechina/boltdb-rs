@@ -10,12 +10,156 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBasic",
-        "ledger_row": "bbolt-test-231",
-        "source_path": "tests/dmflakey/dmflakey_test.go"
+        "kind": "reference-op",
+        "call": "t.Run",
+        "line": 30
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "t.TempDir",
+        "line": 31
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "InitFlakey",
+        "line": 33
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 34
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 36
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "flakey.Teardown",
+        "line": 36
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 39
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 40
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "os.MkdirAll",
+        "line": 40
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 42
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "mount",
+        "line": 42
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "flakey.DevicePath",
+        "line": 42
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 44
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "unmount",
+        "line": 44
+      },
+      {
+        "sequence": 14,
+        "kind": "reference-op",
+        "call": "filepath.Join",
+        "line": 47
+      },
+      {
+        "sequence": 15,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 48
+      },
+      {
+        "sequence": 16,
+        "kind": "reference-op",
+        "call": "writeFile",
+        "line": 48
+      },
+      {
+        "sequence": 17,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 50
+      },
+      {
+        "sequence": 18,
+        "kind": "reference-op",
+        "call": "unmount",
+        "line": 50
+      },
+      {
+        "sequence": 19,
+        "kind": "reference-op",
+        "call": "assert.NoError",
+        "line": 52
+      },
+      {
+        "sequence": 20,
+        "kind": "reference-op",
+        "call": "flakey.Teardown",
+        "line": 52
       }
     ],
+    "source_inputs": [
+      "hello, world",
+      "go-dmflakey",
+      "init flakey",
+      "root",
+      "test",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/dmflakey/dmflakey_test.go",
+      "source_sha256": "3dd6413a54fa9d048ad7afea8c6c5ddd3b4eee27dc905f66061329a168db7bc5",
+      "entry_line": 28,
+      "body_lines": 29
+    },
     "reference": {
       "path": "tests/dmflakey/dmflakey_test.go",
       "entry": "TestBasic",
@@ -32,7 +176,61 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 34
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 36
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 40
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 42
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 44
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 48
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 50
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 52
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-231",
       "requires_rust_status": "PASS"
@@ -42,5 +240,5 @@
     "named Rust executable evidence for TestBasic must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:a5bb89cb6fb845c7b93abb27455b3aa6c8b8cfacd3a6a0af423c473f42332128"
+  "sha256": "sha256:e2139f0675a642251c0bebf7df0c4b7b27e7be8d6bf13b23ee7e37a4dfacbed9"
 }

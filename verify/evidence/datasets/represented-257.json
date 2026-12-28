@@ -10,12 +10,50 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestTx_CreateBucket",
-        "ledger_row": "bbolt-test-257",
-        "source_path": "tx_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 236
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 237
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "View",
+        "line": 249
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 250
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "expected bucket"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tx_test.go",
+      "source_sha256": "76031b8f554e950c69a4d319214db6220cd972863b86f46608bf7243a5ef80ef",
+      "entry_line": 232,
+      "body_lines": 28
+    },
     "reference": {
       "path": "tx_test.go",
       "entry": "TestTx_CreateBucket",
@@ -32,7 +70,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-257",
       "requires_rust_status": "PASS"
@@ -42,5 +90,5 @@
     "named Rust executable evidence for TestTx_CreateBucket must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:9e8124f30d00fd46dd83355b6d05692c6ad05b9bbec805872a6d4be4256b52b9"
+  "sha256": "sha256:3e961bac00de9a904fdfaa5e034760dc9abf7db38c6cc38eb0fc5b9304cbfdfc"
 }

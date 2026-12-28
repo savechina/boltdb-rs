@@ -10,12 +10,36 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFindPathsToKey",
-        "ledger_row": "bbolt-test-189",
-        "source_path": "internal/surgeon/xray_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 23
       }
     ],
+    "source_inputs": [
+      "data",
+      "0451",
+      "1",
+      "500",
+      "100",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "internal/surgeon/xray_test.go",
+      "source_sha256": "c36428085d70e69397083258dbf50a7511df517b91c121c6ad4beb9d4755603f",
+      "entry_line": 16,
+      "body_lines": 21
+    },
     "reference": {
       "path": "internal/surgeon/xray_test.go",
       "entry": "TestFindPathsToKey",
@@ -32,7 +56,55 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 18
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 23
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 27
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NotEmpty",
+        "line": 28
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "NoError",
+        "line": 32
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "GreaterOrEqual",
+        "line": 33
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "LessOrEqual",
+        "line": 34
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-189",
       "requires_rust_status": "PASS"
@@ -42,5 +114,5 @@
     "named Rust executable evidence for TestFindPathsToKey must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:f77679c50417e6a50a36af8d869d318472d7676a3378fe9c7ff3716a1b27327c"
+  "sha256": "sha256:5f81ca2dd8ab661e72f4620626c9e6bbfc1c8d90ac35f03e254f6d56d22c31aa"
 }

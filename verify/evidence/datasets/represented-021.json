@@ -10,12 +10,71 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestBucket_DeleteBucket_Nested",
-        "ledger_row": "bbolt-test-021",
-        "source_path": "bucket_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 625
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 626
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 631
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 636
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 640
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 643
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "DeleteBucket",
+        "line": 643
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "foo",
+      "bar",
+      "baz",
+      "bat"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "bucket_test.go",
+      "source_sha256": "8deb23218a2ae08b2df3da0680bc5bb54925549386b826cb3671ce9460ba9f05",
+      "entry_line": 622,
+      "body_lines": 31
+    },
     "reference": {
       "path": "bucket_test.go",
       "entry": "TestBucket_DeleteBucket_Nested",
@@ -32,7 +91,17 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "executable-parity",
+        "requires": "PASS"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-021",
       "requires_rust_status": "PASS"
@@ -42,5 +111,5 @@
     "named Rust executable evidence for TestBucket_DeleteBucket_Nested must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:324adc624de003b3528d860cfab57c873a10e4afea944ec9c2925514df7df9a0"
+  "sha256": "sha256:da12e0e392d40fe7cfcba97c8d4a01b936c989a64121b94021a2e803b31a41d4"
 }

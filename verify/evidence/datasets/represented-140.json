@@ -10,12 +10,33 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDBUnmap",
-        "ledger_row": "bbolt-test-140",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Close",
+        "line": 1359
       }
     ],
+    "source_inputs": [
+      "dataref",
+      "data",
+      "datasz"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1356,
+      "body_lines": 20
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDBUnmap",
@@ -32,7 +53,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 1359
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "True",
+        "line": 1368
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "True",
+        "line": 1369
+      },
+      {
+        "kind": "assertion",
+        "helper": "assert",
+        "assertion": "True",
+        "line": 1370
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-140",
       "requires_rust_status": "PASS"
@@ -42,5 +93,5 @@
     "named Rust executable evidence for TestDBUnmap must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:0660aeebe789825c18b0f2b7c7fa9c798f53630ad8593f7147cf075bd86134b6"
+  "sha256": "sha256:d1face49c101dd0e2bf80b705f0e980b097b805670e807505481886e56adeade"
 }

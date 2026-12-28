@@ -22,6 +22,22 @@ exists for them — their evidence is the oracle `log` mode, FR-067f.) The bound
 on 2026-12-17 by CD-10 (rows 45, 110, 134, 191, 192, 245, 246, and 248 moved in scope in Phase
 42, giving 238 in-scope / 44 excluded before CD-15).
 
+CLI version deviation (FR-068a): `examples/bbolt.rs version` prints the same
+`bbolt Version:` and `Go OS/Arch:` lines as the pinned Go command, while the
+`Go Version:` line is recorded as `rustc` because this crate has no Go runtime;
+`tests/cli_parity.rs:version_command_matches_go_except_go_runtime_deviation`
+pins that sole deviation and byte-compares the other two lines. The nine
+surgery CLI rows 56–64 are compared against the Go binary through
+`tests/cli_parity.rs` in CI and release gates (`BBOLT_ROOT` must name the
+pinned checkout; the parity tests fail rather than skip in gated CI).
+
+Concurrency reference boundary (CRF-009): this repository's Go files
+(`tests/go/main.go`, `tests/go/interop/`) are demo/interop programs, not Go test
+suites, and contain no concurrency tests. Rows for bbolt concurrent tests
+therefore map to the Rust concurrency suites (`tests/concurrency.rs`,
+`tests/deterministic_simulation.rs`, `tests/batch.rs`, `tests/platform_parity.rs`,
+`tests/zero_copy_read.rs`), which are the executable concurrency oracle.
+
 | # | Upstream function | Reference file | Kind | Decision | Rust mapping / evidence |
 |--:|---|---|---|---|---|
 | 1 | `TestTx_allocatePageStats` | `allocate_test.go` | Test | Existing | transaction.rs:writable_bucket_stats_include_staged_edits |
@@ -78,16 +94,16 @@ on 2026-12-17 by CD-10 (rows 45, 110, 134, 191, 192, 245, 246, and 248 moved in 
 | 52 | `ExampleBucket_Delete` | `bucket_test.go` | Example | Existing | examples/bucket_delete.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:delete_and_replace |
 | 53 | `ExampleBucket_ForEach` | `bucket_test.go` | Example | Existing | examples/bucket_for_each.rs:main; examples/grouped_bucket_workflow.rs:main; transaction.rs:cursor_traversal_and_for_each |
 | 54 | `TestCheckCommand_Run` | `cmd/bbolt/command_check_test.go` | Test | Existing | tests/cli_parity.rs:check_command_run |
-| 55 | `TestInspect` | `cmd/bbolt/command_inspect_test.go` | Test | Existing | tests/cli_parity.rs:inspect_command_run |
-| 56 | `TestSurgery_Freelist_Abandon` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/surgery.rs:freelist_abandon |
-| 57 | `TestSurgery_Freelist_Rebuild` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/surgery.rs:freelist_rebuild |
-| 58 | `TestSurgery_Meta_Validate` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/surgery.rs:meta_validate |
-| 59 | `TestSurgery_Meta_Update` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/surgery.rs:meta_update |
-| 60 | `TestSurgery_RevertMetaPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:revert_meta_page |
-| 61 | `TestSurgery_CopyPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:copy_page |
-| 62 | `TestSurgery_ClearPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:clear_page |
-| 63 | `TestSurgery_ClearPageElements_Without_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:clear_page_elements_without_overflow |
-| 64 | `TestSurgery_ClearPageElements_With_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/surgery.rs:clear_page_elements_with_overflow |
+| 55 | `TestInspect` | `cmd/bbolt/command_inspect_test.go` | Test | Existing | tests/cli_parity.rs:inspect_command_run; tests/cli_parity.rs:inspect_command_escapes_names_like_go_json |
+| 56 | `TestSurgery_Freelist_Abandon` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/cli_parity.rs:surgery_freelist_abandon_matches_go; tests/surgery.rs:freelist_abandon |
+| 57 | `TestSurgery_Freelist_Rebuild` | `cmd/bbolt/command_surgery_freelist_test.go` | Test | Existing | tests/cli_parity.rs:surgery_freelist_rebuild_matches_go; tests/surgery.rs:freelist_rebuild |
+| 58 | `TestSurgery_Meta_Validate` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/cli_parity.rs:surgery_meta_validate_matches_go; tests/surgery.rs:meta_validate |
+| 59 | `TestSurgery_Meta_Update` | `cmd/bbolt/command_surgery_meta_test.go` | Test | Existing | tests/cli_parity.rs:surgery_meta_update_matches_go; tests/surgery.rs:meta_update |
+| 60 | `TestSurgery_RevertMetaPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_revert_meta_page_matches_go; tests/surgery.rs:revert_meta_page |
+| 61 | `TestSurgery_CopyPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_copy_page_matches_go; tests/surgery.rs:copy_page |
+| 62 | `TestSurgery_ClearPage` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_clear_page_matches_go; tests/surgery.rs:clear_page |
+| 63 | `TestSurgery_ClearPageElements_Without_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_clear_page_elements_without_overflow_matches_go; tests/surgery.rs:clear_page_elements_without_overflow |
+| 64 | `TestSurgery_ClearPageElements_With_Overflow` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_clear_page_elements_with_overflow_matches_go; tests/surgery.rs:clear_page_elements_with_overflow |
 | 65 | `TestSurgeryRequiredFlags` | `cmd/bbolt/command_surgery_test.go` | Test | Existing | tests/cli_parity.rs:surgery_required_flags |
 | 66 | `TestInfoCommand_Run` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:info_command_run |
 | 67 | `TestStatsCommand_Run_EmptyDatabase` | `cmd/bbolt/main_test.go` | Test | Existing | tests/cli_parity.rs:stats_command_run_empty_database |
@@ -134,7 +150,7 @@ on 2026-12-17 by CD-10 (rows 45, 110, 134, 191, 192, 245, 246, and 248 moved in 
 | 108 | `TestOpen_Size` | `db_test.go` | Test | Existing | platform_parity.rs:open_existing_large_file_reuses_space_without_growth |
 | 109 | `TestOpen_Size_Large` | `db_test.go` | Test | Existing | platform_parity.rs:open_existing_large_file_reuses_space_without_growth |
 | 110 | `TestOpen_Check` | `db_test.go` | Test | Existing | transaction.rs:check_reports_no_errors_on_every_rust_produced_file |
-| 111 | `TestOpen_MetaInitWriteError` | `db_test.go` | Test | Existing | platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error |
+| 111 | `TestOpen_MetaInitWriteError` | `db_test.go` | Test | Existing | platform_parity.rs:meta_initialization_io_failure_preserves_parent_and_reports_error; tests/reference/boundaries.rs:readonly_descriptor_rejects_initial_metadata_write_and_allows_retry |
 | 112 | `TestOpen_FileTooSmall` | `db_test.go` | Test | Existing | platform_parity.rs:file_too_small_is_rejected_without_panic |
 | 113 | `TestDB_Open_InitialMmapSize` | `db_test.go` | Test | Existing | transaction.rs:initial_mmap_size_pregrows_file; options.rs:alloc_size_drives_remap_growth |
 | 114 | `TestDB_Open_ReadOnly` | `db_test.go` | Test | Existing | transaction.rs:read_only_db_rejects_writers |
@@ -258,7 +274,7 @@ on 2026-12-17 by CD-10 (rows 45, 110, 134, 191, 192, 245, 246, and 248 moved in 
 | 232 | `TestDropWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:drop_writes_schedule_preserves_committed_state |
 | 233 | `TestErrorWritesExt4` | `tests/dmflakey/dmflakey_test.go` | Test | Existing | tests/powerfailure.rs:error_writes_schedule_preserves_committed_state |
 | 234 | `TestFailpoint_MapFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:map_fail |
-| 235 | `TestFailpoint_UnmapFail_DbClose` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:unmap_fail_db_close |
+| 235 | `TestFailpoint_UnmapFail_DbClose` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:unmap_fail_db_close; tests/reference/storage.rs:ownership |
 | 236 | `TestFailpoint_mLockFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:mlock_fail |
 | 237 | `TestFailpoint_mLockFail_When_remap` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:mlock_fail_when_remap |
 | 238 | `TestFailpoint_ResizeFileFail` | `tests/failpoint/db_failpoint_test.go` | Test | Existing | tests/failpoint.rs:resize_file_fail |

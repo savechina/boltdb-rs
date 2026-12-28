@@ -10,12 +10,114 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestCursor_LeafRootReverse",
-        "ledger_row": "bbolt-test-089",
-        "source_path": "cursor_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 485
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 486
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 490
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 493
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "Put",
+        "line": 496
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "Begin",
+        "line": 503
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "Bucket",
+        "line": 507
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "Cursor",
+        "line": 507
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "Last",
+        "line": 509
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "Prev",
+        "line": 515
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "Prev",
+        "line": 521
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "Prev",
+        "line": 527
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "Prev",
+        "line": 533
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "Rollback",
+        "line": 539
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "baz",
+      "foo",
+      "bar",
+      "0",
+      "1"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "cursor_test.go",
+      "source_sha256": "95d5159a30e8ce66ee4d5b510c1655576cfc6ea6f160716b9d3f56f9af976822",
+      "entry_line": 482,
+      "body_lines": 63
+    },
     "reference": {
       "path": "cursor_test.go",
       "entry": "TestCursor_LeafRootReverse",
@@ -32,7 +134,49 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 509,
+        "line": 509
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 509,
+        "line": 511
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 509,
+        "line": 515
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 509,
+        "line": 517
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 509,
+        "line": 521
+      },
+      {
+        "kind": "equality",
+        "expect": "",
+        "nearest_read_line": 509,
+        "line": 523
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-089",
       "requires_rust_status": "PASS"
@@ -42,5 +186,5 @@
     "named Rust executable evidence for TestCursor_LeafRootReverse must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:88f5c8b9e91d3daa2fb11a9c7de7d2412f1ee29a3fd8443072e57d80a67daec8"
+  "sha256": "sha256:ce56997a3f243781b8d948826e8d9920a08853507845a4951282b35b7526fe48"
 }

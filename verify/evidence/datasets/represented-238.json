@@ -10,12 +10,114 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFailpoint_ResizeFileFail",
-        "ledger_row": "bbolt-test-238",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "btesting.MustCreateDB",
+        "line": 103
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "gofail.Enable",
+        "line": 105
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 106
+      },
+      {
+        "sequence": 3,
+        "kind": "reference-op",
+        "call": "db.Fill",
+        "line": 108
+      },
+      {
+        "sequence": 4,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 109
+      },
+      {
+        "sequence": 5,
+        "kind": "reference-op",
+        "call": "require.Error",
+        "line": 113
+      },
+      {
+        "sequence": 6,
+        "kind": "reference-op",
+        "call": "require.ErrorContains",
+        "line": 114
+      },
+      {
+        "sequence": 7,
+        "kind": "reference-op",
+        "call": "gofail.Disable",
+        "line": 117
+      },
+      {
+        "sequence": 8,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 118
+      },
+      {
+        "sequence": 9,
+        "kind": "reference-op",
+        "call": "db.MustClose",
+        "line": 119
+      },
+      {
+        "sequence": 10,
+        "kind": "reference-op",
+        "call": "db.MustReopen",
+        "line": 120
+      },
+      {
+        "sequence": 11,
+        "kind": "reference-op",
+        "call": "db.Fill",
+        "line": 122
+      },
+      {
+        "sequence": 12,
+        "kind": "reference-op",
+        "call": "fmt.Sprintf",
+        "line": 123
+      },
+      {
+        "sequence": 13,
+        "kind": "reference-op",
+        "call": "require.NoError",
+        "line": 127
       }
     ],
+    "source_inputs": [
+      "data",
+      "resizeFileError",
+      "resizeFile somehow failed",
+      "1",
+      "10000",
+      "100"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 102,
+      "body_lines": 28
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestFailpoint_ResizeFileFail",
@@ -32,7 +134,43 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 106
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 113
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 114
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 118
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 127
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-238",
       "requires_rust_status": "PASS"
@@ -42,5 +180,5 @@
     "named Rust executable evidence for TestFailpoint_ResizeFileFail must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:4337acc4a0b002b13c2af77843579656961f32b8aea7d0978eaadadd54a72bb2"
+  "sha256": "sha256:e2c95df9955fae2cc08e05c2e2cd2fa297e3528dd4dd28520e5e8e489c7cb785"
 }

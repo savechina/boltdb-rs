@@ -313,3 +313,27 @@ fn open_existing_large_file_reuses_space_without_growth() {
         "reopening a large file grew it unnecessarily: {before} -> {after}"
     );
 }
+
+#[test]
+fn recover_large_pages_from_alternate_meta_without_creation_options() {
+    let temp = common::TempDb::new();
+    let page = 128 * 1024;
+    let db = DB::open_with(temp.path(), opts().page_size(page)).unwrap();
+    db.update(|tx| tx.create_bucket(b"live")?.put(b"k", b"value"))
+        .unwrap();
+    db.update(|tx| tx.bucket(b"live").unwrap().put(b"k", b"latest"))
+        .unwrap();
+    db.close().unwrap();
+    let mut bytes = std::fs::read(temp.path()).unwrap();
+    bytes[16 + 56] ^= 1;
+    std::fs::write(temp.path(), &bytes).unwrap();
+    let db = DB::open_with(temp.path(), Options::default().read_only(true)).unwrap();
+    assert_eq!(db.info().page_size, page);
+    db.view(|tx| {
+        assert_eq!(tx.bucket(b"live").unwrap().get(b"k").unwrap(), b"latest");
+        Ok(())
+    })
+    .unwrap();
+    db.close().unwrap();
+    assert_eq!(std::fs::read(temp.path()).unwrap(), bytes);
+}

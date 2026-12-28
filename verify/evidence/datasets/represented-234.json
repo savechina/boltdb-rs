@@ -10,12 +10,34 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestFailpoint_MapFail",
-        "ledger_row": "bbolt-test-234",
-        "source_path": "tests/failpoint/db_failpoint_test.go"
+        "kind": "reference-op",
+        "call": "Open",
+        "line": 29
       }
     ],
+    "source_inputs": [
+      "mapError",
+      "map somehow failed",
+      "db",
+      "0600"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "tests/failpoint/db_failpoint_test.go",
+      "source_sha256": "bebe95fe1795713a94d40cb705151593af68bc6f6aac1a27ab2fe0f941a92b54",
+      "entry_line": 20,
+      "body_lines": 15
+    },
     "reference": {
       "path": "tests/failpoint/db_failpoint_test.go",
       "entry": "TestFailpoint_MapFail",
@@ -32,7 +54,37 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 22
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "NoError",
+        "line": 25
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "Error",
+        "line": 30
+      },
+      {
+        "kind": "assertion",
+        "helper": "require",
+        "assertion": "ErrorContains",
+        "line": 31
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-234",
       "requires_rust_status": "PASS"
@@ -42,5 +94,5 @@
     "named Rust executable evidence for TestFailpoint_MapFail must pass",
     "dataset identity and hash are preserved by the release bundle"
   ],
-  "sha256": "sha256:3d3807fd6ab1b93c9f16b3ba8dba95f76758b67332d728e4dde70e7490a3527a"
+  "sha256": "sha256:efeb2d52eae3039ab08b8980cd84288c81e461856b100f523802d8c5c26bcf25"
 }

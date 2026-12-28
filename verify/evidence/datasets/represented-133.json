@@ -10,12 +10,45 @@
     "operations": [
       {
         "sequence": 0,
-        "kind": "reference-case",
-        "entry": "TestDB_Stats",
-        "ledger_row": "bbolt-test-133",
-        "source_path": "db_test.go"
+        "kind": "reference-op",
+        "call": "Update",
+        "line": 1073
+      },
+      {
+        "sequence": 1,
+        "kind": "reference-op",
+        "call": "CreateBucket",
+        "line": 1074
+      },
+      {
+        "sequence": 2,
+        "kind": "reference-op",
+        "call": "Stats",
+        "line": 1080
       }
     ],
+    "source_inputs": [
+      "widgets",
+      "2",
+      "0"
+    ],
+    "mapping_kind": "represented",
+    "fixture": {
+      "dir": "tests/fixtures/bbolt/v1.4.0",
+      "files": [
+        "flat.db",
+        "nested.db",
+        "large.db"
+      ],
+      "manifest": "tests/fixtures/bbolt/v1.4.0/manifest.toml",
+      "interop_harness": "tests/go/interop"
+    },
+    "mining": {
+      "source_path": "db_test.go",
+      "source_sha256": "20b7fa8d281c4441152256eb3910dccf9dc71e0d99d78785081c41af49ab6b2c",
+      "entry_line": 1071,
+      "body_lines": 20
+    },
     "reference": {
       "path": "db_test.go",
       "entry": "TestDB_Stats",
@@ -32,7 +65,25 @@
         "requires": "PASS"
       }
     ],
-    "errors": [],
+    "errors": [
+      {
+        "kind": "operations-must-succeed"
+      }
+    ],
+    "visible_state": [
+      {
+        "kind": "statistics",
+        "counter": "FreePageN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "PendingPageN"
+      },
+      {
+        "kind": "statistics",
+        "counter": "TxStats"
+      }
+    ],
     "executable": {
       "ledger_row": "bbolt-test-133",
       "requires_rust_status": "PASS"
@@ -40,7 +91,8 @@
   },
   "invariants": [
     "named Rust executable evidence for TestDB_Stats must pass",
-    "dataset identity and hash are preserved by the release bundle"
+    "dataset identity and hash are preserved by the release bundle",
+    "statistics counters stay consistent with committed records"
   ],
-  "sha256": "sha256:78bb934055b8a6602146041aa6b6fd775337107ba9d9d8d2e904826c8c5ab87d"
+  "sha256": "sha256:a63ae21228095d11840ea4cbddab9317e971e410fd2350eec029c39b98f7bdbb"
 }

@@ -286,3 +286,131 @@ fn mapped_point_get_makes_no_per_record_allocation_after_warmup() {
     })
     .unwrap();
 }
+
+#[test]
+fn begin_materializes_only_the_root_namespace() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = DB::open_with(
+        dir.path().join("lazy-begin.db"),
+        Options::default().page_size(512),
+    )
+    .unwrap();
+    db.update(|tx| {
+        for index in 0..300u32 {
+            let name = format!("bucket-{index:03}");
+            let bucket = tx.create_bucket(name.as_bytes())?;
+            // Most buckets stay inline; a few grow past the inline threshold.
+            if index % 10 == 0 {
+                for record in 0..200u32 {
+                    bucket.put(
+                        format!("key-{record:04}").as_bytes(),
+                        vec![b'v'; 24].as_slice(),
+                    )?;
+                }
+            } else {
+                bucket.put(b"inline-key", vec![b'i'; 16].as_slice())?;
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    let tx = db.begin().unwrap();
+    assert_eq!(
+        tx.stats().node_count,
+        1,
+        "begin must materialize only the root namespace page, got {:?}",
+        tx.stats()
+    );
+    let cursor = tx.cursor();
+    let mut names = 0usize;
+    let mut entry = cursor.first();
+    while let Some(item) = entry {
+        assert!(item.value().is_none(), "top-level entries are buckets");
+        names += 1;
+        entry = cursor.next();
+    }
+    assert_eq!(names, 300, "top-level enumeration stays correct");
+    assert_eq!(
+        tx.stats().node_count,
+        1,
+        "enumerating 300 top-level buckets stays on the mapped read path, got {:?}",
+        tx.stats()
+    );
+    tx.rollback().unwrap();
+
+    let mut export = Vec::new();
+    let tx = db.begin().unwrap();
+    tx.write_to(&mut export).unwrap();
+    tx.rollback().unwrap();
+    std::fs::write(dir.path().join("copy.db"), &export).unwrap();
+    let check = DB::open_with(dir.path().join("copy.db"), Options::default()).unwrap();
+    check
+        .view(|tx| {
+            assert_eq!(
+                tx.bucket(b"bucket-042")
+                    .unwrap()
+                    .get(b"inline-key")
+                    .map(|v| v.len()),
+                Some(16)
+            );
+            Ok(())
+        })
+        .unwrap();
+    check.close().unwrap();
+}
+
+#[test]
+fn inline_bucket_cursor_borrows_the_mapping_without_allocation() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = DB::open_with(
+        dir.path().join("inline-cursor.db"),
+        Options::default().page_size(1024),
+    )
+    .unwrap();
+    db.update(|tx| {
+        let inline = tx.create_bucket(b"inline")?;
+        for index in 0..4u32 {
+            inline.put(
+                format!("key-{index}").as_bytes(),
+                vec![index as u8; 16].as_slice(),
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    db.view(|tx| {
+        let bucket = tx.bucket(b"inline").unwrap();
+        let cursor = bucket.cursor();
+        // Warmup positions the cursor and resolves the inline payload once.
+        let warm = cursor.first().unwrap();
+        assert_eq!(warm.key(), b"key-0");
+        assert_eq!(warm.value(), Some(&[0_u8; 16][..]));
+
+        let info = allocation_counter::measure(|| {
+            let entry = cursor.first().unwrap();
+            assert_eq!(entry.key(), b"key-0");
+            let mut visited = 1usize;
+            while cursor.next().is_some() {
+                visited += 1;
+            }
+            assert_eq!(visited, 4);
+        });
+        assert_eq!(
+            info.count_total, 0,
+            "inline-bucket mapped cursor must borrow the mapping, not copy"
+        );
+
+        let point = allocation_counter::measure(|| {
+            assert_eq!(
+                bucket.get(b"key-2"),
+                Some(&[2_u8; 16][..]),
+                "inline point get changed value"
+            );
+        });
+        assert_eq!(point.count_total, 0, "inline point get must not allocate");
+        Ok(())
+    })
+    .unwrap();
+}

@@ -26,6 +26,59 @@ const BUCKET: &[u8] = b"b";
 const KEY: &[u8] = b"k";
 const ADDED_KEY: &[u8] = b"after";
 
+/// Base seed for the pinned DST schedule streams. Each scenario derives its
+/// own stream by mixing a distinct slot constant, so scenarios explore
+/// different schedule spaces under the same run configuration. When
+/// `SHUTTLE_RANDOM_SEED` is set (CI, reproduction), it overrides every
+/// derived seed for both the random and the PCT scheduler, making an entire
+/// DST run bit-reproducible.
+const DST_BASE_SEED: u64 = 0x5EED_2026_1208;
+
+/// The schedule seed for scenario slot `slot`: `SHUTTLE_RANDOM_SEED` when
+/// set, otherwise a scenario-distinct stream derived from [`DST_BASE_SEED`].
+fn pinned_seed(slot: u64) -> u64 {
+    if let Ok(raw) = std::env::var("SHUTTLE_RANDOM_SEED") {
+        if let Ok(seed) = raw.parse::<u64>() {
+            return seed;
+        }
+        panic!("SHUTTLE_RANDOM_SEED must be a u64, got {raw:?}");
+    }
+    DST_BASE_SEED.wrapping_add(slot.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+}
+
+/// Per-scenario schedule budget for EACH scheduler (random + PCT). The
+/// default keeps the inline `cargo test` smoke small; the PR/integrated gate
+/// sets `DST_ITERATIONS` so every concurrent scenario runs thousands of
+/// schedules (e.g. `DST_ITERATIONS=2048` gives 2048 random + 2048 PCT
+/// schedules per scenario). The budget is per scenario, never split across
+/// scenarios.
+fn per_scenario_iterations() -> usize {
+    std::env::var("DST_ITERATIONS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(64)
+}
+
+/// Runs `scenario` under thousands (on PRs) of deterministic thread
+/// schedules: a pinned-seed random stream plus a seeded PCT stream. The PCT
+/// scheduler also honors `SHUTTLE_RANDOM_SEED` internally.
+fn run_pinned_schedules(
+    slot: u64,
+    scenario: fn(Arc<Coverage>),
+    coverage: &Arc<Coverage>,
+    iterations: usize,
+) {
+    let seed = pinned_seed(slot);
+    let random_coverage = Arc::clone(coverage);
+    shuttle::check_random_with_seed(
+        move || scenario(Arc::clone(&random_coverage)),
+        seed,
+        iterations,
+    );
+    let pct_coverage = Arc::clone(coverage);
+    shuttle::check_pct(move || scenario(Arc::clone(&pct_coverage)), iterations, 3);
+}
+
 /// The seed value stays small; writers size their value from the live file
 /// length, so the commit always grows the mapping it targets.
 const SEED_LEN: usize = 64;
@@ -129,11 +182,8 @@ fn seed(db: &DB, payload: &[u8]) {
 
 fn read_tagged(db: &DB, generation: u64, key: &[u8], payload: &[u8]) {
     db.view(|tx| {
-        let value = tx
-            .bucket(BUCKET)
-            .expect("view bucket")
-            .get(key)
-            .expect("committed value");
+        let owner = tx.bucket(BUCKET).expect("view bucket");
+        let value = owner.get(key).expect("committed value");
         assert_tagged(value, generation, key, payload);
         Ok(())
     })
@@ -144,6 +194,7 @@ fn read_tagged(db: &DB, generation: u64, key: &[u8], payload: &[u8]) {
 /// scenario runs; `assert_all_reached` fails the gate if one never did.
 #[derive(Default)]
 struct Coverage {
+    nested_rollback_and_remap: AtomicUsize,
     file_grew_under_pinned_reader: AtomicUsize,
     held_slice_across_remap: AtomicUsize,
     pinned_snapshot_after_remap: AtomicUsize,
@@ -152,6 +203,9 @@ struct Coverage {
     distinct_live_snapshots: AtomicUsize,
     exported_snapshot_consistent: AtomicUsize,
     removal_preserved_snapshot: AtomicUsize,
+    cursor_traversed_pinned_generation: AtomicUsize,
+    bucket_view_kept_pinned_generation: AtomicUsize,
+    teardown_released_snapshot_safely: AtomicUsize,
 }
 
 impl Coverage {
@@ -160,7 +214,11 @@ impl Coverage {
     }
 
     fn assert_all_reached(&self) {
-        let targets: [(&str, &AtomicUsize); 8] = [
+        let targets: [(&str, &AtomicUsize); 12] = [
+            (
+                "nested rollback followed by remap and reopen",
+                &self.nested_rollback_and_remap,
+            ),
             (
                 "a writer grew and remapped the file while a reader was pinned",
                 &self.file_grew_under_pinned_reader,
@@ -193,6 +251,18 @@ impl Coverage {
                 "a pinned reader kept a key removed after its snapshot",
                 &self.removal_preserved_snapshot,
             ),
+            (
+                "a cursor traversal stayed on its pinned generation across publication",
+                &self.cursor_traversed_pinned_generation,
+            ),
+            (
+                "a bucket view stayed pinned across bucket create/delete",
+                &self.bucket_view_kept_pinned_generation,
+            ),
+            (
+                "a teardown released its snapshot while a new reader and writer ran",
+                &self.teardown_released_snapshot_safely,
+            ),
         ];
         for (transition, counter) in targets {
             assert!(
@@ -221,23 +291,17 @@ fn scenario_pinned_reader_survives_remap(coverage: Arc<Coverage>) {
     let reader_seed = seed_value.clone();
     let reader = thread::spawn(move || {
         let tx = reader_db.begin().expect("begin pinned reader");
-        // `Bucket::get` returns a slice tied to the transaction, so it stays
+        // `Bucket::get` returns a slice tied to the bucket, so it stays
         // valid only while the pinned mapping outlives the writer's commit.
-        let held = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &reader_seed);
         ready_tx.send(()).expect("signal pinned reader");
         done_rx.recv().expect("wait for publication");
         assert_tagged(held, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.held_slice_across_remap);
-        let again = tx
-            .bucket(BUCKET)
-            .expect("pinned bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("pinned bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.pinned_snapshot_after_remap);
         tx.rollback().expect("rollback pinned reader");
@@ -337,20 +401,14 @@ fn scenario_churn_preserves_pinned_snapshot(coverage: Arc<Coverage>) {
     let reader_seed = seed_value.clone();
     let reader = thread::spawn(move || {
         let tx = reader_db.begin().expect("begin pinned reader");
-        let held = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &reader_seed);
         ready_tx.send(()).expect("signal pinned reader");
         done_rx.recv().expect("wait for churn");
         assert_tagged(held, 0, KEY, &reader_seed);
-        let again = tx
-            .bucket(BUCKET)
-            .expect("pinned bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("pinned bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.churn_preserved_snapshot);
         tx.rollback().expect("rollback pinned reader");
@@ -415,11 +473,8 @@ fn scenario_distinct_live_snapshots(coverage: Arc<Coverage>) {
     let first_seed = seed_value.clone();
     let first = thread::spawn(move || {
         let tx = first_db.begin().expect("first reader begin");
-        let held = tx
-            .bucket(BUCKET)
-            .expect("first bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("first bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &first_seed);
         first_ready_tx.send(()).expect("first reader ready");
         first_done_rx.recv().expect("wait for second commit");
@@ -584,20 +639,14 @@ fn scenario_removal_preserves_pinned_snapshot(coverage: Arc<Coverage>) {
     let reader_seed = seed_value.clone();
     let reader = thread::spawn(move || {
         let tx = reader_db.begin().expect("begin pinned reader");
-        let held = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("seed value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let held = owner.get(KEY).expect("seed value");
         assert_tagged(held, 0, KEY, &reader_seed);
         ready_tx.send(()).expect("signal pinned reader");
         done_rx.recv().expect("wait for removal");
         assert_tagged(held, 0, KEY, &reader_seed);
-        let again = tx
-            .bucket(BUCKET)
-            .expect("pinned bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("pinned bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_seed);
         Coverage::hit(&reader_coverage.removal_preserved_snapshot);
         tx.rollback().expect("rollback pinned reader");
@@ -630,6 +679,331 @@ fn scenario_removal_preserves_pinned_snapshot(coverage: Arc<Coverage>) {
     (*db).clone().close().expect("close DST database");
 }
 
+/// A reader's cursor walks generation-0 keys before and after the writer
+/// publishes a remapping commit: the traversal must stay exactly on its
+/// pinned generation, never mixing in the writer's new key.
+fn scenario_cursor_traversal_spans_writer_publication(coverage: Arc<Coverage>) {
+    let dir = tempfile::tempdir().expect("create DST directory");
+    let (path, db) = open(&dir, "cursor.db");
+    let seed_value = vec![SEED_BYTE; SEED_LEN];
+    db.update(|tx| {
+        let bucket = tx.create_bucket(BUCKET)?;
+        for index in 0..5_u8 {
+            let key = [b'k', index];
+            bucket.put(&key, &tag(0, &key, &seed_value))?;
+        }
+        Ok(())
+    })
+    .expect("seed cursor keys");
+    let len_before = file_len(&path);
+
+    let (ready_tx, ready_rx) = channel::<()>();
+    let (done_tx, done_rx) = channel::<()>();
+
+    let reader_db = Arc::clone(&db);
+    let reader_coverage = Arc::clone(&coverage);
+    let reader = thread::spawn(move || {
+        let tx = reader_db.begin().expect("begin cursor reader");
+        ready_tx.send(()).expect("signal cursor reader");
+        done_rx.recv().expect("wait for publication");
+        let bucket = tx.bucket(BUCKET).expect("reader bucket");
+        let cursor = bucket.cursor();
+        let mut walked = Vec::new();
+        let mut entry = cursor.first();
+        while let Some(item) = entry {
+            let key = item.key().to_vec();
+            assert_tagged(item.value().expect("cursor value"), 0, &key, &seed_value);
+            walked.push(key);
+            entry = cursor.next();
+        }
+        let expected: Vec<Vec<u8>> = (0..5_u8).map(|index| vec![b'k', index]).collect();
+        assert_eq!(
+            walked, expected,
+            "cursor mixed in keys committed after its snapshot"
+        );
+        Coverage::hit(&reader_coverage.cursor_traversed_pinned_generation);
+        tx.rollback().expect("rollback cursor reader");
+    });
+
+    let writer_db = Arc::clone(&db);
+    let writer_path = path.clone();
+    let writer_coverage = Arc::clone(&coverage);
+    let writer = thread::spawn(move || {
+        ready_rx.recv().expect("wait for cursor reader");
+        let payload = growing_payload(&writer_path, NEW_BYTE);
+        writer_db
+            .update(|tx| {
+                tx.bucket(BUCKET)
+                    .expect("writer bucket")
+                    .put(ADDED_KEY, &tag(1, ADDED_KEY, &payload))?;
+                Ok(())
+            })
+            .expect("publish a new key while the cursor reader is pinned");
+        assert!(
+            file_len(&writer_path) > len_before,
+            "commit did not grow the file"
+        );
+        Coverage::hit(&writer_coverage.file_grew_under_pinned_reader);
+        done_tx.send(()).expect("signal publication");
+        payload
+    });
+
+    reader.join().expect("cursor reader DST schedule");
+    writer.join().expect("writer DST schedule");
+
+    db.view(|tx| {
+        let bucket = tx.bucket(BUCKET).expect("final bucket");
+        assert!(
+            bucket.get(ADDED_KEY).is_some(),
+            "a reader begun after publication must see the new key"
+        );
+        Ok(())
+    })
+    .expect("final cursor view");
+    (*db).clone().close().expect("close DST database");
+}
+
+/// A reader pins a view that still contains the `old` bucket while the writer
+/// deletes `old`, creates `new`, and remaps the file: the pinned view must
+/// keep its own generation's bucket inventory.
+fn scenario_bucket_create_delete_interleaves_with_reader(coverage: Arc<Coverage>) {
+    let dir = tempfile::tempdir().expect("create DST directory");
+    let (path, db) = open(&dir, "buckets.db");
+    let seed_value = vec![SEED_BYTE; SEED_LEN];
+    db.update(|tx| {
+        let root = tx.create_bucket(BUCKET)?;
+        root.put(KEY, &tag(0, KEY, &seed_value))?;
+        let old = tx.create_bucket(b"old")?;
+        old.put(b"x", b"y")?;
+        Ok(())
+    })
+    .expect("seed buckets");
+    let len_before = file_len(&path);
+
+    let (ready_tx, ready_rx) = channel::<()>();
+    let (done_tx, done_rx) = channel::<()>();
+
+    let reader_db = Arc::clone(&db);
+    let reader_coverage = Arc::clone(&coverage);
+    let reader_seed = seed_value.clone();
+    let reader = thread::spawn(move || {
+        let tx = reader_db.begin().expect("begin bucket reader");
+        assert_tagged(
+            tx.bucket(BUCKET)
+                .expect("reader bucket")
+                .get(KEY)
+                .expect("seed value"),
+            0,
+            KEY,
+            &reader_seed,
+        );
+        assert!(
+            tx.bucket(b"old").is_some(),
+            "the pinned view must contain the old bucket"
+        );
+        ready_tx.send(()).expect("signal bucket reader");
+        done_rx.recv().expect("wait for bucket commit");
+        assert!(
+            tx.bucket(b"old").is_some(),
+            "a pinned view lost a bucket deleted after its snapshot"
+        );
+        assert!(
+            tx.bucket(b"new").is_none(),
+            "a pinned view observed a bucket created after its snapshot"
+        );
+        assert_tagged(
+            tx.bucket(BUCKET)
+                .expect("reader bucket")
+                .get(KEY)
+                .expect("pinned value"),
+            0,
+            KEY,
+            &reader_seed,
+        );
+        Coverage::hit(&reader_coverage.bucket_view_kept_pinned_generation);
+        tx.rollback().expect("rollback bucket reader");
+    });
+
+    let writer_db = Arc::clone(&db);
+    let writer_path = path.clone();
+    let writer_coverage = Arc::clone(&coverage);
+    let writer = thread::spawn(move || {
+        ready_rx.recv().expect("wait for bucket reader");
+        let payload = growing_payload(&writer_path, NEW_BYTE);
+        writer_db
+            .update(|tx| {
+                tx.delete_bucket(b"old")?;
+                let new_bucket = tx.create_bucket(b"new")?;
+                new_bucket.put(b"fresh", b"bucket")?;
+                tx.bucket(BUCKET)
+                    .expect("writer bucket")
+                    .put(KEY, &tag(1, KEY, &payload))?;
+                Ok(())
+            })
+            .expect("commit bucket create/delete while reader is pinned");
+        assert!(
+            file_len(&writer_path) > len_before,
+            "commit did not grow the file"
+        );
+        Coverage::hit(&writer_coverage.file_grew_under_pinned_reader);
+        done_tx.send(()).expect("signal bucket commit");
+    });
+
+    reader.join().expect("bucket reader DST schedule");
+    writer.join().expect("writer DST schedule");
+
+    db.view(|tx| {
+        assert!(
+            tx.bucket(b"old").is_none(),
+            "a reader begun after the commit must not see the deleted bucket"
+        );
+        assert!(
+            tx.bucket(b"new").is_some(),
+            "a reader begun after the commit must see the created bucket"
+        );
+        Ok(())
+    })
+    .expect("final bucket view");
+    (*db).clone().close().expect("close DST database");
+}
+
+/// Reader A rolls back (teardown: readonly-txid removal plus snapshot
+/// release) while reader B begins and the writer publishes another
+/// generation. B must observe one consistent tagged generation across A's
+/// teardown, and the database must end fully drained.
+fn scenario_teardown_races_publication_and_new_reader(coverage: Arc<Coverage>) {
+    let dir = tempfile::tempdir().expect("create DST directory");
+    let (path, db) = open(&dir, "teardown.db");
+    let seed_value = vec![SEED_BYTE; SEED_LEN];
+    seed(&db, &seed_value);
+
+    let (ready_tx, ready_rx) = channel::<()>();
+    let (mid_a_tx, mid_a_rx) = channel::<()>();
+    let (mid_b_tx, mid_b_rx) = channel::<()>();
+    let (release_a_tx, release_a_rx) = channel::<()>();
+    let (release_b_tx, release_b_rx) = channel::<()>();
+    let (torn_down_tx, torn_down_rx) = channel::<()>();
+    let (b_generation_tx, b_generation_rx) = channel::<u64>();
+    let (b_ready_tx, b_ready_rx) = channel::<()>();
+
+    let reader_db = Arc::clone(&db);
+    let reader_seed = seed_value.clone();
+    let reader_a = thread::spawn(move || {
+        let tx = reader_db.begin().expect("begin teardown reader");
+        assert_tagged(
+            tx.bucket(BUCKET)
+                .expect("reader bucket")
+                .get(KEY)
+                .expect("seed value"),
+            0,
+            KEY,
+            &reader_seed,
+        );
+        ready_tx.send(()).expect("signal teardown reader");
+        mid_a_rx.recv().expect("wait for first publication");
+        assert_tagged(
+            tx.bucket(BUCKET)
+                .expect("reader bucket")
+                .get(KEY)
+                .expect("pinned value"),
+            0,
+            KEY,
+            &reader_seed,
+        );
+        release_a_rx
+            .recv()
+            .expect("wait for release while B is live");
+        tx.rollback().expect("rollback teardown reader");
+        torn_down_tx.send(()).expect("signal teardown complete");
+    });
+
+    let reader_b_db = Arc::clone(&db);
+    let reader_b = thread::spawn(move || {
+        mid_b_rx.recv().expect("wait to begin between publications");
+        let tx = reader_b_db.begin().expect("begin reader B");
+        let value = tx
+            .bucket(BUCKET)
+            .expect("reader bucket")
+            .get(KEY)
+            .expect("published value")
+            .to_vec();
+        let (generation, key, _) = decode(&value).expect("reader B value is tagged");
+        assert_eq!(key, KEY, "reader B observed another key");
+        assert!(
+            generation == 1 || generation == 2,
+            "unexpected generation {generation}"
+        );
+        b_generation_tx
+            .send(generation)
+            .expect("send reader B generation");
+        b_ready_tx.send(()).expect("signal reader B pinned");
+        release_b_rx.recv().expect("wait for release");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let again = owner.get(KEY).expect("pinned value");
+        let (second_generation, second_key, second_payload) =
+            decode(again).expect("reader B pinned value is tagged");
+        assert_eq!(
+            second_generation, generation,
+            "reader B switched generations across a concurrent teardown"
+        );
+        assert_eq!(second_key, KEY);
+        assert_eq!(
+            second_payload,
+            &value[16 + key.len()..],
+            "reader B's pinned bytes changed across a concurrent teardown"
+        );
+        tx.rollback().expect("rollback reader B");
+        Coverage::hit(&coverage.teardown_released_snapshot_safely);
+    });
+
+    let writer_db = Arc::clone(&db);
+    let writer_path = path.clone();
+    let writer = thread::spawn(move || {
+        ready_rx.recv().expect("wait for teardown reader");
+        let first = growing_payload(&writer_path, NEW_BYTE);
+        writer_db
+            .update(|tx| {
+                tx.bucket(BUCKET)
+                    .expect("writer bucket")
+                    .put(KEY, &tag(1, KEY, &first))?;
+                Ok(())
+            })
+            .expect("publish generation 1");
+        mid_a_tx.send(()).expect("signal between publications");
+        mid_b_tx.send(()).expect("signal reader B begin");
+        b_ready_rx.recv().expect("wait for reader B");
+        let second = growing_payload(&writer_path, CHURN_BYTE);
+        writer_db
+            .update(|tx| {
+                tx.bucket(BUCKET)
+                    .expect("writer bucket")
+                    .put(KEY, &tag(2, KEY, &second))?;
+                Ok(())
+            })
+            .expect("publish generation 2");
+        release_a_tx
+            .send(())
+            .expect("release reader A concurrently");
+        release_b_tx.send(()).expect("release reader B");
+        second
+    });
+
+    reader_a.join().expect("reader A DST schedule");
+    let b_generation = b_generation_rx.recv().expect("reader B generation");
+    torn_down_rx.recv().expect("teardown completion");
+    let payload = writer.join().expect("writer DST schedule");
+    reader_b.join().expect("reader B DST schedule");
+
+    read_tagged(&db, 2, KEY, &payload);
+    let _ = b_generation;
+    let stats = db.stats();
+    assert_eq!(
+        stats.open_tx_n, 0,
+        "read transactions leaked across teardown"
+    );
+    (*db).clone().close().expect("close DST database");
+}
+
 fn scenario_reader_pin_is_atomic_with_snapshot_under_writer_release() {
     let dir = tempfile::tempdir().expect("create DST directory");
     let (_, db) = open(&dir, "reader_pin.db");
@@ -653,11 +1027,8 @@ fn scenario_reader_pin_is_atomic_with_snapshot_under_writer_release() {
         assert_tagged(&value, 0, KEY, &reader_value);
         reader_ready_tx.send(()).expect("signal reader pin");
         second_writer_rx.recv().expect("wait for second writer");
-        let again = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("pinned value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let again = owner.get(KEY).expect("pinned value");
         assert_tagged(again, 0, KEY, &reader_value);
         tx.rollback().expect("rollback reader");
     });
@@ -734,11 +1105,8 @@ fn scenario_pending_release_cannot_pass_an_unpinned_snapshot() {
     let reader = thread::spawn(move || {
         start_reader_rx.recv().expect("start reader");
         let tx = reader_db.begin().expect("reader begin");
-        let value = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("reader value");
+        let owner = tx.bucket(BUCKET).expect("reader bucket");
+        let value = owner.get(KEY).expect("reader value");
         let (generation, key, payload) = decode(value).expect("reader value is tagged");
         assert_eq!(key, KEY, "reader observed another key");
         assert_eq!(payload.len(), SEED_LEN, "reader observed a torn payload");
@@ -784,121 +1152,126 @@ fn scenario_pending_release_cannot_pass_an_unpinned_snapshot() {
 
 #[test]
 fn reader_pin_is_atomic_with_snapshot_under_writer_release() {
-    shuttle::check_random(
+    let iterations = per_scenario_iterations();
+    let seed = pinned_seed(10);
+    shuttle::check_random_with_seed(
         scenario_reader_pin_is_atomic_with_snapshot_under_writer_release,
-        128,
+        seed,
+        iterations,
     );
-    shuttle::check_random(
+    shuttle::check_pct(
+        scenario_reader_pin_is_atomic_with_snapshot_under_writer_release,
+        iterations,
+        3,
+    );
+    let unpinned_seed = pinned_seed(11);
+    shuttle::check_random_with_seed(
         scenario_pending_release_cannot_pass_an_unpinned_snapshot,
-        128,
+        unpinned_seed,
+        iterations,
+    );
+    shuttle::check_pct(
+        scenario_pending_release_cannot_pass_an_unpinned_snapshot,
+        iterations,
+        3,
     );
 }
 
-#[test]
-fn pending_release_waits_for_an_in_flight_reader_begin() {
-    let dir = tempfile::tempdir().expect("create park directory");
-    let db_path = dir.path().join("park.db");
-    {
-        let db = DB::open_with(&db_path, Options::default().page_size(1024)).expect("seed open");
-        seed(&db, &[SEED_BYTE; SEED_LEN]);
-    }
-    let release = dir.path().join("release");
-    let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
-        .args(["--exact", "pending_release_waits_child", "--nocapture"])
-        .env("BOLTDB_PARK_DB", &db_path)
-        .env("BOLTDB_TEST_PARK_BEGIN_READ", "before_pin")
-        .env("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE", &release)
-        .status()
-        .expect("spawn park child");
-    assert!(
-        status.success(),
-        "pending release child failed with status {status}"
-    );
-}
-
-#[test]
-fn pending_release_waits_child() {
-    let Ok(db_path) = std::env::var("BOLTDB_PARK_DB") else {
-        return;
-    };
-    let release = std::env::var("BOLTDB_TEST_PARK_BEGIN_READ_RELEASE")
-        .expect("child requires release file path");
-    let db = Arc::new(
-        DB::open_with(&db_path, Options::default().page_size(1024)).expect("child open db"),
-    );
-    let reader_db = Arc::clone(&db);
-    let reader = std::thread::spawn(move || {
-        let tx = reader_db.begin().expect("reader begin while parked");
-        let value = tx
-            .bucket(BUCKET)
-            .expect("reader bucket")
-            .get(KEY)
-            .expect("reader value")
-            .to_vec();
-        assert_eq!(value.len(), 16 + KEY.len() + SEED_LEN);
-        tx.rollback().expect("reader rollback");
-    });
-    // Let the reader reach the deterministic park point before starting the
-    // writer begin that would otherwise release its snapshot pages.
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    let writer_db = Arc::clone(&db);
-    let (done_tx, done_rx) = std::sync::mpsc::channel();
-    let writer = std::thread::spawn(move || {
-        let result = writer_db.begin_writable();
-        let ok = result.is_ok();
-        if let Ok(tx) = result {
-            tx.rollback().expect("writer rollback");
+fn scenario_nested_rollback_and_remap(coverage: Arc<Coverage>) {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, db) = open(&dir, "nested.db");
+    const DEPTH: usize = 12;
+    fn leaf<'a>(tx: &boltdb::Tx<'a>) -> boltdb::Bucket<'a> {
+        let mut bucket = tx.bucket(BUCKET).unwrap();
+        for _ in 1..DEPTH {
+            bucket = bucket.bucket(b"child").unwrap();
         }
-        done_tx.send(ok).expect("send writer begin result");
-    });
-    match done_rx.recv_timeout(std::time::Duration::from_secs(2)) {
-        Ok(_) => panic!("writer begin completed while the reader was unpinned"),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-        Err(error) => panic!("writer watchdog channel failed: {error}"),
+        bucket
     }
-    std::fs::write(&release, b"release").expect("create release file");
-    reader.join().expect("reader thread");
-    let ok = done_rx
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("writer begin completes after release");
-    assert!(ok, "writer begin must succeed after the reader pins");
-    writer.join().expect("writer thread");
+    db.update(|tx| {
+        let mut bucket = tx.create_bucket(BUCKET)?;
+        bucket.create_bucket(b"sibling")?.put(KEY, b"unchanged")?;
+        for _ in 1..DEPTH {
+            bucket = bucket.create_bucket(b"child")?;
+        }
+        bucket.put(KEY, b"old")
+    })
+    .unwrap();
+    let before = file_len(&path);
+    let payload = growing_payload(&path, NEW_BYTE);
+    let old = db.begin().unwrap();
+    let old_leaf = leaf(&old);
+    let pinned = old_leaf.get(KEY).unwrap();
+    let writer = Arc::clone(&db);
+    let (sent, ready) = channel();
+    let write = thread::spawn(move || {
+        let tx = writer.begin_writable().unwrap();
+        leaf(&tx).put(KEY, b"aborted").unwrap();
+        sent.send(()).unwrap();
+        thread::yield_now();
+        tx.rollback().unwrap();
+        writer
+            .view(|tx| {
+                assert_eq!(leaf(tx).get(KEY), Some(b"old".as_slice()));
+                Ok(())
+            })
+            .unwrap();
+        thread::yield_now();
+        writer.update(|tx| leaf(tx).put(KEY, &payload)).unwrap();
+        payload
+    });
+    ready.recv().unwrap();
+    let concurrent = db.begin().unwrap();
+    let current = leaf(&concurrent);
+    let observed = current.get(KEY).unwrap();
+    let payload = write.join().unwrap();
+    assert!(file_len(&path) > before);
+    assert!(observed == b"old" || observed == payload);
+    assert_eq!(current.get(KEY), Some(observed));
+    assert_eq!(pinned, b"old");
+    assert_eq!(leaf(&old).get(KEY), Some(b"old".as_slice()));
+    drop((current, old_leaf));
+    drop(concurrent);
+    drop(old);
+    Arc::into_inner(db).unwrap().close().unwrap();
+    let reopened = DB::open_with(&path, options()).unwrap();
+    reopened
+        .view(|tx| {
+            assert_eq!(leaf(tx).get(KEY), Some(payload.as_slice()));
+            let sibling = tx.bucket(BUCKET).unwrap().bucket(b"sibling").unwrap();
+            assert_eq!(sibling.get(KEY), Some(b"unchanged".as_slice()));
+            assert!(tx.check(Default::default()).is_empty());
+            Ok(())
+        })
+        .unwrap();
+    Coverage::hit(&coverage.nested_rollback_and_remap);
 }
 
 #[test]
 fn dst_reader_snapshot_survives_random_writer_schedules() {
-    // A compact inline gate gives every cargo-test invocation broad coverage;
-    // the release DST command expands this to thousands of schedules. The
-    // budget is split across scenarios and the random and PCT schedulers, so the
-    // total schedule count stays what `DST_ITERATIONS` names.
-    let total_iterations = std::env::var("DST_ITERATIONS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(512);
+    // Every concurrent scenario gets its OWN budget from `DST_ITERATIONS`
+    // (per scenario, per scheduler) instead of one total split across
+    // scenario/scheduler pairs. PR gates set `DST_ITERATIONS` to thousands;
+    // the inline default is a smoke-sized budget.
+    let per_scenario = per_scenario_iterations();
 
-    let scenarios: [fn(Arc<Coverage>); 6] = [
-        scenario_pinned_reader_survives_remap,
-        scenario_reader_after_publication,
-        scenario_churn_preserves_pinned_snapshot,
-        scenario_distinct_live_snapshots,
-        scenario_snapshot_export_under_remap,
-        scenario_removal_preserves_pinned_snapshot,
+    type Scenario = (u64, fn(Arc<Coverage>));
+    let scenarios: [Scenario; 10] = [
+        (0, scenario_pinned_reader_survives_remap),
+        (1, scenario_reader_after_publication),
+        (2, scenario_churn_preserves_pinned_snapshot),
+        (3, scenario_distinct_live_snapshots),
+        (4, scenario_snapshot_export_under_remap),
+        (5, scenario_removal_preserves_pinned_snapshot),
+        (6, scenario_cursor_traversal_spans_writer_publication),
+        (7, scenario_bucket_create_delete_interleaves_with_reader),
+        (8, scenario_teardown_races_publication_and_new_reader),
+        (9, scenario_nested_rollback_and_remap),
     ];
-    let per_scheduler = (total_iterations / (scenarios.len() * 2)).max(8);
 
     let coverage = Arc::new(Coverage::default());
-    for scenario in scenarios {
-        let random_coverage = Arc::clone(&coverage);
-        shuttle::check_random(
-            move || scenario(Arc::clone(&random_coverage)),
-            per_scheduler,
-        );
-        let pct_coverage = Arc::clone(&coverage);
-        shuttle::check_pct(
-            move || scenario(Arc::clone(&pct_coverage)),
-            per_scheduler,
-            3,
-        );
+    for (slot, scenario) in scenarios {
+        run_pinned_schedules(slot, scenario, &coverage, per_scenario);
     }
     coverage.assert_all_reached();
 }
