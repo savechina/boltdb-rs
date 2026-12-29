@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-27",
-  "revision": "753b4ddd78e83f7bcf8b33c1445d09b1cbc5b5fd",
-  "implementation_tree_digest": "sha256:06249979eadbe5ac47d6b563a4bdbf4933322d35b9c81a4eab1fa87fda7c2aac",
+  "generated_date": "2026-12-30",
+  "revision": "7ad56d1a01ac76d9f9c1919798c7ff70682c0bf9",
+  "implementation_tree_digest": "sha256:8537883b4ef960323fcc3a56c923bb3611f87871bccc28bbe83242a8cb64d03a",
   "skip": false,
   "toolchain": {
     "kani": "0.68.0",
@@ -13,9 +13,7 @@
   "result": "PASS",
   "config_digest": "sha256:b6ec28ecbd0dab2ed82e862a5d81f64a278028b103fa4ff0aa035d159713f398",
   "provenance": {
-    "origin": "human",
-    "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-27",
+    "origin": "automated",
     "evidence": [
       "scripts/run-integrated-verification.sh",
       "scripts/write-kani-evidence.py",

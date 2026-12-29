@@ -1,14 +1,14 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-27",
-  "revision": "753b4ddd78e83f7bcf8b33c1445d09b1cbc5b5fd",
+  "generated_date": "2026-12-30",
+  "revision": "7ad56d1a01ac76d9f9c1919798c7ff70682c0bf9",
   "digest_version": 2,
-  "implementation_tree_digest": "sha256:a6704b6f20507ae2231f9e23aba6cc552c5bcc252902e31391131f7e54aa41fd",
+  "implementation_tree_digest": "sha256:d26a997800f33fa543e0b4ebdf11ef4f386c4ee3b2c72b215327fba39778398c",
   "run_kind": "ci",
   "toolchain": {
     "cargo_fuzz": "cargo-fuzz 0.13.2",
     "sanitizer": "address",
-    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
+    "rustc": "rustc 1.102.0-nightly (995a63205 2026-12-14)"
   },
   "budget": {
     "run_limit": 256
@@ -30,9 +30,7 @@
     "corpus_root": "fuzz/corpus"
   },
   "provenance": {
-    "origin": "human",
-    "reviewer": "Repository owner (session user)",
-    "review_date": "2026-12-27",
+    "origin": "automated",
     "evidence": [
       "scripts/run-fuzz.sh",
       "fuzz/corpus",

@@ -1606,7 +1606,6 @@ Three release fixtures reported a stale tree digest. The bump contract
 expected the candidate qualification message after the strict evidence
 gate. Recheck that assertion once the earlier evidence gate passes.
 
-
 ### Local candidate validation — 2026-12-27
 
 Guarded implementation `fa50005` remains at crate version 0.0.1. The
@@ -1767,29 +1766,69 @@ The original 516-operator run remains under
 
 ## Phase 130 — B+tree branch ownership
 
-- [ ] T609 Demonstrate the old orphan child in Verus. Prove matching index removal, ordered merge from input ranges and both minimum split bounds.
-- [ ] T610 Check branch publication and routing with clean and defective TLC runs and exercise the production arena for all sibling orders.
-- [ ] T611 Check post-commit routing, rollback and reopen against ordered data and pinned bbolt. Run the proof and executable checks on the same guarded tree.
-- [ ] T612 Run bounded production split and root-collapse assertions in Kani, including exact thresholds and one-time retirement.
-- [ ] T613 Tie every BoltBranch defective configuration to a detected implementation edit and rerun the pristine controls.
+- [x] T609 Demonstrate the old orphan child in Verus. Prove matching index removal, ordered merge from input ranges and both minimum split bounds.
+- [x] T610 Check branch publication and routing with clean and defective TLC runs and exercise the production arena for all sibling orders.
+- [x] T611 Check post-commit routing, rollback and reopen against ordered data and pinned bbolt. Run the proof and executable checks on the same guarded tree.
+- [x] T612 Run bounded production split and root-collapse assertions in Kani, including exact thresholds and one-time retirement.
+- [x] T613 Tie every BoltBranch defective configuration to a detected implementation edit and rerun the pristine controls.
 
 ## Phase 131 — delete thresholds
 
-- [ ] T614 Pin the measured Go/Rust page count difference below 0.1, verify both sides of the equality threshold and preserve the existing split clamp checks.
-- [ ] T615 Use the raw per-bucket fill for rebalance, update the contract, and refresh affected automated proofs and differential checks.
-- [ ] T616 Replay ClampRebalance as a TLC counterexample and as an isolated Rust source change with a matching Go assertion.
+- [x] T614 Pin the measured Go/Rust page count difference below 0.1, verify both sides of the equality threshold and preserve the existing split clamp checks.
+- [x] T615 Use the raw per-bucket fill for rebalance, update the contract, and refresh affected automated proofs and differential checks.
+- [x] T616 Replay ClampRebalance as a TLC counterexample and as an isolated Rust source change with a matching Go assertion.
 
 ## Phase 132 — native recovery runner
 
-- [ ] T617 Preserve the Apple Silicon launcher and add fail-closed, diskless Linux KVM guests with matching pinned inputs, observations and job dependencies.
+- [x] T617 Preserve the Apple Silicon launcher and add fail-closed, diskless Linux KVM guests with matching pinned inputs, observations and job dependencies.
 - [ ] T618 Run all three fresh guests on the selected hosted runner and check both suites and the invariant witnesses on the dispatched revision.
 
 ## Phase 133 — proof scope and executable comparison
 
-- [ ] T619 Detect the contradictory split bounds in the Kani inventory and coverage ledger. Pin the declared bounds and check every point against the production split helper.
-- [ ] T620 Correct the proof scope, link each check to its implementation, and rerun the gated harnesses and both complete suites with the corrected inventory.
+- [x] T619 Detect the contradictory split bounds in the Kani inventory and coverage ledger. Pin the declared bounds and check every point against the production split helper.
+- [x] T620 Correct the proof scope, link each check to its implementation, and rerun the gated harnesses and both complete suites with the corrected inventory.
 
 ## Phase 134 — timing reproducibility
 
-- [ ] T621 Reproduce the serial minima failure and demonstrate that a fast sample can hide sustained extra cost.
-- [ ] T622 Alternate durable edits, check each pair's page count and writes, enforce the same wall-time budget and run both complete suites.
+- [x] T621 Reproduce the serial minima failure and demonstrate that a fast sample can hide sustained extra cost.
+- [x] T622 Alternate durable edits, check each pair's page count and writes, enforce the same wall-time budget and run both complete suites.
+
+### Local B+tree review, 2026-12-30
+
+Reference: etcd-io/bbolt v1.4.0 at `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`.
+The local release and integrated runs used `7ad56d1`. The disposable
+fault edits ran at `c95b82c` with identical implementation, proof and
+witness inputs. Only the independent timing test and its specification
+changed. Kani was repeated on the final inputs.
+
+| Obligation | Result and limit |
+|---|---|
+| Parent deletion | A two-key example exposed an orphan in the old Verus model. The corrected model preserves each remaining key and page pair, including the absent-key case. The 24 node-order lemmas contribute to 65 declared proofs. Verus reported 95 verified obligations for the crate. |
+| Split and collapse | All 30 Kani harnesses passed without skips. The split test also enumerated 2,048 uniform leaf cases in ordinary Rust and Miri. The collapse harness preserved the symbolic value, invalidated the child handle and freed its page once. |
+| Publication and routing | TLC reached 6,113,148 distinct BoltBtree states and 2,448 BoltBranch states. All 82 outcomes matched, comprising 17 clean runs, four inert controls and 61 expected violations. The arena test exercised six cache orders by 64 deletion masks. |
+| bbolt deletion policy | With fill 0.05 and 21 deletions the old Rust tree had 25 leaves against Go's 26. Both had 579 visible records. The fixed comparison passed at 0.05, on both sides of the byte threshold and at 0.1. A separate fixture covered rollback, merge, collapse, point lookups, reverse traversal, reopen and Go consistency checks on both freelists. |
+| Detection controls | Each of the five BoltBranch edits, the premature rebalance clamp and three incomplete-scan edits caused the designated assertion to fail. All six unmodified controls passed before and after those edits. These outcomes are separate from the full mutation campaign. |
+
+Reproduce using the B+tree review instructions in `verify/README.md`.
+The sequence proofs, finite models and executable checks have different
+scopes. Arbitrary sequences of durable tree operations and deployment
+workloads remain outside these proofs. Human review and hosted candidate
+qualification are separate decisions.
+
+### Local release gates for the same inputs
+
+| Check | Observed result |
+|---|---|
+| Release profile | 714 default and 730 surgery tests passed with zero skips. The release-resume and evidence freshness regressions passed in both. The invariant checker resolved all 16 entries against both suites and TLC. |
+| bbolt observations | 297 matching pairs, two per-engine decisions, zero missing and zero unexplained differences. The separate decisions cover freelist cache reset and writer remapping with an older reader. The upstream skipped TestOpen_MetaInitWriteError has a derived permission and retry test. |
+| Recovery and concurrency | Three local diskless guests passed 19 cases each. Shuttle ran 4,096 random and 4,096 PCT schedules for each of 12 scenarios with seed 20261208. The reader-pin unit test passed in debug and release. |
+| Bounded checks | The integrated run passed Verus, 24 congruence pins, 1,024 property cases, both differential suites at 16 seeds, TLC, Kani and ten ASan fuzz targets at 256 runs each. Local Miri checked 57 cases, including the split domain and branch publication test. |
+| Performance | Six budgets passed at `8cb3fb7` with byte-identical performance inputs. Two failures in the previous single-edit timing method are preserved in the local logs. A synthetic sustained slowdown escaped that method and fails the new control. The interleaved edit comparison passed both suites with unchanged thresholds. |
+| Packaging | In a disposable archive the release transformation prepared 0.0.2. Both Rust 1.85 checks, the two consumer configurations, the verified Cargo package and the publish dry run passed. The working package remains 0.0.1. |
+
+Both runners passed strict evidence validation with fuzz required. The
+integrated refresh retained the contents of all 299 report rows after
+decoding. The original timing baseline was left in place. A local pass
+does not supply a GitHub dispatch, a human review of the implementation
+and conversion ledger, a site qualification or a deployment canary.
+Track those independently in T580, T589, T591, T592, T608 and T618.
