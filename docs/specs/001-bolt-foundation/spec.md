@@ -1793,6 +1793,7 @@ Register these P0 obligations with stable identifiers and owning modules.
 | INV-13 | Supported Go and Rust files round-trip with equivalent logical data. |
 | INV-14 | Repeated recovery preserves state and cannot double-free pages. |
 | INV-15 | Malformed input cannot escape checked bounds or cause undefined behavior. |
+| INV-16 | Every published branch separator is paired with its child page and routes the minimum key to that page. |
 
 Require three independent checks per invariant, including a real Rust
 execution and a negative control that detects the intended violation.
@@ -2086,3 +2087,43 @@ formal ledgers. Preserve historical markers and the separate requirement
 for human review of the implementation and conversion mappings (T580).
 Record the actual nightly compiler for an ASan run, keep hosted artifacts
 separate from checked-in markers and run persisted regressions in lint.
+
+### Phase 130 — B+tree branch ownership and separator verification
+
+A branch inode is a pair consisting of its separator key and its child
+page ID. This ordered sequence is distinct from the possibly sparse,
+out-of-order cache of materialized child handles. In bbolt v1.4.0
+node.go, splitTwo reserves at least two entries on each side, rebalance
+chooses a neighbour by separator order and del removes the entire right
+inode. The old Verus parent model deleted a key but retained its page
+ID. Checking sorted keys alone could accept that model. The two-key
+BoltBtree abstraction also omits the leftmost separator.
+
+Require a proof that a split of more than four entries leaves both
+minimums, an adjacent merge preserves order given ordered disjoint
+ranges, and parent deletion removes the matching pair and leaves every
+other pair in place relative to its neighbours. A missing key must
+leave the parent unchanged. Prove the lower bound with the bbolt loop
+including its exhausted-loop result. Do not assume a sorted result.
+
+At publication every nonempty child, including the leftmost, must be
+routed by its own minimum key and page ID. Check multiple siblings,
+empty removal, first-key replacement, merge, singleton root collapse
+and changed cache order. Require clean TLC runs, individual defective
+variants, corresponding Rust checks on the production arena and
+persisted trees, and comparison with the pinned Go implementation.
+Keep the existing commit and reader models. This slice changes no API,
+allocation policy or disk format.
+
+For the production split index, use Kani to compare every uniform leaf
+length through seven entries and every threshold through 255 bytes
+with the closed-form number of entries that fit, subject to bbolt's
+minimum and exhausted-loop rule. For a singleton branch, preserve the
+child record, invalidate its handle and release its original page once.
+This bound complements the unbounded sequence lemmas in Verus.
+
+Require an executable negative control for each BoltBranch defect.
+Run the unchanged Rust test before and after each set of isolated edits.
+Only the named test failing at the expected assertion counts as detection.
+Missing tests, compilation failures, timeouts and unrelated panics block
+the check. Keep fault edits out of the library and out of mutation scores.

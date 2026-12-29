@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Verify the public transaction regressions detect three silent omissions."""
+"""Replay scan omissions and BoltBranch counterexamples on disposable Rust sources."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -35,9 +36,58 @@ CASES = [
 ]
 
 
+ARENA = "node::node_observations::branch_publication_preserves_separator_page_pairs"
+ROUTING = "branch_routing_after_rollback_merge_and_collapse_matches_bbolt"
+BRANCH_CASES = {
+    # Rust stores key and page together. Retain the retired page in an
+    # otherwise well-sized inode table to exercise the ownership check.
+    "KeepRemovedPage": (
+        "node.rs",
+        "parent_node.del(&right_key);",
+        "parent_node.del(&right_key); parent_node.inodes.last_mut().unwrap().set_pgid(right_pgid);",
+        ARENA, "published child page is not live",
+    ),
+    "CacheSibling": (
+        "node.rs",
+        "self.child_at(parent, sibling_index, source)?",
+        "parent_node.children.get(sibling_index).copied()",
+        ARENA, "wrong merge neighbour",
+    ),
+    "StaleSeparator": (
+        "node.rs",
+        "parent_node.put(&old_key, &new_key, &[], new_pgid, 0);",
+        "parent_node.put(&old_key, &old_key, &[], new_pgid, 0);",
+        ARENA, "stale published separator",
+    ),
+    "LeakOnlyChild": (
+        "node.rs", "sink.free(child_page)?;", "let _ = child_page;",
+        ARENA, "page accounting",
+    ),
+    "RouteEqualLeft": (
+        "tx.rs",
+        "let exact = index < count && page.branch_element(index).ok()?.key().ok()? == key;",
+        "let exact = false;",
+        ROUTING, "wrong lookup route at key",
+    ),
+}
+
+
+def branch_cases(repo):
+    matrix = json.loads((repo / "verify/specs/outcomes.json").read_text())
+    defects = [r["defects"] for r in matrix["runs"]
+               if r["model"] == "BoltBranch" and r["expect"] == "violation"]
+    if sorted(defects) != sorted([name] for name in BRANCH_CASES):
+        raise SystemExit("BoltBranch defects and Rust negative controls differ")
+    return list(BRANCH_CASES.values())
+
+
 def run(repo, test, assertion=None):
+    target, location = {
+        ARENA: (["--lib"], "tests/reference/node.rs"),
+        ROUTING: (["--test", "interop"], "tests/interop.rs"),
+    }.get(test, (["--test", "transaction"], "tests/transaction.rs"))
     result = subprocess.run(
-        ["cargo", "test", "--locked", "--test", "transaction", "--",
+        ["cargo", "test", "--locked", *target, "--",
          "--exact", test, "--nocapture", "--test-threads=1"],
         cwd=repo,
         env={**os.environ, "CARGO_TARGET_DIR": str(repo / "target")},
@@ -50,7 +100,8 @@ def run(repo, test, assertion=None):
         ok = (
             result.returncode == 101
             and f"thread '{test}'" in output
-            and "panicked at tests/transaction.rs:" in output
+            and (f"panicked at {location}:" in output
+                 or (test == ARENA and f"panicked at src/../{location}:" in output))
             and assertion in output
             and "test result: FAILED. 0 passed; 1 failed;" in output
         )
@@ -71,9 +122,11 @@ def main():
         subprocess.run(["git", "clone", "--quiet", "--local", "--no-checkout",
                         str(ROOT), directory], check=True)
         subprocess.run(["git", "checkout", "--quiet", "--detach", revision], cwd=repo, check=True)
-        for _, _, _, test, _ in CASES:
+        cases = CASES + branch_cases(repo)
+        tests = sorted({case[3] for case in cases})
+        for test in tests:
             run(repo, test)
-        for name, original, mutant, test, assertion in CASES:
+        for name, original, mutant, test, assertion in cases:
             path = repo / "src" / name
             source = path.read_text()
             if source.count(original) != 1:
@@ -84,7 +137,7 @@ def main():
             finally:
                 path.write_text(source)
         subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", "src"], cwd=repo, check=True)
-        for _, _, _, test, _ in CASES:
+        for test in tests:
             run(repo, test)
 
 

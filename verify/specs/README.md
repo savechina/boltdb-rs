@@ -104,6 +104,14 @@ See the [coverage map](../../docs/specs/001-bolt-foundation/contracts/engine-fea
   and dirty state; `PutKey`, `DeleteKey`, `SplitNode`, `MergeNodes`,
   `RemoveEmptyNode`, `CollapseRoot`, `SpillNode`, and `PublishTree`, coupled
   with commit/freelist/reader state.
+- `BoltBranch.tla` and `BoltBranch.cfg` check three logical leaf pages,
+  six keys and all six cache orders. Delete and merge permit old separators
+  until publication. At publication every separator, including the leftmost,
+  must equal its child's minimum. Routing a stored key must recover its
+  owner. Separate defective runs retain a removed page, choose a cache
+  neighbour, retain an old separator, leak the collapsed child or route an
+  equal key left. Page identities here are logical. `BoltBtree` covers
+  publication generations, and the Rust interop test checks actual files.
 
 Actions in `BoltCommit.tla` retain `BeginRead`, `EndRead`, `CommitSuccess`,
 `CommitFailure`, `CommitResizeFailure`, `Rollback`, `Remap`, `BatchQueue`,

@@ -1764,3 +1764,11 @@ The original 516-operator run remains under
 - [x] T606 Validate styled Rust diagnostic logs against the full original release assignment's compiler failures. Distinguish automated run markers from human reviews.
 - [ ] T607 Run fresh candidate proofs, paired comparisons, strict evidence validation, both full test configurations and the new eight-shard mutation assignment.
 - [ ] T608 Verify hosted qualification on the final pre-bump SHA. Do not reuse results from b2c67ab or treat local runs as GitHub approvals.
+
+## Phase 130 — B+tree branch ownership
+
+- [ ] T609 Demonstrate the old orphan child in Verus. Prove matching index removal, ordered merge from input ranges and both minimum split bounds.
+- [ ] T610 Check branch publication and routing with clean and defective TLC runs and exercise the production arena for all sibling orders.
+- [ ] T611 Check post-commit routing, rollback and reopen against ordered data and pinned bbolt. Run the proof and executable checks on the same guarded tree.
+- [ ] T612 Run bounded production split and root-collapse assertions in Kani, including exact thresholds and one-time retirement.
+- [ ] T613 Tie every BoltBranch defective configuration to a detected implementation edit and rerun the pristine controls.

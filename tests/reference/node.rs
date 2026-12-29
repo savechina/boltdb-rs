@@ -371,3 +371,114 @@ fn mutation_guard_node_branch_offsets_and_child_ids() {
         Err(Error::Invalid)
     ));
 }
+
+// Replay the six cache orders of BoltBranch against the production arena.
+// Keep a separate oracle for payloads, child-page ownership and retired pages.
+#[test]
+fn branch_publication_preserves_separator_page_pairs() {
+    let orders = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for order in orders {
+        for deleted in 0..64u8 {
+            let mut arena = NodeArena::new();
+            let root = arena.alloc(false, 8, vec![], None);
+            let children = [1u8, 3, 5].map(|first| {
+                let page = 9 + u64::from(first / 2);
+                let id = arena.alloc(true, page, vec![first], Some(root));
+                let node = arena.node_mut(id).unwrap();
+                for k in [first, first + 1] {
+                    node.inodes.push(item(k, usize::from(k)));
+                    if deleted & (1 << (k - 1)) != 0 {
+                        assert!(node.del(&[k]));
+                    }
+                }
+                arena
+                    .node_mut(root)
+                    .unwrap()
+                    .inodes
+                    .push(Inode::new(0, page, vec![first], vec![]));
+                id
+            });
+            arena.node_mut(root).unwrap().children = order.map(|i| children[i]).to_vec();
+
+            let mut source = TestNodeSource::default();
+            let mut sink = RecordingSink::default();
+            arena
+                .rebalance_all(root, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+                .unwrap();
+            let published = arena
+                .spill(root, 512, DEFAULT_FILL_PERCENT, &mut source, &mut sink)
+                .unwrap();
+            let parent = arena.node(root).unwrap();
+            assert_eq!(parent.pgid, published);
+            let mut old_pages = sink.freed;
+            let mut records = Vec::new();
+            let mut check_page = |node: &Node| {
+                assert!(node.is_leaf && node.children.is_empty());
+                if !sink.written.contains(&node.pgid) {
+                    old_pages.push(node.pgid);
+                }
+                for entry in &node.inodes {
+                    records.push((entry.key().clone(), entry.value().clone()));
+                }
+            };
+            if parent.is_leaf {
+                check_page(parent);
+                assert_eq!(arena.len(), 1);
+            } else {
+                assert!(parent.inodes.len() >= 2);
+                assert_eq!(parent.inodes.len(), parent.children.len());
+                assert_eq!(arena.len(), parent.children.len() + 1);
+                if parent.pgid == 8 {
+                    assert_eq!(deleted, 0);
+                }
+                for pair in &parent.inodes {
+                    let mut matches = parent
+                        .children
+                        .iter()
+                        .map(|&id| arena.node(id).unwrap())
+                        .filter(|child| child.pgid == pair.pgid());
+                    let child = matches.next().expect("published child page is not live");
+                    assert!(matches.next().is_none());
+                    assert_eq!(child.parent, Some(root));
+                    assert_eq!(
+                        pair.key(),
+                        child.inodes.first().unwrap().key(),
+                        "stale published separator"
+                    );
+                    assert_eq!(pair.key(), &child.key);
+                    check_page(child);
+                }
+                if deleted.count_ones() == 1 {
+                    // bbolt takes the successor only for the first leaf.
+                    let last = if deleted.trailing_zeros() < 4 { 5 } else { 3 };
+                    assert_eq!(
+                        parent.inodes.last().unwrap().key(),
+                        &[last],
+                        "wrong merge neighbour"
+                    );
+                }
+            }
+            if published == 8 {
+                old_pages.push(published);
+            }
+            old_pages.sort_unstable();
+            assert_eq!(
+                old_pages,
+                [8, 9, 10, 11],
+                "page accounting {order:?}, {deleted:#08b}"
+            );
+            let expected: Vec<_> = (1u8..=6)
+                .filter(|k| deleted & (1 << (k - 1)) == 0)
+                .map(|k| (vec![k], vec![1; usize::from(k)]))
+                .collect();
+            assert_eq!(records, expected, "{order:?}, {deleted:#08b}");
+        }
+    }
+}

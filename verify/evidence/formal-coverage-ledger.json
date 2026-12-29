@@ -64,6 +64,7 @@
       "verify/specs/BoltFreelist.tla",
       "verify/specs/BoltSplit.tla",
       "verify/specs/BoltRebalance.tla",
+      "verify/specs/BoltBranch.tla",
       "verify/specs/BoltGrowth.tla",
       "verify/specs/BoltOpen.tla",
       "verify/specs/BoltBackup.tla",
@@ -82,6 +83,7 @@
       "verify/specs/BoltFreelist.cfg",
       "verify/specs/BoltSplit.cfg",
       "verify/specs/BoltRebalance.cfg",
+      "verify/specs/BoltBranch.cfg",
       "verify/specs/BoltGrowth.cfg",
       "verify/specs/BoltOpen.cfg",
       "verify/specs/BoltBackup.cfg",
@@ -368,7 +370,7 @@
     },
     {
       "id": "frontier-kani-node-arena",
-      "description": "Kani node_arena harness: <= 4 inodes, threshold <= 128",
+      "description": "Kani node_arena checks 0..7 uniform leaf entries at thresholds 0..255 plus singleton root content and page retirement",
       "artifact": "verify/formal/kani/node_arena.rs",
       "limit": "bounded inode count and threshold"
     },

@@ -1195,3 +1195,112 @@ mod boundaries;
 
 #[path = "reference/seeded.rs"]
 mod seeded;
+
+// Go supplies the original separator layout. Rust deletes first keys and
+// whole sibling ranges, then Go checks and reads each published tree.
+#[test]
+fn branch_routing_after_rollback_merge_and_collapse_matches_bbolt() {
+    let bin = interop_bin();
+    let key = |i: usize| format!("k{i:04}").into_bytes();
+    for backend in [FreelistType::Array, FreelistType::HashMap] {
+        let tmp = common::TempDb::new();
+        let path = tmp.path();
+        assert!(
+            Command::new(bin)
+                .arg("write_fill_percent")
+                .arg(&path)
+                .arg("0.5")
+                .status()
+                .unwrap()
+                .success()
+        );
+        let open = || {
+            DB::open_with(
+                &path,
+                Options::default().page_size(1024).freelist_type(backend),
+            )
+            .unwrap()
+        };
+        let mut visible: BTreeMap<_, _> = (0..600).map(|i| (key(i), vec![b'v'; 64])).collect();
+        for stage in 0..3 {
+            let db = open();
+            let remove = |i| match stage {
+                0 => true, // force rollback of a complete drain
+                1 => i % 5 == 0 || (140..300).contains(&i),
+                _ => ![17, 322, 598].contains(&i),
+            };
+            let result = db.update(|tx| {
+                let bucket = tx.bucket(b"b").unwrap();
+                if stage == 0 {
+                    assert!(bucket.stats().depth >= 3);
+                }
+                // Materialize alternating siblings in reverse order.
+                for parity in [1, 0] {
+                    for i in (0..600).rev().filter(|&i| i % 2 == parity && remove(i)) {
+                        bucket.delete(&key(i))?;
+                    }
+                }
+                if stage == 0 {
+                    return Err(boltdb::Error::Invalid);
+                }
+                Ok(())
+            });
+            if stage == 0 {
+                assert!(matches!(result, Err(boltdb::Error::Invalid)));
+            } else {
+                result.unwrap();
+                for i in (0..600).filter(|&i| remove(i)) {
+                    visible.remove(&key(i));
+                }
+            }
+            db.close().unwrap();
+
+            let db = open();
+            db.view(|tx| {
+                let errors = tx.check(boltdb::CheckOptions::default());
+                assert!(errors.is_empty(), "{backend:?}, stage {stage}: {errors:?}");
+                let bucket = tx.bucket(b"b").unwrap();
+                if stage == 2 {
+                    assert_eq!(bucket.stats().depth, 1);
+                }
+                let cursor = bucket.cursor();
+                for i in 0..=600 {
+                    let probe = key(i);
+                    assert_eq!(
+                        bucket.get(&probe),
+                        visible.get(&probe).map(Vec::as_slice),
+                        "wrong lookup route at key {i}"
+                    );
+                    let expected = visible.range(probe.clone()..).next();
+                    let found = cursor.seek(&probe);
+                    assert_eq!(
+                        found.as_ref().map(|v| v.key()),
+                        expected.map(|(k, _)| k.as_slice()),
+                        "{backend:?}, stage {stage}, key {i}"
+                    );
+                }
+                let mut entry = cursor.last();
+                for (k, v) in visible.iter().rev() {
+                    let current = entry.unwrap();
+                    assert_eq!(current.key(), k);
+                    assert_eq!(current.value(), Some(v.as_slice()));
+                    entry = cursor.prev();
+                }
+                assert!(entry.is_none());
+                Ok(())
+            })
+            .unwrap();
+            let snapshot = diff_snapshot(&db).unwrap();
+            db.close().unwrap();
+            go_check(&path);
+            let dump = Command::new(bin).arg("dump").arg(&path).output().unwrap();
+            assert!(
+                dump.status.success(),
+                "{}",
+                String::from_utf8_lossy(&dump.stderr)
+            );
+            let from_go: serde_json::Value = serde_json::from_slice(&dump.stdout).unwrap();
+            assert_eq!(from_go, snapshot, "{backend:?}, stage {stage}");
+        }
+    }
+}

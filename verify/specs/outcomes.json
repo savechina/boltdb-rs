@@ -49,6 +49,11 @@
     "NoSparePage",
     "RoundChunk",
     "SkipMovedSubtree",
+    "KeepRemovedPage",
+    "CacheSibling",
+    "StaleSeparator",
+    "LeakOnlyChild",
+    "RouteEqualLeft",
     "LeakOpenLock",
     "DirtyRejectedWrite",
     "PublishFailedOpen",
@@ -565,6 +570,58 @@
       ],
       "expect": "violation",
       "invariant": "InlineAfterDrain",
+      "erf": []
+    },
+    {
+      "model": "BoltBranch",
+      "defects": [],
+      "expect": "no_violation",
+      "invariant": null,
+      "erf": []
+    },
+    {
+      "model": "BoltBranch",
+      "defects": [
+        "KeepRemovedPage"
+      ],
+      "expect": "violation",
+      "invariant": "PairedInodes",
+      "erf": []
+    },
+    {
+      "model": "BoltBranch",
+      "defects": [
+        "CacheSibling"
+      ],
+      "expect": "violation",
+      "invariant": "OrderedRanges",
+      "erf": []
+    },
+    {
+      "model": "BoltBranch",
+      "defects": [
+        "StaleSeparator"
+      ],
+      "expect": "violation",
+      "invariant": "ExactSeparators",
+      "erf": []
+    },
+    {
+      "model": "BoltBranch",
+      "defects": [
+        "LeakOnlyChild"
+      ],
+      "expect": "violation",
+      "invariant": "AccountedPages",
+      "erf": []
+    },
+    {
+      "model": "BoltBranch",
+      "defects": [
+        "RouteEqualLeft"
+      ],
+      "expect": "violation",
+      "invariant": "ExactRouting",
       "erf": []
     },
     {

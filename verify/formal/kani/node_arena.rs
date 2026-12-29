@@ -1,5 +1,6 @@
 use crate::common::PgId;
 use crate::common::inode::Inode;
+use crate::common::page::{LEAF_PAGE_ELEMENT_SIZE, PAGE_HEADER_SIZE};
 use crate::node::{
     MIN_KEYS_PER_PAGE, Node, NodeArena, NodeData, NodeId, NodeSource, SpillSink, split_node_index,
 };
@@ -19,7 +20,9 @@ impl NodeSource for KaniSource {
     fn evict(&mut self, _pgid: PgId) {}
 }
 
-struct KaniSink;
+struct KaniSink {
+    freed: Option<PgId>,
+}
 
 impl SpillSink for KaniSink {
     fn allocate(&mut self, _count: usize) -> crate::Result<PgId> {
@@ -30,18 +33,18 @@ impl SpillSink for KaniSink {
         Ok(())
     }
 
-    fn free(&mut self, _pgid: PgId) -> crate::Result<()> {
+    fn free(&mut self, pgid: PgId) -> crate::Result<()> {
+        assert!(self.freed.replace(pgid).is_none());
         Ok(())
     }
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(10)]
 fn split_index_is_bounded() {
     let count: u8 = kani::any();
-    let threshold: usize = kani::any();
-    kani::assume(count <= 5);
-    kani::assume(threshold <= 128);
+    let threshold = usize::from(kani::any::<u8>());
+    kani::assume(count <= 7);
 
     let mut inodes = Vec::new();
     let mut index = 0_u8;
@@ -55,7 +58,17 @@ fn split_index_is_bounded() {
         ..Default::default()
     };
     let split = split_node_index(&node.inodes, node.page_element_size(), threshold);
-    assert!(split <= node.inodes.len().saturating_sub(MIN_KEYS_PER_PAGE));
+    let n = usize::from(count);
+    let limit = n.saturating_sub(MIN_KEYS_PER_PAGE);
+    assert!(split <= limit);
+    if n > 2 * MIN_KEYS_PER_PAGE {
+        assert!(split >= MIN_KEYS_PER_PAGE);
+    }
+    // One key byte and one value byte per element. On exhaustion bbolt
+    // returns the last index visited, even when the whole prefix fits.
+    let fit = threshold.saturating_sub(PAGE_HEADER_SIZE) / (LEAF_PAGE_ELEMENT_SIZE + 2);
+    let expected = fit.max(MIN_KEYS_PER_PAGE).min(limit.saturating_sub(1));
+    assert!(split == expected);
 }
 
 #[kani::proof]
@@ -102,13 +115,24 @@ fn live_handle_collapse_releases_child() {
         target_node.inodes = vec![Inode::new(0, 2, b"a".to_vec(), Vec::new())];
         target_node.children = vec![child];
     }
+    let value = kani::any::<u8>();
+    if let Some(leaf) = arena.node_mut(child) {
+        leaf.inodes = vec![Inode::new(0, 0, vec![b'a'], vec![value])];
+    }
     let mut source = KaniSource;
-    let mut sink = KaniSink;
+    let mut sink = KaniSink { freed: None };
 
     assert!(arena.collapse_root(target, &mut source, &mut sink).is_ok());
 
     assert!(arena.contains(target));
-    assert!(arena.node(target).is_some_and(|node| node.is_leaf));
+    assert!(arena.node(target).is_some_and(|node| {
+        node.is_leaf
+            && node.children.is_empty()
+            && node.inodes.len() == 1
+            && node.inodes[0].key().as_slice() == b"a"
+            && node.inodes[0].value().as_slice() == [value]
+    }));
+    assert!(sink.freed == Some(2));
     assert!(!arena.contains(child));
     core::mem::forget(arena);
 }

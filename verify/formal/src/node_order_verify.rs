@@ -170,7 +170,8 @@ pub open spec fn split_index_walk(
     }
 }
 
-/// Every split produced by the mirror stays within `[0, key_count - min_keys]`.
+/// bbolt calls splitIndex only when there are more than twice the minimum
+/// entries. In that case the exhausted-loop index also meets the left bound.
 pub proof fn lemma_split_index_for_sizes_bounded(
     sizes: Seq<int>,
     threshold: int,
@@ -190,6 +191,8 @@ pub proof fn lemma_split_index_for_sizes_bounded(
         } else {
             0
         },
+        sizes.len() > 2 * min_keys ==>
+            min_keys <= split_index_for_sizes(sizes, threshold, header, min_keys),
 {
     let limit = if sizes.len() > min_keys {
         sizes.len() - min_keys
@@ -218,6 +221,8 @@ proof fn lemma_split_index_walk_bounded(
     ensures
         0 <= split_index_walk(sizes, threshold, header, min_keys, position, size, limit),
         split_index_walk(sizes, threshold, header, min_keys, position, size, limit) <= limit,
+        limit > min_keys ==>
+            min_keys <= split_index_walk(sizes, threshold, header, min_keys, position, size, limit),
     decreases limit - position,
 {
     if position >= limit {
@@ -238,9 +243,8 @@ proof fn lemma_split_index_walk_bounded(
     }
 }
 
-/// Structural view of one live B+tree node. `children` is empty for leaves and
-/// has the same length as `keys` for branches (the production split path uses
-/// the same split index for both sequences).
+/// Logical inodes of one live B+tree node. Branch children are the page IDs
+/// paired with separators, not the sparse, unordered materialization cache.
 pub struct NodeModel {
     pub is_leaf: bool,
     pub keys: Seq<Seq<u8>>,
@@ -285,9 +289,7 @@ pub open spec fn split_model(node: NodeModel, split: int) -> (NodeModel, NodeMod
     )
 }
 
-/// Merge two adjacent nodes. The caller supplies the bbolt invariant that the
-/// concatenated keys are already ordered; this is the condition produced by a
-/// sibling merge in `NodeArena::rebalance`.
+/// Merge two adjacent nodes in separator order.
 pub open spec fn merge_model(left: NodeModel, right: NodeModel) -> NodeModel {
     NodeModel {
         is_leaf: left.is_leaf,
@@ -457,17 +459,31 @@ pub proof fn lemma_merge_wf(left: NodeModel, right: NodeModel)
     }
 }
 
-/// A merge preserves the ordered-key invariant when the concatenation is
-/// ordered. This is the precondition established by `NodeArena::rebalance`
-/// before it appends the right sibling's inodes.
+/// Prove ordering from the two input ranges, without assuming it of the result.
 pub proof fn lemma_merge_ordered(left: NodeModel, right: NodeModel)
     requires
         left.is_leaf == right.is_leaf,
-        sorted_keys(left.keys.add(right.keys)),
+        node_ordered(left),
+        node_ordered(right),
+        forall|i: int, j: int|
+            0 <= i < left.keys.len() && 0 <= j < right.keys.len() ==>
+                bytes_le(left.keys[i], right.keys[j]) && left.keys[i] != right.keys[j],
     ensures
         node_ordered(merge_model(left, right)),
 {
-    assert(merge_model(left, right).keys == left.keys.add(right.keys));
+    let keys = merge_model(left, right).keys;
+    let n = left.keys.len() as int;
+    assert forall|i: int, j: int|
+        0 <= i < j < keys.len() implies #[trigger] bytes_le(keys[i], keys[j])
+    by {
+        if j < n {
+            assert(keys[i] == left.keys[i] && keys[j] == left.keys[j]);
+        } else if i < n {
+            assert(keys[i] == left.keys[i] && keys[j] == right.keys[j - n]);
+        } else {
+            assert(keys[i] == right.keys[i - n] && keys[j] == right.keys[j - n]);
+        }
+    }
 }
 
 /// A merge's key sequence is exactly the concatenation of its inputs.
@@ -576,13 +592,89 @@ pub proof fn lemma_remove_key_ordered(keys: Seq<Seq<u8>>, key: Seq<u8>)
     }
 }
 
-/// Parent keys after a sibling merge removes the right child's separator.
+/// Node::del removes the complete inode. The two projections must use
+/// exactly the same index, even when only some children are materialized.
 pub open spec fn parent_after_remove(parent: NodeModel, right_key: Seq<u8>) -> NodeModel {
+    let k = index_of(parent.keys, right_key);
     NodeModel {
         is_leaf: parent.is_leaf,
         keys: remove_key(parent.keys, right_key),
-        children: parent.children,
+        children: if 0 <= k < parent.children.len() {
+            parent.children.subrange(0, k).add(
+                parent.children.subrange(k + 1, parent.children.len() as int))
+        } else {
+            parent.children
+        },
     }
+}
+
+/// A lookup cannot silently miss a separator known to occur at position pos.
+proof fn lemma_index_of_present(keys: Seq<Seq<u8>>, pos: int)
+    requires 0 <= pos < keys.len(),
+    ensures 0 <= index_of(keys, keys[pos]) <= pos,
+    decreases pos,
+{
+    if pos > 0 && keys[0] != keys[pos] {
+        let tail = keys.subrange(1, keys.len() as int);
+        assert(tail[pos - 1] == keys[pos]);
+        lemma_index_of_present(tail, pos - 1);
+    }
+}
+
+/// Removing a child preserves every remaining separator/page pair.
+/// Missing keys leave both projections unchanged.
+pub proof fn lemma_parent_after_remove_pairs(parent: NodeModel, key: Seq<u8>)
+    requires !parent.is_leaf, node_wf(parent),
+    ensures
+        node_wf(parent_after_remove(parent, key)),
+        index_of(parent.keys, key) == -1 ==> parent_after_remove(parent, key) == parent,
+        index_of(parent.keys, key) >= 0 ==> {
+            let after = parent_after_remove(parent, key);
+            let k = index_of(parent.keys, key);
+            &&& after.keys.len() + 1 == parent.keys.len()
+            &&& forall|i: int| 0 <= i < after.keys.len() ==> {
+                let old = if i < k { i } else { i + 1 };
+                &&& #[trigger] after.keys[i] == parent.keys[old]
+                &&& #[trigger] after.children[i] == parent.children[old]
+            }
+        },
+{
+    lemma_index_of_sound(parent.keys, key);
+    let k = index_of(parent.keys, key);
+    let after = parent_after_remove(parent, key);
+    if k >= 0 {
+        assert(after.keys.len() + 1 == parent.keys.len());
+        assert(after.keys.len() == after.children.len());
+        assert forall|i: int| 0 <= i < after.keys.len() implies {
+            let old = if i < k { i } else { i + 1 };
+            &&& #[trigger] after.keys[i] == parent.keys[old]
+            &&& #[trigger] after.children[i] == parent.children[old]
+        } by {
+            if i < k {
+                assert(after.keys[i] == parent.keys[i]);
+                assert(after.children[i] == parent.children[i]);
+            } else {
+                assert(after.keys[i] == parent.keys[i + 1]);
+                assert(after.children[i] == parent.children[i + 1]);
+            }
+        }
+    }
+}
+
+/// With distinct separators, the erased pair is exactly the selected child.
+pub proof fn lemma_remove_selected_child(parent: NodeModel, pos: int)
+    requires
+        !parent.is_leaf, node_wf(parent),
+        0 <= pos < parent.keys.len(),
+        forall|i: int| 0 <= i < pos ==> parent.keys[i] != parent.keys[pos],
+    ensures
+        index_of(parent.keys, parent.keys[pos]) == pos,
+        node_wf(parent_after_remove(parent, parent.keys[pos])),
+        parent_after_remove(parent, parent.keys[pos]).children.len() + 1 == parent.children.len(),
+{
+    lemma_index_of_present(parent.keys, pos);
+    lemma_index_of_sound(parent.keys, parent.keys[pos]);
+    lemma_parent_after_remove_pairs(parent, parent.keys[pos]);
 }
 
 pub proof fn lemma_parent_after_remove_ordered(parent: NodeModel, right_key: Seq<u8>)
