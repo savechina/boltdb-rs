@@ -1761,7 +1761,7 @@ The original 516-operator run remains under
 - [x] T604 Pin cargo-fuzz in both hosted jobs, require ASan, retain independent run artifacts and check regression inputs in lint.
 - [x] T605 Bound both scan probes, test forward leaf transitions, share the split bound, and let collapse_root own root eligibility. Keep previous misses as historical results.
 - [x] T606 Validate styled Rust diagnostic logs against the full original release assignment's compiler failures. Distinguish automated run markers from human reviews.
-- [ ] T607 Run fresh candidate proofs, paired comparisons, strict evidence validation, both full test configurations and the new eight-shard mutation assignment.
+- [x] T607 Run fresh candidate proofs, paired comparisons, strict evidence validation, both full test configurations and the new eight-shard mutation assignment.
 - [ ] T608 Verify hosted qualification on the final pre-bump SHA. Do not reuse results from b2c67ab or treat local runs as GitHub approvals.
 
 ## Phase 130 — B+tree branch ownership
@@ -1832,3 +1832,17 @@ decoding. The original timing baseline was left in place. A local pass
 does not supply a GitHub dispatch, a human review of the implementation
 and conversion ledger, a site qualification or a deployment canary.
 Track those independently in T580, T589, T591, T592, T608 and T618.
+
+### Local follow-up on 2026-12-30
+
+- T583 local nightly budget passed on `7ad56d1` with seed 20261208. All
+  twelve scenarios completed 8,192 random and 8,192 PCT schedules each.
+  Both reader-pin profiles, commit ordering, power failure and the
+  64-seed differential replay passed. Hosted nightly execution remains open.
+- T607 local checks passed. The new eight-shard assignment on `c95b82c`
+  caught 428 of 428 viable operators, including 90 of 90 named operators.
+  All 37 compiler failures passed individual source and diagnostic checks.
+  See `mutation-review.md` for the eight receipts and their revision scope.
+- T608 remains open. The complete default and surgery suites, strict
+  validator and 16 invariant mappings passed again at `8742d25`. No
+  hosted decision or human approval is inferred from those results.

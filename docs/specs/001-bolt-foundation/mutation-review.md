@@ -281,3 +281,37 @@ The dispatch on b2c67ab timed out on forward branch traversal in shard
 EOF. Bound both measurement loops to the exact fixture size and require
 EOF on the next call. Independently compare every forward step on a
 multi-leaf tree with 4 KiB pages, regardless of host page size.
+
+## Local B+tree campaign on 2026-12-30
+
+All eight cargo-mutants 27.1.0 shards ran at `c95b82cb4cde04935862a3235da9139df9f7a514`.
+The independent inventory and the outcome logs agreed on all 465 operators
+in node, cursor and freelist. All 428 viable mutations were caught,
+including 90 in the named functions. There were zero misses, timeouts
+or equivalence exceptions. The 37 unviable edits matched the reviewed
+compiler diagnostics and source pins. They contribute no detections.
+
+| Shard | Assigned | Caught | Compiler rejected | Receipt digest |
+|---|---:|---:|---:|---|
+| 0/8 | 59 | 57 | 2 | `4452468efd7a77ac0207ed5a6aead27e6f3871aab82199162158625b26b4f3e9` |
+| 1/8 | 59 | 58 | 1 | `df85a29ca2fe64e37b10e38d2de5222e887f39fc95e041d5979518ac5bbdfb81` |
+| 2/8 | 59 | 55 | 4 | `b31ef1119183d24a8b300d933df832c6dccf796c77811289d1a844c016b857b0` |
+| 3/8 | 59 | 53 | 6 | `58c79f1b7e1b38ed9798ee3b16f094a54c1a78cf37773f38b4ba879112f305f5` |
+| 4/8 | 59 | 57 | 2 | `76b2bcb7b5db961c0df816ae55480aaf1ebdf31157b8b76d997711b6a3a531bc` |
+| 5/8 | 59 | 56 | 3 | `e04af5a70488ed641cd3fe3d8e5b6d048a717f794229f48ea6c9b680bcfdd868` |
+| 6/8 | 59 | 45 | 14 | `4bffbefc4b22b60aef4df1f43866f8cb93b8347a42e8970ab39ffedc3ed8bc70` |
+| 7/8 | 52 | 47 | 5 | `07b101cdd4e29be3de021ddd3fec2369d7904818822d6206c230201b5ddb170f` |
+
+The two earlier misses are retained in the historical record above.
+The redundant minimum-key multiplication and the duplicate root
+eligibility check were removed. The remaining `&&` in rebalance compares
+size and entry count. Changing it to `||` at src/node.rs:594 was caught.
+The timing change affects only the commit-cost binary, which the production
+mutation command already excludes. The storage code, mutation scripts
+and other tests are identical. The receipts remain bound to their
+original commit. A hosted dispatch on the final pre-bump commit is
+still required.
+
+Local shard logs and receipts are under `target/ci524/shards133/`.
+Recheck them at their recorded revision with
+`python3 scripts/qualification.py --mutations <absolute-shard-directory>`.

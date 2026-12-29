@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-28",
+  "generated_date": "2026-12-30",
   "tool": {
     "cargo_mutants": "27.1.0",
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)"
@@ -15,9 +15,9 @@
     "overall_ratio": 0.85
   },
   "summary": {
-    "total": 470,
-    "caught": 431,
-    "missed": 2,
+    "total": 465,
+    "caught": 428,
+    "missed": 0,
     "timeout": 0,
     "unviable": 37
   },
@@ -42,28 +42,15 @@
       "merge_page_ids",
       "split_node_index"
     ],
-    "caught": 93,
-    "total": 95,
-    "ratio": 0.978947
+    "caught": 90,
+    "total": 90,
+    "ratio": 1.0
   },
   "overall": {
-    "caught": 431,
-    "total": 433,
-    "ratio": 0.995381
+    "caught": 428,
+    "total": 428,
+    "ratio": 1.0
   },
-  "missed": [
-    {
-      "file": "src/node.rs",
-      "function": "NodeArena::split_node_id",
-      "name": "src/node.rs:444:47: replace * with + in NodeArena::split_node_id",
-      "line": 444
-    },
-    {
-      "file": "src/node.rs",
-      "function": "NodeArena::rebalance",
-      "name": "src/node.rs:600:30: replace && with || in NodeArena::rebalance",
-      "line": 600
-    }
-  ],
+  "missed": [],
   "mode": "enforced"
 }
