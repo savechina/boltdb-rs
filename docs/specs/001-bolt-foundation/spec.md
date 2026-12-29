@@ -2186,3 +2186,22 @@ in ordinary Rust tests, including exhaustion and equality at the byte
 threshold. Keep the checked ranges out of secondary documentation.
 Changes to the proof inventory must invalidate affected evidence even
 when the library and disk format are unchanged.
+
+### Phase 134 — comparable single-edit timings
+
+ED8 limits the wall time of an edit with twenty buckets relative to
+five on the same host. Two sequential batches and unrelated minima
+made a single fast sync in either batch decide the result. Twelve
+order-reversed trials with four pages and five writes on both sides
+produced ratios of minima from 0.78 to 1.48. An unusually fast edit in
+the larger database can also mask a sustained slowdown.
+
+Run the same two warmups and nineteen timed, durable edits on each
+database. Interleave them and alternate which database goes first.
+Compare median wall times under the existing 20% bound and 2 ms floor.
+Check page counts and writes for each measured pair, verify untouched
+root IDs, record values and the reopened edit. Require deterministic
+controls for a single fast sample, equality and a sustained regression.
+Keep sync enabled, the sample count fixed and every failure visible.
+This changes the measurement only. Preserve the original baseline file,
+storage implementation, file format and public API.

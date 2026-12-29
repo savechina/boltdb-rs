@@ -1788,3 +1788,8 @@ The original 516-operator run remains under
 
 - [ ] T619 Detect the contradictory split bounds in the Kani inventory and coverage ledger. Pin the declared bounds and check every point against the production split helper.
 - [ ] T620 Correct the proof scope, link each check to its implementation, and rerun the gated harnesses and both complete suites with the corrected inventory.
+
+## Phase 134 — timing reproducibility
+
+- [ ] T621 Reproduce the serial minima failure and demonstrate that a fast sample can hide sustained extra cost.
+- [ ] T622 Alternate durable edits, check each pair's page count and writes, enforce the same wall-time budget and run both complete suites.

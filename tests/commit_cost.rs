@@ -17,36 +17,46 @@ fn seed(path: &std::path::Path, buckets: usize) {
     .unwrap();
 }
 
-fn edit_and_measure(path: &std::path::Path, buckets: usize) -> (i64, i64, u128) {
-    let db = DB::open_with(path, Options::default().page_size(4096)).unwrap();
-    let mut best = u128::MAX;
-    let mut page_count = 0;
-    let mut write = 0;
-    for iteration in 0..21 {
-        let before = db.stats().tx_stats;
-        let value = format!("edited-value-{iteration:03}");
-        let start = Instant::now();
-        db.update(|tx| {
-            tx.bucket(b"b00")
-                .unwrap()
-                .put(b"k00000", value.as_bytes())?;
-            Ok(())
-        })
+const WARMUPS: usize = 2;
+const SAMPLES: usize = 19;
+
+fn median(times: &mut [u128; SAMPLES]) -> u128 {
+    times.sort_unstable();
+    times[SAMPLES / 2]
+}
+
+fn within_budget(five: u128, twenty: u128) -> bool {
+    twenty <= (five * 12).div_ceil(10).max(2_000_000)
+}
+
+#[test]
+fn commit_budget_rejects_a_sustained_slowdown_despite_one_fast_sync() {
+    let baseline = 10_000_000;
+    let mut slow = [12_000_001; SAMPLES];
+    slow[0] = 9_000_000;
+    assert!(!within_budget(baseline, median(&mut slow)));
+    assert!(within_budget(baseline, 12_000_000));
+    assert!(within_budget(1_000_000, 2_000_000));
+    assert!(!within_budget(1_000_000, 2_000_001));
+
+    let mut steady = [baseline; SAMPLES];
+    steady[0] = 7_000_000;
+    assert!(within_budget(median(&mut steady), baseline));
+}
+
+fn measure_edit(db: &DB, value: &[u8]) -> (i64, i64, u128) {
+    let before = db.stats().tx_stats;
+    let start = Instant::now();
+    db.update(|tx| tx.bucket(b"b00").unwrap().put(b"k00000", value))
         .unwrap();
-        let elapsed = start.elapsed().as_nanos();
-        let after = db.stats().tx_stats;
-        let delta = after.difference(&before);
-        if iteration >= 2 {
-            best = best.min(elapsed);
-            page_count = delta.page_count;
-            write = delta.write;
-        }
-    }
+    let elapsed = start.elapsed().as_nanos();
+    let delta = db.stats().tx_stats.difference(&before);
+    (delta.page_count, delta.write, elapsed)
+}
+
+fn check_contents(db: DB, buckets: usize, expected: &[u8]) {
     db.view(|tx| {
-        assert_eq!(
-            tx.bucket(b"b00").unwrap().get(b"k00000"),
-            Some(b"edited-value-020".as_slice())
-        );
+        assert_eq!(tx.bucket(b"b00").unwrap().get(b"k00000"), Some(expected));
         for bucket in 1..buckets {
             let name = format!("b{bucket:02}");
             let b = tx.bucket(name.as_bytes()).expect("untouched bucket");
@@ -65,7 +75,6 @@ fn edit_and_measure(path: &std::path::Path, buckets: usize) -> (i64, i64, u128) 
     })
     .unwrap();
     db.close().unwrap();
-    (page_count, write, best)
 }
 
 fn bucket_root_ids(path: &std::path::Path) -> BTreeMap<Vec<u8>, u64> {
@@ -138,43 +147,64 @@ fn commit_touch_baseline_is_recorded_and_edit_is_correct() {
     let twenty_path = dir.path().join("twenty.db");
     seed(&five_path, 5);
     seed(&twenty_path, 20);
-    let roots_before = bucket_root_ids(&twenty_path);
-    let five = edit_and_measure(&five_path, 5);
-    let twenty = edit_and_measure(&twenty_path, 20);
-    record_baseline_if_missing(five, twenty);
-    let five_reopened = DB::open_with(&five_path, Options::default().page_size(4096)).unwrap();
-    five_reopened
-        .view(|tx| {
-            assert_eq!(
-                tx.bucket(b"b00").unwrap().get(b"k00000"),
-                Some(b"edited-value-020".as_slice())
-            );
-            Ok(())
-        })
-        .unwrap();
-    five_reopened.close().unwrap();
-
-    assert_eq!(
-        five.0, twenty.0,
-        "commit page count must not depend on untouched buckets"
-    );
-    assert!(
-        twenty.2 <= (five.2 * 12).div_ceil(10).max(2_000_000),
-        "N=20 edit time must stay within 20% of N=5: five={}ns twenty={}ns",
-        five.2,
-        twenty.2
-    );
-    let roots_after = bucket_root_ids(&twenty_path);
-    for (name, root) in roots_before {
-        if name == b"b00" {
-            continue;
+    let five_roots = bucket_root_ids(&five_path);
+    let twenty_roots = bucket_root_ids(&twenty_path);
+    let open =
+        |path: &std::path::Path| DB::open_with(path, Options::default().page_size(4096)).unwrap();
+    let five_db = open(&five_path);
+    let twenty_db = open(&twenty_path);
+    let mut five_times = [0; SAMPLES];
+    let mut twenty_times = [0; SAMPLES];
+    let mut five_work = (0, 0);
+    let mut twenty_work = (0, 0);
+    // Alternate the order of adjacent, synced edits to balance filesystem
+    // load. Time only the update and check work on every measured pair.
+    for iteration in 0..WARMUPS + SAMPLES {
+        let value = format!("edited-value-{iteration:03}");
+        let edit = |db: &DB| measure_edit(db, value.as_bytes());
+        let (five, twenty) = if iteration % 2 == 0 {
+            (edit(&five_db), edit(&twenty_db))
+        } else {
+            let twenty = edit(&twenty_db);
+            (edit(&five_db), twenty)
+        };
+        if let Some(i) = iteration.checked_sub(WARMUPS) {
+            assert_eq!(five.0, twenty.0, "commit page count at pair {i}");
+            assert_eq!(five.1, twenty.1, "commit writes at pair {i}");
+            five_work = (five.0, five.1);
+            twenty_work = (twenty.0, twenty.1);
+            five_times[i] = five.2;
+            twenty_times[i] = twenty.2;
         }
-        assert_eq!(
-            roots_after.get(&name),
-            Some(&root),
-            "untouched bucket {name:?} changed root page"
-        );
     }
+    let expected = format!("edited-value-{:03}", WARMUPS + SAMPLES - 1);
+    check_contents(five_db, 5, expected.as_bytes());
+    check_contents(twenty_db, 20, expected.as_bytes());
+    let five = median(&mut five_times);
+    let twenty = median(&mut twenty_times);
+    record_baseline_if_missing(
+        (five_work.0, five_work.1, five),
+        (twenty_work.0, twenty_work.1, twenty),
+    );
+    check_contents(open(&five_path), 5, expected.as_bytes());
+    check_contents(open(&twenty_path), 20, expected.as_bytes());
+
+    for (path, before) in [(&five_path, five_roots), (&twenty_path, twenty_roots)] {
+        let after = bucket_root_ids(path);
+        for (name, root) in before {
+            if name != b"b00" {
+                assert_eq!(
+                    after.get(&name),
+                    Some(&root),
+                    "untouched bucket {name:?} changed root page"
+                );
+            }
+        }
+    }
+    assert!(
+        within_budget(five, twenty),
+        "N=20 median edit time must stay within 20% of N=5: five={five}ns twenty={twenty}ns"
+    );
 }
 
 #[test]
