@@ -217,6 +217,42 @@ fn formal_ledger_named_artifacts_exist_on_disk() {
 }
 
 #[test]
+fn node_split_proof_scope_matches_the_declared_frontier() {
+    let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
+    let inventory = read_json(root().join("verify/formal/kani/harnesses.json"));
+    let arena = require_array(&inventory, "harnesses")
+        .into_iter()
+        .find(|row| row["feature"] == "node_arena")
+        .expect("node arena harness");
+    let frontier = require_array(&ledger, "bounded_frontiers")
+        .into_iter()
+        .find(|row| row["id"] == "frontier-kani-node-arena")
+        .expect("node arena frontier");
+    let bounds = require_string(&arena, "bounds");
+    assert_eq!(bounds, require_string(&frontier, "description"));
+    assert_eq!(arena["path"], frontier["artifact"]);
+
+    // Pin the proof inputs as well as the prose. A narrower assumption
+    // must trigger review even if discovery still finds the same proof.
+    let src = fs::read_to_string(root().join(require_string(&arena, "path"))).unwrap();
+    let proof = src
+        .split_once("fn split_index_is_bounded() {")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    let assumptions: Vec<_> = proof
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains("kani::assume"))
+        .collect();
+    assert_eq!(assumptions, ["kani::assume(count <= 7);"]);
+    assert!(proof.contains("let threshold = usize::from(kani::any::<u8>());"));
+    assert!(bounds.contains("0..=7 uniform leaf entries and thresholds 0..=255"));
+}
+
+#[test]
 fn formal_ledger_proof_holes_and_frontiers_are_explicit() {
     let ledger = read_json(root().join("verify/evidence/formal-coverage-ledger.json"));
 

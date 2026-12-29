@@ -488,3 +488,21 @@ fn branch_publication_preserves_separator_page_pairs() {
         }
     }
 }
+
+#[test]
+fn split_index_matches_the_declared_kani_domain() {
+    // Reference splitIndex returns the last position visited if the
+    // prefix fits completely. Derive it without accumulating entry sizes.
+    for count in 0..=7u8 {
+        let items: Vec<_> = (0..count).map(|i| item(i, 1)).collect();
+        let last = items.len().saturating_sub(MIN_KEYS_PER_PAGE + 1);
+        for threshold in 0..=usize::from(u8::MAX) {
+            let fit = threshold.saturating_sub(PAGE_HEADER_SIZE) / (LEAF_PAGE_ELEMENT_SIZE + 2);
+            assert_eq!(
+                split_node_index(&items, LEAF_PAGE_ELEMENT_SIZE, threshold),
+                fit.max(MIN_KEYS_PER_PAGE).min(last),
+                "entries={count} threshold={threshold}"
+            );
+        }
+    }
+}

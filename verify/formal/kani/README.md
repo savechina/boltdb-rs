@@ -28,7 +28,7 @@ missing or the installed versions do not match the pin.
 | Inode format | `verify/formal/kani/inode_format.rs` | `kani_inode_format` | 7 | one fixed leaf/branch element; symbolic 1-byte key/value; 64-byte buffers |
 | Bucket header | `verify/formal/kani/bucket_header.rs` | `kani_bucket_header` | 2 | arbitrary root/sequence; buffer length 0..15 |
 | Freelist format | `verify/formal/kani/freelist_format.rs` | `kani_freelist_format` | 4 | up to 4 IDs; 128-byte pages; `u16::MAX` boundary; truncated decode rejection, arbitrary u64 reader gap membership |
-| Node arena | `verify/formal/kani/node_arena.rs` | `kani_node_arena` | 4 | up to 4 inodes; threshold up to 128; stale/out-of-range handles rejected |
+| Node arena | `verify/formal/kani/node_arena.rs` | `kani_node_arena` | 4 | uniform leaf split domain in `harnesses.json`, invalid handles and singleton root collapse |
 | Transaction state | `verify/formal/kani/tx_state.rs` | `kani_tx_state` | 2 | nonzero u32 page size; arbitrary pgid/overflow; `i16` stat inputs |
 
 The authoritative inventory, requirements, bounds, and owners are in

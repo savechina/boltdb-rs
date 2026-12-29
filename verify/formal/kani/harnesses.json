@@ -110,7 +110,7 @@
         "FR-047",
         "FR-062"
       ],
-      "bounds": "<= 5 inodes; threshold <= 128; stale generation and out-of-range node handles rejected; live branch target+lone child collapse releases child",
+      "bounds": "Kani checks 0..=7 uniform leaf entries and thresholds 0..=255, stale and out-of-range handles, and singleton root collapse with one symbolic value and one child page release",
       "owner": "node"
     },
     {

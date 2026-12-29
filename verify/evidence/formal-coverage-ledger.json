@@ -31,7 +31,7 @@
       "unsafe_boundary_verify",
       "trusted"
     ],
-    "proof_count": 62,
+    "proof_count": 65,
     "verify_command": "cargo verus verify --manifest-path verify/formal/Cargo.toml",
     "dispatcher": "scripts/verify.sh verus",
     "proof_count_source": "derived from verify/formal/src: `proof fn`/`pub proof fn` declarations (checked by scripts/validate-verification.py and tests/formal_coverage_contract.rs)"
@@ -238,10 +238,16 @@
       "id": "inv-btree-ordering",
       "name": "B+tree key ordering, split/merge partition, parent-separator removal",
       "artifacts": [
-        "verify/formal/src/node_order_verify.rs: 15+ proofs (bytes_le totality, partition flatten/order, split index bound, split/merge/collapse wf+ordered+partition, parent removal)",
-        "src/formal_pin.rs: btree_split_mirror_matches_production_leaf_partition, btree_merge_mirror_matches_production_rebalance, btree_merge_parent_separator_matches_production_rebalance, btree_split_mirror_matches_production_branch_partition"
+        "verify/formal/src/node_order_verify.rs: 24 proofs (byte order, split bounds, ordered merge, root collapse and paired separator/page removal)",
+        "src/formal_pin.rs: btree_split_mirror_matches_production_leaf_partition, btree_merge_mirror_matches_production_rebalance, btree_merge_parent_separator_matches_production_rebalance, btree_split_mirror_matches_production_branch_partition",
+        "verify/formal/kani/node_arena.rs: split_index_is_bounded, live_handle_collapse_releases_child",
+        "verify/specs/BoltBranch.tla: PairedInodes, AccountedPages, OrderedRanges, VisibleKeys, ExactSeparators, ExactRouting",
+        "verify/specs/BoltRebalance.tla: RawFillThreshold",
+        "tests/reference/node.rs: split_index_matches_the_declared_kani_domain, branch_publication_preserves_separator_page_pairs",
+        "tests/interop.rs: branch_routing_after_rollback_merge_and_collapse_matches_bbolt",
+        "tests/transaction.rs: rebalance_uses_unclamped_fill_like_go"
       ],
-      "evidence_kind": "verus_proven + congruence_pin",
+      "evidence_kind": "verus_proven + congruence_pin + kani_bounded + tla_model + dynamic_test",
       "proof_status": "proven"
     },
     {
@@ -370,13 +376,13 @@
     },
     {
       "id": "frontier-kani-node-arena",
-      "description": "Kani node_arena checks 0..7 uniform leaf entries at thresholds 0..255 plus singleton root content and page retirement",
+      "description": "Kani checks 0..=7 uniform leaf entries and thresholds 0..=255, stale and out-of-range handles, and singleton root collapse with one symbolic value and one child page release",
       "artifact": "verify/formal/kani/node_arena.rs",
       "limit": "bounded inode count and threshold"
     },
     {
       "id": "frontier-kani-tx-state",
-      "description": "Kani tx_state harness: page size 1..4096, i16 stat inputs",
+      "description": "Kani tx_state checks nonzero u32 page sizes, u64 page IDs, u32 overflow counts and i16 statistics inputs",
       "artifact": "verify/formal/kani/tx_state.rs",
       "limit": "bounded page size and stat range"
     },
@@ -389,9 +395,9 @@
     },
     {
       "id": "frontier-t210-node-arena",
-      "description": "T210: Kani node-arena stale-handle and leaf-groups are bounded to <= 4 inodes and threshold <= 128; full spill/rebalance across arbitrary tree depths is not Kani-covered",
+      "description": "T210 covers the node operations listed in frontier-kani-node-arena. Arbitrary tree depth, general spill sequences and variable-length keys are outside the split harness.",
       "artifact": "verify/formal/kani/node_arena.rs",
-      "limit": "bounded inode count; full spill/rebalance is Verus node_order + DST territory",
+      "limit": "Sequence lemmas, finite TLC models and differential tests give separate evidence for these operations.",
       "task_ref": "T210"
     },
     {

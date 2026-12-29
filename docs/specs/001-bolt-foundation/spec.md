@@ -2173,3 +2173,16 @@ persistent guest disk is allowed. Retain the existing test durations,
 19 named passes per guest and all paired observations. Check runner
 selection and negative cases locally and require actual guest results
 on the candidate dispatch. No change to the crate, file format or API.
+
+### Phase 133 — machine-checked B+tree proof scope
+
+The Kani split harness, its inventory and the coverage ledger described
+three different domains. Require the inventory and bounded frontier to
+agree with the production harness on both axes. Retain the T210 entry
+for its scope limit and link it to the current frontier. List the
+production proofs and model checks separately from the sequence lemmas.
+Cross-check the same finite split domain against the production helper
+in ordinary Rust tests, including exhaustion and equality at the byte
+threshold. Keep the checked ranges out of secondary documentation.
+Changes to the proof inventory must invalidate affected evidence even
+when the library and disk format are unchanged.

@@ -37,8 +37,8 @@ code. `verify/formal/kani/page_format.rs` is therefore `#[path]`-mounted by
   key/value span arithmetic for all page lengths; `page_index_verify.rs` proves
   the preceding `index < count` and fixed element-header span checks.
   `node_order_verify.rs` proves lexicographic key totality, split/merge
-  partition preservation, parent-separator removal, and the raw split-index
-  bound. `tx_state_verify.rs` proves the transaction lifecycle transition
+  partition preservation, deletion of the matching separator and page ID,
+  and both minimum split sizes for a splittable node. `tx_state_verify.rs` proves the transaction lifecycle transition
   outcomes (begin/commit/rollback/drop, read-only rejection, txid publication).
   `formal_pin` pins these mirrors to production `split_node_index`,
   `NodeArena::split`/`rebalance`, `MappedPage` element indices, and
@@ -72,3 +72,35 @@ code. `verify/formal/kani/page_format.rs` is therefore `#[path]`-mounted by
   property/DST budgets in place rather than keeping separate wrapper scripts,
   and `verify/evidence/` is validated by
   `scripts/validate-verification.py --strict`.
+
+
+## B+tree review against bbolt v1.4.0
+
+Run the following in a clean checkout with the pinned bbolt path in
+`BBOLT_ROOT` and the verification tools installed.
+
+```sh
+python3 scripts/qualification.py --reference "$BBOLT_ROOT"
+cargo test --test formal_coverage_contract
+cargo test --lib node::node_observations
+cargo test --test interop branch_routing_after_rollback_merge_and_collapse_matches_bbolt
+cargo test --test transaction rebalance_uses_unclamped_fill_like_go
+python3 scripts/check-scan-guards.py
+scripts/run-integrated-verification.sh
+```
+
+Verus checks ordered sequences and paired branch inodes under explicit
+preconditions. Kani runs the production split and root-collapse helpers
+within the bounds in `formal/kani/harnesses.json`. The Rust suite exercises
+each uniform split input again without a model checker.
+
+TLC checks publication and routing on three leaves in all six cache
+orders. The negative controls edit disposable Rust copies and require
+the corresponding assertion to fail. The interop test starts from a
+Go image, exercises rollback, merge and root collapse with both freelists,
+and checks the reopened contents with Go. These checks leave unbounded
+sequences of disk operations on arbitrary trees outside the proof.
+
+For release qualification, run the release profile and then
+`python3 scripts/check-invariants.py target/verification`. The checker
+requires the TLC witnesses, the paired bbolt case and both complete Rust suites.

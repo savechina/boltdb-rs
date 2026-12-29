@@ -1783,3 +1783,8 @@ The original 516-operator run remains under
 
 - [ ] T617 Preserve the Apple Silicon launcher and add fail-closed, diskless Linux KVM guests with matching pinned inputs, observations and job dependencies.
 - [ ] T618 Run all three fresh guests on the selected hosted runner and check both suites and the invariant witnesses on the dispatched revision.
+
+## Phase 133 — proof scope and executable comparison
+
+- [ ] T619 Detect the contradictory split bounds in the Kani inventory and coverage ledger. Pin the declared bounds and check every point against the production split helper.
+- [ ] T620 Correct the proof scope, link each check to its implementation, and rerun the gated harnesses and both complete suites with the corrected inventory.
