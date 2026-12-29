@@ -2030,3 +2030,59 @@ review cannot qualify the pair. Record the review URL in the job log.
 Exclude only matching misses from the production denominator. Keep P0
 coverage nonempty and reject any other miss or timeout. Test both approval
 and rejection with fixtures. No storage, API or on-disk changes.
+
+#### Phase 127 — release dispatch recovery and bounded scans
+
+A recovery commit publishes the generation in its parity slot. Require
+that slot to classify as metadata. A previously unreadable opposite slot
+may remain unreadable only with the same error and unchanged physical
+bytes. Preserve the clean database checks, transaction increment, graph,
+statistics, visible records and probe-bucket checks. Replay the observed
+CI case before campaigns. Bound both performance scans by their seeded
+cardinality and verify exhaustion. Both hosted fuzz jobs require nightly
+and cargo-fuzz with ASan. Never accept a fallback as hosted evidence.
+No change to the storage engine, file format or API.
+
+The key-value, nested bucket and regime reference models must advance
+sequence numbers modulo 2^64, including the transition from u64::MAX to
+zero. Compare against the observed NextSequence return and persisted state.
+
+#### Phase 128 — split bounds and root ownership
+
+Keep bbolt v1.4.0 node.go semantics with one calculation for the largest
+permitted left sibling. Reserve the right sibling's minimum first using
+saturating subtraction. Split only when the remaining capacity exceeds
+the left minimum and the node does not fit. Use that same capacity to
+bound the split index. This preserves the strict threshold for zero,
+four and five entries without computing a separate doubled constant.
+
+After rebalance's fill check, delegate a root directly to collapse_root,
+which already owns leaf and cardinality checks. A leaf or a branch with
+other than one entry must not materialize or free a page. A single-child
+branch propagates materialization errors and frees its child exactly once
+after a successful collapse. No change to public API, data format,
+transaction publication or ownership policy.
+
+Keep the original two unresolved mutation results in the historical
+record. No waiver, score transfer or equivalence approval is granted.
+Re-inventory the complete new tree. Require a test failure for every
+viable P0 replacement, including both sides of the split threshold,
+root eligibility and forward traversal across leaves. Revalidate compiler
+diagnostics against the changed sources and retain the full timeout gate.
+
+Hosted compiler diagnostics can contain ANSI SGR codes even when the
+JSON assignment contains plain names. Ignore SGR styling only while
+matching the reviewed compiler diagnostic. Preserve original logs,
+hashes, line and replacement checks. Additional or unrelated colored
+diagnostics must still invalidate the exclusion.
+
+#### Phase 129 — distinguish tool output from review
+
+Fuzz and Kani markers describe automated executions. Do not stamp the
+repository owner as their reviewer. Permit automated provenance only on
+run markers, require evidence paths and disallow reviewer fields there.
+Keep human and LLM-assisted provenance requirements for conversion and
+formal ledgers. Preserve historical markers and the separate requirement
+for human review of the implementation and conversion mappings (T580).
+Record the actual nightly compiler for an ASan run, keep hosted artifacts
+separate from checked-in markers and run persisted regressions in lint.

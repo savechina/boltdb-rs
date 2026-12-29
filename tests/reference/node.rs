@@ -94,6 +94,53 @@ fn item(k: u8, value_len: usize) -> Inode {
 }
 
 #[test]
+fn mutation_guard_node_split_reserves_minimum_on_both_sides() {
+    // bbolt splitTwo keeps four entries on an oversized node. Five
+    // entries are the first case that can create two siblings.
+    for count in 0..=5u8 {
+        let mut arena = NodeArena::new();
+        let root = arena.alloc(true, 4, vec![], None);
+        arena.node_mut(root).unwrap().inodes = (0..count).map(|k| item(k, 80)).collect();
+        let parts = arena.split(root, 64, DEFAULT_FILL_PERCENT);
+        let sizes: Vec<_> = parts
+            .iter()
+            .map(|&id| arena.node(id).unwrap().inodes.len())
+            .collect();
+        if count < 5 {
+            assert_eq!(parts, [root]);
+            assert_eq!(sizes, [usize::from(count)]);
+            assert!(arena.node(root).unwrap().parent.is_none());
+        } else {
+            assert_eq!(sizes, [2, 3]);
+        }
+    }
+}
+
+#[test]
+fn mutation_guard_node_root_rebalance_requires_one_resolvable_child() {
+    for (leaf, count) in [(true, 0), (true, 1), (false, 0), (false, 1), (false, 2)] {
+        let mut arena = NodeArena::new();
+        let root = arena.alloc(leaf, 4, vec![], None);
+        let node = arena.node_mut(root).unwrap();
+        node.unbalanced = true;
+        node.inodes = (0..count)
+            .map(|k| Inode::new(0, 10 + u64::from(k), vec![k], vec![]))
+            .collect();
+        let mut sink = RecordingSink::default();
+        let result = arena.rebalance(root, 4096, 0.5, &mut TestNodeSource::default(), &mut sink);
+        if !leaf && count == 1 {
+            assert!(matches!(result, Err(Error::Invalid)));
+        } else {
+            result.unwrap();
+        }
+        let node = arena.node(root).unwrap();
+        assert_eq!(node.is_leaf, leaf);
+        assert_eq!(node.inodes.len(), usize::from(count));
+        assert!(sink.freed.is_empty());
+    }
+}
+
+#[test]
 fn mutation_guard_node_sizes_and_exact_split_boundary() {
     let entries: Vec<_> = (0..7).map(|key| item(key, 3)).collect();
     let leaf = NodeData {

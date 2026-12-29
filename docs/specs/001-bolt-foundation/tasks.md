@@ -1755,3 +1755,12 @@ The original 516-operator run remains under
 
 - [x] T601 Add a source-bound, exact-commit GitHub approval check for the two NodeArena misses. Preserve historical scores and reject unapproved P0 misses.
 - [ ] T602 Obtain an independent decision using the Phase 126 procedure in mutation-review.md on the final pre-bump PR head. Keep T597, T600 and T589 open until that revision passes the eight-shard dispatch. This decision does not satisfy T580 conversion review.
+
+## Phases 127–129 — candidate verification after the first dispatch
+
+- [x] T603 Replay both reported failures from 52416803712, verify sequence wrap and preserve the previously unreadable opposite metadata slot without weakening the published slot checks.
+- [x] T604 Pin cargo-fuzz in both hosted jobs, require ASan, retain independent run artifacts and check regression inputs in lint.
+- [x] T605 Bound both scan probes, test forward leaf transitions, share the split bound, and let collapse_root own root eligibility. Keep previous misses as historical results.
+- [x] T606 Validate styled Rust diagnostic logs against the full original release assignment's compiler failures. Distinguish automated run markers from human reviews.
+- [ ] T607 Run fresh candidate proofs, paired comparisons, strict evidence validation, both full test configurations and the new eight-shard mutation assignment.
+- [ ] T608 Verify hosted qualification on the final pre-bump SHA. Do not reuse results from b2c67ab or treat local runs as GitHub approvals.

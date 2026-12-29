@@ -152,6 +152,9 @@ def check_compiler_failure(name, phases, log, reviews, root=ROOT):
         raise ValueError(f"compiler review requires unchanged source: {path}")
 
     expression = name.rsplit(" with ", 1)[1]
+    # Keep the original shard bytes for provenance. Hosted Cargo adds
+    # SGR color spans even to captured, non-interactive diagnostics.
+    log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     errors = re.findall(r"^error\[.*$", log, re.MULTILINE)
     diagnostics = re.findall(
         r"^error\[E0277\]: the trait bound `([^\n`]+): Default` is not satisfied\n"
@@ -168,7 +171,7 @@ def check_compiler_failure(name, phases, log, reviews, root=ROOT):
     }
     if (not diagnostics or len(diagnostics) != len(errors)
             or any(t not in (expected, qualified.get(expected)) for t in diagnostics)
-            or re.search(r"^error: (?!could not compile `boltdb-rs` |command `[^\n]*cargo test --no-run )", log, re.MULTILINE)):
+            or re.search(r"^error: (?!could not compile `boltdb-rs` |command `[^\n]*cargo(?: '--color=always')? test --no-run )", log, re.MULTILINE)):
         raise ValueError(f"unexpected compiler diagnostic: {name}")
 
 

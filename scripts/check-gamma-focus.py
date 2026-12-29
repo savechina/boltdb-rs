@@ -14,7 +14,7 @@ INPUTS = {
     "tx": ("tx", "common/page", "common/bucket", "common/types"),
 }
 FINGERPRINTS = {
-    "db": "fce515b42543824bedaccfef175a20dd44d2b8a95299e97d239b4aa2f906683c",
+    "db": "645bd2b233cbb23bcc1445518d40d4174c89cd2bf5351bbde9946b9f86364f47",
     "logger": "252098e8eeb74ad822b1ec4b9978902b82658d8f436b0074957542525f1688c7",
     "tx": "a904ddde08ca4d1ac532424d0d09bb68182e8e59a49d526a17474db78655f0d5",
 }

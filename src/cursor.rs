@@ -746,6 +746,12 @@ mod tests {
                 assert_eq!(cursor.seek(&[key]).unwrap().key(), &[key]);
                 assert!(cursor.state.scratch.lock().is_empty());
             }
+            // Exercise every forward branch transition with a fixed bound.
+            assert_eq!(cursor.first().unwrap().key(), &[0]);
+            for key in 1..64u8 {
+                assert_eq!(cursor.next().unwrap().key(), &[key]);
+            }
+            assert!(cursor.next().is_none());
             assert_eq!(cursor.last().unwrap().key(), &[63]);
             for key in (0..63u8).rev() {
                 assert_eq!(cursor.prev().unwrap().key(), &[key]);

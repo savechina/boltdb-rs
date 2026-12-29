@@ -8,7 +8,7 @@
     }
   },
   "src/node.rs": {
-    "sha256": "70cdfd6a0d27bb87f098a73dd54fa76307f0b20554626c67c550c9edb9070c27",
+    "sha256": "fad741d6a2096d388a1760d827a04ed4fe60b305c340056405361023b27bddfb",
     "replacements": {
       "src/node.rs:42:9: replace NodeId::from_parts -> Self with Default::default()": "NodeId",
       "src/node.rs:211:9: replace NodeArena::alloc -> NodeId with Default::default()": "NodeId",
@@ -17,15 +17,15 @@
       "src/node.rs:390:9: replace NodeArena::child_at -> crate::Result<Option<NodeId>> with Ok(Some(Default::default()))": "NodeId",
       "src/node.rs:437:9: replace NodeArena::split_node_id -> (NodeId, Option<NodeId>) with (Default::default(), None)": "NodeId",
       "src/node.rs:437:9: replace NodeArena::split_node_id -> (NodeId, Option<NodeId>) with (Default::default(), Some(Default::default()))": "NodeId",
-      "src/node.rs:547:9: replace NodeArena::split_with_hook -> Vec<NodeId> with vec![Default::default()]": "NodeId",
-      "src/node.rs:571:9: replace NodeArena::split_with_sink -> Vec<NodeId> with vec![Default::default()]": "NodeId",
-      "src/node.rs:771:9: replace NodeArena::parent_map -> HashMap<NodeId, NodeId> with HashMap::from_iter([(Default::default(), Default::default())])": "NodeId",
-      "src/node.rs:968:9: replace NodeArena::build_tree -> NodeId with Default::default()": "NodeId",
+      "src/node.rs:546:9: replace NodeArena::split_with_hook -> Vec<NodeId> with vec![Default::default()]": "NodeId",
+      "src/node.rs:570:9: replace NodeArena::split_with_sink -> Vec<NodeId> with vec![Default::default()]": "NodeId",
+      "src/node.rs:767:9: replace NodeArena::parent_map -> HashMap<NodeId, NodeId> with HashMap::from_iter([(Default::default(), Default::default())])": "NodeId",
+      "src/node.rs:964:9: replace NodeArena::build_tree -> NodeId with Default::default()": "NodeId",
       "src/node.rs:249:9: replace NodeArena::slot -> Option<&NodeSlot> with Some(Box::leak(Box::new(Default::default())))": "NodeSlot"
     }
   },
   "src/cursor.rs": {
-    "sha256": "784250d571e4a3619ffd25147e5887c8edc3f5785fecdf6fc4147b5420156d0e",
+    "sha256": "ba6a8ac353a1c54d6ac4ffe61cb5d74591c50b5ec7aa320643a1fd90bc867bb1",
     "replacements": {
       "src/cursor.rs:55:9: replace <impl Clone for Cursor<'tx>>::clone -> Self with Default::default()": "Cursor<'tx>",
       "src/cursor.rs:87:9: replace <impl Clone for RawCursor<'tx>>::clone -> Self with Default::default()": "RawCursor<'tx>",

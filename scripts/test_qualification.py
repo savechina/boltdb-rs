@@ -1,4 +1,5 @@
 """Negative controls for publication checks."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -44,20 +45,30 @@ class PublicationChecks(unittest.TestCase):
         rows = [dict(name=n, kind="missed") for n in NODE_EDITS]
         rows.append(dict(name="control", kind="caught"))
         names = set(NODE_EDITS) | {"control"}
-        with patch("qualification.independent_review", return_value=None):
-            self.assertEqual(approved_misses(rows, "sha"), set())
+        # Phase 126 applies only to its old sources. A current candidate
+        # cannot inherit an exclusion, even with an approved historical edit.
         with patch("qualification.independent_review", return_value="review-url"):
-            approved = approved_misses(rows, "sha")
-            self.assertEqual(approved, NODE_EDITS)
-            self.assertEqual(strict_mutations(rows, names, names, set(), approved), (1, 1))
-            with self.assertRaises(ValueError):
-                strict_mutations(rows[:-1], NODE_EDITS, NODE_EDITS, set(), approved)
-            for kind in ("timeout", "caught", "unviable"):
-                changed = [dict(rows[0], kind=kind), *rows[1:]]
-                with self.assertRaises(ValueError):
-                    strict_mutations(changed, names, names, set(), approved)
-            with tempfile.TemporaryDirectory() as temp:
-                with patch("qualification.ROOT", Path(temp)), self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "stale NodeArena"):
+                approved_misses(rows, "sha")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "node.rs").write_bytes(b"original")
+            pins = {"node.rs": hashlib.sha256(b"original").hexdigest()}
+            with patch("qualification.ROOT", root), patch("qualification.NODE_INPUTS", pins):
+                with patch("qualification.independent_review", return_value=None):
+                    self.assertEqual(approved_misses(rows, "sha"), set())
+                with patch("qualification.independent_review", return_value="review-url"):
+                    approved = approved_misses(rows, "sha")
+                    self.assertEqual(approved, NODE_EDITS)
+                    self.assertEqual(strict_mutations(rows, names, names, set(), approved), (1, 1))
+                    with self.assertRaises(ValueError):
+                        strict_mutations(rows[:-1], NODE_EDITS, NODE_EDITS, set(), approved)
+                    for kind in ("timeout", "caught", "unviable"):
+                        changed = [dict(rows[0], kind=kind), *rows[1:]]
+                        with self.assertRaises(ValueError):
+                            strict_mutations(changed, names, names, set(), approved)
+                (root / "node.rs").write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "stale NodeArena"):
                     approved_misses(rows, "sha")
 
     def test_github_notes_match_preview_without_changelog_dates(self):
@@ -295,7 +306,12 @@ class PublicationChecks(unittest.TestCase):
 193 |         Default::default() /* ~ changed by cargo-mutants ~ */
 """
         check_compiler_failure(name, phases, log, review)
-        for bad in (log.replace("193:9", "194:9"), log.replace("E0277", "E0308"),
+        styled = log.replace("error[E0277]", "\033[1m\033[91merror[E0277]\033[0m")
+        styled += "error: command `/bin/cargo '--color=always' test --no-run --lib` exited with code 101\n"
+        check_compiler_failure(name, phases, styled, review)
+        for bad in (log + "\033[91merror[E0308]\033[0m: unrelated",
+                    styled.replace("E0277", "E0308"), styled.replace("--color=always", "--bogus"),
+                    log.replace("193:9", "194:9"), log.replace("E0277", "E0308"),
                     log.replace("freelist::", "unrelated::"), log.replace("default()", "new()"),
                     log + "error[E0010]: unrelated failure", log + "error: broken build", ""):
             with self.assertRaises(ValueError):

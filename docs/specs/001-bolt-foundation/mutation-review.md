@@ -265,3 +265,19 @@ an **Approve** review on that commit with this single line as the body
 This covers only the two named replacements. The production workflow
 reads the approval directly from GitHub. It never treats this procedure
 or local test fixtures as approval. Keep the PR open during qualification.
+
+## Phase 128 node and cursor controls
+
+The Phase 126 approval is specific to the historical source. It does
+not apply to the revised tree. Keep the two prior misses unresolved in
+the old report. The split guard and clamp now share the same right-side
+reservation. Root eligibility is checked once by collapse_root. Exercise
+the new comparisons, both sides of the split boundary, single-child
+lookup failures and leaf and branch no-ops before running the full
+assignment. Recheck all compiler failures against the new source pins.
+
+The dispatch on b2c67ab timed out on forward branch traversal in shard
+7. The log showed a failed test followed by a scan that kept waiting for
+EOF. Bound both measurement loops to the exact fixture size and require
+EOF on the next call. Independently compare every forward step on a
+multi-leaf tree with 4 KiB pages, regardless of host page size.

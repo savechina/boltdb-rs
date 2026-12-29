@@ -26,7 +26,7 @@ OK = "result.err_to_ok"
 SITES = {
     "cursor": {127: FALSE, 128: OK},
     "freelist": {305: DELETE, 307: DELETE, 318: DELETE, 332: DELETE, 398: DELETE, 423: DELETE},
-    "node": {444: TRUE, 582: TRUE, 595: TRUE, 600: FALSE},
+    "node": {447: TRUE, 581: TRUE, 594: TRUE, 711: FALSE},
     "page": {283: FALSE, 287: FALSE, 420: "expr.increment", 422: "expr.increment"},
     "meta": {100: FALSE, 552: OK, 576: FALSE, 584: OK},
     "tx": {2267: FALSE, 2270: OK, 2278: OK, 2564: "try.propagate_to_unwrap"},
@@ -63,20 +63,20 @@ def gamma_args(names):
 MUTANTS = {
     "freelist": ("314:9", "397:69", "412:9", "372:23: replace += with *= "),
     "node": (
-        "444:26", "600:51", "293:68: replace * with + ", "501:41: replace >= with < ",
-        "594:50: replace / with * ", "595:24: replace > with >= ", "595:57: replace > with >= ",
-        "715:30: replace || with && ", "985:27: replace > with == ", "985:27: replace > with < ",
-        "985:27: replace > with >= ", "1030:60: replace > with >= ",
-        "1060:47: replace + with * ", "1060:67: replace + with * ", "1061:51: replace > with >= ",
-        "1180:27: replace < with > ", "1184:39: replace || with && ",
-        "1240:31: replace != with == ", "1245:24: replace == with != ",
+        "447:21", "711:56", "293:68: replace * with + ", "500:41: replace >= with < ",
+        "593:50: replace / with * ", "594:24: replace > with >= ", "594:57: replace > with >= ",
+        "711:30: replace || with && ", "981:27: replace > with == ", "981:27: replace > with < ",
+        "981:27: replace > with >= ", "1026:60: replace > with >= ",
+        "1056:47: replace + with * ", "1056:67: replace + with * ", "1057:51: replace > with >= ",
+        "1176:27: replace < with > ", "1180:39: replace || with && ",
+        "1236:31: replace != with == ", "1241:24: replace == with != ",
     ),
     "page": ("283:25", "287:26"),
     "meta": ("100:33", "576:29: replace > with < "),
     "tx": ("2267:12", "2564:9"),
     "check": ("117:54", "124:46"),
     "cursor": ("123:9", "127:47", "331:28: replace += with *= ",
-               "599:24: replace -= with /= ", "631:35: replace < with > "),
+               "584:24: replace += with *= ", "599:24: replace -= with /= ", "631:35: replace < with > "),
 }
 
 

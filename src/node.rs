@@ -441,7 +441,10 @@ impl NodeArena {
         let entries = remaining
             .as_ref()
             .map_or(node.inodes.as_slice(), |it| it.as_slice());
-        if entries.len() <= MIN_KEYS_PER_PAGE * 2 || node.size_less_than(entries, page_size) {
+        // Reserve the right sibling's minimum. As in bbolt's splitTwo,
+        // equality on the left still keeps an oversized node together.
+        let max_left = entries.len().saturating_sub(MIN_KEYS_PER_PAGE);
+        if max_left <= MIN_KEYS_PER_PAGE || node.size_less_than(entries, page_size) {
             if let Some(tail) = remaining.take() {
                 self.node_mut(id).expect("split: stale node").inodes = tail.collect();
             }
@@ -450,12 +453,8 @@ impl NodeArena {
 
         let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
         let threshold = (page_size as f64 * fill) as usize;
-        let inode_count = entries.len();
-        let split_index = split_node_index(entries, node.page_element_size(), threshold);
-        let split_index = split_index.clamp(
-            MIN_KEYS_PER_PAGE,
-            inode_count.saturating_sub(MIN_KEYS_PER_PAGE),
-        );
+        let split_index = split_node_index(entries, node.page_element_size(), threshold)
+            .clamp(MIN_KEYS_PER_PAGE, max_left);
 
         let parent = match node.parent {
             Some(parent) => parent,
@@ -597,10 +596,7 @@ impl NodeArena {
         }
 
         let Some(parent) = node.parent else {
-            if !node.is_leaf && node.inodes.len() == 1 {
-                self.collapse_root(id, source, sink)?;
-            }
-            return Ok(());
+            return self.collapse_root(id, source, sink);
         };
 
         if node.inodes.is_empty() {

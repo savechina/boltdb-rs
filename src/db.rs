@@ -2666,13 +2666,14 @@ mod tests {
         for _ in 0..8 {
             let tx = db.begin().expect("begin scan");
             let cursor = tx.bucket(b"b").ok_or(Error::BucketNotFound)?.cursor();
-            let _ = cursor.first();
+            assert!(cursor.first().is_some());
             timing::reset();
             let start = Instant::now();
             let mut visited = 1usize;
-            while cursor.next().is_some() {
+            while visited < 128 && cursor.next().is_some() {
                 visited += 1;
             }
+            assert!(cursor.next().is_none(), "scan exceeded seeded cardinality");
             let elapsed = start.elapsed().as_nanos() as u64;
             scan_ns = scan_ns.min((elapsed, timing::sample().0, timing::sample().1));
             assert_eq!(visited, 128);
@@ -2714,12 +2715,13 @@ mod tests {
         let scan_allocations = {
             let tx = db.begin().unwrap();
             let cursor = tx.bucket(b"b").unwrap().cursor();
-            let _ = cursor.first();
+            assert!(cursor.first().is_some());
             let info = allocation_counter::measure(|| {
                 let mut visited = 1usize;
-                while cursor.next().is_some() {
+                while visited < 128 && cursor.next().is_some() {
                     visited += 1;
                 }
+                assert!(cursor.next().is_none(), "scan exceeded seeded cardinality");
                 assert_eq!(visited, 128);
             });
             tx.rollback().unwrap();
