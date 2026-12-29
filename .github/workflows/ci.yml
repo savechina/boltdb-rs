@@ -510,7 +510,7 @@ jobs:
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --doc --features surgery
           RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
-      - name: verify silent omission regressions catch faulty implementations
+      - name: verify scan and B+tree regressions catch faulty implementations
         run: python3 scripts/check-scan-guards.py
       - name: integrated formal verification
         run: scripts/run-integrated-verification.sh
@@ -529,14 +529,31 @@ jobs:
   native-release:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     needs: release-gate
-    runs-on: ${{ vars.BOLTDB_NATIVE_RUNNER || 'macos-latest' }}
+    runs-on: ${{ vars.BOLTDB_NATIVE_RUNNER || 'ubuntu-24.04' }}
     environment: native-release
     timeout-minutes: 120
     steps:
-      - name: Require Apple Silicon virtualization and the local guest image
+      - name: Require hardware virtualization for fresh recovery guests
+        env:
+          HOST_KIND: ${{ runner.environment }}
         run: |
-          test "$(uname -sm)" = "Darwin arm64"
-          test "$(sysctl -n kern.hv_support)" = 1
+          case "$(uname -sm)" in
+            "Darwin arm64")
+              test "$(sysctl -n kern.hv_support)" = 1
+              ;;
+            "Linux x86_64")
+              test -c /dev/kvm
+              if [[ "$HOST_KIND" == github-hosted ]]; then
+                sudo apt-get update
+                sudo apt-get install --no-install-recommends -y acl cpio qemu-system-x86
+                sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+                docker pull rust:1.85-bookworm
+              fi
+              test -r /dev/kvm && test -w /dev/kvm || exit 2
+              command -v qemu-system-x86_64
+              ;;
+            *) echo "Unsupported recovery runner" >&2; exit 2 ;;
+          esac
           docker image inspect rust:1.85-bookworm > /dev/null
       - uses: actions/checkout@v4
         with:
@@ -555,7 +572,12 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - name: Prepare pinned guest inputs
         run: |
-          cargo fetch --locked --target aarch64-unknown-linux-gnu
+          case "$(uname -sm)" in
+            "Darwin arm64") target=aarch64-unknown-linux-gnu ;;
+            "Linux x86_64") target=x86_64-unknown-linux-gnu ;;
+            *) exit 2 ;;
+          esac
+          cargo fetch --locked --target "$target"
           git clone https://github.com/etcd-io/bbolt "$RUNNER_TEMP/bbolt"
           git -C "$RUNNER_TEMP/bbolt" checkout "$BBOLT_REVISION"
       - name: external release verification

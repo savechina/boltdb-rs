@@ -2153,3 +2153,23 @@ the production condition with twice the serialized size and the minimum
 entry count, including cases just above and below the byte boundary.
 Require the ClampRebalance defect to violate that invariant and the
 same edit in the disposable Rust copy to fail the Go comparison.
+
+### Phase 132 — native recovery on isolated release runners
+
+The current hosted macOS runner cannot provide the virtualization
+prerequisites for Phase 117. Keep the dedicated Apple Silicon path and
+add a Linux x86_64 path using hardware KVM. Use a fresh Ubuntu runner
+by default, with an explicit runner label for a dedicated host. Never
+register the developer machine or attach a host drive. Missing hardware,
+guest image, build input, guest completion or observations must block
+the job. Do not substitute a container, a software emulator or saved
+output for a guest.
+
+Both hosts build the pinned reference, identical test overlays and
+Linux binaries for the guest architecture. Run control, Go and Rust in
+separate diskless guests, each with 3 vCPUs and 5 GiB RAM. On Linux run
+serially to bound memory. No host device, network, shared filesystem or
+persistent guest disk is allowed. Retain the existing test durations,
+19 named passes per guest and all paired observations. Check runner
+selection and negative cases locally and require actual guest results
+on the candidate dispatch. No change to the crate, file format or API.

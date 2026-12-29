@@ -132,6 +132,46 @@ class PublicationChecks(unittest.TestCase):
             self.assertEqual(result.returncode, 9)
             self.assertIn("failed-run", (Path(tmp) / "weekly-workload.log").read_text())
 
+    def test_linux_native_requires_hardware_and_private_guests(self):
+        root = Path(__file__).resolve().parents[1]
+        native = root / "tests/reference/native"
+        workflow = (root / ".github/workflows/ci.yml").read_text().split(
+            "\n  native-release:\n")[1].split("\n  candidate-qualification:")[0]
+        self.assertIn("vars.BOLTDB_NATIVE_RUNNER || 'ubuntu-24.04'", workflow)
+        self.assertIn("test -c /dev/kvm", workflow)
+        self.assertIn("kern.hv_support", workflow)
+        self.assertIn("docker image inspect rust:1.85-bookworm", workflow)
+        self.assertNotIn("continue-on-error", workflow)
+        launcher = (native / "run.sh").read_text()
+        self.assertIn('bash "$n/kvm.sh"', launcher)
+        self.assertIn('for engine in control go rust; do run_guest "$engine"; done', launcher)
+        self.assertIn('GOARCH="$arch" python3 "$n/overlay.py"', launcher)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            executable = work / "timeout"
+            executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 124\n')
+            executable.chmod(0o755)
+            result = subprocess.run(["bash", native / "kvm.sh"], cwd=work, capture_output=True,
+                                    text=True, env={**os.environ, "PATH": tmp + ":" + os.environ["PATH"]})
+            self.assertEqual(result.returncode, 124, result.stderr)
+            args = result.stdout.splitlines()
+            self.assertEqual(args[:2], ["550", "qemu-system-x86_64"])
+            for flag, value in {"-accel": "kvm", "-smp": "3", "-m": "5120", "-nic": "none",
+                                "-kernel": "kernel", "-initrd": "initrd", "-monitor": "none",
+                                "-serial": "stdio"}.items():
+                self.assertEqual(args[args.index(flag) + 1], value)
+            for flag in ["-nodefaults", "-no-user-config", "-no-reboot"]:
+                self.assertIn(flag, args)
+            self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == "-device"],
+                             ["virtio-rng-pci"])
+            self.assertFalse({"-net", "-netdev", "-drive", "-fsdev", "-virtfs", "-blockdev"} & set(args))
+        for system in ["Linux aarch64", "Darwin x86_64", "Windows x86_64"]:
+            with self.subTest(system=system):
+                result = subprocess.run(["bash", "-c", 'uname() { echo "$FAKE_SYSTEM"; }; source "$2"',
+                                         "_", system, native / "run.sh"], capture_output=True,
+                                        env={**os.environ, "FAKE_SYSTEM": system})
+                self.assertEqual(result.returncode, 2)
+
     def test_dispatch_dependencies(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
         native = workflow.split("\n  native-release:\n")[1].split("\n  candidate-qualification:")[0]

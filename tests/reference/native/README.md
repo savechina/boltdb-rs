@@ -1,11 +1,22 @@
 # Linux fault comparisons
 
-From the repository root on Apple Silicon, start the local container
-runtime and load the pinned bbolt checkout. The native path requires
-Xcode command-line tools, Go, Docker with a local rust:1.85-bookworm
-image, a populated Cargo registry for the locked Linux dependencies,
-network access to the signed Debian bookworm package repository and
-room for three simultaneous 5 GiB guests.
+The recovery job starts three fresh Linux machines. Use an isolated runner
+with Go, Docker, cpio, a native `rust:1.85-bookworm` image and a Cargo
+registry containing the locked Linux dependencies. The package builder
+needs the signed Debian bookworm package repository.
+
+- On Apple Silicon use Xcode command-line tools and the Virtualization
+  framework. The three guests run in parallel with 5 GiB of RAM each.
+- On Linux x86_64 use QEMU with read and write access to `/dev/kvm`.
+  The guests run serially to limit host memory usage. The launcher
+  requires hardware acceleration and propagates a 550-second timeout.
+- The default CI job requests Ubuntu 24.04 and checks prerequisites on
+  every run. If the hosted machine lacks KVM, provide an isolated
+  runner label through `BOLTDB_NATIVE_RUNNER`. Dedicated runners must
+  have all prerequisites installed before dispatch.
+
+From the repository root run the following comparison with the pinned
+bbolt checkout.
 
 ```sh
 source .env.local
@@ -15,7 +26,7 @@ BOLTDB_NATIVE_VM=1 python3 scripts/build-verification-report.py --pairs-only \
 
 The build runs in temporary directories. The package helper runs only
 inside a build container. The guest init file runs only as PID 1. Do
-not run it on a host. The Virtualization.framework guests have a console,
+not run it on a host. Both launchers provide a console,
 an entropy source and a RAM filesystem. There is no shared directory,
 host disk, network adapter or host device passthrough. The sparse loop
 images and dm-flakey targets disappear on guest shutdown.

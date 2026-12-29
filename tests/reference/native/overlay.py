@@ -72,4 +72,4 @@ if __name__ == "__main__":
         overlay.write_text(json.dumps({"Replace":mapping}))
         subprocess.run(["go","test","-overlay",overlay,"-c","-o",out/"payload/bin"/package,
                         "./tests/"+package], cwd=root, check=True,
-                       env={**os.environ,"GOOS":"linux","GOARCH":"arm64","CGO_ENABLED":"0"})
+                       env={**os.environ,"GOOS":"linux","GOARCH":os.environ["GOARCH"],"CGO_ENABLED":"0"})

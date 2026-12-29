@@ -1778,3 +1778,8 @@ The original 516-operator run remains under
 - [ ] T614 Pin the measured Go/Rust page count difference below 0.1, verify both sides of the equality threshold and preserve the existing split clamp checks.
 - [ ] T615 Use the raw per-bucket fill for rebalance, update the contract, and refresh affected automated proofs and differential checks.
 - [ ] T616 Replay ClampRebalance as a TLC counterexample and as an isolated Rust source change with a matching Go assertion.
+
+## Phase 132 — native recovery runner
+
+- [ ] T617 Preserve the Apple Silicon launcher and add fail-closed, diskless Linux KVM guests with matching pinned inputs, observations and job dependencies.
+- [ ] T618 Run all three fresh guests on the selected hosted runner and check both suites and the invariant witnesses on the dispatched revision.

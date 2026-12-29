@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
-# Build a disposable, diskless Linux guest per engine on Apple Silicon.
+# Build one disposable, diskless Linux guest per engine.
 set -euo pipefail
-[[ $(uname -sm) = "Darwin arm64" ]] || exit 2
+case "$(uname -sm)" in
+    "Darwin arm64")
+        [[ $(sysctl -n kern.hv_support) = 1 ]] || exit 2
+        arch=arm64
+        ;;
+    "Linux x86_64")
+        [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] || exit 2
+        command -v qemu-system-x86_64 >/dev/null
+        arch=amd64
+        ;;
+    *) echo "Unsupported recovery runner" >&2; exit 2 ;;
+esac
+[[ $(docker image inspect --format '{{.Architecture}}' rust:1.85-bookworm) = "$arch" ]] || exit 2
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 n="$root/tests/reference/native"
@@ -13,16 +25,18 @@ vm=$(mktemp -d "$out/work.XXXXXXXX")
 mkdir -p "$vm/image" "$vm/payload/bin" "$vm/bbolt"
 cp "$n/packages.sh" "$vm/image/"
 docker run --rm --pull=never -v "$vm/image:/out" rust:1.85-bookworm bash /out/packages.sh
-swiftc "$n/vm.swift" -o "$vm/vm"
-codesign -s - -f --entitlements "$n/vz.plist" "$vm/vm"
+if [[ "$arch" = arm64 ]]; then
+    swiftc "$n/vm.swift" -o "$vm/vm"
+    codesign -s - -f --entitlements "$n/vz.plist" "$vm/vm"
+fi
 git -C "$ref" archive 0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb | tar -x -C "$vm/bbolt"
 (
     cd "$vm/bbolt"
     for pkg in dmflakey robustness; do
-        GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go test -c -o "$vm/payload/bin/$pkg" "./tests/$pkg"
+        GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go test -c -o "$vm/payload/bin/$pkg" "./tests/$pkg"
     done
     go run go.etcd.io/gofail enable .
-    GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o "$vm/payload/bin/bbolt" ./cmd/bbolt
+    GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -o "$vm/payload/bin/bbolt" ./cmd/bbolt
 )
 bash "$n/rust-build.sh" "$vm"
 prepare_guest() {
@@ -38,14 +52,23 @@ prepare_guest() {
 run_guest() {
     local engine=$1
     local dir="$vm/$engine"
-    (cd "$dir" && ulimit -c 0 && "$vm/vm") >"$out/$engine.log" 2>&1
+    if [[ "$arch" = amd64 ]]; then
+        (cd "$dir" && ulimit -c 0 && bash "$n/kvm.sh") >"$out/$engine.log" 2>&1
+    else
+        (cd "$dir" && ulimit -c 0 && "$vm/vm") >"$out/$engine.log" 2>&1
+    fi
     grep -q '^END 0' "$out/$engine.log"
 }
 prepare_guest control
-python3 "$n/overlay.py" "$ref" "$vm"
+GOARCH="$arch" python3 "$n/overlay.py" "$ref" "$vm"
 prepare_guest go
 prepare_guest rust
 # Each machine has private RAM and its own initrd, with no shared files or devices.
+if [[ "$arch" = amd64 ]]; then
+    # A hosted Linux runner needs room for the host and one 5 GiB guest.
+    for engine in control go rust; do run_guest "$engine"; done
+    exit 0
+fi
 pids=()
 for engine in control go rust; do
     run_guest "$engine" &
