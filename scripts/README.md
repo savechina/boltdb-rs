@@ -33,7 +33,7 @@ whether it rewrites tracked files.
 | `build-conversion-ledger.py` | Rebuild the conversion ledger from the parity matrix | python3 | seconds | **yes** — rewrites `conversion-ledger.json` |
 | `validate-verification.py` | Validate the evidence bundle (schemas, hashes, per-artifact tree-digest freshness) | python3, git | seconds | no (read-only) |
 | `refresh-verification-evidence.py` | Refresh revision and cross-file hash metadata after artifacts match the clean guarded tree; fails closed on dirty trees or stale digests (used by `release.sh` and the integrated gate) | python3, git | seconds | **yes** — `verify/evidence/{manifest.json,verification-report.json.gz,fuzz/last-run.json,kani/last-run.json,performance/last-run.json}` |
-| `check-scan-guards.py` | Check three scan omissions and every BoltBranch defect in a disposable copy of HEAD. Require the intended Rust assertion and passing controls before and after the edits. | python3, git, cargo | minutes | no |
+| `check-scan-guards.py` | Check three scan omissions, the bbolt rebalance threshold and every BoltBranch defect in a disposable copy of HEAD. Require the intended Rust assertion and passing controls before and after the edits. | python3, git, cargo | minutes | no |
 | `evidence_guard.py` | Single source of truth for per-artifact guard path sets and guarded git-tree SHA-256 digests (`paths`, `digest`, `check-clean`) | python3, git | seconds | no |
 | `verification_report.py` | Stream original report JSON from the tracked gzip archive | python3 | seconds | no |
 | `build-verification-report.py` | Build the release verification report + update ledger statuses | Go, cargo-nextest, bbolt checkout | tens of minutes | **yes** — overwrites `verification-report.json.gz` + `conversion-ledger.json` |

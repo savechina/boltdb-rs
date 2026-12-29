@@ -28,4 +28,20 @@ Decide == /\ stage = "walk" /\ todo = {}
 Finish == /\ stage = "decided" /\ UNCHANGED vars
 Spec == Init /\ [][Visit \/ Decide \/ Finish]_vars
 InlineAfterDrain == stage = "decided" => (inlined /\ pending = {})
+\* Compare the decision in NodeArena::rebalance with bbolt's original
+\* page budget. Each triple is (page size, truncated fill budget, node
+\* size) in bytes. The 4096-byte leaf has two surviving 85-byte inodes.
+Cases == {<<4096, 204, 186>>, <<4096, 370, 186>>, <<4096, 372, 186>>,
+          <<4096, 373, 186>>, <<256, 256, 150>>, <<256, 384, 150>>}
+Limit(page, raw) ==
+    LET bytes == IF "ClampRebalance" \in Defects
+                 THEN IF raw < page \div 10 THEN page \div 10
+                      ELSE IF raw > page THEN page ELSE raw
+                 ELSE raw
+    IN bytes \div 2
+RawFillThreshold ==
+    stage = "decided" =>
+        \A c \in Cases, minimum \in 1..2, n \in 1..3 :
+            (~(c[3] > Limit(c[1],c[2]) /\ n > minimum))
+            = (2*c[3] <= c[2] \/ n <= minimum)
 =============================================================================

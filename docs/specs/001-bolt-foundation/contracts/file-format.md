@@ -124,7 +124,7 @@ in their owning codec module (`src/common/{page,meta,bucket}.rs`) and are compil
 sizes in `src/common/types.rs`. "No counterpart" is intentional and needs no Rust constant.
 Reference file paths are relative to the pinned bbolt checkout.
 
-Fill percent is transaction-local and per bucket, not a persisted format field: `RawBucket.fill_percent` defaults to `DEFAULT_FILL_PERCENT` (`0.5`), and split/rebalance/branch thresholds use that bucket's clamped `f64` value (`[0.1, 1.0]`) exactly like Go (`int(page_size × fill)` and `int(page_size × fill / 2)`). The file format and wire constants are unchanged.
+Fill percent is transaction-local and defaults to `0.5`. Splits clamp the bucket value to `[0.1, 1.0]`. Rebalance uses half the page size times the original value, as in bbolt v1.4.0. The setting is never serialized.
 
 ### Reference-declared constants
 

@@ -255,8 +255,8 @@ into two pages or merges it with a neighbor. It affects page layout and the
 number of pages a workload produces.
 
 - **Default**: `0.5` (pages may fill to about 50% before splitting).
-- **Range**: values are clamped to `[0.1, 1.0]` when split and rebalance
-  thresholds are applied.
+- **Range**. Splits clamp the setting to `[0.1, 1.0]`. Deletion uses
+  the original setting to decide when to merge siblings.
 - **Transaction-local**: the setting is not persisted to disk. It resets when
   the database is reopened.
 - **Writable only**: calling `set_fill_percent` in a read-only transaction

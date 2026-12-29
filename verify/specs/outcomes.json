@@ -49,6 +49,7 @@
     "NoSparePage",
     "RoundChunk",
     "SkipMovedSubtree",
+    "ClampRebalance",
     "KeepRemovedPage",
     "CacheSibling",
     "StaleSeparator",
@@ -570,6 +571,15 @@
       ],
       "expect": "violation",
       "invariant": "InlineAfterDrain",
+      "erf": []
+    },
+    {
+      "model": "BoltRebalance",
+      "defects": [
+        "ClampRebalance"
+      ],
+      "expect": "violation",
+      "invariant": "RawFillThreshold",
       "erf": []
     },
     {

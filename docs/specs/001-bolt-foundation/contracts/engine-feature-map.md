@@ -105,7 +105,7 @@ authoritative machine-readable evidence.
 | `Bucket.Tx`, `Bucket.Writable` | `Bucket::tx`, `Bucket::is_writable` | FR-010 | `tests/api_contract.rs` | ✅ |
 | `Bucket.MoveBucket` | `Bucket::move_bucket` (receiver form; CD-10 supersedes AF-002) | FR-066c | `tests/transaction.rs:bucket_move_bucket_matches_reference_error_precedence` | ✅ |
 | `Bucket.Root` | `Bucket::root` | FR-066c | `tests/transaction.rs:bucket_root_is_zero_for_inline_and_pgid_for_spilled` | ✅ |
-| `Bucket.FillPercent`, `DefaultFillPercent` | `Bucket::fill_percent` / `Bucket::set_fill_percent(f64)` | FR-066a | `tests/transaction.rs:fill_percent_defaults_and_clamps_like_the_reference`, `fill_percent_changes_page_count_like_go`, `fill_percent_does_not_inherit_to_new_buckets` | ✅ |
+| `Bucket.FillPercent`, `DefaultFillPercent` | `Bucket::fill_percent` / `Bucket::set_fill_percent(f64)` | FR-066a | `tests/transaction.rs:fill_percent_defaults_and_clamps_like_the_reference`, `fill_percent_changes_page_count_like_go`, `rebalance_uses_unclamped_fill_like_go`, `fill_percent_does_not_inherit_to_new_buckets` | ✅ |
 | `Bucket.Inspect`, `Tx.Inspect`, `BucketStructure` | `Bucket::inspect`, `Tx::inspect` | FR-066d | `tests/transaction.rs:inspect_matches_reference_structure` | ✅ |
 
 ## 5. Cursors

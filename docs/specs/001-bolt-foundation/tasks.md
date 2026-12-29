@@ -1772,3 +1772,9 @@ The original 516-operator run remains under
 - [ ] T611 Check post-commit routing, rollback and reopen against ordered data and pinned bbolt. Run the proof and executable checks on the same guarded tree.
 - [ ] T612 Run bounded production split and root-collapse assertions in Kani, including exact thresholds and one-time retirement.
 - [ ] T613 Tie every BoltBranch defective configuration to a detected implementation edit and rerun the pristine controls.
+
+## Phase 131 — delete thresholds
+
+- [ ] T614 Pin the measured Go/Rust page count difference below 0.1, verify both sides of the equality threshold and preserve the existing split clamp checks.
+- [ ] T615 Use the raw per-bucket fill for rebalance, update the contract, and refresh affected automated proofs and differential checks.
+- [ ] T616 Replay ClampRebalance as a TLC counterexample and as an isolated Rust source change with a matching Go assertion.

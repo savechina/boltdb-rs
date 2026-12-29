@@ -114,9 +114,9 @@ fn main() -> boltdb::Result<()> {
 `Bucket::root` returns the bucket's root page id, or `0` for an inline or
 staged bucket with no durable root page yet. `Bucket::fill_percent` reads the
 transaction-local split/rebalance threshold (new and reopened handles report
-`0.5`); `Bucket::set_fill_percent` stores a value that is clamped to
-`[0.1, 1.0]` when thresholds are applied. The value is not persisted, and
-handles for the same bucket path in one transaction share it:
+`0.5`). Splits clamp the setting to `[0.1, 1.0]`. Rebalancing uses the
+original value passed to `Bucket::set_fill_percent`. All handles for
+the same bucket path share the setting for this transaction.
 
 ```rust,no_run
 use boltdb::{DB, Options};

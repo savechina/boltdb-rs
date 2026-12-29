@@ -13,6 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 # setup panic or missing test is never a successful negative control.
 CASES = [
     (
+        "node.rs",
+        "page_size as f64 * fill_percent / REBALANCE_THRESHOLD_DIVISOR",
+        "page_size as f64 * fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT) / REBALANCE_THRESHOLD_DIVISOR",
+        "rebalance_uses_unclamped_fill_like_go",
+        "rebalance fill 0.05",
+    ),
+    (
         "cursor.rs",
         "entry = self.state.mapped_advance(false)?;",
         "entry = self.state.mapped_advance(false).ok().flatten();",

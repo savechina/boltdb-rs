@@ -316,7 +316,12 @@ func main() {
 	case "write_fill_percent":
 		fill, err := strconv.ParseFloat(os.Args[3], 64)
 		must(err)
-		db, err := bolt.Open(path, 0600, &bolt.Options{PageSize: 1024})
+		pageSize := 1024
+		if len(os.Args) > 4 {
+			pageSize, err = strconv.Atoi(os.Args[4])
+			must(err)
+		}
+		db, err := bolt.Open(path, 0600, &bolt.Options{PageSize: pageSize})
 		must(err)
 		value := []byte(strings.Repeat("v", 64))
 		must(db.Update(func(tx *bolt.Tx) error {
@@ -328,6 +333,24 @@ func main() {
 			for i := 0; i < 600; i++ {
 				key := fmt.Sprintf("k%04d", i)
 				if err := b.Put([]byte(key), value); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		must(db.Close())
+	case "delete_fill_percent":
+		fill, err := strconv.ParseFloat(os.Args[3], 64)
+		must(err)
+		count, err := strconv.Atoi(os.Args[4])
+		must(err)
+		db, err := bolt.Open(path, 0600, nil)
+		must(err)
+		must(db.Update(func(tx *bolt.Tx) error {
+			b := tx.Bucket([]byte("b"))
+			b.FillPercent = fill
+			for i := 0; i < count; i++ {
+				if err := b.Delete([]byte(fmt.Sprintf("k%04d", i))); err != nil {
 					return err
 				}
 			}

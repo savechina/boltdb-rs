@@ -184,14 +184,14 @@ impl<'tx> Bucket<'tx> {
     }
 
     /// Return this bucket path's transaction-local split/rebalance fill
-    /// percentage. New and reopened bucket handles return `0.5`; values are
-    /// clamped to `[0.1, 1.0]` when split and rebalance thresholds are applied.
+    /// percentage. New buckets and new transactions start at `0.5`.
+    /// Splitting clamps to `[0.1, 1.0]`. Rebalancing uses the stored value.
     pub fn fill_percent(&self) -> f64 {
         self.state.fill_percent(&self.path)
     }
 
-    /// Set this bucket path's transaction-local fill percentage used for split
-    /// and rebalance thresholds (clamped to `[0.1, 1.0]` at use). The value is
+    /// Set this bucket path's transaction-local fill percentage. Only splits
+    /// clamp the value to `[0.1, 1.0]`, matching bbolt. The value is
     /// not persisted and handles for the same bucket path in one transaction
     /// share it, unlike Go's per-handle `FillPercent` field (CT-6).
     pub fn set_fill_percent(&self, value: f64) {

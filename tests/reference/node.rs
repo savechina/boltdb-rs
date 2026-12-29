@@ -203,7 +203,13 @@ fn mutation_guard_node_split_preserves_every_separator_and_child() {
 
 #[test]
 fn mutation_guard_node_rebalance_at_size_and_key_thresholds() {
-    for (count, padding, merge) in [(2, 7, true), (2, 8, false), (1, 40, true)] {
+    for (count, padding, fill, merge) in [
+        (2, 7, 0.5, true),
+        (2, 8, 0.5, false),
+        (1, 40, 0.5, true),
+        (2, 50, 1.0, false),
+        (2, 50, 1.5, true),
+    ] {
         let mut arena = NodeArena::new();
         let parent = arena.alloc(false, 0, vec![], None);
         let left = arena.alloc(true, 4, vec![1], Some(parent));
@@ -224,12 +230,12 @@ fn mutation_guard_node_rebalance_at_size_and_key_thresholds() {
         assert_eq!(arena.node(parent).unwrap().children, vec![left, right]);
         // 256 * 0.5 / 2 = 64 bytes. A single key also forces a merge.
         arena
-            .rebalance(left, 256, 0.5, &mut source, &mut sink)
+            .rebalance(left, 256, fill, &mut source, &mut sink)
             .unwrap();
         assert_eq!(
             arena.node(parent).unwrap().is_leaf,
             merge,
-            "{count} keys, {padding} bytes"
+            "{count} keys, {padding} bytes, fill {fill}"
         );
         assert_eq!(arena.contains(right), !merge);
     }

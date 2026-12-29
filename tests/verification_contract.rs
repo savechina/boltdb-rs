@@ -2467,6 +2467,7 @@ fn discovery_and_cursor_models_have_clean_runs_and_named_counterexamples() {
         ("BoltBranch", "LeakOnlyChild", "AccountedPages"),
         ("BoltBranch", "RouteEqualLeft", "ExactRouting"),
         ("BoltRebalance", "SkipMovedSubtree", "InlineAfterDrain"),
+        ("BoltRebalance", "ClampRebalance", "RawFillThreshold"),
         ("BoltSplit", "RetainSuffix", "LinearSlots"),
         ("BoltProbe", "SmallProbeLimit", "RecoverAvailable"),
         ("BoltProbe", "HeaderOnly", "FullSlots"),

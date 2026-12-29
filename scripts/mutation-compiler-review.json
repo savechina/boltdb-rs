@@ -8,7 +8,7 @@
     }
   },
   "src/node.rs": {
-    "sha256": "fad741d6a2096d388a1760d827a04ed4fe60b305c340056405361023b27bddfb",
+    "sha256": "dc7cb7d0fde253d56e838120f03c89d1fb2f398e14c86cd34847f495da5ffaa2",
     "replacements": {
       "src/node.rs:42:9: replace NodeId::from_parts -> Self with Default::default()": "NodeId",
       "src/node.rs:211:9: replace NodeArena::alloc -> NodeId with Default::default()": "NodeId",

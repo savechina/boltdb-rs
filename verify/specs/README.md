@@ -8,11 +8,11 @@ replace the pinned Go corpus, Rust tests, or the evidence ledgers.
 
 ## What the checks establish
 
-The sixteen configurations have 75 declared runs. Each configuration has
-one clean run. Fifty-five runs enable a defect in a model where it must
+The seventeen configurations have 82 declared runs. Each configuration has
+one clean run. Sixty-one runs enable a defect in a model where it must
 violate the declared invariant. Four other runs enable tree-only defects
 in BoltCommit and must remain clean. These inert controls do not increase
-the number of detected defects. There are 51 distinct switches.
+the number of detected defects. There are 57 distinct switches.
 
 | Model | Scope and bounds | Expected counterexamples |
 |---|---|---:|
@@ -23,7 +23,8 @@ the number of detected defects. There are 51 distinct switches.
 | BoltBatch | Four callers, capacities 1 and 2, solo retry ownership | 2 |
 | BoltOpen | Empty or initialized file, one failure and a fault-free retry | 3 |
 | BoltGrowth | Rising high-water mark, file length up to 18 pages, 8-page chunk | 2 |
-| BoltRebalance | Four leaves, two siblings, moving descendants during deletion | 1 |
+| BoltRebalance | Four leaves, two siblings, moving descendants and six byte budgets | 2 |
+| BoltBranch | Three leaves, six keys and all six cache orders | 5 |
 | BoltSplit | 12 ordered entries, all legal prefix cuts, retained slots | 1 |
 | BoltProbe | 512 B through 16 MiB, seven file lengths per size, ranks 0–2, export order | 4 |
 | BoltFreelist | All subsets of reader IDs 0–3, one pending page and one unrelated page | 4 |

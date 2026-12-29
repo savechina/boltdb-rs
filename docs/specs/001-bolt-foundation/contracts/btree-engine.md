@@ -8,14 +8,14 @@ Canonical names are: public bare handles (`DB`/`Tx`/`Bucket`/`Cursor`), private 
 
 ## Mechanics constants
 
-- FR-066a (CD-10, Phase 42 T361): the fill percent is per bucket (`RawBucket::fill_percent: f64`, default 0.5, clamp at use) and both thresholds are computed in `f64` like Go; `Bucket::fill_percent` / `Bucket::set_fill_percent` are public.
-- `DEFAULT_FILL_PERCENT` is `0.5` (owned by `src/common/types.rs` under ED10 Shape A); internal fill percentages passed to `NodeArena::split`/`rebalance` are clamped to `MIN_FILL_PERCENT..=MAX_FILL_PERCENT` (`0.1..=1.0`). `Bucket.FillPercent` is provided (`Bucket::fill_percent` / `Bucket::set_fill_percent`); `src/tx.rs` uses the per-path value with `DEFAULT_FILL_PERCENT` as the default/fallback.
+- FR-066a (CD-10, Phase 42 T361): the fill percent is per bucket (`RawBucket::fill_percent: f64`, default 0.5, clamp for splits only) and both thresholds are computed in `f64` like Go; `Bucket::fill_percent` / `Bucket::set_fill_percent` are public.
+- `DEFAULT_FILL_PERCENT` is `0.5` (owned by `src/common/types.rs` under ED10 Shape A); fill percentages passed to `NodeArena::split` are clamped to `MIN_FILL_PERCENT..=MAX_FILL_PERCENT` (`0.1..=1.0`). `Bucket.FillPercent` is provided (`Bucket::fill_percent` / `Bucket::set_fill_percent`); `src/tx.rs` uses the per-path value with `DEFAULT_FILL_PERCENT` as the default/fallback.
 - `MIN_KEYS_PER_PAGE` is `2`; a node with at most `MIN_KEYS_PER_PAGE × 2` entries is never split, leaves and branches alike (*remediation*, ERF-011); a root may contain fewer keys after collapse.
 - The nominal split threshold is `page_size * fill_percent`; node size uses one branch/leaf element header per inode plus its key/value payload.
 - Branch inodes store child page IDs and traverse children; leaf inodes store record or inline-bucket values and are the only namespace materialization leaves.
 - A parent separator is inserted or replaced only after the child page exists; a branch inode never holds page id 0 (*remediation*, ERF-003).
 - Only dirty nodes are rewritten during spill. Structural changes — merge, removal, root collapse, split — mark their surviving nodes for rewrite inside the arena; callers never set the flag for them (*remediation*, ERF-002).
-- The rebalance threshold is `page_size × fill_percent / REBALANCE_THRESHOLD_DIVISOR` (`2.0`) using the clamped fill percent passed into `rebalance` (`DEFAULT_FILL_PERCENT` from `src/tx.rs`), the same parameter that drives the split threshold (*remediation*, ERF-011).
+- The rebalance threshold is `page_size × fill_percent / REBALANCE_THRESHOLD_DIVISOR` (`2.0`) using the original per-bucket value before any split clamping (*remediation*, ERF-011).
 
 ## NodeArena / NodeId
 

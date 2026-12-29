@@ -2049,6 +2049,10 @@ fn go_fill_percent_stats(
         .status()
         .unwrap();
     assert!(write.success(), "go write_fill_percent failed");
+    go_bucket_stats(bin, path)
+}
+
+fn go_bucket_stats(bin: &str, path: &std::path::Path) -> serde_json::Value {
     let output = std::process::Command::new(bin)
         .args(["stats", path.to_str().unwrap()])
         .output()
@@ -2060,6 +2064,78 @@ fn go_fill_percent_stats(
     );
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     value.get("b").cloned().expect("bucket b stats")
+}
+
+#[test]
+fn rebalance_uses_unclamped_fill_like_go() {
+    let bin = common::interop_bin();
+    let temp = common::TempDb::new();
+    let seed = temp.path();
+    assert!(
+        std::process::Command::new(bin)
+            .arg("write_fill_percent")
+            .arg(&seed)
+            .args(["0.5", "4096"])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    // The first leaf starts with 23 inodes. Two survivors occupy
+    // 16 + 2 * (16 + 5 + 64) = 186 bytes. Equality triggers a merge.
+    let original = go_bucket_stats(bin, &seed)["leaf_page_n"].as_i64().unwrap();
+    let count = 21;
+    for (fill, merge) in [
+        (0.05, false),
+        (185.0 / 2048.0, false),
+        (186.0 / 2048.0, true),
+        (0.1, true),
+    ] {
+        let go = temp.dir().join("go.db");
+        let rust = temp.dir().join("rust.db");
+        std::fs::copy(&seed, &go).unwrap();
+        std::fs::copy(&seed, &rust).unwrap();
+        assert!(
+            std::process::Command::new(bin)
+                .arg("delete_fill_percent")
+                .arg(&go)
+                .args([fill.to_string(), count.to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
+        let db = DB::open_with(&rust, opts()).unwrap();
+        db.update(|tx| {
+            let bucket = tx.bucket(b"b").unwrap();
+            bucket.set_fill_percent(fill);
+            for i in 0..count {
+                bucket.delete(format!("k{i:04}").as_bytes())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+        let reference = go_bucket_stats(bin, &go);
+        assert_eq!(reference["leaf_page_n"], original - i64::from(merge));
+        common::go_check(&rust);
+        assert_eq!(
+            go_bucket_stats(bin, &rust),
+            reference,
+            "rebalance fill {fill}"
+        );
+        let db = DB::open_with(&rust, opts()).unwrap();
+        db.view(|tx| {
+            let bucket = tx.bucket(b"b").unwrap();
+            assert_eq!(bucket.stats().leaf_page_n, original - i64::from(merge));
+            for i in 0..600 {
+                let expected = (i >= count).then_some([b'v'; 64].as_slice());
+                assert_eq!(bucket.get(format!("k{i:04}").as_bytes()), expected);
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.close().unwrap();
+    }
 }
 
 #[test]

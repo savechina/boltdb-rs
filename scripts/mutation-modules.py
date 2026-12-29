@@ -64,7 +64,7 @@ MUTANTS = {
     "freelist": ("314:9", "397:69", "412:9", "372:23: replace += with *= "),
     "node": (
         "447:21", "711:56", "293:68: replace * with + ", "500:41: replace >= with < ",
-        "593:50: replace / with * ", "594:24: replace > with >= ", "594:57: replace > with >= ",
+        "593:58: replace / with * ", "594:24: replace > with >= ", "594:57: replace > with >= ",
         "711:30: replace || with && ", "981:27: replace > with == ", "981:27: replace > with < ",
         "981:27: replace > with >= ", "1026:60: replace > with >= ",
         "1056:47: replace + with * ", "1056:67: replace + with * ", "1057:51: replace > with >= ",

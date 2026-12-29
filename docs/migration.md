@@ -19,7 +19,7 @@ migration work is API spelling and durability vocabulary.
 | `tx.MoveBucket(child, src, dst)` / `bucket.MoveBucket(child, dst)` | `tx.move_bucket(child, src, dst)` / `bucket.move_bucket(key, dst)` | Both forms are provided and share one implementation with the Go error precedence. `None` addresses the root; both `None` returns `Error::SameBuckets`. |
 | `tx.ForEach` / `bucket.ForEach` | `tx.for_each` / `bucket.for_each` | Callback receives a borrowed key and optional value. |
 | `bolt.Options{...}` | `Options::default().page_size(...)` | Builder methods return `Options`. |
-| `bucket.FillPercent` / `bucket.SetFillPercent` | `bucket.fill_percent()` / `bucket.set_fill_percent(value)` | Clamped to `[0.1, 1.0]` at use; defaults to `0.5`. |
+| `bucket.FillPercent` / `bucket.SetFillPercent` | `bucket.fill_percent()` / `bucket.set_fill_percent(value)` | Defaults to `0.5`. Splits clamp to `[0.1, 1.0]`. Rebalancing uses the original value. |
 | `DB.Info` / `DB.String` / `DB.GoString` | `db.info()` / `Display` / `Debug` | `Info` reports page size and mapped byte length; `Debug` mirrors `Display` (`DB<"<path>">`) as a Rust-specific adaptation of Go `GoString`. |
 | `Tx.Inspect` / `Bucket.Inspect` / `Tx.Page` / `Tx.Check` | `tx.inspect()` / `bucket.inspect()` / `tx.page(id)` / `tx.check(CheckOptions)` | Inspection returns `BucketStructure`; page information returns `Option<PageInfo>`; check returns `Vec<CheckError>` with Go-equal messages. |
 | `DB.StrictMode` | `db.strict_mode()` / `db.set_strict_mode(bool)` | A failed consistency check returns `Error::CheckFailed` and rolls back instead of panicking. |

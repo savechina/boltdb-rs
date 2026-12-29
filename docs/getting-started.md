@@ -290,7 +290,7 @@ fn main() -> boltdb::Result<()> {
 
 `db.info()` reports the page size and current mapping length; `DB` formats as
 `DB<"<path>">`. Buckets expose a transaction-local fill percentage
-(`fill_percent`/`set_fill_percent`, clamped at use), root page id (`root`), and
+(`fill_percent`/`set_fill_percent`, clamped only for splits), root page id (`root`), and
 recursive structure (`inspect`/`tx.inspect`). `tx.page(id)` classifies pages as
 `free`, `meta`, `leaf`, `branch`, or `freelist`. `tx.check(CheckOptions::default())`
 returns reference-equal diagnostics (or limit with `page_id: Some(id)`).

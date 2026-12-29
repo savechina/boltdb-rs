@@ -589,8 +589,8 @@ impl NodeArena {
         let Some(node) = self.node(id) else {
             return Ok(());
         };
-        let fill = fill_percent.clamp(MIN_FILL_PERCENT, MAX_FILL_PERCENT);
-        let threshold = (page_size as f64 * fill / REBALANCE_THRESHOLD_DIVISOR) as usize;
+        // bbolt clamps the split threshold only. A delete uses the bucket's original fill.
+        let threshold = (page_size as f64 * fill_percent / REBALANCE_THRESHOLD_DIVISOR) as usize;
         if node.size() > threshold && node.inodes.len() > node.min_keys() {
             return Ok(());
         }

@@ -22,6 +22,10 @@ to 0.0.2 may require Rust source changes. Existing database files need no conver
 
 ### Changed
 
+- Deleting records now uses the original bucket fill percentage for
+  rebalancing, matching bbolt v1.4.0. Splits still clamp it to `[0.1, 1.0]`.
+  Existing files need no conversion.
+
 - Snapshot exports and compaction stream data to bound memory use. If a
   source scan fails during compaction, discard the partially committed
   destination before retrying.

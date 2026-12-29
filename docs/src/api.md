@@ -263,8 +263,8 @@ A nested bucket appears as a record whose value is absent. `for_each` gives you
 `root` is the bucket's root page id, or `0` for an inline or uncommitted bucket
 that has no durable root page yet. `fill_percent` returns this bucket path's
 transaction-local split/rebalance fill percentage (`0.5` for new and reopened
-handles); `set_fill_percent` stores a value that is clamped to `[0.1, 1.0]`
-when thresholds are applied. The value is not persisted, and handles for the
+handles). Splits clamp the setting to `[0.1, 1.0]`. Rebalancing uses
+the value passed to `set_fill_percent`. The setting is temporary and handles for the
 same bucket path in one transaction share it.
 
 `inspect` returns a `BucketStructure` naming this bucket `"root"` and nested
