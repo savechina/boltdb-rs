@@ -113,9 +113,7 @@ def main() -> int:
         "result": "PASS",
         "config_digest": "sha256:" + digest,
         "provenance": {
-            "origin": "human",
-            "reviewer": "Repository owner (session user)",
-            "review_date": today,
+            "origin": "automated",
             "evidence": [
                 "scripts/run-integrated-verification.sh",
                 "scripts/write-kani-evidence.py",

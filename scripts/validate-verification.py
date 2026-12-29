@@ -395,6 +395,7 @@ def check_ledger() -> dict[str, Any]:
                 check_target(row_id, target)
         provenance = row.get("provenance", {})
         _schema_ok(provenance, "provenance.schema.json", f"ledger provenance {row_id}")
+        require(provenance.get("origin") != "automated", f"automated run cannot review ledger row {row_id}")
         if provenance.get("origin") == "llm-assisted":
             for field in ("model_tool_version", "task_digest", "reviewer", "review_date"):
                 require(provenance.get(field), f"LLM row lacks {field}: {row_id}")

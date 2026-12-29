@@ -257,3 +257,32 @@ fn extended_freelist_slot_skips_count_word() {
         assert!(image == expected);
     }
 }
+
+#[test]
+fn sequence_models_wrap_at_u64_max_and_survive_reopen() {
+    use boltdb_fuzz::harness::run_regime_fuzz;
+    use boltdb_fuzz::targets::{NestedOp, run_nested_bucket};
+    use boltdb_fuzz::{KvOp, KvSession, RegimeOp};
+
+    let mut kv = KvSession::new();
+    kv.apply(KvOp::SetSequence(u64::MAX));
+    kv.apply(KvOp::NextSequence);
+    kv.apply(KvOp::Reopen);
+    assert_eq!(kv.sequence, 0);
+    let name = *b"db";
+    run_nested_bucket(vec![
+        NestedOp::Create(name),
+        NestedOp::SetSequence(name, u64::MAX),
+        NestedOp::NextSequence(name),
+        NestedOp::Reopen,
+    ]);
+    run_regime_fuzz(
+        0,
+        1,
+        vec![
+            RegimeOp::SetSequence(u64::MAX),
+            RegimeOp::NextSequence,
+            RegimeOp::Reopen,
+        ],
+    );
+}

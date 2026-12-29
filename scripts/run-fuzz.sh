@@ -40,6 +40,7 @@ options:
   -h, --help        show this help and exit
 
 environment:
+  FUZZ_REQUIRE_ASAN set to 1 to reject unsanitized fallback runs
   FUZZ_RUNS         libFuzzer -runs budget (default: 256)
   FUZZ_SEED         libFuzzer -seed (default: 20261208)
   FUZZ_RUN_KIND     ci or weekly_extended (default: ci)
@@ -127,6 +128,11 @@ fi
 have_nightly=false
 if rustup run nightly rustc --version >/dev/null 2>&1; then
   have_nightly=true
+fi
+
+if [[ "${FUZZ_REQUIRE_ASAN:-0}" == 1 && ( "$have_cargo_fuzz" != true || "$have_nightly" != true ) ]]; then
+  echo "ASan requires cargo-fuzz and nightly" >&2
+  exit 1
 fi
 
 stub_obj=""
@@ -279,7 +285,7 @@ for target in "${selected[@]}"; do
     if [[ "$have_nightly" == true ]]; then
       echo "fuzz: $target ($runs runs, address sanitizer)"
       BOLTDB_FUZZ_MARKER_DIR="$marker_dir" RUSTUP_TOOLCHAIN=nightly \
-        cargo fuzz run --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
+        cargo fuzz run --sanitizer address --debug-assertions "$target" -- "${fuzz_extra[@]}" || command_status=$?
     else
       echo "fuzz (stable fallback): $target ($runs runs, sanitizer none)"
       if [[ -n "$stub_rustflags" ]]; then
@@ -319,7 +325,11 @@ if [[ "$have_cargo_fuzz" == true && "$have_nightly" == true ]]; then
   sanitizer="address"
 fi
 cargo_fuzz_version="$(cargo fuzz --version 2>/dev/null || echo unavailable)"
-rustc_version="$(rustc --version)"
+if [[ "$sanitizer" == address ]]; then
+  rustc_version="$(rustup run nightly rustc --version)"
+else
+  rustc_version="$(rustc --version)"
+fi
 python3 scripts/evidence_guard.py check-clean fuzz
 if [[ "$(git rev-parse HEAD)" != "$revision" ]]; then
   echo "fuzz inputs changed revision during verification" >&2
@@ -396,9 +406,7 @@ document = {
         "corpus_root": "fuzz/corpus",
     },
     "provenance": {
-        "origin": "human",
-        "reviewer": "Repository owner (session user)",
-        "review_date": datetime.date.today().isoformat(),
+        "origin": "automated",
         "evidence": [
             "scripts/run-fuzz.sh",
             "fuzz/corpus",

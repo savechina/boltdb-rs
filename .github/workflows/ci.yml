@@ -65,7 +65,7 @@ jobs:
         run: |
           cargo audit --deny unsound --file Cargo.lock
           cargo audit --deny unsound --file fuzz/Cargo.lock
-      - run: cargo test --locked --manifest-path fuzz/Cargo.toml --test storage_mutations
+      - run: cargo test --locked --manifest-path fuzz/Cargo.toml --lib --test storage_mutations
       - name: Verify packaged crate and downstream consumer
         run: scripts/check-crate.sh
       - name: Check verification and mutation runner contracts
@@ -275,13 +275,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly
-      - uses: taiki-e/install-action@cargo-fuzz
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
       - name: Run differential fuzz
         env:
+          FUZZ_REQUIRE_ASAN: "1"
           FUZZ_RUN_KIND: ${{ github.event.schedule == '17 4 * * 1' && 'weekly_extended' || 'ci' }}
           FUZZ_RUNS: ${{ (github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch') && '200000' || '50000' }}
           FUZZ_SEED: ${{ github.event.schedule == '17 4 * * 1' && '20261215' || '20261208' }}
-          FUZZ_EVIDENCE_PATH: ${{ github.event.schedule == '17 4 * * 1' && 'verify/evidence/fuzz/weekly-last-run.json' || 'verify/evidence/fuzz/last-run.json' }}
+          FUZZ_EVIDENCE_PATH: ${{ github.event.schedule == '17 4 * * 1' && 'target/fuzz/weekly-last-run.json' || 'target/fuzz/last-run.json' }}
           FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: scripts/run-fuzz.sh
       - uses: actions/upload-artifact@v4
@@ -292,8 +293,7 @@ jobs:
             fuzz/artifacts
             fuzz/corpus
             fuzz/coverage
-            verify/evidence/fuzz/last-run.json
-            verify/evidence/fuzz/weekly-last-run.json
+            target/fuzz/*.json
           if-no-files-found: warn
 
   miri:
@@ -320,6 +320,9 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
+      FUZZ_REQUIRE_ASAN: "1"
+      FUZZ_EVIDENCE_PATH: target/asan/last-run.json
+      FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       ASAN_OPTIONS: detect_leaks=1
       FUZZ_RUNS: 20000
     steps:
@@ -327,9 +330,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly
-      - uses: taiki-e/install-action@cargo-fuzz
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
       - uses: Swatinem/rust-cache@v2
       - run: scripts/run-fuzz.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asan-evidence
+          path: |
+            target/asan/last-run.json
+            fuzz/artifacts
+          if-no-files-found: error
 
   mutation:
     name: mutation (${{ matrix.shard }})

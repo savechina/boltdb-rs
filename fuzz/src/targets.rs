@@ -266,7 +266,7 @@ pub fn run_nested_bucket(ops: Vec<NestedOp>) {
             NestedOp::NextSequence(name) => {
                 let expected = match model.get_mut(name.as_slice()) {
                     Some((_, sequence)) => {
-                        *sequence += 1;
+                        *sequence = sequence.wrapping_add(1);
                         Some(*sequence)
                     }
                     None => None,
@@ -602,7 +602,19 @@ fn run_raw_recovery_candidate(bytes: &[u8]) {
             assert_eq!(reopened.txid, Some(id.checked_add(1).expect("txid overflow")));
             assert_eq!(reopened.visible, first.visible, "existing records changed");
             let db = DB::open_with(&path, fuzz_options()).expect("reopen recovery commit");
-            assert_structural_invariants(&db);
+            // The commit rewrites only (txid + 1) % 2. A pre-existing
+            // invalid header on the opposite slot must remain byte-identical.
+            if let Some(slot) = first.retained_invalid {
+                use std::io::{Read, Seek, SeekFrom};
+                let size = db.info().page_size;
+                let start = slot as usize * size;
+                let mut file = std::fs::File::open(&path).expect("read committed metadata");
+                file.seek(SeekFrom::Start(start as u64)).expect("seek retained slot");
+                let mut after = vec![0; size];
+                file.read_exact(&mut after).expect("read retained slot");
+                assert_eq!(after, &bytes[start..start + size], "retained meta changed");
+            }
+            crate::harness::check_structure(&db, first.retained_invalid);
             db.view(|tx| {
                 assert!(tx.bucket(b"recovery-probe").is_some());
                 Ok(())

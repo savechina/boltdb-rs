@@ -93,6 +93,7 @@ their original digest algorithm. Current fuzz markers require version 2.
 
 | Variable | Used by | Meaning |
 |---|---|---|
+| `FUZZ_REQUIRE_ASAN` | `run-fuzz.sh` | Set to `1` to require nightly and cargo-fuzz. Both hosted fuzz jobs use this setting. |
 | `FUZZ_RUNS` | `run-fuzz.sh`, `run-integrated-verification.sh` | Runs per fuzz target (default 256) |
 | `FUZZ_SEED` | `run-fuzz.sh`, `run-integrated-verification.sh` | Deterministic fuzz seed (CI pins `20261208`; weekly schedule uses `20261215`) |
 | `FUZZ_RUN_KIND` | `run-fuzz.sh` | `ci` (default) or `weekly_extended`; inferred for runs ≥ 200000 |

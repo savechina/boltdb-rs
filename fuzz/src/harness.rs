@@ -59,6 +59,11 @@ pub fn regime_options(page_size: usize) -> Options {
 /// reports `page N: unreachable unfreed`, invalid headers, and double
 /// references, so an empty result is the full page-graph invariant.
 pub fn assert_structural_invariants(db: &DB) {
+    check_structure(db, None);
+}
+
+/// Only a pre-existing, byte-identical inactive header may remain unreadable.
+pub(crate) fn check_structure(db: &DB, retained_invalid: Option<u64>) {
     mark_invariants_checked();
     mark_oracle_checked();
     db.view(|tx| {
@@ -67,16 +72,14 @@ pub fn assert_structural_invariants(db: &DB) {
             findings.is_empty(),
             "Tx::check reported structural findings: {findings:?}"
         );
-        // Meta pages (0, 1) must always classify. Pages from the first data
-        // page upward include overflow data-continuation pages that carry no
-        // page header, so `Tx::page` legitimately rejects those; `Tx::check`
-        // above already accounted for every reachable page including overflow
-        // chains.
         for id in 0..2_u64 {
             match tx.page(id) {
-                Ok(Some(info)) => assert!(!info.r#type.is_empty(), "meta page {id} unclassified"),
+                Err(boltdb::Error::Invalid) if retained_invalid == Some(id) => {
+                    assert_ne!(id, tx.id() % 2, "published meta slot is invalid");
+                }
+                Ok(Some(info)) => assert_eq!(info.r#type, "meta", "meta page {id}"),
                 Err(error) => panic!("meta page {id} must classify: {error}"),
-                Ok(None) => {}
+                Ok(None) => panic!("missing meta page {id}"),
             }
         }
         let stats = db.stats();
@@ -242,7 +245,7 @@ impl KvSession {
                         Ok(())
                     })
                     .expect("next sequence update succeeds");
-                self.sequence += 1;
+                self.sequence = self.sequence.wrapping_add(1);
                 assert_eq!(
                     observed.get(),
                     self.sequence,
@@ -420,7 +423,7 @@ pub fn run_regime_fuzz(regime: u8, seed: u8, operations: Vec<RegimeOp>) {
                     Ok(())
                 })
                 .expect("regime next sequence update");
-                sequence += 1;
+                sequence = sequence.wrapping_add(1);
                 assert_eq!(
                     observed.get(),
                     sequence,
@@ -826,6 +829,8 @@ pub struct RecoveryProbe {
     pub visible: Option<Vec<(Vec<u8>, Vec<u8>)>>,
     /// Page classification for the first 32 pages (`None` when unclassifiable).
     pub page_classes: Vec<Option<String>>,
+    /// Invalid header in the physical slot retained by the next commit.
+    pub retained_invalid: Option<u64>,
 }
 
 /// Probe one candidate file once: open, observe a bounded view, close.
@@ -862,6 +867,10 @@ pub fn probe_database(path: &Path) -> RecoveryProbe {
         for id in 0..page_count.min(32) {
             classes_out.push(match tx.page(id) {
                 Ok(Some(info)) => Some(info.r#type),
+                Err(boltdb::Error::Invalid) if id == tx.id() % 2 => {
+                    probe.retained_invalid = Some(id);
+                    None
+                }
                 _ => None,
             });
         }

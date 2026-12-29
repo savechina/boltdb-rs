@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import _schema_validate
 import evidence_guard as guard
 
 
@@ -70,6 +71,31 @@ class GuardedRunTests(unittest.TestCase):
         self.commit()
         self.assertNotEqual(before, digest())
 
+    def test_automated_marker_cannot_claim_human_review(self):
+        folder = guard.ROOT / "verify/evidence/schemas"
+        schema = json.loads((folder / "provenance.schema.json").read_text())
+        record = {"origin": "automated", "evidence": ["scripts/run-fuzz.sh"]}
+        _schema_validate.validate(record, schema, "run", folder)
+        for invalid in (dict(record, reviewer="owner"), dict(record, review_date="2026-12-29"),
+                        dict(record, evidence=[]), dict(record, origin="llm-assisted")):
+            with self.assertRaises(_schema_validate.ValidationError):
+                _schema_validate.validate(invalid, schema, "run", folder)
+
+    def test_hosted_fuzz_cannot_fall_back(self):
+        mock = self.root / "cargo"
+        mock.write_text("#!/bin/sh\nexit 1\n")
+        mock.chmod(0o755)
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", FUZZ_REQUIRE_ASAN="1")
+        run = subprocess.run(["bash", "scripts/run-fuzz.sh", "kv_model"], cwd=self.root,
+                             env=env, capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("ASan requires cargo-fuzz and nightly", run.stderr)
+        workflow = (guard.ROOT / ".github/workflows/ci.yml").read_text()
+        for job in ("fuzz", "sanitizers"):
+            block = workflow.split(f"\n  {job}:\n")[1].split("run: scripts/run-fuzz.sh", 1)[0]
+            self.assertIn('FUZZ_REQUIRE_ASAN: "1"', block)
+            self.assertIn("cargo install cargo-fuzz --locked", block)
+
     def test_fuzz_rejects_dirty_inputs_before_and_after_execution(self):
         mock = self.root / "cargo"
         mock.write_text("""#!/bin/sh
@@ -104,6 +130,8 @@ esac
                        cwd=self.root, env=environment, check=True, capture_output=True)
         document = json.loads(marker.read_text())
         self.assertEqual(document["run_kind"], "weekly_extended")
+        self.assertEqual(document["provenance"]["origin"], "automated")
+        self.assertNotIn("reviewer", document["provenance"])
         self.assertEqual(document["digest_version"], 2)
         self.assertEqual(document["implementation_tree_digest"],
                          guard.tree_digest(self.root, "HEAD", guard.FUZZ_GUARD_PATHS))
