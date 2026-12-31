@@ -146,6 +146,8 @@ REPORT_CONSUMERS = (
     "release_finish_resumes_from_failed_push_without_rebumping",
     "release_finish_skips_push_when_remote_tag_already_exists",
     "release_finish_requires_release_commit_and_annotated_tag",
+    "release_local_publishes_from_local_gates_without_candidate_qualification",
+    "release_finish_local_resumes_without_candidate_qualification",
 )
 PRODUCER_FILTER = " and ".join(f"not (test(={name}))" for name in REPORT_CONSUMERS)
 

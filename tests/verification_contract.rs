@@ -2208,7 +2208,7 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
         "src/tx.rs:253",
         "src/db.rs:132",
         "src/db.rs:846",
-        "src/db.rs:1410",
+        "src/db.rs:1420",
     ] {
         assert!(
             inventory.contains(site),
@@ -2219,7 +2219,7 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
         ("src/tx.rs", 253usize),
         ("src/db.rs", 132),
         ("src/db.rs", 846),
-        ("src/db.rs", 1410),
+        ("src/db.rs", 1420),
     ] {
         let source = fs::read_to_string(root().join(path)).expect("read memory-safety source");
         let actual = source
@@ -2243,7 +2243,7 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
             ("src/tx.rs", 253) => "byte_alloc",
             ("src/db.rs", 132) => "slice_tx",
             ("src/db.rs", 846) => "new",
-            ("src/db.rs", 1410) => "build_mapping",
+            ("src/db.rs", 1420) => "build_mapping",
             _ => "",
         };
         assert!(
@@ -2259,7 +2259,7 @@ fn memory_safety_inventory_and_allowlist_are_pinned() {
         "check_allowed_site src/tx.rs 253 byte_alloc",
         "check_allowed_site src/db.rs 132 slice_tx",
         "check_allowed_site src/db.rs 846 new",
-        "check_allowed_site src/db.rs 1410 build_mapping",
+        "check_allowed_site src/db.rs 1420 build_mapping",
     ] {
         assert!(
             script.contains(needle),

@@ -90,7 +90,7 @@ check_allowed_site() {
 check_allowed_site src/tx.rs 253 byte_alloc "writable-transaction arena lifetime branding"
 check_allowed_site src/db.rs 132 slice_tx "committed-snapshot lifetime branding"
 check_allowed_site src/db.rs 846 new "initial writable-file mapping construction"
-check_allowed_site src/db.rs 1410 build_mapping "commit replacement mapping construction"
+check_allowed_site src/db.rs 1420 build_mapping "commit replacement mapping construction"
 
 allowlisted_count="$(printf '%s\n' "$allowlisted" | grep -c . || true)"
 if [[ "$allowlisted_count" -ne 4 ]]; then
