@@ -28,7 +28,7 @@ SITES = {
     "freelist": {305: DELETE, 307: DELETE, 318: DELETE, 332: DELETE, 398: DELETE, 423: DELETE},
     "node": {447: TRUE, 581: TRUE, 594: TRUE, 711: FALSE},
     "page": {283: FALSE, 287: FALSE, 420: "expr.increment", 422: "expr.increment"},
-    "meta": {100: FALSE, 552: OK, 576: FALSE, 584: OK},
+    "meta": {100: FALSE, 566: OK, 590: FALSE, 598: OK},
     "tx": {2267: FALSE, 2270: OK, 2278: OK, 2564: "try.propagate_to_unwrap"},
     "check": {95: TRUE, 114: DELETE, 124: FALSE, 322: TRUE, 331: DELETE, 333: TRUE},
 }
@@ -72,7 +72,7 @@ MUTANTS = {
         "1236:31: replace != with == ", "1241:24: replace == with != ",
     ),
     "page": ("283:25", "287:26"),
-    "meta": ("100:33", "576:29: replace > with < "),
+    "meta": ("100:33", "590:29: replace > with < "),
     "tx": ("2267:12", "2564:9"),
     "check": ("117:54", "124:46"),
     "cursor": ("123:9", "127:47", "331:28: replace += with *= ",
