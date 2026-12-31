@@ -3,6 +3,7 @@ import json
 import os
 import platform
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -205,8 +206,22 @@ def capture_native(ledger, bbolt, directory, output):
     if os.getenv("BOLTDB_NATIVE_VM") != "1":
         return {}
     guest = directory / "native"
-    subprocess.run(["bash", ROOT / "tests/reference/native/run.sh", bbolt, guest],
-                   cwd=ROOT, check=True, timeout=1800)
+    try:
+        subprocess.run(["bash", ROOT / "tests/reference/native/run.sh", bbolt, guest],
+                       cwd=ROOT, check=True, timeout=1800)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        # The guests console into a temporary directory that vanishes with
+        # this frame; copy and print what exists so a failed release input
+        # stays diagnosable instead of leaving only a bare traceback.
+        for kind in ("control", "go", "rust"):
+            log = guest / f"{kind}.log"
+            if not log.is_file():
+                continue
+            text = log.read_text()
+            (output / f"native-{kind}.log").write_text(text)
+            print(f"native {kind} guest log tail:", file=sys.stderr)
+            print("\n".join(text.splitlines()[-60:]), file=sys.stderr)
+        raise
     logs = []
     for kind in ("control", "go", "rust"):
         log = (guest / f"{kind}.log").read_text()

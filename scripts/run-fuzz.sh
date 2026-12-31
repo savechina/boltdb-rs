@@ -42,6 +42,9 @@ options:
 environment:
   FUZZ_REQUIRE_ASAN set to 1 to reject unsanitized fallback runs
   FUZZ_RUNS         libFuzzer -runs budget (default: 256)
+  FUZZ_MAX_TOTAL_TIME optional per-target wall-clock cap in seconds
+                    (libFuzzer -max_total_time); keeps hosted jobs bounded
+                    as corpora grow instead of relying on the run count
   FUZZ_SEED         libFuzzer -seed (default: 20261208)
   FUZZ_RUN_KIND     ci or weekly_extended (default: ci)
   FUZZ_EVIDENCE_PATH output path for fuzz evidence
@@ -101,12 +104,20 @@ if [[ "$mode" == run ]]; then
 fi
 
 runs="${FUZZ_RUNS:-256}"
+max_total_time="${FUZZ_MAX_TOTAL_TIME:-}"
 seed="${FUZZ_SEED:-20261208}"
 run_kind="${FUZZ_RUN_KIND:-ci}"
 evidence_path="${FUZZ_EVIDENCE_PATH:-verify/evidence/fuzz/last-run.json}"
 workflow_run="${FUZZ_WORKFLOW_RUN:-}"
 regressions="fuzz/regressions"
 fuzz_extra=("-runs=$runs")
+if [[ -n "$max_total_time" ]]; then
+  if ! [[ "$max_total_time" =~ ^[1-9][0-9]*$ ]]; then
+    echo "FUZZ_MAX_TOTAL_TIME must be a positive integer number of seconds" >&2
+    exit 2
+  fi
+  fuzz_extra+=("-max_total_time=$max_total_time")
+fi
 if [[ -n "$seed" ]]; then
   fuzz_extra+=("-seed=$seed")
 fi
@@ -339,7 +350,7 @@ coverage_guided=false
 if [[ "$have_cargo_fuzz" == true ]]; then
   coverage_guided=true
 fi
-python3 - "$fuzz_records" "$runs" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$tree_digest" "$coverage_guided" "$run_kind" "$workflow_run" "$evidence_path" "${selected[@]}" <<'RUNFUZZ_JSON'
+python3 - "$fuzz_records" "$runs" "$max_total_time" "${seed:-}" "$sanitizer" "$cargo_fuzz_version" "$rustc_version" "$revision" "$tree_digest" "$coverage_guided" "$run_kind" "$workflow_run" "$evidence_path" "${selected[@]}" <<'RUNFUZZ_JSON'
 import datetime
 import json
 import pathlib
@@ -348,6 +359,7 @@ import sys
 (
     records_path,
     runs,
+    max_total_time,
     seed,
     sanitizer,
     cargo_fuzz,
@@ -358,9 +370,12 @@ import sys
     run_kind,
     workflow_run,
     evidence_path,
-) = sys.argv[1:13]
-selected_targets = sys.argv[13:]
+) = sys.argv[1:14]
+selected_targets = sys.argv[14:]
 runs = int(runs)
+budget = {"run_limit": runs}
+if max_total_time.strip():
+    budget["max_total_time"] = int(max_total_time)
 if not seed.strip():
     print("fuzz evidence: FUZZ_SEED must be non-empty", file=sys.stderr)
     sys.exit(2)
@@ -399,7 +414,7 @@ document = {
         "sanitizer": sanitizer,
         "rustc": rustc.strip(),
     },
-    "budget": {"run_limit": runs},
+    "budget": budget,
     "scope": {
         "targets": selected_targets,
         "seed": seed,

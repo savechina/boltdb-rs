@@ -270,6 +270,7 @@ jobs:
     name: differential-fuzz
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -281,6 +282,7 @@ jobs:
           FUZZ_REQUIRE_ASAN: "1"
           FUZZ_RUN_KIND: ${{ github.event.schedule == '17 4 * * 1' && 'weekly_extended' || 'ci' }}
           FUZZ_RUNS: ${{ (github.event.schedule == '17 4 * * 1' || github.event_name == 'workflow_dispatch') && '200000' || '50000' }}
+          FUZZ_MAX_TOTAL_TIME: 900
           FUZZ_SEED: ${{ github.event.schedule == '17 4 * * 1' && '20261215' || '20261208' }}
           FUZZ_EVIDENCE_PATH: ${{ github.event.schedule == '17 4 * * 1' && 'target/fuzz/weekly-last-run.json' || 'target/fuzz/last-run.json' }}
           FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -319,12 +321,14 @@ jobs:
     name: asan-fuzz
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 300
     env:
       FUZZ_REQUIRE_ASAN: "1"
       FUZZ_EVIDENCE_PATH: target/asan/last-run.json
       FUZZ_WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       ASAN_OPTIONS: detect_leaks=1
       FUZZ_RUNS: 20000
+      FUZZ_MAX_TOTAL_TIME: 900
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -365,6 +369,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
+      # rust-cache restores the whole target/ directory, including the
+      # previous shard output; the qualification receipt requires a fresh one.
+      - name: Drop cached mutation output
+        run: rm -rf target/mutants
       - run: python3 scripts/qualification.py --shard start "${{ matrix.shard }}" "$GITHUB_SHA"
       - name: run mutation shard
         run: scripts/run-mutation-budget.sh --shard "${{ matrix.shard }}" --no-budget

@@ -609,6 +609,12 @@ def _check_fuzz_document(path: Path, label: str, required: bool, weekly: bool) -
         isinstance(budget.get("run_limit"), int) and budget["run_limit"] >= 1,
         f"{label} must declare a run-limit budget",
     )
+    if "max_total_time" in budget:
+        require(
+            isinstance(budget["max_total_time"], int)
+            and budget["max_total_time"] >= 1,
+            f"{label} max_total_time must be a positive number of seconds",
+        )
     if weekly:
         require(
             budget["run_limit"] >= FUZZ_WEEKLY_MIN_RUN_LIMIT,

@@ -76,6 +76,10 @@
         "run_limit": {
           "type": "integer",
           "minimum": 1
+        },
+        "max_total_time": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
