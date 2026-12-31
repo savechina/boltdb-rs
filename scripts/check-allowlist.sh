@@ -36,7 +36,7 @@ cd "$root"
 # FR-045: safe little-endian codecs own all persistent data interpretation.
 # Only writable-file mmap construction and the two lifetime-branding boundaries
 # may contain `unsafe`; tests, examples, and benches contain none.
-allow_pattern='^src/tx\.rs:253:.*std::mem::transmute|^src/db\.rs:132:.*std::mem::transmute|^src/db\.rs:846:.*map_opts\.map|^src/db\.rs:1410:.*mapping_options.*\.map'
+allow_pattern='^src/tx\.rs:253:.*std::mem::transmute|^src/db\.rs:132:.*std::mem::transmute|^src/db\.rs:846:.*map_opts\.map|^src/db\.rs:1420:.*mapping_options.*\.map'
 
 # Literal `unsafe` is not the only source-level way to introduce unsafe code:
 # derive/proc-macro attributes can expand to `unsafe impl` or unchecked casts,

@@ -62,8 +62,12 @@ pub fn assert_structural_invariants(db: &DB) {
     check_structure(db, None);
 }
 
-/// Only a pre-existing, byte-identical inactive header may remain unreadable.
-pub(crate) fn check_structure(db: &DB, retained_invalid: Option<u64>) {
+/// `retained` names the meta slot a recovery commit leaves byte-identical.
+/// bbolt validates the meta body and never the inactive page header, so that
+/// slot may carry any readable type (a misflagged header) or fail the page-id
+/// check (Go's `FastCheck` panics; this port reports `Error::Invalid`). Every
+/// other meta slot was written by this library and must classify as meta.
+pub(crate) fn check_structure(db: &DB, retained: Option<u64>) {
     mark_invariants_checked();
     mark_oracle_checked();
     db.view(|tx| {
@@ -73,10 +77,17 @@ pub(crate) fn check_structure(db: &DB, retained_invalid: Option<u64>) {
             "Tx::check reported structural findings: {findings:?}"
         );
         for id in 0..2_u64 {
-            match tx.page(id) {
-                Err(boltdb::Error::Invalid) if retained_invalid == Some(id) => {
-                    assert_ne!(id, tx.id() % 2, "published meta slot is invalid");
+            if retained == Some(id) {
+                match tx.page(id) {
+                    Ok(Some(_)) | Err(boltdb::Error::Invalid) => {}
+                    Err(error) => {
+                        panic!("retained meta page {id} must classify or be invalid: {error}")
+                    }
+                    Ok(None) => panic!("missing retained meta page {id}"),
                 }
+                continue;
+            }
+            match tx.page(id) {
                 Ok(Some(info)) => assert_eq!(info.r#type, "meta", "meta page {id}"),
                 Err(error) => panic!("meta page {id} must classify: {error}"),
                 Ok(None) => panic!("missing meta page {id}"),

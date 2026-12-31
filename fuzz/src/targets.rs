@@ -599,29 +599,58 @@ fn run_raw_recovery_candidate(bytes: &[u8]) {
         Err(error) => assert_eq!(reopened, first, "rejected update changed state: {error}"),
         Ok(()) => {
             let id = first.txid.expect("read original snapshot");
-            assert_eq!(reopened.txid, Some(id.checked_add(1).expect("txid overflow")));
-            assert_eq!(reopened.visible, first.visible, "existing records changed");
+            // The on-disk counter is untrusted and wraps like Go's `txid += 1`.
+            // bbolt reopens the highest valid txid, so a wrapped publication
+            // may lose the reopen vote to the retained slot.
+            let next = id.wrapping_add(1);
             let db = DB::open_with(&path, fuzz_options()).expect("reopen recovery commit");
-            // The commit rewrites only (txid + 1) % 2. A pre-existing
-            // invalid header on the opposite slot must remain byte-identical.
-            if let Some(slot) = first.retained_invalid {
-                use std::io::{Read, Seek, SeekFrom};
-                let size = db.info().page_size;
+            // bbolt `writeMeta` rewrites exactly one slot: the other stays
+            // byte-identical whatever its header says.
+            let size = db.info().page_size;
+            let committed = std::fs::read(&path).expect("read committed image");
+            let mut retained = Vec::new();
+            for slot in 0..2_u64 {
                 let start = slot as usize * size;
-                let mut file = std::fs::File::open(&path).expect("read committed metadata");
-                file.seek(SeekFrom::Start(start as u64)).expect("seek retained slot");
-                let mut after = vec![0; size];
-                file.read_exact(&mut after).expect("read retained slot");
-                assert_eq!(after, &bytes[start..start + size], "retained meta changed");
+                if committed[start..start + size] == bytes[start..start + size] {
+                    retained.push(slot);
+                }
             }
-            crate::harness::check_structure(&db, first.retained_invalid);
+            assert_eq!(
+                retained.len(),
+                1,
+                "a recovery commit must rewrite exactly one meta slot"
+            );
+            let retained = retained[0];
+            let retained_txid = slot_txid(&committed, size, retained);
+            assert_eq!(reopened.visible, first.visible, "existing records changed");
+            if next > id {
+                assert_eq!(reopened.txid, Some(next), "publication must survive");
+            } else {
+                assert!(
+                    reopened.txid == Some(next) || reopened.txid == Some(retained_txid),
+                    "reopen must select the published or the retained txid"
+                );
+            }
+            let published_survives = reopened.txid == Some(next);
+            crate::harness::check_structure(&db, Some(retained));
             db.view(|tx| {
-                assert!(tx.bucket(b"recovery-probe").is_some());
+                // When the publication loses the reopen vote, readers see the
+                // retained snapshot exactly as bbolt would.
+                assert_eq!(tx.bucket(b"recovery-probe").is_some(), published_survives);
                 Ok(())
             }).expect("read recovery commit");
             db.close().expect("close recovery commit");
         }
     }
+}
+
+/// Read the txid field of one meta slot straight from an image (bbolt meta
+/// body: 16-byte page header, then `txid` at body offset 48).
+fn slot_txid(image: &[u8], page_size: usize, slot: u64) -> u64 {
+    let start = slot as usize * page_size + crate::harness::MUTATOR_PAGE_HEADER_SIZE + 48;
+    let mut word = [0u8; 8];
+    word.copy_from_slice(&image[start..start + 8]);
+    u64::from_le_bytes(word)
 }
 
 pub fn run_meta_semantic_constraints_bytes(data: &[u8]) {

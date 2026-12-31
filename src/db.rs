@@ -1256,12 +1256,22 @@ impl RawDB {
     }
 
     /// Read bytes directly from the database file (used by strict-mode checks
-    /// between the data-page write and metadata publication).
+    /// between the data-page write and metadata publication). The span is
+    /// bounded by the real file before any allocation, exactly like the
+    /// mapping path: callers derive `len` from untrusted overflow fields, so
+    /// a corrupt header must surface as `Invalid` instead of an
+    /// attacker-sized buffer.
     pub(crate) fn read_file_range(&self, off: u64, len: usize) -> crate::Result<Vec<u8>> {
         use std::io::{Read, Seek, SeekFrom};
         let file = self.file.as_ref().ok_or(crate::Error::DatabaseNotOpen)?;
         let mut f = file.lock();
         let f = f.as_mut().ok_or(crate::Error::DatabaseNotOpen)?;
+        let start = usize::try_from(off).map_err(|_| crate::Error::Invalid)?;
+        let end = start.checked_add(len).ok_or(crate::Error::Invalid)?;
+        let file_len = usize::try_from(f.metadata()?.len()).map_err(|_| crate::Error::Invalid)?;
+        if end > file_len {
+            return Err(crate::Error::Invalid);
+        }
         f.seek(SeekFrom::Start(off))?;
         let mut buffer = vec![0u8; len];
         f.read_exact(&mut buffer)?;
@@ -3287,6 +3297,36 @@ fn mutation_guard_db_constructor_rejects_non_power_of_two() {
         RawDB::new(&dir.path().join("invalid"), options),
         Err(crate::Error::Invalid)
     ));
+}
+
+#[cfg(test)]
+mod file_range_tests {
+    use super::*;
+
+    /// Strict-mode page reads derive their span from untrusted overflow
+    /// fields. The file path must reject out-of-file spans before allocating,
+    /// exactly like the mapping path, instead of requesting an attacker-sized
+    /// buffer.
+    #[test]
+    fn read_file_range_bounds_untrusted_spans_before_allocating() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bounded.db");
+        let db = RawDB::new(&path, Options::default().page_size(4096)).unwrap();
+        let file_len = std::fs::metadata(&path).unwrap().len() as usize;
+        assert!(file_len >= 4096);
+        assert_eq!(db.read_file_range(0, file_len).unwrap().len(), file_len);
+        for (off, len) in [
+            (0, file_len + 1),
+            (0, usize::MAX),
+            (file_len as u64, 1),
+            (u64::MAX, 1),
+        ] {
+            assert!(
+                matches!(db.read_file_range(off, len), Err(crate::Error::Invalid)),
+                "({off}, {len}) must be rejected"
+            );
+        }
+    }
 }
 
 /// Match bbolt's LockFileEx offset without locking the mapped data itself.

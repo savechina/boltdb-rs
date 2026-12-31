@@ -127,6 +127,60 @@ fn replay_recovery_seed_02() {
 }
 
 #[test]
+fn retained_meta_header_may_stay_misflagged_like_bbolt() {
+    use boltdb_fuzz::probe_database;
+
+    // bbolt validates the meta body and never the inactive page header: a
+    // branch flag on page 0 opens, commits and reopens identically in Go
+    // v1.4.0 while the header stays untouched.
+    let mut image = boltdb_fuzz::build_reference_image(0);
+    image[8..10].copy_from_slice(&1u16.to_le_bytes());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("misflagged.db");
+    std::fs::write(&path, &image).unwrap();
+    let probe = probe_database(&path);
+    assert!(probe.opened);
+    assert_eq!(probe.page_classes[0].as_deref(), Some("branch"));
+    assert!(probe.retained_invalid.is_none());
+    assert!(boltdb_fuzz::replay("malformed_file_recovery", &image));
+    let regression =
+        include_bytes!("../regressions/malformed_file_recovery/branch-flagged-retained-meta");
+    assert!(boltdb_fuzz::replay("malformed_file_recovery", regression));
+}
+
+#[test]
+fn oversized_overflow_spans_and_wrapped_txids_recover_like_bbolt() {
+    // A strict-mode check derives its read span from the overflow field; the
+    // file path must reject it as invalid before allocating.
+    let oversized =
+        include_bytes!("../regressions/malformed_file_recovery/overflow-span-beyond-file");
+    assert!(boltdb_fuzz::replay("malformed_file_recovery", oversized));
+
+    // Go's `txid += 1` wraps silently; the writable path must not panic and
+    // the reopen vote must resolve to a published or retained meta.
+    let mut image = boltdb_fuzz::build_reference_image(0);
+    let ps = boltdb_fuzz::harness::MUTATOR_PAGE_SIZE;
+    for slot in 0..2 {
+        let base = slot * ps + 16;
+        let original = image[base..base + 64].to_vec();
+        let word = |i| u64::from_le_bytes(original[i..i + 8].try_into().unwrap());
+        boltdb_fuzz::targets::mutate_meta(
+            &mut image[base..base + 64],
+            &boltdb_fuzz::targets::MetaMutation {
+                root: word(16),
+                freelist: word(32),
+                pgid: word(40),
+                txid: u64::MAX,
+                page_size: ps as u32,
+            },
+        );
+    }
+    assert!(boltdb_fuzz::replay("malformed_file_recovery", &image));
+    let wrapped = include_bytes!("../regressions/meta_semantic_constraints/txid-wrap");
+    assert!(boltdb_fuzz::replay("meta_semantic_constraints", wrapped));
+}
+
+#[test]
 fn slots_respect_counts_and_declared_overflow_pages() {
     use StructuredMutation::*;
     for (flag, edit, at, width) in [

@@ -269,8 +269,11 @@ impl Meta {
         self.txid = id;
     }
 
+    /// Advance the counter exactly like bbolt `Meta.incTxid` (`txid += 1`):
+    /// the value comes from an untrusted on-disk slot, so it wraps at
+    /// `u64::MAX` instead of panicking on the writable path.
     pub(crate) fn inc_txid(&mut self) {
-        self.txid += 1;
+        self.txid = self.txid.wrapping_add(1);
     }
 
     /// Decode the meta payload at the fixed page-body offset. bbolt validates
@@ -372,6 +375,17 @@ mod tests {
         let decoded = Meta::from_page_bytes(&buf).unwrap();
         assert_eq!(decoded.magic(), MAGIC);
         assert!(decoded.pgid() == 10);
+    }
+
+    #[test]
+    fn inc_txid_wraps_like_bbolt_instead_of_panicking() {
+        // A fuzzed slot may carry `u64::MAX`; Go's `txid += 1` wraps silently.
+        let mut meta = Meta::new_init(4096, u64::MAX);
+        meta.inc_txid();
+        assert_eq!(meta.txid(), 0);
+        let mut meta = Meta::new_init(4096, 41);
+        meta.inc_txid();
+        assert_eq!(meta.txid(), 42);
     }
 }
 
