@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
-  "generated_date": "2026-12-30",
-  "revision": "7ad56d1a01ac76d9f9c1919798c7ff70682c0bf9",
-  "implementation_tree_digest": "sha256:8537883b4ef960323fcc3a56c923bb3611f87871bccc28bbe83242a8cb64d03a",
+  "generated_date": "2026-12-31",
+  "revision": "b60d0dd4366d14b1409d7f182a4b8ca273419d13",
+  "implementation_tree_digest": "sha256:baef106544a0e0d69a6d151d28fa73e1fd83243d2015a3b9aa4e7f54bfc769a8",
   "skip": false,
   "toolchain": {
     "kani": "0.68.0",
