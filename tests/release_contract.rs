@@ -750,6 +750,7 @@ fn release_finish_local_resumes_without_candidate_qualification() {
     );
     assert!(!repo.log_text().contains("cargo publish --locked"));
 
+    let before_finish = repo.log_text().len();
     let finished = repo.command_with_env(
         &["--finish", "v0.0.2", "--local"],
         &[("RELEASE_TEST_NO_CANDIDATE", "1")],
@@ -761,14 +762,22 @@ fn release_finish_local_resumes_without_candidate_qualification() {
         stderr(&finished)
     );
     let log = repo.log_text();
+    let resume_log = log
+        .get(before_finish..)
+        .expect("stub log must grow monotonically");
+    for query in ["gh run list", "gh run view"] {
+        assert!(
+            !resume_log.contains(query),
+            "resume must not query CI:\n{resume_log}"
+        );
+    }
     assert!(
-        !log.contains("gh run list"),
-        "resume must not query CI:\n{log}"
+        resume_log.contains("cargo publish --locked"),
+        "{resume_log}"
     );
-    assert!(log.contains("cargo publish --locked"), "{log}");
     assert!(
-        log.contains("gh release create v0.0.2 --verify-tag"),
-        "{log}"
+        resume_log.contains("gh release create v0.0.2 --verify-tag"),
+        "{resume_log}"
     );
 }
 
