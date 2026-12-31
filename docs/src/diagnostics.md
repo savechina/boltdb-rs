@@ -480,7 +480,7 @@ and must run the consistency check afterwards:
 
 ```toml
 [dependencies]
-boltdb-rs = { version = "0.0.1", features = ["surgery"] }
+boltdb-rs = { version = "0.0.2", features = ["surgery"] }
 ```
 
 ```rust,ignore

@@ -21,7 +21,7 @@ Add the crate:
 
 ```toml
 [dependencies]
-boltdb-rs = "0.0.1"
+boltdb-rs = "0.0.2"
 ```
 
 Import it as `boltdb`:

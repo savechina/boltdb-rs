@@ -28,7 +28,7 @@ The registry/package name is `boltdb-rs`; the import path is intentionally
 
 ```toml
 [dependencies]
-boltdb-rs = "0.0.1"
+boltdb-rs = "0.0.2"
 ```
 
 **MSRV**: the library builds on Rust 1.85 (`cargo check --lib --all-features`).

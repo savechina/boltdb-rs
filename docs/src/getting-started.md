@@ -14,14 +14,14 @@ the same database to prove the write was durable. It takes about five minutes.
 ```sh
 cargo new bolt-hello
 cd bolt-hello
-cargo add boltdb-rs@0.0.1
+cargo add boltdb-rs@0.0.2
 ```
 
 If you prefer editing `Cargo.toml` directly:
 
 ```toml
 [dependencies]
-boltdb-rs = "0.0.1"
+boltdb-rs = "0.0.2"
 ```
 
 The package name is `boltdb-rs`, but the library import path is `boltdb`. That

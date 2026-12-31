@@ -5,6 +5,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.2] - 2027-01-01
+
 ### Breaking changes
 
 Upgrading from [0.0.1 — Pre-beta embedded key-value foundation](https://github.com/savechina/boltdb-rs/releases/tag/v0.0.1)

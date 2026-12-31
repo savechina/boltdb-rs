@@ -16,7 +16,7 @@ target. The architecture and file-format details live in
 Dependency declaration:
 
 ```toml
-boltdb-rs = "0.0.1"
+boltdb-rs = "0.0.2"
 ```
 
 Rust import path:
