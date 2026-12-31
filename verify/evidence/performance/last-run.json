@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "generated_date": "2026-12-31",
-  "revision": "b60d0dd4366d14b1409d7f182a4b8ca273419d13",
+  "revision": "965cca985e271fd36e56ebad529acda329d8a1d9",
   "implementation_tree_digest": "sha256:68425ffa68862d83bca7bd797e4030e3d1e403cbd21666b5f1d488a5b3f70be9",
   "host": {
     "uname": {

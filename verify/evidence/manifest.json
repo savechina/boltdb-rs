@@ -8,7 +8,7 @@
   "package": {
     "name": "boltdb-rs",
     "library": "boltdb",
-    "revision": "b60d0dd4366d14b1409d7f182a4b8ca273419d13",
+    "revision": "965cca985e271fd36e56ebad529acda329d8a1d9",
     "implementation_tree_digest": "sha256:a0174524e31b2b143e26d9fccb125de5ea6f59ceaa73cdedcd2cc7f11c686385"
   },
   "tool_versions": {
