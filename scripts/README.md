@@ -26,7 +26,7 @@ whether it rewrites tracked files.
 | `run-mutation-budget.sh` | Weekly digest rejection in a full Git checkout, then cargo-mutants over `node`/`cursor`/`freelist` + mutation budget; `--shard I/N --no-budget` runs one CI shard | cargo-mutants 27.1.0, cargo-nextest, python3 | hours (one shard: tens of minutes) | **yes** — `verify/evidence/mutation/last-run.json` (not in `--shard --no-budget` mode) |
 | `run-performance-profile.sh` | Allocation probes + quick Criterion run; records measured Criterion values bound to the revision and performance guard-tree digest and refuses a dirty guarded tree | cargo, python3, git | minutes | **yes** — `verify/evidence/performance/last-run.json` |
 | `run-verification.sh` | External equivalence verification against a pinned bbolt checkout | Go 1.25+, python3, cargo-nextest, bbolt checkout at the pinned revision | tens of minutes | **yes** — rewrites the tracked evidence bundle |
-| `release.sh` | Semver bump (major/minor/patch) or explicit version release: changelog roll, evidence refresh, tag, push, crates.io publish, GitHub release; `--finish vX.Y.Z` resumes a tagged release after a post-tag failure, and a failed remote-tag preflight exits before any write | git, cargo, python3, gh (authed), crates.io token | minutes | **yes** — version files, CHANGELOG, docs, evidence |
+| `release.sh` | Semver bump (major/minor/patch) or explicit version release: changelog roll, evidence refresh, tag, push, crates.io publish, GitHub release; `--finish vX.Y.Z` resumes a tagged release after a post-tag failure, `--local` publishes from the local gates without the CI dispatch receipt, and a failed remote-tag preflight exits before any write | git, cargo, python3, gh (authed), crates.io token | minutes | **yes** — version files, CHANGELOG, docs, evidence |
 | `verify.sh` | Formal gates: `verus`, `tla`, `kani`, or `all` | per subcommand: Verus (`VERUS_HOME`), Java (`TLA2TOOLS_JAR`), Kani | minutes–hours | no (downloads pinned tla2tools jar into `target/`) |
 | `ci-install-verification-tools.sh` | Install the pinned verification toolchain (nextest, fuzz, Verus, Kani) | network; **Linux x86_64 only** (CI-oriented) | minutes | no (installs into `~/.verus`, cargo bin, rustup) |
 | `make-verification-datasets.py` | Regenerate deterministic datasets + evidence manifest | python3 | seconds | **yes** — rewrites `verify/evidence/datasets/*` + `manifest.json` |
@@ -95,6 +95,7 @@ their original digest algorithm. Current fuzz markers require version 2.
 |---|---|---|
 | `FUZZ_REQUIRE_ASAN` | `run-fuzz.sh` | Set to `1` to require nightly and cargo-fuzz. Both hosted fuzz jobs use this setting. |
 | `FUZZ_RUNS` | `run-fuzz.sh`, `run-integrated-verification.sh` | Runs per fuzz target (default 256) |
+| `FUZZ_MAX_TOTAL_TIME` | `run-fuzz.sh` | Optional per-target wall-clock cap in seconds (libFuzzer `-max_total_time`, recorded as `budget.max_total_time`); both hosted fuzz jobs set 900 so the dispatch stays inside the job timeout as corpora grow |
 | `FUZZ_SEED` | `run-fuzz.sh`, `run-integrated-verification.sh` | Deterministic fuzz seed (CI pins `20261208`; weekly schedule uses `20261215`) |
 | `FUZZ_RUN_KIND` | `run-fuzz.sh` | `ci` (default) or `weekly_extended`; inferred for runs ≥ 200000 |
 | `FUZZ_EVIDENCE_PATH` | `run-fuzz.sh` | Evidence output path (default `verify/evidence/fuzz/last-run.json`; weekly schedule writes `weekly-last-run.json`) |
@@ -335,6 +336,18 @@ Use `python3 scripts/qualification.py --candidate "$(git rev-parse HEAD)"`
 to query the most recent dispatch for the exact pre-bump revision. This
 needs authenticated read access via gh. The release script checks again
 on resume. It invokes Cargo dry-run before tagging.
+
+### Local publication
+
+`scripts/release.sh --version <x.y.z> --local` (or `--finish vX.Y.Z --local`)
+is an explicit operator decision for a host without a qualified dispatch
+runner. It skips only the workflow_dispatch receipt: the tag and diff
+verification (`qualification.py --release --local`), the strict evidence
+validation before and after the bump, every local gate, the publish dry
+run and the release-note rendering still run, and the skipped check is
+announced on stderr. Without `--local` the script fails closed on a
+missing, failed or stale dispatch. A local pass never becomes a hosted
+approval; record the decision in the release notes.
 
 ### Deployment evidence
 

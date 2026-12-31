@@ -1891,6 +1891,26 @@ verify the same revision again on resume. Revalidate the version-only
 change and run Cargo publication dry-run before tagging. Deployment
 requires site-specific budgets and approved snapshot and canary evidence.
 
+Local publication is a bounded exception for a host without a qualified
+dispatch runner: `scripts/release.sh --local` skips only the dispatch
+receipt, keeps the tag and diff verification, the strict evidence
+validation before and after the bump, and every local gate, and announces
+the skipped check on stderr. The default path is unchanged and the
+exception is an operator decision recorded in the release notes; it never
+turns a local run into a hosted approval.
+
+#### Malformed metadata recovered like bbolt
+
+A strict-mode page read derives its span from the untrusted overflow
+field, so the file path must bound the span by the real file before any
+allocation and report `Invalid`, exactly like the mapping path. The
+on-disk transaction id wraps on the writable path like Go's `txid += 1`;
+a wrapped publication may lose the reopen vote to the retained slot and
+readers then see the retained snapshot. A recovery commit rewrites exactly
+one meta slot, and the retained slot stays byte-identical whatever its
+header says, because bbolt validates the meta body and never the inactive
+page header. Every persisted crash input replays as a regression.
+
 #### Phase 117 runner boundary
 
 The Linux x86_64 proof installer and the Apple Silicon VM launcher require

@@ -1793,6 +1793,16 @@ The original 516-operator run remains under
 - [x] T621 Reproduce the serial minima failure and demonstrate that a fast sample can hide sustained extra cost.
 - [x] T622 Alternate durable edits, check each pair's page count and writes, enforce the same wall-time budget and run both complete suites.
 
+## Phase 135 — second hosted dispatch (52789214471) follow-up
+
+Reference: etcd-io/bbolt v1.4.0 at `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`, candidate `0549062`.
+- [x] T623 Bound every strict-mode page read by the real file before allocating (the span comes from an untrusted overflow field; ASan reported a 1 TiB request) and wrap the untrusted meta txid like Go's `txid += 1` instead of panicking. Persist both crash inputs as regressions and replay every regression under an allocator that refuses buffers above 1 GiB.
+- [x] T624 Accept any retained meta header after a recovery commit: bbolt validates the meta body, never the inactive page header, so a branch-flagged page 0 opens, commits and reopens identically in Go v1.4.0. Require exactly one rewritten slot, keep the retained slot byte-identical, and model the reopen vote for wrapped txids. Persist the ASan crash as a regression.
+- [x] T625 Drop the rust-cache-restored `target/mutants` output before the fresh-shard receipt, and bound both hosted fuzz jobs with a per-target wall-clock cap (`FUZZ_MAX_TOTAL_TIME`, recorded as `budget.max_total_time`) plus explicit job timeouts, so a growing corpus cannot exceed the six-hour runner limit.
+- [x] T626 Surface the recovery guest consoles when `capture_native` fails; the hosted Linux job lost them in a temporary directory and the report build then failed with only a stale-manifest symptom.
+- [x] T627 Add `release.sh --local` (and `qualification.py --release --local`): an explicit operator decision that skips only the workflow_dispatch receipt, keeps the tag/diff verification, the strict evidence validation and every local gate, and is covered by release contract tests. The default path is unchanged.
+- [ ] T628 Re-dispatch the hosted qualification on the revision that contains T623–T627, read the surfaced guest consoles for T618, and either record the receipt or publish through the documented local path by decision.
+
 ### Local B+tree review, 2026-12-30
 
 Reference: etcd-io/bbolt v1.4.0 at `0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb`.
