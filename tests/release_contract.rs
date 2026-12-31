@@ -491,6 +491,22 @@ fn release_dry_run_reports_bump_versions_without_changes() {
     let explicit = repo.command(&["--version", "2.3.4", "--dry-run"]);
     assert!(explicit.status.success());
     assert!(stdout(&explicit).contains("release v2.3.4 (current 0.0.1)"));
+    assert!(
+        stdout(&explicit).contains("CI candidate qualification: required"),
+        "{}",
+        stdout(&explicit)
+    );
+    let local = repo.command(&["--version", "0.0.2", "--dry-run", "--local"]);
+    assert!(local.status.success(), "{}", stderr(&local));
+    let local_plan = stdout(&local);
+    assert!(
+        local_plan.contains("CI candidate qualification: skipped, --local"),
+        "{local_plan}"
+    );
+    assert!(
+        local_plan.contains("run gates: fmt --check, clippy"),
+        "--local must still plan every local gate:\n{local_plan}"
+    );
 
     assert_eq!(repo.run_git(&["rev-parse", "HEAD"]), head_before);
     assert_eq!(repo.run_git(&["status", "--porcelain"]), "");
@@ -653,6 +669,107 @@ fn release_preflight_fails_closed_when_origin_is_unreachable_or_tag_exists() {
         stderr(&existing)
     );
     assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "1");
+}
+
+#[test]
+fn release_local_publishes_from_local_gates_without_candidate_qualification() {
+    let repo = ReleaseRepo::new();
+    // Without --local this host stays blocked (see the bump test above);
+    // --local is the explicit operator decision to rely on the local gates.
+    let output = repo.command_with_env(
+        &["--bump", "patch", "--local"],
+        &[("RELEASE_TEST_NO_CANDIDATE", "1")],
+    );
+    assert!(
+        output.status.success(),
+        "--local release failed:\nstdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("--local skips CI candidate qualification"),
+        "the skipped check must be announced:\n{}",
+        stderr(&output)
+    );
+    let log = repo.log_text();
+    for query in ["gh run list", "gh run view"] {
+        assert!(
+            !log.contains(query),
+            "qualification must not query CI:\n{log}"
+        );
+    }
+    for gate in [
+        "cargo fmt --check",
+        "cargo clippy --all-targets -- -D warnings",
+        "cargo clippy --all-targets --all-features -- -D warnings",
+        "cargo nextest run",
+        "cargo nextest run --features surgery",
+        "cargo test --doc",
+        "cargo test --doc --features surgery",
+        "cargo --locked publish --dry-run",
+        "cargo publish --locked",
+        "gh release create v0.0.2 --verify-tag --title v0.0.2",
+    ] {
+        assert!(
+            log.contains(gate),
+            "local publication must keep gate {gate:?}:\n{log}"
+        );
+    }
+    assert_eq!(repo.run_git(&["cat-file", "-t", "v0.0.2"]), "tag");
+}
+
+#[test]
+fn release_finish_local_resumes_without_candidate_qualification() {
+    let repo = ReleaseRepo::new();
+    let blocked =
+        repo.command_with_env(&["--bump", "patch"], &[("RELEASE_TEST_NO_CANDIDATE", "1")]);
+    assert!(!blocked.status.success());
+    assert!(stderr(&blocked).contains("candidate qualification"));
+    assert_eq!(repo.run_git(&["rev-list", "--count", "HEAD"]), "1");
+
+    let failed = repo.command_with_env(
+        &["--bump", "patch", "--local"],
+        &[
+            ("RELEASE_TEST_NO_CANDIDATE", "1"),
+            ("RELEASE_TEST_FAIL_PUSH_ONCE", "1"),
+        ],
+    );
+    assert!(!failed.status.success());
+    assert!(stderr(&failed).contains("simulated push failure"));
+    assert!(!repo.log_text().contains("cargo publish --locked"));
+
+    let strict = repo.command_with_env(
+        &["--finish", "v0.0.2"],
+        &[("RELEASE_TEST_NO_CANDIDATE", "1")],
+    );
+    assert!(!strict.status.success());
+    assert!(
+        stderr(&strict).contains("candidate qualification"),
+        "--finish without --local must still require the CI receipt:\n{}",
+        stderr(&strict)
+    );
+    assert!(!repo.log_text().contains("cargo publish --locked"));
+
+    let finished = repo.command_with_env(
+        &["--finish", "v0.0.2", "--local"],
+        &[("RELEASE_TEST_NO_CANDIDATE", "1")],
+    );
+    assert!(
+        finished.status.success(),
+        "--finish --local failed:\nstdout:\n{}\nstderr:\n{}",
+        stdout(&finished),
+        stderr(&finished)
+    );
+    let log = repo.log_text();
+    assert!(
+        !log.contains("gh run list"),
+        "resume must not query CI:\n{log}"
+    );
+    assert!(log.contains("cargo publish --locked"), "{log}");
+    assert!(
+        log.contains("gh release create v0.0.2 --verify-tag"),
+        "{log}"
+    );
 }
 
 #[test]

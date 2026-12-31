@@ -16,8 +16,8 @@ steps:
      and create the GitHub release with installation, changes, and links
 
 usage:
-  scripts/release.sh (--version <x.y.z> | --bump <level>) [--dry-run] [-h|--help]
-  scripts/release.sh --finish <vX.Y.Z> [--dry-run]
+  scripts/release.sh (--version <x.y.z> | --bump <level>) [--dry-run] [--local] [-h|--help]
+  scripts/release.sh --finish <vX.Y.Z> [--dry-run] [--local]
 
 options:
   --version <x.y.z>   release version MAJOR.MINOR.PATCH, or a bump level
@@ -30,6 +30,12 @@ options:
                       the bump and evidence commits plus the annotated tag, then
                       continue with the remaining stages (git push, cargo publish,
                       gh release create) without redoing the bump or evidence
+  --local             publish from this workstation's gates: skip the CI
+                      candidate qualification (the workflow_dispatch receipt)
+                      and rely on the full local gate list below. Every other
+                      check, including the strict evidence validation before
+                      and after the bump, still runs. An explicit operator
+                      decision for hosts without a qualified CI runner.
   --dry-run           run preflight checks and print the plan without
                       modifying the repository, tagging, or publishing
   -h, --help          show this help and exit
@@ -48,6 +54,7 @@ REQUESTED_VERSION=""
 BUMP_LEVEL=""
 FINISH_VERSION=""
 DRY_RUN=0
+LOCAL=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -62,6 +69,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "error: --finish requires a value (vX.Y.Z)" >&2; echo "run with --help for usage" >&2; exit 2; }
       FINISH_VERSION="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --local) LOCAL=1; shift ;;
     *) echo "error: unknown argument: $1" >&2; echo "run with --help for usage" >&2; exit 2 ;;
   esac
 done
@@ -214,6 +222,7 @@ if [[ -n "$FINISH_VERSION" ]]; then
     cat <<EOF
 [dry-run] resume release v$VERSION
   remote tag: $REMOTE_STATE
+  CI candidate qualification: $( ((LOCAL)) && echo "skipped (--local)" || echo "required" )
   1. git push branch + tag (skipped when the tag is already on origin)
   2. cargo publish --locked
   3. gh release create v$VERSION --verify-tag (skipped when the release exists)
@@ -288,7 +297,7 @@ PY
     TODAY="$(date +%Y-%m-%d)"
     cat <<EOF
 [dry-run] release v$VERSION (current $CURRENT_VERSION) from branch $BRANCH
-  0. validate existing evidence before mutation
+  0. validate existing evidence before mutation (CI candidate qualification: $( ((LOCAL)) && echo "skipped, --local" || echo "required" ))
   1. CHANGELOG.md: roll ## [Unreleased] into "## [$VERSION] - $TODAY"
   2. bump version references in Cargo.toml, Cargo.lock, fuzz/Cargo.lock, README.md, SECURITY.md, docs
   3. commit "chore(release): v$VERSION"
@@ -308,7 +317,11 @@ if [[ -z "$FINISH_VERSION" ]]; then
   # is still intact. The post-bump check validates the refreshed bundle.
   echo "== validating evidence before the version bump"
   python3 scripts/validate-verification.py --strict --require-fuzz
-  python3 scripts/qualification.py --candidate "$(git rev-parse HEAD)"
+  if ((LOCAL)); then
+    echo "warning: --local skips CI candidate qualification; the local gates below are the release proof" >&2
+  else
+    python3 scripts/qualification.py --candidate "$(git rev-parse HEAD)"
+  fi
   echo "== bumping boltdb-rs $CURRENT_VERSION -> $VERSION"
   python3 - "$CURRENT_VERSION" "$VERSION" <<'PY'
 import re
@@ -407,7 +420,12 @@ PY
   git tag -a "v$VERSION" -m "v$VERSION"
 else
   echo "== resuming boltdb-rs v$VERSION from tag"
-  python3 scripts/qualification.py --release "v$VERSION"
+  if ((LOCAL)); then
+    echo "warning: --local skips CI candidate qualification; the strict evidence check below is the release proof" >&2
+    python3 scripts/qualification.py --release "v$VERSION" --local
+  else
+    python3 scripts/qualification.py --release "v$VERSION"
+  fi
   python3 scripts/validate-verification.py --strict --require-fuzz
 fi
 

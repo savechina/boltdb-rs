@@ -338,12 +338,21 @@ if __name__ == "__main__":
     group.add_argument("--mutations", type=Path)
     group.add_argument("--candidate")
     group.add_argument("--release")
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="with --release: keep the tag/diff verification and skip only the CI dispatch check",
+    )
     group.add_argument("--shard", nargs=3, metavar=("STAGE", "INDEX", "REVISION"))
     args = parser.parse_args()
+    if args.local and not args.release:
+        parser.error("--local only applies to --release")
     if args.shard:
         capture_shard(*args.shard)
     elif args.release:
-        candidate(release_candidate(args.release))
+        base = release_candidate(args.release)
+        if not args.local:
+            candidate(base)
     elif args.candidate:
         candidate(args.candidate)
     elif args.reference:
